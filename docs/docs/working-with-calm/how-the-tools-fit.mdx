@@ -1,0 +1,57 @@
+---
+id: how-the-tools-fit
+title: How the CALM Tools Fit Together
+sidebar_position: 1
+---
+
+import { CalmDiagram } from '@finos/calm-docusaurus-plugin'
+
+# How the CALM Tools Fit Together
+
+All CALM tools read and write the same CALM JSON documents. Each tool does a different job with them. This page shows how the tools connect, and which tool to use for each task.
+
+<CalmDiagram src="./architectures/calm-tools.calm.json" interactive={false} />
+
+## Which tool to use
+
+| Tool | Use it to | Typical user |
+|---|---|---|
+| [CALM CLI](cli.md) | Validate, generate, document and compare CALM documents, in a terminal or a CI pipeline | Architect, developer, platform engineer |
+| [VS Code extension (CALM Canvas)](vscode-extension.md) | Edit an architecture visually, with live validation beside the JSON | Architect, developer |
+| [CALM Hub](../calm-hub/index.md) | Store, version and share architectures, patterns, standards and controls across teams | Architecture team, governance team |
+| [CALM Hub MCP endpoint](../calm-hub/mcp-and-api.md#mcp-server) | Give an AI assistant access to the content in CALM Hub | Developer who uses an AI assistant |
+| [CALM Server](validation-server.md) | Validate architectures over HTTP, from an application or an editor | Tool and platform developer |
+| [CALMGuard](https://github.com/finos/architecture-as-code/tree/main/calm-guard) | Analyse an architecture against compliance frameworks and propose remediations | Compliance, risk or security team |
+
+## The tools
+
+### CALM CLI
+
+The CLI is the base tool. It validates an architecture against the CALM schema and against a pattern, generates an architecture from a pattern, makes documentation (`calm docify`) and compares two versions (`calm diff`). Use it on your computer and in CI. `calm hub` pushes documents to CALM Hub and pulls them from it.
+
+### VS Code extension (CALM Canvas)
+
+The extension opens a visual canvas beside the CALM JSON. Changes on the canvas update the JSON, and changes to the file update the canvas. It validates the model as you edit. It can load standard nodes, patterns and controls from your workspace or from CALM Hub.
+
+### CALM Hub
+
+CALM Hub is the shared, versioned store for CALM documents. It organises them in namespaces and controls access per namespace. It has a web UI, a REST API and an experimental MCP endpoint. The CLI, the VS Code extension and CALM Server can all get documents from it.
+
+The MCP endpoint lets an AI assistant list, read and create content in CALM Hub. It is off by default. See [Enabling the MCP Server](../calm-hub/mcp-and-api.md#enabling-the-mcp-server).
+
+### CALM Server
+
+CALM Server (`@finos/calm-server`, also called the Validation Server) validates architectures through an HTTP endpoint, with the same validation code as `calm validate`. Use it when an application must validate CALM documents but must not start the CLI as a subprocess. With `--calm-hub-url`, it resolves remote schemas from CALM Hub. It has no authentication, so run it only in a trusted network.
+
+### CALMGuard
+
+CALMGuard is a compliance analysis web application. It reads a CALM architecture, then uses AI agents to map the architecture and its controls to frameworks such as SOX, PCI DSS, NIST CSF, SOC 2 and FINOS Common Cloud Controls. It scores the risk, and it can propose changes to the architecture that close the gaps it finds. It can also generate a DevSecOps CI pipeline for the architecture.
+
+CALMGuard uses the CALM CLI to validate an uploaded architecture before the analysis. The analysis itself is done by a large language model, so you must configure an API key for an LLM provider. The architecture content goes to that provider. The findings are a starting point for a compliance review, not a replacement for it. CALMGuard runs from the monorepo. See the [CALMGuard README](https://github.com/finos/architecture-as-code/tree/main/calm-guard#quick-start) to start it.
+
+## A typical workflow
+
+1. Write the architecture in VS Code, with CALM Canvas and live validation.
+2. Run `calm validate` in CI on each change, and `calm docify` to publish its documentation.
+3. Push each release to CALM Hub with `calm hub push`, so that other teams can find it and reuse its patterns and controls.
+4. Give the compliance team the architecture in CALMGuard for a first review against their frameworks.
