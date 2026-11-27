@@ -54,10 +54,10 @@ function tutorialControl(prompt: string, what: string) {
 }
 
 const tutorials = path.resolve(__dirname, '../../docs/docs/tutorials');
+// Tutorial 07 renders its reference example (diagram and JSON block) from this file.
+const tutorialArchitectureFile = path.join(tutorials, 'beginner/architectures/ecommerce-platform.calm.json');
 function tutorialArchitecture() {
-    const beginner = fs.readFileSync(path.join(tutorials, 'beginner/07-complete-architecture.md'), 'utf8');
-    return JSON.parse(lastTutorialBlock(beginner, /```json\n([\s\S]*?)\n```/g,
-        'Tutorial 07 final architecture JSON block')[1]);
+    return JSON.parse(fs.readFileSync(tutorialArchitectureFile, 'utf8'));
 }
 
 function tutorialCommand(tutorial: string, what: string) {
@@ -319,6 +319,17 @@ describe('CLI Integration Tests', () => {
         removeLineNumbers(parsedOutput);
         removeLineNumbers(expected);
         expect(parsedOutput).toEqual(expected);
+    });
+
+    test('validates the complete architecture tutorial reference example with the documented command', async () => {
+        const tutorial = fs.readFileSync(path.join(tutorials, 'beginner/07-complete-architecture.md'), 'utf8');
+        expect(tutorial).toContain('<CalmDiagram src="./architectures/ecommerce-platform.calm.json" />');
+        expect(tutorial).toContain('import { architecture as ecommercePlatform } from \'./architectures/ecommerce-platform.calm.json\'');
+        const tutorialDir = path.join(tempDir, 'complete-architecture-tutorial');
+        fs.mkdirSync(path.join(tutorialDir, 'architectures'), { recursive: true });
+        fs.copyFileSync(tutorialArchitectureFile, path.join(tutorialDir, 'architectures/ecommerce-platform.json'));
+        const { stdout } = await cli.run(tutorialCommand(tutorial, 'Tutorial 07'), { cwd: tutorialDir });
+        expect(JSON.parse(String(stdout))).toMatchObject(validTutorialOutput);
     });
 
     test('validates the controls tutorial with the documented command', async () => {
