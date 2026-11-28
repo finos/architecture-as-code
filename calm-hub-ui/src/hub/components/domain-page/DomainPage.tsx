@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { IoShieldCheckmarkOutline } from 'react-icons/io5';
 import { ControlService } from '../../../service/control-service.js';
 import { ControlDetail } from '../../../model/control.js';
-import { resourceIdentityQuery } from '../../../model/search.js';
+import { withResourceIdentity } from '../../../model/search.js';
 import { colors } from '../../../theme/colors.js';
 import { ControlCard } from './ControlCard.js';
 
@@ -86,7 +86,7 @@ export function DomainPage({ domain, controlCount }: DomainPageProps) {
                                 name={control.title ?? control.name}
                                 description={control.description}
                                 controlId={control.id}
-                                href={`/${encodeURIComponent(domain)}/controls/${encodeURIComponent(control.id)}/detail?${resourceIdentityQuery(control.tags)}`}
+                                href={withResourceIdentity(`/${encodeURIComponent(domain)}/controls/${encodeURIComponent(control.id)}/detail`, control.tags)}
                             />
                         ))}
                     </div>

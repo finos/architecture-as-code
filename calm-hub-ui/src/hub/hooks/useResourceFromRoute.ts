@@ -148,8 +148,8 @@ export function useResourceFromRoute({
                         controlName: match.name,
                         controlDescription: match.description,
                         controlTitle: match.title,
-                        path: controlPath || undefined,
-                        variant: controlVariant || undefined,
+                        path: hasControlIdentity ? controlPath || undefined : match.tags?.path,
+                        variant: hasControlIdentity ? controlVariant || undefined : match.tags?.variant,
                     });
                 })
                 .catch(reportError);

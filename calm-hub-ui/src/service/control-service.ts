@@ -7,13 +7,13 @@ import {
     ControlRequirementDoc,
 } from '../model/control.js';
 import { apiClient } from './utils/api-client.js';
-import { resourceIdentityQuery, type ResourceTags } from '../model/search.js';
+import { withResourceIdentity, type ResourceTags } from '../model/search.js';
 
 export class ControlService {
     private readonly ax: AxiosInstance;
 
     private static withTags(url: string, tags?: ResourceTags): string {
-        return `${url}?${resourceIdentityQuery(tags)}`;
+        return withResourceIdentity(url, tags);
     }
 
     constructor(axiosInstance?: AxiosInstance) {

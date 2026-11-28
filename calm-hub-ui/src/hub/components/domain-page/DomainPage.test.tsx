@@ -69,6 +69,13 @@ describe('DomainPage', () => {
         expect(screen.getByTestId('location')).toHaveTextContent('/my%20domain/controls/5/detail');
     });
 
+    it('omits the identity query for controls without tags', async () => {
+        renderPage();
+        const cards = await screen.findAllByTestId('control-card');
+        expect(cards[0]).toHaveAttribute('href', '/security/controls/5/detail');
+        expect(cards[1]).toHaveAttribute('href', '/security/controls/6/detail');
+    });
+
     it('gives controls that share a stem distinct deep links', async () => {
         fetchControlsForDomain.mockResolvedValue([
             { id: 'auth', name: 'auth', title: 'Prod auth', tags: { path: 'security', variant: '' } },

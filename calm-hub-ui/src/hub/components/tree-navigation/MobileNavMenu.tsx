@@ -8,7 +8,7 @@ import { AdrService } from '../../../service/adr-service/adr-service.js';
 import { ResourceSummary } from '../../../model/calm.js';
 import { pickLatestVersion } from '../../../model/version.js';
 import { ControlDetail } from '../../../model/control.js';
-import { resourceIdentityQuery, type ResourceTags } from '../../../model/search.js';
+import { withResourceIdentity, type ResourceTags } from '../../../model/search.js';
 import { NamespaceCounts, DomainControlCount } from '../../../model/counts.js';
 import { colors } from '../../../theme/colors.js';
 import { redesignTokens } from '../../../theme/redesign-tokens.js';
@@ -238,7 +238,7 @@ export function MobileNavMenu({
 
     const selectControl = useCallback(
         (id: string, domain: string, tags?: ResourceTags) => {
-            navigate(`/${domain}/controls/${encodeURIComponent(id)}/detail?${resourceIdentityQuery(tags)}`);
+            navigate(withResourceIdentity(`/${domain}/controls/${encodeURIComponent(id)}/detail`, tags));
             onClose();
         },
         [navigate, onClose]

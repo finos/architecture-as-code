@@ -182,6 +182,24 @@ describe('useResourceFromRoute', () => {
         });
     });
 
+    it('uses the matched control tags when the URL has no identity query', async () => {
+        fetchControlsForDomain.mockResolvedValue([
+            { id: 'auth', name: 'auth', description: 'prod copy', title: 'Prod auth', tags: { path: 'security' } },
+        ]);
+        renderAt('/security/controls/auth/detail');
+        await waitFor(() => {
+            expect(callbacks.onControlLoad).toHaveBeenCalledWith({
+                domain: 'security',
+                controlId: 'auth',
+                controlName: 'auth',
+                controlDescription: 'prod copy',
+                controlTitle: 'Prod auth',
+                path: 'security',
+                variant: undefined,
+            });
+        });
+    });
+
     it('reports a load error when the controls fetch fails', async () => {
         fetchControlsForDomain.mockRejectedValue(new Error('boom'));
         renderAt('/security/controls/5/detail');
