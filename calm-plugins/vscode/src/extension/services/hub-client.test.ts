@@ -174,7 +174,7 @@ describe('HubClient', () => {
             );
             expect(result).toEqual(['1.0', '2.0']);
             expect(mockFetch).toHaveBeenCalledWith(
-                'https://hub.example.com/api/calm/namespaces/finos/architectures/my-arch/versions?path=&variant=',
+                'https://hub.example.com/api/calm/namespaces/finos/architectures/my-arch/versions',
                 expect.any(Object)
             );
         });
@@ -206,7 +206,7 @@ describe('HubClient', () => {
             );
             expect(result).toEqual(resource);
             expect(mockFetch).toHaveBeenCalledWith(
-                'https://hub.example.com/api/calm/namespaces/finos/architectures/my-arch/versions/1.0?path=&variant=',
+                'https://hub.example.com/api/calm/namespaces/finos/architectures/my-arch/versions/1.0',
                 expect.any(Object)
             );
         });
@@ -309,6 +309,40 @@ describe('HubClient', () => {
             expect(result.id).toBe('seg-v2');
         });
 
+        it('prefers the untagged control when no tags are supplied', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({
+                values: [
+                    { id: 'team/seg', name: 'seg', description: '', tags: { path: 'team' } },
+                    { id: 'seg', name: 'seg', description: '' },
+                ],
+            }));
+            const result = await client.resolveControlId('security', 'seg');
+            expect(result.id).toBe('seg');
+        });
+
+        it('treats same-named controls in different folders as ambiguous without tags', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({
+                values: [
+                    { id: 'a/seg', name: 'seg', description: '', tags: { path: 'a' } },
+                    { id: 'b/seg', name: 'seg', description: '', tags: { path: 'b' } },
+                ],
+            }));
+            mockFetch.mockResolvedValueOnce(jsonResponse({ values: [] }));
+            await expect(client.resolveControlId('security', 'seg')).rejects.toThrow('not found');
+        });
+
+        it('does not pick another control when supplied tags match nothing', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({
+                values: [
+                    { id: 'aws/prod/seg', name: 'seg', description: '', tags: { path: 'aws/prod' } },
+                    { id: 'aws/dev/seg', name: 'seg', description: '', tags: { path: 'aws/dev' } },
+                ],
+            }));
+            mockFetch.mockResolvedValueOnce(jsonResponse({ values: [] }));
+            await expect(client.resolveControlId('security', 'seg', { path: 'other' }))
+                .rejects.toThrow('not found');
+        });
+
         it('falls back to searching other domains when primary domain 404s', async () => {
             mockFetch.mockResolvedValueOnce(jsonResponse({}, 404));
             mockFetch.mockResolvedValueOnce(jsonResponse({ values: ['platform', 'network'] }));
@@ -334,7 +368,7 @@ describe('HubClient', () => {
             const result = await client.getRequirementVersions('security', 'control-42');
             expect(result).toEqual(['1.0.0', '1.1.0']);
             expect(mockFetch).toHaveBeenCalledWith(
-                'https://hub.example.com/api/calm/domains/security/controls/control-42/requirement/versions?path=&variant=',
+                'https://hub.example.com/api/calm/domains/security/controls/control-42/requirement/versions',
                 expect.any(Object)
             );
         });
@@ -361,7 +395,7 @@ describe('HubClient', () => {
             const result = await client.getRequirementAtVersion('security', 'control-42', '1.0.0');
             expect(result).toEqual(schema);
             expect(mockFetch).toHaveBeenCalledWith(
-                'https://hub.example.com/api/calm/domains/security/controls/control-42/requirement/versions/1.0.0?path=&variant=',
+                'https://hub.example.com/api/calm/domains/security/controls/control-42/requirement/versions/1.0.0',
                 expect.any(Object)
             );
         });
@@ -371,7 +405,7 @@ describe('HubClient', () => {
 
             await client.getRequirementAtVersion('security', 'aws/prod/seg', 'v1', { path: 'aws/prod' });
             expect(mockFetch).toHaveBeenCalledWith(
-                'https://hub.example.com/api/calm/domains/security/controls/aws%2Fprod%2Fseg/requirement/versions/v1?path=aws%2Fprod&variant=',
+                'https://hub.example.com/api/calm/domains/security/controls/aws%2Fprod%2Fseg/requirement/versions/v1?path=aws%2Fprod',
                 expect.any(Object)
             );
         });

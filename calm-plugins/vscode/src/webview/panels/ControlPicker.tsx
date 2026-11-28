@@ -6,6 +6,7 @@ import type {
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import type { ControlIdentity } from '../../extension/types/messages';
 import { makeControlMapKey } from '../../extension/services/control-curie';
+import { tagsFromIdentity } from '../../extension/services/hub-client';
 import {
     requestControlBrowse,
     requestControlsForDomain,
@@ -42,13 +43,14 @@ export function buildRef(entry: ControlBrowseEntry): string {
 
 /** Hub identity carried alongside the CURIE so resolution never parses folder data from it. */
 export function buildControlIdentity(entry: ControlBrowseEntry): ControlIdentity | undefined {
-    if (entry.source !== 'hub' || !entry.hubId) return undefined;
+    const tags = tagsFromIdentity(entry.tags);
+    // Without tags the CURIE is unique, so no identity is needed or written.
+    if (entry.source !== 'hub' || !entry.hubId || !tags) return undefined;
     return {
         domain: entry.domain,
         controlName: entry.controlName,
         hubId: entry.hubId,
-        path: entry.tags?.path,
-        variant: entry.tags?.variant,
+        ...tags,
     };
 }
 
@@ -60,6 +62,8 @@ export function isDuplicateControl(entry: ControlBrowseEntry, existingKeys: Set<
     const ref = buildRef(entry);
     if (!ref) return false;
     if (existingKeys.has(makeControlMapKey(ref, buildControlIdentity(entry)))) return true;
+    // Keys written before identities existed only carry the CURIE.
+    if (entry.source === 'hub' && existingKeys.has(makeControlMapKey(ref))) return true;
     return entry.source === 'local'
         && (existingKeys.has(entry.controlName) || existingKeys.has(entry.title));
 }

@@ -352,6 +352,35 @@ describe('HubAssetService', () => {
             expect(controls.encryption.requirements[0]['requirement-url']).toBe('domain:controls:encrypt@v2');
         });
 
+        it('uses hubIdentity tags when pinning a Hub control version', async () => {
+            const tags = { path: 'aws/prod', variant: 'markdown' };
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(
+                (_ns: string, type: string) =>
+                    Promise.resolve(type === 'standards' ? [{ uniqueId: 'svc', name: 'Svc', id: '1' }] : [])
+            );
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['sha1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({
+                nodes: [{
+                    'node-type': 'service',
+                    controls: {
+                        'encrypt': {
+                            requirements: [{ 'requirement-url': 'domain:controls:encrypt' }],
+                            hubIdentity: { domain: 'domain', controlName: 'encrypt', hubId: 'aws/prod/encrypt', ...tags },
+                        },
+                    },
+                }],
+            });
+            (mockClient as any).resolveControlId = vi.fn();
+            (mockClient as any).getRequirementVersions = vi.fn().mockResolvedValue(['v1']);
+
+            await service.refresh();
+
+            expect((mockClient as any).getRequirementVersions)
+                .toHaveBeenCalledWith('domain', 'aws/prod/encrypt', tags);
+            expect((mockClient as any).resolveControlId).not.toHaveBeenCalled();
+        });
+
         it('keeps unversioned CURIE when version lookup fails', async () => {
             (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
             (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(

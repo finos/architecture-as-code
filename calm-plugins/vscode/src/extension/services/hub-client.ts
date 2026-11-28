@@ -30,6 +30,14 @@ export interface Tags {
     variant?: string;
 }
 
+/** Only tags that are set; an absent tag means "any" on the Hub. */
+export function tagsFromIdentity(identity?: { path?: string; variant?: string }): Tags | undefined {
+    const tags: Tags = {};
+    if (identity?.path) tags.path = identity.path;
+    if (identity?.variant) tags.variant = identity.variant;
+    return Object.keys(tags).length > 0 ? tags : undefined;
+}
+
 export interface ResourceSummary {
     name: string;
     uniqueId: string;
@@ -208,12 +216,23 @@ export class HubClient {
             const matches = controls.filter((c) => c.name === controlName);
             if (matches.length === 0) return undefined;
             if (matches.length === 1) return matches[0];
-            if (!tags?.path && !tags?.variant) return matches[0];
-            return matches.find(
+            // A set tag must match exactly; an unset tag prefers the file with no
+            // value for it. Anything else is ambiguous, as it is on the Hub.
+            const matching = matches.filter(
                 (c) =>
-                    (c.tags?.path ?? '') === (tags.path ?? '') &&
-                    (c.tags?.variant ?? '') === (tags.variant ?? '')
-            ) ?? matches[0];
+                    (tags?.path === undefined || (c.tags?.path ?? '') === tags.path) &&
+                    (tags?.variant === undefined || (c.tags?.variant ?? '') === tags.variant)
+            );
+            if (matching.length === 1) return matching[0];
+            if (tags?.path === undefined || tags?.variant === undefined) {
+                const preferred = matching.filter(
+                    (c) =>
+                        (tags?.path !== undefined || !c.tags?.path) &&
+                        (tags?.variant !== undefined || !c.tags?.variant)
+                );
+                if (preferred.length === 1) return preferred[0];
+            }
+            return undefined;
         };
         const toResult = (match: ControlDetail, foundIn: string) => ({
             id: String(match.id),
@@ -294,10 +313,10 @@ export class HubClient {
 
     private idQuery(tags?: Tags): string {
         const params = new URLSearchParams();
-        // An absent tag means "any" on the backend; an empty value means "none".
-        params.set('path', tags?.path ?? '');
-        params.set('variant', tags?.variant ?? '');
-        return `?${params.toString()}`;
+        if (tags?.path !== undefined) params.set('path', tags.path);
+        if (tags?.variant !== undefined) params.set('variant', tags.variant);
+        const query = params.toString();
+        return query ? `?${query}` : '';
     }
 
     private unwrapValues<T>(data: unknown): T[] {

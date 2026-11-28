@@ -513,6 +513,40 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             }
         });
 
+        it('uses tags returned by resolveControlId when the picker sends none', async () => {
+            const client = hubClientFixture();
+            (client.resolveControlId as any).mockResolvedValue({ id: 'aws/prod/seg', domain: 'security', tags });
+            await panel.setHubConnection(client);
+            messageHandler!({
+                type: 'requestControlVersions', requestId: 'r3',
+                domain: 'security', controlName: 'seg',
+            });
+            await vi.waitFor(() => expect(client.getRequirementVersions).toHaveBeenCalled());
+            expect(client.resolveControlId).toHaveBeenCalledWith('security', 'seg', undefined);
+            expect(client.getRequirementVersions).toHaveBeenCalledWith('security', 'aws/prod/seg', tags);
+        });
+
+        it('uses resolved tags in the Hub link when no identity is supplied', async () => {
+            const client = hubClientFixture();
+            (client.resolveControlId as any).mockResolvedValue({ id: 'aws/prod/seg', domain: 'security', tags });
+            await panel.setHubConnection(client);
+            const openExternal = vi.fn();
+            (vscode as unknown as { env: unknown }).env = { openExternal };
+            (vscode.Uri as unknown as { parse: (value: string) => unknown }).parse = (value: string) => value;
+            try {
+                messageHandler!({
+                    type: 'openControlInHub', ref: 'security:controls:seg',
+                });
+                await vi.waitFor(() => expect(openExternal).toHaveBeenCalled());
+                expect(openExternal.mock.calls[0][0]).toBe(
+                    'https://hub.example.com/#/security/controls/aws%2Fprod%2Fseg/detail?path=aws%2Fprod&variant=markdown'
+                );
+            } finally {
+                delete (vscode as unknown as { env?: unknown }).env;
+                delete (vscode as unknown as { parse?: unknown }).parse;
+            }
+        });
+
         it('resolves definitions with a string hubId and a tag-aware cache key', async () => {
             const client = hubClientFixture();
             await panel.setHubConnection(client);

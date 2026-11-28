@@ -104,6 +104,13 @@ describe('ControlPicker helpers', () => {
             });
         });
 
+        it('has no identity for Hub controls without tags', () => {
+            expect(buildControlIdentity({
+                source: 'hub', domain: 'security', controlName: 'seg', hubId: '5',
+                title: 'Seg', description: '',
+            })).toBeUndefined();
+        });
+
         it('has no identity for local controls', () => {
             expect(buildControlIdentity({
                 source: 'local', domain: 'Local', controlName: 'seg', title: 'Seg', description: '',
@@ -129,6 +136,11 @@ describe('ControlPicker helpers', () => {
             const attached = new Set([makeControlMapKey('security:controls:seg', buildControlIdentity(prod))]);
             expect(isDuplicateControl(prod, attached)).toBe(true);
             expect(isDuplicateControl(legacy, attached)).toBe(false);
+        });
+
+        it('detects a control attached before identities were written', () => {
+            const attached = new Set([makeControlMapKey('security:controls:seg')]);
+            expect(isDuplicateControl(prod, attached)).toBe(true);
         });
 
         it('keeps the name fallback for local controls', () => {

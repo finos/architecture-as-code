@@ -120,6 +120,12 @@ describe('buildControlEntry', () => {
             .toEqual(identity);
     });
 
+    it('does not write an identity for an untagged Hub control', () => {
+        const identity = { domain: 'security', controlName: 'micro-segmentation', hubId: '5' };
+        expect(buildControlEntry('security:controls:micro-segmentation', parsed, identity).hubIdentity)
+            .toBeUndefined();
+    });
+
     it('leaves older entries without a Hub identity', () => {
         expect(buildControlEntry('security:controls:micro-segmentation', parsed).hubIdentity)
             .toBeUndefined();

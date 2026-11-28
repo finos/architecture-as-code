@@ -1,4 +1,4 @@
-import { HubClient, type NamespaceSummary, type Tags } from './hub-client';
+import { HubClient, tagsFromIdentity, type NamespaceSummary, type Tags } from './hub-client';
 import type { StandardNodeDef, PatternEntry } from './workspace-asset-service';
 
 export interface HubNamespace {
@@ -190,7 +190,11 @@ export class HubAssetService {
     }
 
     async pinControlVersions(controls: Record<string, unknown>): Promise<void> {
-        const tasks: Array<{ req: Record<string, unknown>; url: string }> = [];
+        const tasks: Array<{
+            req: Record<string, unknown>;
+            url: string;
+            identity?: { hubId?: string; path?: string; variant?: string };
+        }> = [];
         for (const ctrl of Object.values(controls)) {
             if (!ctrl || typeof ctrl !== 'object') continue;
             const c = ctrl as Record<string, unknown>;
@@ -201,14 +205,20 @@ export class HubAssetService {
                 if (typeof url !== 'string' || !url.includes(':controls:') || url.includes('@')) continue;
                 const parts = url.split(':');
                 if (parts.length !== 3 || parts[1] !== 'controls') continue;
-                tasks.push({ req, url });
+                const identity = c['hubIdentity'] as
+                    | { hubId?: string; path?: string; variant?: string }
+                    | undefined;
+                tasks.push({ req, url, identity });
             }
         }
-        await Promise.all(tasks.map(async ({ req, url }) => {
+        await Promise.all(tasks.map(async ({ req, url, identity }) => {
             try {
                 const [domain, , controlName] = url.split(':');
-                const resolved = await this.client.resolveControlId(domain, controlName);
-                const versions = await this.client.getRequirementVersions(resolved.domain, resolved.id);
+                const tags = tagsFromIdentity(identity);
+                const resolved = identity?.hubId
+                    ? { id: identity.hubId, domain, tags }
+                    : await this.client.resolveControlId(domain, controlName, tags);
+                const versions = await this.client.getRequirementVersions(resolved.domain, resolved.id, tags ?? resolved.tags);
                 if (versions.length > 0) {
                     req['requirement-url'] = `${url}@${versions[versions.length - 1]}`;
                 }

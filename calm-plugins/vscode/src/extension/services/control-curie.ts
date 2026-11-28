@@ -137,7 +137,7 @@ function identityHash(parts: string[]): string {
  * must match `^[a-zA-Z0-9-]+$` (no slashes), so path segments are joined with a
  * `--` separator. Hub slugs use single hyphens only, so `--` is unambiguous.
  *
- *  - Hub CURIE / canonical URL → `{domain}--{controlName}`, or the Hub identity when supplied
+ *  - Hub CURIE / canonical URL → `{domain}--{controlName}`, or the identity of a tagged Hub control
  *  - Local path → subdirectory segments (below `controls/`) + stem, joined `--`
  */
 export function makeControlMapKey(
@@ -146,7 +146,11 @@ export function makeControlMapKey(
 ): string {
     const hub = parseCanonicalControlUrl(ref) ?? parseControlCurie(ref);
     if (hub) {
-        if (!identity?.hubId) return `${hub.domain}--${hub.controlName}`;
+        // An untagged Hub control has a unique CURIE; only tagged GitHub controls
+        // need the identity to tell same-named files apart.
+        if (!identity?.hubId || (!identity.path && !identity.variant)) {
+            return `${hub.domain}--${hub.controlName}`;
+        }
         const parts = [hub.domain, identity.hubId, identity.path ?? '', identity.variant ?? ''];
         const readable = parts.map((part) => part.replace(/[^a-zA-Z0-9-]/g, '-')).join('--');
         return `${readable}--${identityHash(parts)}`;

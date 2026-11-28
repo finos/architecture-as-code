@@ -9,6 +9,7 @@ import type {
     RequirementPropertyDef,
 } from '../../extension/services/requirement-parser';
 import type { ControlIdentity } from '../../extension/types/messages';
+import { tagsFromIdentity } from '../../extension/services/hub-client';
 
 export interface ControlRequirement {
     'requirement-url'?: string;
@@ -99,7 +100,7 @@ export function buildControlEntry(
     identity?: ControlIdentity
 ): ControlEntry {
     return {
-        ...(identity ? { hubIdentity: identity } : {}),
+        ...(tagsFromIdentity(identity) ? { hubIdentity: identity } : {}),
         description: parsed.identity.description,
         requirements: [
             {
