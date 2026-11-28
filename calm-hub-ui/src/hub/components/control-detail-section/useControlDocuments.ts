@@ -75,7 +75,7 @@ export function useControlDocuments(controlService: ControlService, { domain, co
         return () => {
             cancelled = true;
         };
-    }, [controlService, domain, controlId, path, variant, controlKey]);
+    }, [controlService, domain, controlId, path, variant, tags, controlKey]);
 
     useEffect(() => {
         if (!selectedReqVersion) return;
@@ -91,7 +91,7 @@ export function useControlDocuments(controlService: ControlService, { domain, co
         return () => {
             cancelled = true;
         };
-    }, [controlService, domain, controlId, path, variant, selectedReqVersion, requirementKey]);
+    }, [controlService, domain, controlId, path, variant, tags, selectedReqVersion, requirementKey]);
 
     useEffect(() => {
         if (selectedConfigId === null) return;
@@ -108,7 +108,7 @@ export function useControlDocuments(controlService: ControlService, { domain, co
         return () => {
             cancelled = true;
         };
-    }, [controlService, domain, controlId, path, variant, selectedConfigId, configKey]);
+    }, [controlService, domain, controlId, path, variant, tags, selectedConfigId, configKey]);
 
     useEffect(() => {
         if (selectedConfigId === null || !selectedConfigVersion) return;
@@ -124,7 +124,7 @@ export function useControlDocuments(controlService: ControlService, { domain, co
         return () => {
             cancelled = true;
         };
-    }, [controlService, domain, controlId, path, variant, selectedConfigId, selectedConfigVersion, configVersionKey]);
+    }, [controlService, domain, controlId, path, variant, tags, selectedConfigId, selectedConfigVersion, configVersionKey]);
 
     const selectReqVersion = useCallback(
         (version: string) => setChosenReqVersion({ key: controlKey, value: version }),
