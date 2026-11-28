@@ -16,7 +16,7 @@ vi.mock('../../../service/calm-service.js', () => ({
         return {
             fetchArchitectureSummaries: vi
                 .fn()
-                .mockResolvedValue([{ id: 1, name: 'Arch One', description: 'An arch', customId: 'arch-one' }]),
+                .mockResolvedValue([{ id: '1', name: 'Arch One', description: 'An arch', customId: 'arch-one' }]),
             fetchPatternSummaries: vi.fn().mockResolvedValue([]),
             fetchFlowSummaries: vi.fn().mockResolvedValue([]),
             fetchStandardSummaries: vi.fn().mockResolvedValue([]),
@@ -29,7 +29,7 @@ vi.mock('../../../service/interface-service.js', () => ({
         return {
             fetchInterfacesForNamespace: vi
                 .fn()
-                .mockResolvedValue([{ id: 7, name: 'My Interface', description: '' }]),
+                .mockResolvedValue([{ id: '7', name: 'My Interface', description: '' }]),
         };
     }),
 }));
