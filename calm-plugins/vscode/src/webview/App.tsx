@@ -892,7 +892,7 @@ function CanvasApp() {
 
     // --- Control picker attach ---
     const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => {
-        const key = makeControlMapKey(ref);
+        const key = makeControlMapKey(ref, identity);
         const entry = buildControlEntry(ref, parsed, identity);
         const target = controlPickerTarget;
         setShowControlPicker(false);
@@ -943,7 +943,7 @@ function CanvasApp() {
             const reqs = (ctrl as Record<string, unknown>)?.requirements as Array<Record<string, unknown>> | undefined;
             const url = reqs?.[0]?.['requirement-url'];
             if (typeof url === 'string') {
-                keys.add(makeControlMapKey(url));
+                keys.add(makeControlMapKey(url, (ctrl as { hubIdentity?: ControlIdentity })?.hubIdentity));
                 const parsed = parseControlCurie(url);
                 if (parsed) keys.add(parsed.controlName);
             }

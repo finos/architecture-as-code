@@ -207,7 +207,12 @@ export class HubClient {
             const matches = controls.filter((c) => c.name === controlName);
             if (matches.length === 0) return undefined;
             if (matches.length === 1) return matches[0];
-            return (tags?.path && matches.find((c) => c.tags?.path === tags.path)) || matches[0];
+            if (!tags?.path && !tags?.variant) return matches[0];
+            return matches.find(
+                (c) =>
+                    (c.tags?.path ?? '') === (tags.path ?? '') &&
+                    (c.tags?.variant ?? '') === (tags.variant ?? '')
+            ) ?? matches[0];
         };
         const toResult = (match: ControlDetail, foundIn: string) => ({
             id: String(match.id),

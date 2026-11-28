@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeControlMapKey } from '../../extension/services/control-curie';
-import { buildControlIdentity, entryKey, groupByPath } from './ControlPicker';
+import { buildControlIdentity, entryKey, groupByPath, isDuplicateControl } from './ControlPicker';
 import type { ControlBrowseEntry } from '../../extension/services/control-asset-service';
 
 describe('ControlPicker helpers', () => {
@@ -113,6 +113,30 @@ describe('ControlPicker helpers', () => {
         it('gives same-named entries in different folders distinct keys', () => {
             const dev: ControlBrowseEntry = { ...hubEntry, hubId: 'aws/dev/seg', tags: { path: 'aws/dev' } };
             expect(entryKey(hubEntry)).not.toBe(entryKey(dev));
+        });
+    });
+
+    describe('duplicate detection', () => {
+        const prod: ControlBrowseEntry = {
+            source: 'hub', domain: 'security', controlName: 'seg', hubId: 'seg',
+            tags: { path: 'aws/prod' }, title: 'Seg', description: '',
+        };
+        const legacy: ControlBrowseEntry = {
+            ...prod, tags: { path: 'aws/prod', variant: 'v2' },
+        };
+
+        it('does not mark a different Hub identity as attached', () => {
+            const attached = new Set([makeControlMapKey('security:controls:seg', buildControlIdentity(prod))]);
+            expect(isDuplicateControl(prod, attached)).toBe(true);
+            expect(isDuplicateControl(legacy, attached)).toBe(false);
+        });
+
+        it('keeps the name fallback for local controls', () => {
+            const local: ControlBrowseEntry = {
+                source: 'local', domain: 'Local', controlName: 'seg', title: 'Seg', description: '',
+                requirementRef: 'controls/seg.requirement.json',
+            };
+            expect(isDuplicateControl(local, new Set(['seg']))).toBe(true);
         });
     });
 

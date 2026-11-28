@@ -298,6 +298,17 @@ describe('HubClient', () => {
             expect(result.tags).toEqual({ path: 'aws/dev' });
         });
 
+        it('uses the variant when same-named controls differ only by variant', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({
+                values: [
+                    { id: 'seg', name: 'seg', description: '', tags: { path: 'aws/prod' } },
+                    { id: 'seg-v2', name: 'seg', description: '', tags: { path: 'aws/prod', variant: 'v2' } },
+                ],
+            }));
+            const result = await client.resolveControlId('security', 'seg', { path: 'aws/prod', variant: 'v2' });
+            expect(result.id).toBe('seg-v2');
+        });
+
         it('falls back to searching other domains when primary domain 404s', async () => {
             mockFetch.mockResolvedValueOnce(jsonResponse({}, 404));
             mockFetch.mockResolvedValueOnce(jsonResponse({ values: ['platform', 'network'] }));

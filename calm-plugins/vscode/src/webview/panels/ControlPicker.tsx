@@ -52,6 +52,18 @@ export function buildControlIdentity(entry: ControlBrowseEntry): ControlIdentity
     };
 }
 
+/**
+ * A Hub identity distinguishes controls that share a CURIE. Only local controls fall back to
+ * name/title, since they have no Hub identity to compare.
+ */
+export function isDuplicateControl(entry: ControlBrowseEntry, existingKeys: Set<string>): boolean {
+    const ref = buildRef(entry);
+    if (!ref) return false;
+    if (existingKeys.has(makeControlMapKey(ref, buildControlIdentity(entry)))) return true;
+    return entry.source === 'local'
+        && (existingKeys.has(entry.controlName) || existingKeys.has(entry.title));
+}
+
 export interface PathGroup {
     path?: string;
     label: string;
@@ -237,9 +249,7 @@ export function ControlPicker({
                                                     {pathGroup.label}
                                                 </div>
                                                 {pathGroup.controls.map((entry) => {
-                                                    const ref = buildRef(entry);
-                                                    const mapKey = ref ? makeControlMapKey(ref) : '';
-                                                    const duplicate = !!mapKey && (existingControlKeys.has(mapKey) || existingControlKeys.has(entry.controlName) || existingControlKeys.has(entry.title));
+                                                    const duplicate = isDuplicateControl(entry, existingControlKeys);
                                                     return (
                                                         <div key={entryKey(entry)} style={rowStyle}>
                                                             <div style={rowHeaderStyle}>

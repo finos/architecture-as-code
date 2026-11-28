@@ -123,12 +123,19 @@ export function isControlRef(ref: string): boolean {
  * must match `^[a-zA-Z0-9-]+$` (no slashes), so path segments are joined with a
  * `--` separator. Hub slugs use single hyphens only, so `--` is unambiguous.
  *
- *  - Hub CURIE / canonical URL → `{domain}--{controlName}`
+ *  - Hub CURIE / canonical URL → `{domain}--{controlName}`, or the Hub identity when supplied
  *  - Local path → subdirectory segments (below `controls/`) + stem, joined `--`
  */
-export function makeControlMapKey(ref: string): string {
+export function makeControlMapKey(
+    ref: string,
+    identity?: { hubId?: string; path?: string; variant?: string }
+): string {
     const hub = parseCanonicalControlUrl(ref) ?? parseControlCurie(ref);
-    if (hub) return `${hub.domain}--${hub.controlName}`;
+    if (hub) {
+        if (!identity?.hubId) return `${hub.domain}--${hub.controlName}`;
+        const parts = [hub.domain, identity.hubId, identity.path ?? '', identity.variant ?? ''];
+        return parts.map((part) => part.replace(/[^a-zA-Z0-9-]/g, '-')).join('--');
+    }
 
     // Local path — build the key from the full relative path to avoid collisions
     // between identical stems in different subdirectories.
