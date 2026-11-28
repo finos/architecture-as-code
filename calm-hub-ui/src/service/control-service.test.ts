@@ -108,16 +108,16 @@ describe('ControlService', () => {
             expect(result).toEqual(['1.0.0']);
         });
 
-        it('sends an empty variant when only the path is set', async () => {
-            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=aws%2Fprod&variant=')
+        it('omits the variant when only the path is set', async () => {
+            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=aws%2Fprod')
                 .reply(200, { values: ['2.0.0'] });
 
             expect(await controlService.fetchRequirementVersions(domain, controlId, { path: 'aws/prod' }))
                 .toEqual(['2.0.0']);
         });
 
-        it('sends an empty path when only the variant is set', async () => {
-            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=&variant=markdown')
+        it('omits the path when only the variant is set', async () => {
+            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?variant=markdown')
                 .reply(200, { values: ['3.0.0'] });
 
             expect(await controlService.fetchRequirementVersions(domain, controlId, { variant: 'markdown' }))

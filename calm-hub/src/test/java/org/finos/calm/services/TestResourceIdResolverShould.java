@@ -5,6 +5,7 @@ import org.finos.calm.domain.NumericResourceId;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.ResourceMapping;
 import org.finos.calm.domain.ResourceType;
+import org.finos.calm.domain.Tags;
 import org.finos.calm.domain.exception.InvalidResourceIdException;
 import org.finos.calm.domain.exception.MappingNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +75,21 @@ class TestResourceIdResolverShould {
         resolver.databaseMode = "github";
         assertThat(resolver.forName("finos", ResourceType.ARCHITECTURE, "api", "path", "v1"),
                 equalTo(new GitHubResourceId("api", "path", "v1")));
+    }
+
+    @Test
+    void keep_unset_tags_when_resolving_a_listing_summary() {
+        resolver.databaseMode = "github";
+        assertThat(resolver.forSummary("api", null), equalTo(new GitHubResourceId("api", null, null)));
+        assertThat(resolver.forSummary("api", new Tags(null, null)),
+                equalTo(new GitHubResourceId("api", null, null)));
+    }
+
+    @Test
+    void carry_tags_when_resolving_a_listing_summary() {
+        resolver.databaseMode = "github";
+        assertThat(resolver.forSummary("api", new Tags("team", "calm")),
+                equalTo(new GitHubResourceId("api", "team", "calm")));
     }
 
     @Test

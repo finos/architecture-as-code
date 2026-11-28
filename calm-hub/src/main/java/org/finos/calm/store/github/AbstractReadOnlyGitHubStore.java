@@ -73,7 +73,8 @@ abstract class AbstractReadOnlyGitHubStore extends AbstractGitHubStore {
             return Optional.empty();
         }
         return Optional.ofNullable(RegistryLookup.singleOrNull(
-                registryService.find(namespace, type, id.name(), id.path(), id.variant())));
+                registryService.find(namespace, type, id.name(), id.path(), id.variant()),
+                id.path(), id.variant()));
     }
 
     /**

@@ -46,8 +46,8 @@ public record RegistrySnapshot(
     /**
      * Returns every entry matching the supplied parts of the composite identity. A {@code null}
      * part is not supplied and therefore does not filter; an empty path or variant means "none".
-     * Callers never pick a winner from more than one match — ambiguity is resolved as a 404 above
-     * this layer.
+     * {@link RegistryLookup#singleOrNull} narrows multiple matches by preferring files with no
+     * value for a part the caller left unset.
      */
     public List<RegistryEntry> find(String namespace, RegistryResourceType type, String name, String path, String variant) {
         return entriesByNamespace.getOrDefault(namespace, Collections.emptyList()).stream()

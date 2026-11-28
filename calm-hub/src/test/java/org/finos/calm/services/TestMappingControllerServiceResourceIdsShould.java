@@ -122,13 +122,13 @@ class TestMappingControllerServiceResourceIdsShould {
     }
 
     @Test
-    void resolve_a_control_from_a_listing_with_no_tags_as_having_no_path_or_variant() throws Exception {
+    void resolve_a_control_from_a_listing_with_no_tags_with_identity_parts_unset() throws Exception {
         resolver.databaseMode = "github";
         when(controlStore.getControlsForDomain("security"))
                 .thenReturn(List.of(new ControlDetail("access-control", "access-control", null)));
 
         assertThat(service.resolveControlResourceId("security", "access-control"),
-                equalTo(new GitHubResourceId("access-control", "", "")));
+                equalTo(new GitHubResourceId("access-control", null, null)));
     }
 
     @Test
