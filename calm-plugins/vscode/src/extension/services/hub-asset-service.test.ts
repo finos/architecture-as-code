@@ -342,7 +342,7 @@ describe('HubAssetService', () => {
                 }],
             });
             // resolveControlId and getRequirementVersions for version pinning
-            (mockClient as any).resolveControlId = vi.fn().mockResolvedValue({ id: 10, domain: 'domain' });
+            (mockClient as any).resolveControlId = vi.fn().mockResolvedValue({ id: '10', domain: 'domain' });
             (mockClient as any).getRequirementVersions = vi.fn().mockResolvedValue(['v1', 'v2']);
 
             const namespaces = await service.refresh();

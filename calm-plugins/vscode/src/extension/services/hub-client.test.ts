@@ -264,7 +264,7 @@ describe('HubClient', () => {
     describe('getControlsForDomain', () => {
         it('returns control details and encodes the domain', async () => {
             const controls = [
-                { id: 1, name: 'micro-segmentation', description: 'd', title: 't' },
+                { id: '1', name: 'micro-segmentation', description: 'd', title: 't' },
             ];
             mockFetch.mockResolvedValueOnce(jsonResponse({ values: controls }));
 
