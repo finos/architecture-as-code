@@ -770,15 +770,15 @@ describe('CalmHubClient', () => {
         it('returns the control summaries for a domain', async () => {
             mock.onGet('/calm/domains/security/controls').reply(200, {
                 values: [
-                    { id: 19, name: 'rate-limit', description: 'rate limit is needed' },
-                    { id: 20, name: 'encryption' }
+                    { id: '19', name: 'rate-limit', description: 'rate limit is needed' },
+                    { id: '20', name: 'encryption' }
                 ]
             });
 
             const result = await client.listControls('security');
             expect(result).toEqual([
-                { id: 19, name: 'rate-limit', description: 'rate limit is needed' },
-                { id: 20, name: 'encryption' }
+                { id: '19', name: 'rate-limit', description: 'rate limit is needed' },
+                { id: '20', name: 'encryption' }
             ]);
         });
 
@@ -807,11 +807,11 @@ describe('CalmHubClient', () => {
     describe('listControlConfigurations', () => {
         it('returns the configuration summaries for a control', async () => {
             mock.onGet('/calm/domains/security/controls/access-control/configurations').reply(200, {
-                values: [{ id: 1, name: 'prod' }, { id: 2, name: 'dev' }]
+                values: [{ id: '1', name: 'prod' }, { id: '2', name: 'dev' }]
             });
 
             const result = await client.listControlConfigurations('security', 'access-control');
-            expect(result).toEqual([{ id: 1, name: 'prod' }, { id: 2, name: 'dev' }]);
+            expect(result).toEqual([{ id: '1', name: 'prod' }, { id: '2', name: 'dev' }]);
         });
 
         it('returns empty array when values is absent', async () => {

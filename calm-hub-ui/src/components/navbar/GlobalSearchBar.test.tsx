@@ -446,8 +446,8 @@ describe('GlobalSearchBar', () => {
             const platforms: GroupedSearchResults = {
                 ...emptyResults,
                 architectures: [
-                    { namespace: 'finos', id: 1, name: 'Payments platform', description: '' },
-                    { namespace: 'finos', id: 2, name: 'Trading platform', description: '' },
+                    { namespace: 'finos', id: '1', name: 'Payments platform', description: '' },
+                    { namespace: 'finos', id: '2', name: 'Trading platform', description: '' },
                 ],
             };
             const searchService = createMockSearchService(vi.fn().mockResolvedValue(platforms));

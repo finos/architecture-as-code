@@ -28,7 +28,7 @@ vi.mock('../../../components/navbar/ExplorerSearch.js', () => ({
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () { return ({
         fetchNamespaces: vi.fn().mockResolvedValue(['finos', 'traderx']),
-        fetchArchitectureSummaries: vi.fn().mockResolvedValue([{ id: 1, name: 'Arch One' }]),
+        fetchArchitectureSummaries: vi.fn().mockResolvedValue([{ id: '1', name: 'Arch One' }]),
         fetchPatternSummaries: vi.fn().mockResolvedValue([]),
         fetchFlowSummaries: vi.fn().mockResolvedValue([]),
         fetchStandardSummaries: vi.fn().mockResolvedValue([]),
@@ -45,7 +45,7 @@ vi.mock('../../../service/calm-service.js', () => ({
 vi.mock('../../../service/control-service.js', () => ({
     ControlService: vi.fn().mockImplementation(function () { return ({
         fetchDomains: vi.fn().mockResolvedValue(['security']),
-        fetchControlsForDomain: vi.fn().mockResolvedValue([{ id: 5, name: 'Encryption', description: 'Encrypt data' }]),
+        fetchControlsForDomain: vi.fn().mockResolvedValue([{ id: '5', name: 'Encryption', description: 'Encrypt data' }]),
     }); }),
 }));
 

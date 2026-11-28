@@ -63,8 +63,8 @@ describe('ControlService', () => {
     // ──────────────────────────────────────────────────
     describe('fetchControlsForDomain', () => {
         const expectedControls = [
-            { id: 1, name: 'Access Control', description: 'Controls access' },
-            { id: 2, name: 'Encryption', description: 'Data encryption standards' },
+            { id: '1', name: 'Access Control', description: 'Controls access' },
+            { id: '2', name: 'Encryption', description: 'Data encryption standards' },
         ];
 
         it('should call the correct endpoint and return controls', async () => {
@@ -184,9 +184,9 @@ describe('ControlService', () => {
     describe('fetchConfigurationsForControl', () => {
         it('should call the correct endpoint and return config details', async () => {
             const expected = [
-                { id: 10, name: 'config-a', title: 'Config A' },
-                { id: 20, name: 'config-b', title: null },
-                { id: 30 },
+                { id: '10', name: 'config-a', title: 'Config A' },
+                { id: '20', name: 'config-b', title: null },
+                { id: '30' },
             ];
             mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations`).reply(200, { values: expected });
 

@@ -182,8 +182,8 @@ describe('CalmService', () => {
     describe('fetchPatternSummaries', () => {
         it('should retrieve pattern summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 1, name: 'Pattern One', description: 'First' },
-                { id: 2, name: 'Pattern Two', description: 'Second' },
+                { id: '1', name: 'Pattern One', description: 'First' },
+                { id: '2', name: 'Pattern Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`).reply(200, {
                 values: expectedSummaries,
@@ -243,8 +243,8 @@ describe('CalmService', () => {
     describe('fetchFlowSummaries', () => {
         it('should retrieve flow summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 10, name: 'Flow One', description: 'First' },
-                { id: 20, name: 'Flow Two', description: 'Second' },
+                { id: '10', name: 'Flow One', description: 'First' },
+                { id: '20', name: 'Flow Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`).reply(200, {
                 values: expectedSummaries,
@@ -264,8 +264,8 @@ describe('CalmService', () => {
     describe('fetchArchitectureSummaries', () => {
         it('should retrieve architecture summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 5, name: 'Arch One', description: 'First' },
-                { id: 6, name: 'Arch Two', description: 'Second' },
+                { id: '5', name: 'Arch One', description: 'First' },
+                { id: '6', name: 'Arch Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${namespace}/architectures`).reply(200, {
                 values: expectedSummaries,
@@ -466,8 +466,8 @@ describe('CalmService', () => {
     describe('fetchStandardSummaries', () => {
         it('should retrieve standard summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 10, name: 'Standard One', description: 'First' },
-                { id: 20, name: 'Standard Two', description: 'Second' },
+                { id: '10', name: 'Standard One', description: 'First' },
+                { id: '20', name: 'Standard Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`).reply(200, {
                 values: expectedSummaries,

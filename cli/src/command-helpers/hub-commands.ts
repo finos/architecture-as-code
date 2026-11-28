@@ -796,7 +796,7 @@ export interface CreateDomainOptions {
  * @param result Creation result payload.
  * @param format Output format selector.
  */
-export function printIdCreateResult(result: { id: number; location: string }, format: OutputFormat): void {
+export function printIdCreateResult(result: { id: string; location: string }, format: OutputFormat): void {
     if (format === 'pretty') {
         printTableSuccess(
             [{ STATUS: 'Created', ID: result.id, LOCATION: result.location }],
