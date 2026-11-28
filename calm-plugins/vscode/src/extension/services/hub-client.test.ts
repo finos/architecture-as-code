@@ -434,5 +434,10 @@ describe('HubClient', () => {
             const err = new HubApiError(404, 'https://hub/calm/domains', 'bad');
             expect(describeHubError(err)).toBe('Hub request failed (404)');
         });
+
+        it('does not add resource-id guidance to a namespace listing 404', () => {
+            const err = new HubApiError(404, 'https://hub/api/calm/namespaces/unknown', 'bad');
+            expect(describeHubError(err)).toBe('Hub request failed (404)');
+        });
     });
 });

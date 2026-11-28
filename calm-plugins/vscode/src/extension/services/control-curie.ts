@@ -118,6 +118,20 @@ export function isControlRef(ref: string): boolean {
     );
 }
 
+/** Short stable digest of the raw identity, so `/` and `-` cannot collide. */
+function identityHash(parts: string[]): string {
+    let hash = 0x811c9dc5;
+    for (const part of parts) {
+        for (let i = 0; i < part.length; i += 1) {
+            hash ^= part.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193);
+        }
+        hash ^= 0x1f;
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 /**
  * Derive a deterministic CALM controls-map key from a control reference. Keys
  * must match `^[a-zA-Z0-9-]+$` (no slashes), so path segments are joined with a
@@ -134,7 +148,8 @@ export function makeControlMapKey(
     if (hub) {
         if (!identity?.hubId) return `${hub.domain}--${hub.controlName}`;
         const parts = [hub.domain, identity.hubId, identity.path ?? '', identity.variant ?? ''];
-        return parts.map((part) => part.replace(/[^a-zA-Z0-9-]/g, '-')).join('--');
+        const readable = parts.map((part) => part.replace(/[^a-zA-Z0-9-]/g, '-')).join('--');
+        return `${readable}--${identityHash(parts)}`;
     }
 
     // Local path — build the key from the full relative path to avoid collisions

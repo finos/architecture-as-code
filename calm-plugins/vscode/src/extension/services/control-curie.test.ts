@@ -149,4 +149,10 @@ describe('makeControlMapKey', () => {
         expect(prod).not.toBe(legacy);
         expect(prod).not.toBe(makeControlMapKey(ref));
     });
+
+    it('keeps folder paths distinct from hyphens in the identity', () => {
+        const ref = 'security:controls:seg';
+        expect(makeControlMapKey(ref, { hubId: 'seg', path: 'security/legacy' }))
+            .not.toBe(makeControlMapKey(ref, { hubId: 'seg', path: 'security-legacy' }));
+    });
 });

@@ -75,7 +75,8 @@ export interface AdrMeta {
     adr: AdrContent;
 }
 
-const RESOURCE_ID_ROUTE = /\/namespaces\/|\/controls\/|\/adrs\//;
+// Only id-bearing routes: a namespace listing or a bare namespace 404 is not an ambiguity.
+const RESOURCE_ID_ROUTE = /\/namespaces\/[^/]+\/[^/]+\/[^/]+|\/controls\/[^/]+|\/adrs\/[^/]+/;
 
 export function describeHubError(err: unknown): string {
     if (err instanceof HubApiError) {
