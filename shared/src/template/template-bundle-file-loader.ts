@@ -20,8 +20,8 @@ export class SelfProvidedTemplateLoader implements ITemplateBundleLoader {
         const templateName = path.basename(templatePath);
         const templateDir = path.dirname(templatePath);
 
-        const isDir = !path.extname(outputPath) || (
-            fs.existsSync(outputPath) && fs.statSync(outputPath).isDirectory()
+        const isDir = !path.extname(outputPath) || outputPath.endsWith('/') || outputPath.endsWith('\\') || (
+            fs.existsSync(outputPath) && fs.statSync(outputPath)?.isDirectory() === true
         );
 
         const outputFile = isDir
