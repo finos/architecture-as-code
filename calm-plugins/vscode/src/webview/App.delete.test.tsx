@@ -491,3 +491,60 @@ describe('App: edits on a canvas with copies', () => {
         expect(saves()).toHaveLength(2);
     });
 });
+
+const { useCanvasStore } = await import('./stores/canvas-store');
+
+describe('App: keyboard shortcuts', () => {
+    const nested = { nodes: [node('ns'), node('svc')], relationships: [deployedIn('r1', 'ns', ['svc'])] };
+    const selectSvc = () => act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === 'svc')!));
+    const svcParent = () => flow.nodes.find((n) => n.id === 'svc')?.parentId;
+    const press = (key: string, shiftKey = false, target: EventTarget = window) => {
+        const event = new KeyboardEvent('keydown', { key, ctrlKey: true, shiftKey, bubbles: true, cancelable: true });
+        act(() => target.dispatchEvent(event));
+        act(() => vi.runAllTimers());
+        return event;
+    };
+    // svc is selected and nested, with an unparent waiting to be redone
+    const openWithHistory = () => {
+        open(nested);
+        selectSvc();
+        press('U', true);
+        press('z');
+        selectSvc();
+        posted.length = 0;
+    };
+    const expectIgnored = (target?: EventTarget) => {
+        for (const [key, shift] of [['z', false], ['y', false], ['Z', true], ['U', true]] as const) {
+            expect(press(key, shift, target).defaultPrevented).toBe(false);
+        }
+        expect(saves()).toHaveLength(0);
+        expect(svcParent()).toBe('ns');
+    };
+
+    afterEach(() => useCanvasStore.getState().setReadonlyMode(false));
+
+    it('unparents the selected node on Ctrl+Shift+U with uppercase U', () => {
+        open(nested);
+        selectSvc();
+
+        expect(press('U', true).defaultPrevented).toBe(true);
+        expect(saves()).toHaveLength(1);
+        expect(svcParent()).toBeUndefined();
+    });
+
+    it('ignores undo, redo and unparent in readonly mode', () => {
+        openWithHistory();
+        act(() => useCanvasStore.getState().setReadonlyMode(true));
+
+        expectIgnored();
+    });
+
+    it('leaves undo, redo and unparent to a focused input or textarea', () => {
+        openWithHistory();
+        for (const tag of ['input', 'textarea']) {
+            const el = document.body.appendChild(document.createElement(tag));
+            expectIgnored(el);
+            el.remove();
+        }
+    });
+});
