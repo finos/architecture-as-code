@@ -197,7 +197,7 @@ export class TemplateProcessor {
 
     private isExistingDirectory(targetPath: string): boolean {
         try {
-            return fs.existsSync(targetPath) && fs.statSync(targetPath)?.isDirectory() === true;
+            return fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory();
         } catch {
             return false;
         }
@@ -205,26 +205,15 @@ export class TemplateProcessor {
 
     private tryRealPath(targetPath: string): string | null {
         try {
-            if (typeof fs.realpathSync === 'function') {
-                const real = fs.realpathSync(targetPath);
-                if (typeof real === 'string' && real.length > 0) {
-                    return real;
-                }
-            }
+            return fs.realpathSync(targetPath);
         } catch {
-            // Fall back to lexical resolution when path does not exist or cannot be resolved.
+            return null;
         }
-        return null;
     }
 
     private normalizeResolvedPath(targetPath: string): string {
         const resolved = path.resolve(targetPath);
-        const root = path.parse(resolved).root;
-        let normalized = resolved;
-        while (normalized.length > root.length && (normalized.endsWith(path.sep) || normalized.endsWith('/'))) {
-            normalized = normalized.slice(0, -1);
-        }
-        return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+        return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
     }
 
     private isNormalizedSameOrAncestor(normalizedDir: string, normalizedTarget: string): boolean {

@@ -104,6 +104,8 @@ describe('TemplateProcessor', () => {
             return !filePath.includes('missing');
         });
         (fs.readdirSync as Mock).mockReturnValue([]);
+        (fs.statSync as Mock).mockReturnValue({ isDirectory: () => false });
+        (fs.realpathSync as Mock).mockImplementation((targetPath: string) => path.resolve(targetPath));
         (fs.readFileSync as Mock).mockImplementation(function (filePath: string) {
             if (filePath.includes('simple-nodes.json')) return '{"some": "data"}';
             if (filePath.includes('./input')) return '{"test": "data"}';
