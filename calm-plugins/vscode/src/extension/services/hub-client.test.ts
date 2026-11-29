@@ -343,6 +343,15 @@ describe('HubClient', () => {
                 .rejects.toThrow('not found');
         });
 
+        it('does not match the only control when its tags differ', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({
+                values: [{ id: 'team/seg', name: 'seg', description: '', tags: { path: 'team' } }],
+            }));
+            mockFetch.mockResolvedValueOnce(jsonResponse({ values: [] }));
+            await expect(client.resolveControlId('security', 'seg', { path: 'other' }))
+                .rejects.toThrow('not found');
+        });
+
         it('falls back to searching other domains when primary domain 404s', async () => {
             mockFetch.mockResolvedValueOnce(jsonResponse({}, 404));
             mockFetch.mockResolvedValueOnce(jsonResponse({ values: ['platform', 'network'] }));

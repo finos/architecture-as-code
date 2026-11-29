@@ -215,9 +215,9 @@ export class HubClient {
         const pick = (controls: ControlDetail[]): ControlDetail | undefined => {
             const matches = controls.filter((c) => c.name === controlName);
             if (matches.length === 0) return undefined;
-            if (matches.length === 1) return matches[0];
-            // A set tag must match exactly; an unset tag prefers the file with no
-            // value for it. Anything else is ambiguous, as it is on the Hub.
+            // A set tag must match exactly, even when there is only one candidate;
+            // an unset tag prefers the file with no value for it. Anything else is
+            // ambiguous, as it is on the Hub.
             const matching = matches.filter(
                 (c) =>
                     (tags?.path === undefined || (c.tags?.path ?? '') === tags.path) &&
