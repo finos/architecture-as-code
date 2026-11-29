@@ -200,5 +200,33 @@ describe('MermaidBrowserRenderer', () => {
 
             await renderer.dispose();
         });
+
+        it('normalizes rootDir with mixed or unnormalized path separators while still blocking traversal', async () => {
+            const page = createMockPage();
+            const { browser } = createMockBrowser(page);
+            const renderer = new MermaidBrowserRenderer({ browser, format: 'svg', logger });
+            const rendererInternals = renderer as unknown as { mermaidDist: string };
+            rendererInternals.mermaidDist = rendererInternals.mermaidDist.replace(/\\/g, '/') + '/.';
+            await renderer.start();
+
+            const baseUrl = page.goto.mock.calls[0][0] as string;
+
+            const mermaidRes = await fetch(`${baseUrl}mermaid/mermaid.esm.min.mjs`);
+            expect(mermaidRes.status).toBe(200);
+
+            const port = new URL(baseUrl).port;
+            const traversalStatus = await new Promise<number>((resolve, reject) => {
+                http.get(
+                    { host: '127.0.0.1', port, path: '/mermaid/%2e%2e%2f%2e%2e%2f%2e%2e%2fpackage.json' },
+                    (res) => {
+                        resolve(res.statusCode ?? 0);
+                        res.resume();
+                    }
+                ).on('error', reject);
+            });
+            expect(traversalStatus).toBe(403);
+
+            await renderer.dispose();
+        });
     });
 });
