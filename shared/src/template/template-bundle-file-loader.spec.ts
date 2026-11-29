@@ -192,6 +192,13 @@ describe('SelfProvidedTemplateLoader', () => {
         const loader = new SelfProvidedTemplateLoader(templatePath, '/mock/output/');
         expect(loader.getConfig().templates[0].output).toBe('output.md');
     });
+
+    it('should default output file to "output.md" for a dotted directory path with a trailing slash', () => {
+        (fs.existsSync as Mock).mockReturnValue(false);
+
+        const loader = new SelfProvidedTemplateLoader(templatePath, '/mock/docs-v1.2/');
+        expect(loader.getConfig().templates[0].output).toBe('output.md');
+    });
 });
 
 describe('SelfProvidedTemplateLoaderFrontmatter', () => {
