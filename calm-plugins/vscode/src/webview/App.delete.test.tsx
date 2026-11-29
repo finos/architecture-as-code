@@ -356,6 +356,30 @@ describe('App: edits on a canvas with copies', () => {
         expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
     });
 
+    it('drops the exact same-stem Hub standard named by the drag payload', () => {
+        open({ nodes: [node('svc')], relationships: [] });
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [
+                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
+                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
+            ] },
+        })));
+        const data: Record<string, string> = {
+            'application/standard-node-id': 'api',
+            'application/standard-node-identity': JSON.stringify({ hubId: 'standards/team/api', path: 'standards/team' }),
+            'application/standard-node-behaviour': 'create-node',
+        };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        const created = flow.nodes[flow.nodes.length - 1];
+        expect(created.data['definition-id']).toBe('finos:standards:api@sha2');
+        expect(Object.keys(created.data.controls ?? {})).toEqual(['two']);
+        const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
+        expect(resolve.hubId).toBe('standards/team/api');
+        expect(resolve.path).toBe('standards/team');
+    });
+
     it('resolves a definition once per node and applies it to every drawing', () => {
         const withDefinition = {
             ...sharedNamespace,

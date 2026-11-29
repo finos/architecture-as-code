@@ -566,5 +566,53 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             expect(cacheGet.mock.calls[0][3]).toBe('aws/prod/gw~aws/prod~');
             expect(cachePut.mock.calls[0][3]).toBe('aws/prod/gw~aws/prod~');
         });
+
+        async function sameStemClient(): Promise<HubClient> {
+            const client = hubClientFixture();
+            (client.getResources as ReturnType<typeof vi.fn>).mockImplementation((_ns: string, type: string) =>
+                Promise.resolve(type === 'standards'
+                    ? [
+                        { uniqueId: 'api', name: 'Api', id: 'standards/api', tags: { path: 'standards' } },
+                        { uniqueId: 'api', name: 'Api', id: 'standards/team/api', tags: { path: 'standards/team' } },
+                    ]
+                    : [])
+            );
+            (client.getVersions as ReturnType<typeof vi.fn>).mockImplementation(
+                (_ns: string, _type: string, id: string) =>
+                    Promise.resolve([id === 'standards/team/api' ? 'sha2' : 'sha1'])
+            );
+            await panel.setHubConnection(client);
+            return client;
+        }
+
+        it('reads the same-stem standard identified by the drag payload', async () => {
+            const client = await sameStemClient();
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1',
+                curie: 'finos:standards:api@sha2',
+                hubId: 'standards/team/api', path: 'standards/team',
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
+                'finos', 'standards', 'standards/team/api', 'sha2', { path: 'standards/team' }
+            );
+        });
+
+        it('resolves a reopened CURIE by its version when stems collide', async () => {
+            const client = await sameStemClient();
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2',
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
+                'finos', 'standards', 'standards/team/api', 'sha2', { path: 'standards/team' }
+            );
+        });
     });
 });

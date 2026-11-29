@@ -1,0 +1,44 @@
+import type { StandardIdentity } from '../types/messages';
+import type { StandardNodeDef } from './workspace-asset-service';
+
+/** Tagged Hub standards need an identity; local and untagged resources keep the bare stem. */
+export function standardIdentity(
+    node: Pick<StandardNodeDef, 'namespace' | 'hubId' | 'tags'>
+): StandardIdentity | undefined {
+    if (!node.namespace || !node.hubId || (!node.tags?.path && !node.tags?.variant)) return undefined;
+    return { hubId: node.hubId, path: node.tags.path, variant: node.tags.variant };
+}
+
+/** React key that keeps same-stem standards in different folders apart. */
+export function standardKey(
+    node: Pick<StandardNodeDef, 'namespace' | 'id' | 'hubId' | 'tags'>
+): string {
+    const identity = standardIdentity(node);
+    return [node.namespace ?? '', node.id, identity?.hubId ?? '', identity?.path ?? '', identity?.variant ?? ''].join('~');
+}
+
+/** Pick the standard a drag or a versioned CURIE refers to when stems collide. */
+export function findStandardNode(
+    nodes: readonly StandardNodeDef[],
+    id: string,
+    identity?: StandardIdentity,
+    version?: string
+): StandardNodeDef | undefined {
+    const candidates = nodes.filter((n) => n.id === id);
+    if (candidates.length < 2) return candidates[0];
+
+    if (identity?.hubId) {
+        const exact = candidates.find((n) =>
+            n.hubId === identity.hubId
+            && (n.tags?.path ?? '') === (identity.path ?? '')
+            && (n.tags?.variant ?? '') === (identity.variant ?? ''));
+        if (exact) return exact;
+    }
+
+    if (version) {
+        const byVersion = candidates.find((n) => n.sha === version);
+        if (byVersion) return byVersion;
+    }
+
+    return candidates[0];
+}

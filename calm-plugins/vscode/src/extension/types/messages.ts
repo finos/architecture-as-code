@@ -10,6 +10,13 @@ export interface ControlIdentity {
     variant?: string;
 }
 
+/** Identity of a Hub-sourced standard, carried from the palette to the extension host. */
+export interface StandardIdentity {
+    hubId?: string;
+    path?: string;
+    variant?: string;
+}
+
 export type ExtToWebviewMessage =
     | {
           type: 'modelUpdated';
@@ -61,7 +68,14 @@ export type WebviewToExtMessage =
     | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }
     | { type: 'saveStandardNode'; filename: string; content: string }
     | { type: 'exportDiagram'; format: 'svg' | 'png'; data: string }
-    | { type: 'resolveDefinitionId'; nodeId: string; curie: string }
+    | {
+          type: 'resolveDefinitionId';
+          nodeId: string;
+          curie: string;
+          hubId?: string;
+          path?: string;
+          variant?: string;
+      }
     | { type: 'requestImportSvg' }
     | { type: 'requestControlBrowse'; requestId: string }
     | { type: 'requestControlsForDomain'; requestId: string; domain: string }

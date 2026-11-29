@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { findStandardNode, standardIdentity, standardKey } from './standard-identity';
+import type { StandardNodeDef } from './workspace-asset-service';
+
+const tagged = (overrides: Partial<StandardNodeDef> = {}): StandardNodeDef => ({
+    id: 'api',
+    name: 'Api',
+    behaviour: 'create-node',
+    controls: {},
+    nodeType: 'service',
+    namespace: 'finos',
+    hubId: 'standards/api',
+    tags: { path: 'standards' },
+    sha: 'sha1',
+    ...overrides,
+});
+
+describe('standardIdentity', () => {
+    it('carries hubId and tags only for tagged Hub standards', () => {
+        expect(standardIdentity(tagged({ tags: { path: 'standards/team', variant: 'dev' } })))
+            .toEqual({ hubId: 'standards/api', path: 'standards/team', variant: 'dev' });
+    });
+
+    it('returns undefined for local and untagged Hub standards', () => {
+        expect(standardIdentity(tagged({ namespace: undefined, hubId: undefined, tags: undefined }))).toBeUndefined();
+        expect(standardIdentity(tagged({ tags: undefined }))).toBeUndefined();
+    });
+});
+
+describe('standardKey', () => {
+    it('keeps same-stem standards apart by path and variant', () => {
+        const first = tagged();
+        const otherPath = tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' } });
+        const otherVariant = tagged({ hubId: 'standards/api.dev', tags: { path: 'standards', variant: 'dev' } });
+
+        expect(new Set([standardKey(first), standardKey(otherPath), standardKey(otherVariant)]).size).toBe(3);
+    });
+});
+
+describe('findStandardNode', () => {
+    it('uses the carried identity when stems collide', () => {
+        const candidates = [tagged(), tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha2' })];
+        const match = findStandardNode(candidates, 'api', { hubId: 'standards/team/api', path: 'standards/team' });
+        expect(match?.sha).toBe('sha2');
+    });
+
+    it('uses the CURIE version when a reopened document carries no identity', () => {
+        const candidates = [tagged(), tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha2' })];
+        expect(findStandardNode(candidates, 'api', undefined, 'sha2')?.hubId).toBe('standards/team/api');
+    });
+
+    it('keeps the first match when neither identity nor version is available', () => {
+        const candidates = [tagged(), tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha2' })];
+        expect(findStandardNode(candidates, 'api')?.hubId).toBe('standards/api');
+    });
+
+    it('finds a local standard by id', () => {
+        const local = tagged({ namespace: undefined, hubId: undefined, tags: undefined, sha: undefined });
+        expect(findStandardNode([local], 'api')).toBe(local);
+    });
+});

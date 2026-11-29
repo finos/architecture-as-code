@@ -70,8 +70,9 @@ import {
     needsEnrichment,
 } from './panels/control-metadata';
 import { isControlRef, isLocalControlPath, makeControlMapKey, parseControlCurie } from '../extension/services/control-curie';
+import { findStandardNode } from '../extension/services/standard-identity';
 import type { ParsedRequirement } from '../extension/services/requirement-parser';
-import type { ControlIdentity } from '../extension/types/messages';
+import type { ControlIdentity, StandardIdentity } from '../extension/types/messages';
 import { ToolbarMenu } from './panels/ToolbarMenu';
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
@@ -603,6 +604,11 @@ function CanvasApp() {
         if (store.readonlyMode) return;
 
         const standardNodeId = e.dataTransfer.getData('application/standard-node-id');
+        const rawIdentity = e.dataTransfer.getData('application/standard-node-identity');
+        let identity: StandardIdentity | undefined;
+        if (rawIdentity) {
+            try { identity = JSON.parse(rawIdentity) as StandardIdentity; } catch { /* ignore malformed drag data */ }
+        }
         const behaviour = e.dataTransfer.getData('application/standard-node-behaviour');
         const nodeType = e.dataTransfer.getData('application/calm-node-type');
         const nodeLabel = e.dataTransfer.getData('application/calm-node-label');
@@ -612,7 +618,7 @@ function CanvasApp() {
 
         if (standardNodeId && behaviour) {
             // Standard node / standard drop
-            const standardNode = (store.standardNodes as any[]).find((n: any) => n.id === standardNodeId);
+            const standardNode = findStandardNode(store.standardNodes as any[], standardNodeId, identity) as any;
             if (!standardNode) return;
             const isHubSourced = !!standardNode.namespace;
             const controlsCopy = JSON.parse(JSON.stringify(standardNode.controls ?? {})) as Record<string, unknown>;
@@ -669,7 +675,12 @@ function CanvasApp() {
             setNodes((nds) => [...nds, newNode]);
             // Request resolution for Hub-sourced blocks so the webview can render controls
             if (isHubSourced) {
-                postMessage({ type: 'resolveDefinitionId', nodeId: id, curie: newNode.data['definition-id'] as string });
+                postMessage({
+                    type: 'resolveDefinitionId',
+                    nodeId: id,
+                    curie: newNode.data['definition-id'] as string,
+                    ...(identity ?? {}),
+                });
             }
             setTimeout(() => emitChange(true), 0);
             setTimeout(() => enrichNodeControls(reactFlowInstance.getNodes(), loadGeneration.current), 0);
