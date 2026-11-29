@@ -384,6 +384,29 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.path).toBe('standards/team');
     });
 
+    it('drops the untagged standard when the drag carries no identity', () => {
+        open({ nodes: [node('svc')], relationships: [] });
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [
+                { id: 'api', name: 'Api Dev', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
+                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
+            ] },
+        })));
+        const data: Record<string, string> = {
+            'application/standard-node-id': 'api',
+            'application/standard-node-behaviour': 'create-node',
+        };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        const created = flow.nodes[flow.nodes.length - 1];
+        expect(created.data['definition-id']).toBe('finos:standards:api@plain-sha');
+        expect(Object.keys(created.data.controls ?? {})).toEqual(['plain']);
+        const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
+        expect(resolve.hubId).toBeUndefined();
+        expect(resolve.variant).toBeUndefined();
+    });
+
     it('resolves a definition once per node and applies it to every drawing', () => {
         const withDefinition = {
             ...sharedNamespace,

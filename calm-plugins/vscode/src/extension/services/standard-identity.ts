@@ -53,11 +53,16 @@ export function findStandardNode(
     }
 
     if (version) {
-        const byVersion = candidates.find((n) =>
+        const byVersion = candidates.filter((n) =>
             n.versions ? n.versions.includes(version) : n.sha === version
         );
-        if (byVersion) return byVersion;
+        if (byVersion.length > 0) return byVersion.find(untagged) ?? byVersion[0];
     }
 
-    return candidates[0];
+    return candidates.find(untagged) ?? candidates[0];
+}
+
+/** A missing tag means the unqualified file, as it does on the Hub. */
+function untagged(node: StandardNodeDef): boolean {
+    return !node.tags?.path && !node.tags?.variant;
 }

@@ -83,6 +83,24 @@ describe('findStandardNode', () => {
         expect(findStandardNode(candidates, 'api')?.hubId).toBe('standards/api');
     });
 
+    it('prefers the untagged standard when no identity is available', () => {
+        const dev = tagged({ tags: { variant: 'dev' } });
+        const plain = tagged({ hubId: 'standards/api-plain', tags: undefined });
+        expect(findStandardNode([dev, plain], 'api')).toBe(plain);
+    });
+
+    it('prefers the untagged standard among version matches', () => {
+        const dev = tagged({ tags: { variant: 'dev' }, versions: ['shared'] });
+        const plain = tagged({ hubId: 'standards/api-plain', tags: undefined, versions: ['shared'] });
+        expect(findStandardNode([dev, plain], 'api', undefined, 'shared')).toBe(plain);
+    });
+
+    it('keeps an exact identity match over the untagged default', () => {
+        const dev = tagged({ tags: { variant: 'dev' } });
+        const plain = tagged({ hubId: 'standards/api-plain', tags: undefined });
+        expect(findStandardNode([dev, plain], 'api', { hubId: dev.hubId, variant: 'dev' })).toBe(dev);
+    });
+
     it('finds a local standard by id', () => {
         const local = tagged({ namespace: undefined, hubId: undefined, tags: undefined, sha: undefined });
         expect(findStandardNode([local], 'api')).toBe(local);

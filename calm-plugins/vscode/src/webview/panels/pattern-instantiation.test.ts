@@ -253,6 +253,34 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
         });
 
+        it('prefers the untagged standard when a bare id is shared', () => {
+            const dev = { ...hubStdNode, tags: { variant: 'dev' }, sha: 'dev-sha', controls: { 'Dev Control': { description: 'dev', requirements: [] } } };
+            const plain = { ...hubStdNode, tags: undefined };
+
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
+                [dev, plain],
+            );
+
+            expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
+            expect(arch.nodes[0].controls).not.toHaveProperty('Dev Control');
+            expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
+        });
+
+        it('prefers the untagged standard when a CURIE is shared', () => {
+            const dev = { ...hubStdNode, tags: { variant: 'dev' }, sha: 'dev-sha', controls: { 'Dev Control': { description: 'dev', requirements: [] } } };
+            const plain = { ...hubStdNode, tags: undefined };
+            const otherNamespace = { ...hubStdNode, namespace: 'TeamB', tags: undefined };
+
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service')] } } },
+                [dev, plain, otherNamespace],
+            );
+
+            expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
+            expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
+        });
+
         it('does not match a CURIE from a different namespace', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'TeamB:standards:service')] } } },
