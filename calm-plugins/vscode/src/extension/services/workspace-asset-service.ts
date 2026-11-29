@@ -13,6 +13,8 @@ export interface StandardNodeDef {
     namespace?: string;
     /** Latest version string — present when this node was fetched from a remote CalmHub. */
     sha?: string;
+    /** All versions reported by the Hub, so a saved CURIE can still identify its resource. */
+    versions?: string[];
     /** Hub string resource ID, used for version and definition API calls. */
     hubId?: string;
     /** Folder path and variant that disambiguate same-named GitHub resources. */

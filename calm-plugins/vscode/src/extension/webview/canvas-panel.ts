@@ -5,10 +5,11 @@ import { getWebviewHtml } from './html-provider';
 import { SyncCoordinator } from '../services/sync-coordinator';
 import { WorkspaceAssetService } from '../services/workspace-asset-service';
 import { DiagramExportService } from '../services/diagram-export-service';
-import { HubClient, describeHubError, tagsFromIdentity } from '../services/hub-client';
+import { HubClient, describeHubError, tagsFromIdentity, type Tags } from '../services/hub-client';
 import { HubAssetService, type HubNamespace } from '../services/hub-asset-service';
 import { ControlAssetService, LOCAL_DOMAIN } from '../services/control-asset-service';
 import { resolveSelectedNamespaces } from '../services/namespace-selection';
+import { findStandardNode } from '../services/standard-identity';
 import { ShaCacheService } from '../services/sha-cache-service';
 import { SvgImportService } from '../services/svg-import';
 import {
@@ -25,6 +26,7 @@ import { resolveLocalPath, resolveSafeWritePath } from '../services/path-resolve
 import { buildArchitecturePattern } from '../services/pattern-export';
 import type {
     ExtToWebviewMessage,
+    StandardIdentity,
     WebviewToExtMessage,
 } from '../types/messages';
 
@@ -346,7 +348,11 @@ export class CanvasPanel {
                 void this.handleOpenControlInHub(message.ref, message);
                 break;
             case 'resolveDefinitionId':
-                void this.handleResolveDefinitionId(message.nodeId, message.curie);
+                void this.handleResolveDefinitionId(message.nodeId, message.curie, {
+                    hubId: message.hubId,
+                    path: message.path,
+                    variant: message.variant,
+                });
                 break;
         }
     }
@@ -1012,7 +1018,11 @@ export class CanvasPanel {
         }
     }
 
-    private async handleResolveDefinitionId(nodeId: string, curie: string): Promise<void> {
+    private async handleResolveDefinitionId(
+        nodeId: string,
+        curie: string,
+        identity?: StandardIdentity
+    ): Promise<void> {
         const client = this.hubClient;
         if (!client) {
             this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: 'Hub not connected' });
@@ -1035,11 +1045,14 @@ export class CanvasPanel {
             }
             const [namespace, , resourceName] = segments;
 
-            const match = this.hubAssetService
-                ?.getNamespaces().find(n => n.name === namespace)
-                ?.standardNodes.find(sn => sn.id === resourceName);
-            const resourceId = match?.hubId ?? resourceName;
-            const tags = match?.tags;
+            const match = findStandardNode(
+                this.hubAssetService?.getNamespaces().find(n => n.name === namespace)?.standardNodes ?? [],
+                resourceName,
+                identity,
+                version
+            );
+            const resourceId = identity?.hubId ?? match?.hubId ?? resourceName;
+            const tags = tagsFromIdentity(identity) ?? match?.tags;
             const slug = cacheSlug(resourceId, tags);
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.

@@ -59,6 +59,7 @@ describe('HubAssetService', () => {
                     behaviour: 'create-node',
                     namespace: 'finos',
                     sha: 'sha-latest',
+                    versions: ['sha-1', 'sha-2', 'sha-latest'],
                     nodeType: 'service',
                 })
             );

@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Node, Edge, NodeChange, EdgeChange } from 'reactflow';
+import { STANDARD_IDENTITY_METADATA_KEY } from '../extension/services/standard-identity';
 
 // The canvas is drawn by ReactFlow, which needs a real layout. Capture its props instead,
 // and play the callbacks in the order ReactFlow calls them.
@@ -356,10 +357,64 @@ describe('App: edits on a canvas with copies', () => {
         expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
     });
 
+    it('drops the exact same-stem Hub standard named by the drag payload', () => {
+        open({ nodes: [node('svc')], relationships: [] });
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [
+                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
+                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
+            ] },
+        })));
+        const data: Record<string, string> = {
+            'application/standard-node-id': 'api',
+            'application/standard-node-identity': JSON.stringify({ hubId: 'standards/team/api', path: 'standards/team' }),
+            'application/standard-node-behaviour': 'create-node',
+        };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        const created = flow.nodes[flow.nodes.length - 1];
+        expect(created.data['definition-id']).toBe('finos:standards:api@sha2');
+        expect(Object.keys(created.data.controls ?? {})).toEqual(['two']);
+        expect(created.data.metadata[STANDARD_IDENTITY_METADATA_KEY]).toEqual({ hubId: 'standards/team/api', path: 'standards/team' });
+        const savedNode = lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === created.data.calmId);
+        expect(savedNode.metadata[STANDARD_IDENTITY_METADATA_KEY]).toEqual({ hubId: 'standards/team/api', path: 'standards/team' });
+        const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
+        expect(resolve.hubId).toBe('standards/team/api');
+        expect(resolve.path).toBe('standards/team');
+    });
+
+    it('drops the untagged standard when the drag carries no identity', () => {
+        open({ nodes: [node('svc')], relationships: [] });
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [
+                { id: 'api', name: 'Api Dev', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
+                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
+            ] },
+        })));
+        const data: Record<string, string> = {
+            'application/standard-node-id': 'api',
+            'application/standard-node-behaviour': 'create-node',
+        };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        const created = flow.nodes[flow.nodes.length - 1];
+        expect(created.data['definition-id']).toBe('finos:standards:api@plain-sha');
+        expect(Object.keys(created.data.controls ?? {})).toEqual(['plain']);
+        const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
+        expect(resolve.hubId).toBeUndefined();
+        expect(resolve.variant).toBeUndefined();
+    });
+
     it('resolves a definition once per node and applies it to every drawing', () => {
         const withDefinition = {
             ...sharedNamespace,
-            nodes: sharedNamespace.nodes.map((n) => (n['unique-id'] === 'svc' ? { ...n, 'definition-id': 'finos:standard-nodes:svc@1' } : n)),
+            nodes: sharedNamespace.nodes.map((n) => (n['unique-id'] === 'svc' ? {
+                ...n,
+                'definition-id': 'finos:standard-nodes:svc@1',
+                metadata: { [STANDARD_IDENTITY_METADATA_KEY]: { hubId: 'svc', path: 'standards/team' } },
+            } : n)),
         };
         open(withDefinition);
         expect(posted.filter((m) => m.type === 'resolveDefinitionId')).toHaveLength(0);
@@ -374,6 +429,9 @@ describe('App: edits on a canvas with copies', () => {
             root.render(<App />);
         });
         expect(posted.filter((m) => m.type === 'resolveDefinitionId')).toHaveLength(1);
+        const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
+        expect(resolve.hubId).toBe('svc');
+        expect(resolve.path).toBe('standards/team');
 
         const controls = { 'rate-limit': { description: 'Limit', requirements: [{ 'requirement-url': 'x' }] } };
         act(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'definitionResolved', nodeId: 'svc', controls } })));
