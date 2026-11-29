@@ -1,6 +1,23 @@
 import type { StandardIdentity } from '../types/messages';
 import type { StandardNodeDef } from './workspace-asset-service';
 
+/** Internal node metadata key that carries Hub identity across save and reopen. */
+export const STANDARD_IDENTITY_METADATA_KEY = 'hub-identity';
+
+/** Read the persisted identity from a parsed node's canvas data. */
+export function persistedStandardIdentity(
+    data: Record<string, unknown>
+): StandardIdentity | undefined {
+    const metadata = data.metadata as Record<string, unknown> | undefined;
+    const raw = metadata?.[STANDARD_IDENTITY_METADATA_KEY] as Partial<StandardIdentity> | undefined;
+    if (!raw || typeof raw !== 'object' || typeof raw.hubId !== 'string') return undefined;
+    return {
+        hubId: raw.hubId,
+        ...(typeof raw.path === 'string' ? { path: raw.path } : {}),
+        ...(typeof raw.variant === 'string' ? { variant: raw.variant } : {}),
+    };
+}
+
 /** Tagged Hub standards need an identity; local and untagged resources keep the bare stem. */
 export function standardIdentity(
     node: Pick<StandardNodeDef, 'namespace' | 'hubId' | 'tags'>

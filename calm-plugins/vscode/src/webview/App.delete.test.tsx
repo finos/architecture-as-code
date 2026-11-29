@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Node, Edge, NodeChange, EdgeChange } from 'reactflow';
+import { STANDARD_IDENTITY_METADATA_KEY } from '../extension/services/standard-identity';
 
 // The canvas is drawn by ReactFlow, which needs a real layout. Capture its props instead,
 // and play the callbacks in the order ReactFlow calls them.
@@ -375,6 +376,9 @@ describe('App: edits on a canvas with copies', () => {
         const created = flow.nodes[flow.nodes.length - 1];
         expect(created.data['definition-id']).toBe('finos:standards:api@sha2');
         expect(Object.keys(created.data.controls ?? {})).toEqual(['two']);
+        expect(created.data.metadata[STANDARD_IDENTITY_METADATA_KEY]).toEqual({ hubId: 'standards/team/api', path: 'standards/team' });
+        const savedNode = lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === created.data.calmId);
+        expect(savedNode.metadata[STANDARD_IDENTITY_METADATA_KEY]).toEqual({ hubId: 'standards/team/api', path: 'standards/team' });
         const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
         expect(resolve.hubId).toBe('standards/team/api');
         expect(resolve.path).toBe('standards/team');
@@ -383,7 +387,11 @@ describe('App: edits on a canvas with copies', () => {
     it('resolves a definition once per node and applies it to every drawing', () => {
         const withDefinition = {
             ...sharedNamespace,
-            nodes: sharedNamespace.nodes.map((n) => (n['unique-id'] === 'svc' ? { ...n, 'definition-id': 'finos:standard-nodes:svc@1' } : n)),
+            nodes: sharedNamespace.nodes.map((n) => (n['unique-id'] === 'svc' ? {
+                ...n,
+                'definition-id': 'finos:standard-nodes:svc@1',
+                metadata: { [STANDARD_IDENTITY_METADATA_KEY]: { hubId: 'svc', path: 'standards/team' } },
+            } : n)),
         };
         open(withDefinition);
         expect(posted.filter((m) => m.type === 'resolveDefinitionId')).toHaveLength(0);
@@ -398,6 +406,9 @@ describe('App: edits on a canvas with copies', () => {
             root.render(<App />);
         });
         expect(posted.filter((m) => m.type === 'resolveDefinitionId')).toHaveLength(1);
+        const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
+        expect(resolve.hubId).toBe('svc');
+        expect(resolve.path).toBe('standards/team');
 
         const controls = { 'rate-limit': { description: 'Limit', requirements: [{ 'requirement-url': 'x' }] } };
         act(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'definitionResolved', nodeId: 'svc', controls } })));

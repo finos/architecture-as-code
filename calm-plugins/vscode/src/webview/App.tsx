@@ -70,7 +70,11 @@ import {
     needsEnrichment,
 } from './panels/control-metadata';
 import { isControlRef, isLocalControlPath, makeControlMapKey, parseControlCurie } from '../extension/services/control-curie';
-import { findStandardNode } from '../extension/services/standard-identity';
+import {
+    findStandardNode,
+    persistedStandardIdentity,
+    STANDARD_IDENTITY_METADATA_KEY,
+} from '../extension/services/standard-identity';
 import type { ParsedRequirement } from '../extension/services/requirement-parser';
 import type { ControlIdentity, StandardIdentity } from '../extension/types/messages';
 import { ToolbarMenu } from './panels/ToolbarMenu';
@@ -282,9 +286,15 @@ function CanvasApp() {
             // the result is applied to every drawing of it
             const originals = originalsOf(layoutedNodes);
             for (const node of originals) {
-                const defId = (node.data as Record<string, unknown>)?.['definition-id'] as string | undefined;
+                const data = node.data as Record<string, unknown>;
+                const defId = data['definition-id'] as string | undefined;
                 if (defId) {
-                    postMessage({ type: 'resolveDefinitionId', nodeId: node.id, curie: defId });
+                    postMessage({
+                        type: 'resolveDefinitionId',
+                        nodeId: node.id,
+                        curie: defId,
+                        ...(persistedStandardIdentity(data) ?? {}),
+                    });
                 }
             }
             // Enrich controls with resolved requirement metadata (covers initial
@@ -669,6 +679,12 @@ function CanvasApp() {
                     description: standardNode.description ?? '',
                     interfaces: [],
                     controls: controlsCopy,
+                    ...(identity ? {
+                        metadata: {
+                            ...((standardNode.metadata as Record<string, unknown>) ?? {}),
+                            [STANDARD_IDENTITY_METADATA_KEY]: identity,
+                        },
+                    } : {}),
                     ...(isHubSourced && hasCustomId && standardNode.sha ? { 'definition-id': `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}` } : {}),
                 },
             };

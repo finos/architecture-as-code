@@ -641,5 +641,30 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
                 'finos', 'standards', 'api', 'sha2', { path: 'standards/team' }
             );
         });
+
+        it('uses carried identity when same-stem resources share a version', async () => {
+            const client = hubClientFixture();
+            (client.getResources as ReturnType<typeof vi.fn>).mockImplementation((_ns: string, type: string) =>
+                Promise.resolve(type === 'standards'
+                    ? [
+                        { uniqueId: 'api', name: 'Api', id: 'api', tags: { path: 'standards' } },
+                        { uniqueId: 'api', name: 'Api', id: 'api', tags: { path: 'standards/team' } },
+                    ]
+                    : [])
+            );
+            (client.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['shared-sha']);
+            await panel.setHubConnection(client);
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1',
+                curie: 'finos:standards:api@shared-sha', hubId: 'api', path: 'standards/team',
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
+                'finos', 'standards', 'api', 'shared-sha', { path: 'standards/team' }
+            );
+        });
     });
 });

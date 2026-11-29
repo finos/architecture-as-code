@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { findStandardNode, standardIdentity, standardKey } from './standard-identity';
+import {
+    findStandardNode,
+    persistedStandardIdentity,
+    STANDARD_IDENTITY_METADATA_KEY,
+    standardIdentity,
+    standardKey,
+} from './standard-identity';
 import type { StandardNodeDef } from './workspace-asset-service';
 
 const tagged = (overrides: Partial<StandardNodeDef> = {}): StandardNodeDef => ({
@@ -24,6 +30,21 @@ describe('standardIdentity', () => {
     it('returns undefined for local and untagged Hub standards', () => {
         expect(standardIdentity(tagged({ namespace: undefined, hubId: undefined, tags: undefined }))).toBeUndefined();
         expect(standardIdentity(tagged({ tags: undefined }))).toBeUndefined();
+    });
+});
+
+describe('persistedStandardIdentity', () => {
+    const dataWith = (identity: unknown) => ({ metadata: { [STANDARD_IDENTITY_METADATA_KEY]: identity } });
+
+    it('reads the identity saved with a node', () => {
+        expect(persistedStandardIdentity(dataWith({ hubId: 'api', path: 'standards/team', variant: 'dev' })))
+            .toEqual({ hubId: 'api', path: 'standards/team', variant: 'dev' });
+    });
+
+    it('ignores missing and malformed identities', () => {
+        expect(persistedStandardIdentity({})).toBeUndefined();
+        expect(persistedStandardIdentity(dataWith({ path: 'standards' }))).toBeUndefined();
+        expect(persistedStandardIdentity(dataWith('api'))).toBeUndefined();
     });
 });
 
