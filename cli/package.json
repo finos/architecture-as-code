@@ -42,10 +42,10 @@
     "license": "Apache-2.0",
     "dependencies": {
         "@inquirer/prompts": "^8.7.4",
-        "@mermaid-js/layout-elk": "^0.2.1",
+        "@mermaid-js/layout-elk": "^1.0.2",
         "@stoplight/json": "^3.21.7",
         "commander": "^15.0.0",
-        "mermaid": "^11.16.1",
+        "mermaid": "^12.4.0",
         "mkdirp": "^3.0.1",
         "playwright-core": "^1.56.0",
         "tree-dump": "^1.1.0",
