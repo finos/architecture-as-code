@@ -120,6 +120,20 @@ class TestArchitectureToolsShould {
         assertThat(text(result), containsString("Error:"));
     }
 
+    @Test
+    void pass_omitted_identity_parts_through_to_the_resolver() {
+        architectureTools.listArchitectureVersions("workshop", "1", null, null);
+
+        verify(resourceIdResolver).forStorage("1", null, null);
+    }
+
+    @Test
+    void keep_explicit_empty_identity_parts_for_the_resolver() {
+        architectureTools.listArchitectureVersions("workshop", "1", "", "");
+
+        verify(resourceIdResolver).forStorage("1", "", "");
+    }
+
     // --- listArchitectureVersions ---
 
     @Test

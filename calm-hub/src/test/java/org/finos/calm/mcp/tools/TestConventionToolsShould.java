@@ -30,6 +30,7 @@ import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +55,13 @@ class TestConventionToolsShould {
                 .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
         lenient().when(resourceIdResolver.numericForWrite(any()))
                 .thenAnswer(call -> call.getArgument(0) instanceof NumericResourceId numeric ? numeric.value() : 0);
+    }
+
+    @Test
+    void pass_omitted_identity_parts_through_to_the_resolver() {
+        conventionTools.listConventionVersions("finos", "c4-mapping", "1", null, null);
+
+        verify(resourceIdResolver).forStorage("1", null, null);
     }
 
     private static String text(ToolResponse response) {

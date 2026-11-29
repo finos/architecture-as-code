@@ -59,6 +59,13 @@ class TestTimelineToolsShould {
                 .thenAnswer(call -> call.getArgument(0) instanceof NumericResourceId numeric ? numeric.value() : 0);
     }
 
+    @Test
+    void pass_omitted_identity_parts_through_to_the_resolver() {
+        timelineTools.listTimelineVersions("finos", "1", null, null);
+
+        verify(resourceIdResolver).forStorage("1", null, null);
+    }
+
     private static String text(ToolResponse r) {
         return ((TextContent) r.firstContent()).text();
     }
