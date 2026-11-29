@@ -3,29 +3,10 @@
   "@id": "https://github.com/finos/architecture-as-code/blob/main/vex/calm.openvex.json",
   "author": "Architecture as Code (CALM) Maintainers",
   "role": "Project maintainers",
-  "timestamp": "2026-11-17T00:00:00Z",
-  "version": 24,
+  "timestamp": "2026-11-29T00:00:00Z",
+  "version": 25,
   "tooling": "Maintained by hand alongside osv-scanner.toml",
   "statements": [
-    {
-      "vulnerability": {
-        "name": "GHSA-238p-pmpm-9mq7"
-      },
-      "products": [
-        {
-          "@id": "pkg:npm/%40finos/calm-cli",
-          "subcomponents": [
-            {
-              "@id": "pkg:npm/katex@0.16.47"
-            }
-          ]
-        }
-      ],
-      "status": "not_affected",
-      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "katex 0.16.47 is pulled in only by mermaid 11, which pins ^0.16.45; the fix is in 0.18.2. mermaid 12.2.0 moves to katex 0.18, but it needs @mermaid-js/layout-elk 1.x, and layout-elk 1.0.1 (latest) still depends on katex ^0.16.47 and inlines 0.16.47 in its ESM bundle. The only place katex code runs is the CLI --export-diagrams renderer, which serves the self-contained mermaid and layout-elk ESM bundles with their own inlined katex copies, so an npm override cannot reach the code that executes. katex loads only when a diagram contains a math block. The advisory describes a read-side prototype pollution gadget: it needs an already-polluted Object.prototype plus attacker-controlled math input, and no CALM component pollutes the prototype or renders untrusted math."
-    },
     {
       "vulnerability": {
         "name": "GHSA-rxp7-6hxx-x8q5",
@@ -347,5 +328,5 @@
       "impact_statement": "The flaw is a ReDoS in picomatch through 4.0.7 (the latest release, so no fix exists) for glob patterns with repeated extglobs in a single branch. It needs an attacker-controlled glob pattern. picomatch 4.0.7 comes in through vite, vitest, tinyglobby and fdir, lint-staged, npm-run-all2, @rollup/pluginutils, and micromatch, chokidar, readdirp and anymatch under Docusaurus and @semantic-release/commit-analyzer. picomatch 4.0.4 is bundled inside npm 11.21.2, which is pulled in only by @semantic-release/npm for the CLI release job. All of these run at build, test, lint or release time and take glob patterns from this repository's own configuration, never from user input. No published runtime package depends on picomatch, and the CLI, CALM Server, VS Code extension and CALM Lab builds do not contain it. The docs site is static output."
     }
   ],
-  "last_updated": "2026-11-17T00:00:00Z"
+  "last_updated": "2026-11-29T00:00:00Z"
 }
