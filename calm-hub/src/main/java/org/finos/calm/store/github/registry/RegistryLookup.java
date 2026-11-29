@@ -34,7 +34,10 @@ public final class RegistryLookup {
         if (candidates.size() == 1) {
             return candidates.get(0);
         }
-        List<String> paths = candidates.stream().map(RegistryEntry::filePath).map(Object::toString).toList();
+        // When narrowing removes every candidate, the full match list is the only
+        // diagnostic for the 404 the caller will return.
+        List<RegistryEntry> reported = candidates.isEmpty() ? matches : candidates;
+        List<String> paths = reported.stream().map(RegistryEntry::filePath).map(Object::toString).toList();
         LOG.warn("Ambiguous resource id: {} matching files, narrowed candidates {}", matches.size(), paths);
         throw new AmbiguousResourceIdException("Resource id is ambiguous; add path and variant to identify one resource");
     }
