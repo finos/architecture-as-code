@@ -49,6 +49,14 @@ describe('findStandardNode', () => {
         expect(findStandardNode(candidates, 'api', undefined, 'sha2')?.hubId).toBe('standards/team/api');
     });
 
+    it('matches a pinned version that is no longer the latest', () => {
+        const candidates = [
+            tagged({ sha: 'sha3', versions: ['sha1', 'sha2', 'sha3'] }),
+            tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha3', versions: ['sha3'] }),
+        ];
+        expect(findStandardNode(candidates, 'api', undefined, 'sha2')?.hubId).toBe('standards/api');
+    });
+
     it('keeps the first match when neither identity nor version is available', () => {
         const candidates = [tagged(), tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha2' })];
         expect(findStandardNode(candidates, 'api')?.hubId).toBe('standards/api');

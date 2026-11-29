@@ -36,7 +36,9 @@ export function findStandardNode(
     }
 
     if (version) {
-        const byVersion = candidates.find((n) => n.sha === version);
+        const byVersion = candidates.find((n) =>
+            n.versions ? n.versions.includes(version) : n.sha === version
+        );
         if (byVersion) return byVersion;
     }
 

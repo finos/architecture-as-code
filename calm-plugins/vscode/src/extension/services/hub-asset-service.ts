@@ -132,13 +132,13 @@ export class HubAssetService {
                             }
                         } catch { /* fallback */ }
                     }
-                    return { block, latestSha, nodeType, displayName, controls };
+                    return { block, latestSha, versions, nodeType, displayName, controls };
                 })
             );
-            for (const { block, latestSha, nodeType, displayName, controls } of contentResults) {
+            for (const { block, latestSha, versions, nodeType, displayName, controls } of contentResults) {
                 namespace.standardNodes.push({
                     id: block.uniqueId || block.id, name: displayName, behaviour: 'create-node',
-                    controls, nodeType, namespace: nsName, sha: latestSha, hubId: block.id, tags: block.tags,
+                    controls, nodeType, namespace: nsName, sha: latestSha, versions, hubId: block.id, tags: block.tags,
                 });
             }
         } catch { /* namespace may not have standards */ }
