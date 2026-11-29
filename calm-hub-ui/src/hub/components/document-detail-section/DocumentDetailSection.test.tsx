@@ -190,7 +190,7 @@ describe('DocumentDetailSection', () => {
     });
 
     it('reports when no architecture matches the flow relationships', async () => {
-        mockFetchArchitectureSummaries.mockResolvedValue([{ id: 1 }]);
+        mockFetchArchitectureSummaries.mockResolvedValue([{ id: '1' }]);
         mockFetchArchitecture.mockResolvedValue({ data: { relationships: [{ 'unique-id': 'other' }] } });
         const data: Data = {
             id: '4', version: '1.0.0', name: 'finos', calmType: 'Flows',

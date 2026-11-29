@@ -154,7 +154,7 @@ public class GitHubConventionStore extends AbstractReadOnlyGitHubStore implement
         List<RegistryEntry> matches = entries(namespace, type)
                 .filter(e -> RegistryIdentity.matches(github.name(), github.path(), github.variant(), e))
                 .toList();
-        RegistryEntry match = RegistryLookup.singleOrNull(matches);
+        RegistryEntry match = RegistryLookup.singleOrNull(matches, github.path(), github.variant());
         if (match == null) {
             throw new ConventionNotFoundException();
         }

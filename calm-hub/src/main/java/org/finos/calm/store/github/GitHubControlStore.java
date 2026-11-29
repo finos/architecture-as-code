@@ -268,7 +268,7 @@ public class GitHubControlStore implements ControlStore {
             // domain's content back instead of a 404.
             throw new DomainNotFoundException(domain);
         }
-        RegistryEntry match = RegistryLookup.singleOrNull(matches);
+        RegistryEntry match = RegistryLookup.singleOrNull(matches, controlId.path(), controlId.variant());
         if (match == null) {
             throw new ControlNotFoundException();
         }

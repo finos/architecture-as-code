@@ -15,7 +15,7 @@ import { RESOURCE_ROUTE } from '../../routes.js';
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../../../test-support/fake-image-assets.js';
 
 const catalogue: GroupedSearchResults = {
-    architectures: [{ namespace: 'finos', id: 1, name: 'Payments platform', description: 'Card payments' }],
+    architectures: [{ namespace: 'finos', id: '1', name: 'Payments platform', description: 'Card payments' }],
     patterns: [],
     flows: [],
     standards: [],

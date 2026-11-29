@@ -49,7 +49,7 @@ public class GitHubResourceMappingStore implements ResourceMappingStore {
         verifyNamespace(namespace);
         RegistryResourceType calmType = toRegistryResourceType(type);
         RegistryEntry entry = RegistryLookup.singleOrNull(
-                registryService.find(namespace, calmType, customId, null, null));
+                registryService.find(namespace, calmType, customId, null, null), null, null);
         if (entry == null) {
             throw new MappingNotFoundException();
         }

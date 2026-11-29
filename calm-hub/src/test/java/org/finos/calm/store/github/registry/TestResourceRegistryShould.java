@@ -369,10 +369,29 @@ class TestResourceRegistryShould {
         List<RegistryEntry> matches = registryService.find("finos", RegistryResourceType.PATTERN, "foo", null, null);
 
         assertThat(matches, hasSize(2));
-        assertThrows(AmbiguousResourceIdException.class, () -> RegistryLookup.singleOrNull(matches));
+        assertThrows(AmbiguousResourceIdException.class, () -> RegistryLookup.singleOrNull(matches, null, null));
 
         // Rebuilding identical content must not change the set of candidates.
         registryService.rebuild(Map.of("finos", tempDir));
         assertThat(registryService.find("finos", RegistryResourceType.PATTERN, "foo", null, null), equalTo(matches));
+    }
+
+    @Test
+    void prefer_the_unqualified_file_when_a_stem_has_a_folder_and_a_variant_sibling() throws IOException {
+        Path folder = tempDir.resolve("patterns/team");
+        Files.createDirectories(folder);
+        Files.writeString(tempDir.resolve("patterns/foo.json"), "{\"name\": \"Foo\", \"nodes\": []}");
+        Files.writeString(folder.resolve("foo.json"), "{\"name\": \"Foo\", \"nodes\": []}");
+        Files.writeString(tempDir.resolve("patterns/bar.dev.json"), "{\"name\": \"Bar\", \"nodes\": []}");
+        Files.writeString(tempDir.resolve("patterns/bar.json"), "{\"name\": \"Bar\", \"nodes\": []}");
+
+        registryService.rebuild(Map.of("finos", tempDir));
+
+        RegistryEntry foo = RegistryLookup.singleOrNull(
+                registryService.find("finos", RegistryResourceType.PATTERN, "foo", null, null), null, null);
+        assertThat(foo.filePath().toString(), equalTo("patterns/foo.json"));
+        RegistryEntry bar = RegistryLookup.singleOrNull(
+                registryService.find("finos", RegistryResourceType.PATTERN, "bar", null, null), null, null);
+        assertThat(bar.filePath().toString(), equalTo("patterns/bar.json"));
     }
 }

@@ -59,14 +59,12 @@ public class ResourceIdResolver {
     }
 
     /**
-     * Resolves an id taken from a listing summary. A summary drops empty tags, so a missing path
-     * or variant must become {@code ""} ("none"), not {@code null} ("any path/variant"), or the
-     * lookup matches every file with the same stem.
+     * Resolves an id taken from a listing summary. Keep an absent tag absent: the registry prefers
+     * a file with no value for it, so a summary with no tags still resolves a root file when a
+     * same-stem file also exists in a folder.
      */
     public ResourceId forSummary(String id, Tags tags) {
-        String path = tags == null || tags.path() == null ? "" : tags.path();
-        String variant = tags == null || tags.variant() == null ? "" : tags.variant();
-        return forStorage(id, path, variant);
+        return forStorage(id, tags == null ? null : tags.path(), tags == null ? null : tags.variant());
     }
 
     /** Resolves a stored mapping without a second lookup, keeping its path and variant for GitHub mode. */

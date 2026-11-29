@@ -22,8 +22,8 @@ describe('InterfaceService', () => {
     // ──────────────────────────────────────────────────
     describe('fetchInterfacesForNamespace', () => {
         const expectedInterfaces = [
-            { id: 1, name: 'Payment API', description: 'Payment gateway interface' },
-            { id: 2, name: 'Auth API', description: 'Authentication interface' },
+            { id: '1', name: 'Payment API', description: 'Payment gateway interface' },
+            { id: '2', name: 'Auth API', description: 'Authentication interface' },
         ];
 
         it('should call the correct endpoint and return interfaces', async () => {

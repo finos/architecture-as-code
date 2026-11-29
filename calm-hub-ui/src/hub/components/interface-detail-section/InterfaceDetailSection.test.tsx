@@ -234,7 +234,7 @@ describe('InterfaceDetailSection', () => {
         it('shows the JSON of the selected version when an earlier request settles late', async () => {
             mockFetchInterfaceVersions.mockResolvedValue(['1.0.0', '2.0.0']);
             let resolveFirst: (value: object) => void = () => undefined;
-            mockFetchInterfaceForVersion.mockImplementation((_ns: string, _id: number, version: string) =>
+            mockFetchInterfaceForVersion.mockImplementation((_ns: string, _id: string, version: string) =>
                 version === '1.0.0'
                     ? new Promise((resolve) => { resolveFirst = resolve; })
                     : Promise.resolve({ version: 'second' })

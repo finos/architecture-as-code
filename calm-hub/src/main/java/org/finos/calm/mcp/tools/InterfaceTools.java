@@ -218,7 +218,7 @@ public class InterfaceTools {
     }
 
     private ResourceId resolve(String id, String path, String variant) {
-        return resourceIdResolver.forStorage(id, path == null ? "" : path, variant == null ? "" : variant);
+        return resourceIdResolver.forStorage(id, path, variant);
     }
 
     private int numericId(String id, String path, String variant) {

@@ -85,7 +85,9 @@ In this mode, a version is a commit, not a number.
 
 ### Resource identity
 
-A GitHub resource is identified by its filename stem (the part before the first dot), plus an optional parent-folder `path` and compound-extension `variant`. The first known type folder (`architectures/`, `patterns/`, and so on) is removed from the path. The `?path=` and `?variant=` query parameters narrow the lookup on both API surfaces. The document's `unique-id` is not used for identity. If the supplied fields match more than one file, the request fails with `404` rather than serving an arbitrary match.
+A GitHub resource is identified by its filename stem (the part before the first dot), plus an optional parent-folder `path` and compound-extension `variant`. The first known type folder (`architectures/`, `patterns/`, and so on) is removed from the path. The `?path=` and `?variant=` query parameters narrow the lookup on both API surfaces. The document's `unique-id` is not used for identity.
+
+An omitted parameter means "any": if several files match, the one with no value for the missing part is chosen (`foo.json` over `team/foo.json`, or over `foo.dev.json`). An explicitly empty value (`?path=`) still means "none" and matches only a file with no path. The request fails with `404` when more than one file remains, rather than serving an arbitrary match.
 
 ---
 
