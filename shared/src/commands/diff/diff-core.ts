@@ -149,6 +149,7 @@ export function formatDiff(
     const lines = [
         title,
         '-'.repeat(title.length),
+        'Key: + added  - removed  ~ modified  ↔ renamed  = unchanged',
         `Nodes:         +${diff.nodesAdded.length}  -${diff.nodesRemoved.length}  ~${nodesModified}  ↔${diff.nodesRenamed.length}  =${diff.nodesSame.length}`,
         `Relationships: +${diff.edgesAdded.length}  -${diff.edgesRemoved.length}  ~${edgesModified}  ↔${diff.edgesRenamed.length}  =${diff.edgesSame.length}`,
     ];

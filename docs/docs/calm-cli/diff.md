@@ -46,6 +46,7 @@ Use `--format summary` for output that people can read:
 $ calm diff -a ./baseline.arch.json -b ./updated.arch.json --format summary
 CALM architecture diff
 ----------------------
+Key: + added  - removed  ~ modified  ↔ renamed  = unchanged
 Nodes:         +1  -0  ~1  ↔0  =3
 Relationships: +1  -0  ~0  ↔0  =2
 Flows:         +0  -0  ~1  =1
@@ -55,7 +56,7 @@ Nodes added:
 ...
 ```
 
-The symbols are: `+` added, `-` removed, `~` modified, `↔` renamed and `=` unchanged. The `Flows:` line shows only when a document has flows. Flows have no renamed count.
+The `Key:` line gives the meaning of each symbol. The `Flows:` line shows only when a document has flows. Flows have no renamed count.
 
 ## Pattern Obligations
 

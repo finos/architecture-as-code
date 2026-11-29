@@ -356,6 +356,7 @@ describe('formatDiff', () => {
     it('omits empty sections in the summary view', () => {
         const out = formatDiff(emptyResult, 'summary');
         expect(out).toContain('CALM architecture diff');
+        expect(out).toContain('Key: + added  - removed  ~ modified  ↔ renamed  = unchanged');
         expect(out).not.toContain('Nodes added:');
     });
 
