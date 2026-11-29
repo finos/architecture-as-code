@@ -333,11 +333,11 @@ describe('FloatingEdge in presentation mode', () => {
 
         const { unmount } = renderEdge(false);
         expect(screen.getByText('writes').style.fontSize).toBe('10px');
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,12px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 12px)');
         unmount();
 
         renderEdge(true);
-        expect(labelBox().style.transform).toBe('translate(-50%, -100%) translate(11px,-4px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -100%) translate(11px, -4px)');
     });
 });
 
@@ -425,30 +425,30 @@ describe('FloatingEdge clearing the decision callouts', () => {
 
     it('moves the label down to 8px below a callout it would cover', () => {
         render(edge());
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,38px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 38px)');
     });
 
     it('leaves a label that covers no callout where it is', () => {
         storeNodes.set('blocked', { ...blocked, internals: { positionAbsolute: { x: 200, y: -30 } } });
         render(edge());
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,12px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 12px)');
     });
 
     it('moves the label only in presentation mode, with the overlay on', () => {
         const { unmount } = render(edge({ presenting: false }));
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,12px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 12px)');
         unmount();
         render(edge({ showDecisions: false }));
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,12px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 12px)');
     });
 
     it('moves the label again when a callout appears or grows, with no node change', () => {
         const { rerender } = render(edge({ calloutSizes: new Map() }));
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,12px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 12px)');
         rerender(edge());
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,38px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 38px)');
         rerender(edge({ calloutSizes: callout(40) }));
-        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px,58px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -50%) translate(11px, 58px)');
     });
 
     it('does not move a label lifted above a node it would cover, though a callout hangs into the gap above it', () => {
@@ -456,7 +456,7 @@ describe('FloatingEdge clearing the decision callouts', () => {
         storeNodes.set('blocked', { ...blocked, internals: { positionAbsolute: { x: 0, y: -60 } } });
         storeNodes.set('middle', { id: 'middle', type: 'custom', measured: { width: 50, height: 50 }, internals: { positionAbsolute: { x: 0, y: 4 } } });
         render(edge({ calloutSizes: callout(25) }));
-        expect(labelBox().style.transform).toBe('translate(-50%, -100%) translate(11px,-4px)');
+        expect(labelBox().style.transform).toBe('translate(-50%, -100%) translate(11px, -4px)');
     });
 });
 

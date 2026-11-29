@@ -163,7 +163,7 @@ describe('MobileNavMenu', () => {
 
         // Zero-count badges are dimmed (faint bg), matching the desktop type tabs.
         const zeroBadge = badges.find((b) => b.textContent === '0')!;
-        expect(zeroBadge).toHaveStyle({ backgroundColor: colors.redesign.badgeBgFaint });
+        expect(zeroBadge).toHaveInlineStyle({ backgroundColor: colors.redesign.badgeBgFaint });
     });
 
     it('shows a count badge on each control-domain row', async () => {
@@ -181,7 +181,7 @@ describe('MobileNavMenu', () => {
         fireEvent.click(screen.getByText('Namespaces'));
 
         const activeRow = (await screen.findByText('traderx')).closest('button')!;
-        expect(activeRow).toHaveStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(activeRow).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
     });
 
     it('navigates to a resource and closes when a leaf is selected', async () => {
@@ -448,7 +448,7 @@ describe('MobileNavMenu edit scope', () => {
         await selectCanEdit();
 
         expect(rowLabels()).toEqual([expect.stringMatching(/^a/), expect.stringMatching(/^c/)]);
-        expect(screen.getByText('a')).toHaveStyle({ color: colors.redesign.faintAlt });
+        expect(screen.getByText('a')).toHaveInlineStyle({ color: colors.redesign.faintAlt });
         expect(screen.queryByRole('button', { name: /Collapse a/ })).not.toBeInTheDocument();
     });
 

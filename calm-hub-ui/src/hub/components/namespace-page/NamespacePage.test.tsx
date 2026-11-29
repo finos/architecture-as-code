@@ -222,7 +222,7 @@ describe('NamespacePage', () => {
         it('renders all tabs resting (not dimmed) and shows a spinner, not a grid', () => {
             const { container } = renderLoading();
             // No tab is dimmed: an arbitrary tab still reads as resting body text.
-            expect(screen.getByTestId('type-tab-Patterns')).toHaveStyle({
+            expect(screen.getByTestId('type-tab-Patterns')).toHaveInlineStyle({
                 color: colors.redesign.bodyAlt,
             });
             // Grid is gated until counts resolve — spinner, no cards, no empty state.
