@@ -153,7 +153,7 @@ describe('CalmHubClient', () => {
         const request = { name: 'acme', description: 'Acme mapping', conventionJson: '{"unique-id":"acme"}' };
 
         it('lists the conventions of a type in a namespace', async () => {
-            const summary = { id: 3, name: 'acme', description: 'Acme mapping', versionCount: 2 };
+            const summary = { id: '3', name: 'acme', description: 'Acme mapping', versionCount: 2 };
             mock.onGet(base).reply(200, { values: [summary] });
             await expect(client.listConventions('org.team', 'c4-mapping')).resolves.toEqual([summary]);
         });
@@ -163,7 +163,7 @@ describe('CalmHubClient', () => {
             mock.onPost(`${base}/3/versions/1.1.0`).reply(201, null, { location: `${base}/3/versions/1.1.0` });
 
             await expect(client.createConvention('org.team', 'c4-mapping', request)).resolves.toBe(`${base}/3/versions/1.0.0`);
-            await expect(client.createConventionVersion('org.team', 'c4-mapping', 3, '1.1.0', request)).resolves.toBe(`${base}/3/versions/1.1.0`);
+            await expect(client.createConventionVersion('org.team', 'c4-mapping', '3', '1.1.0', request)).resolves.toBe(`${base}/3/versions/1.1.0`);
             expect(mock.history.post.map(p => JSON.parse(p.data))).toEqual([request, request]);
         });
 
@@ -177,7 +177,7 @@ describe('CalmHubClient', () => {
                 error: 'Convention does not match the schema of its type',
                 errors: [{ location: '/nesting', error: 'Instance does not match any of the enum values' }, { location: '', error: 'Property unique-id is required' }],
             });
-            await expect(client.createConventionVersion('org.team', 'c4-mapping', 3, '1.1.0', request)).rejects.toMatchObject({
+            await expect(client.createConventionVersion('org.team', 'c4-mapping', '3', '1.1.0', request)).rejects.toMatchObject({
                 status: 400,
                 error: 'Convention does not match the schema of its type: /nesting: Instance does not match any of the enum values; /: Property unique-id is required',
                 request: `POST ${base}/3/versions/1.1.0`,
@@ -207,13 +207,13 @@ describe('CalmHubClient', () => {
             mock.onGet(`${base}/3/versions`).reply(200, { values: ['1.0.0', '1.1.0'] });
             mock.onGet(`${base}/3/versions/1.1.0`).reply(200, { 'unique-id': 'acme' });
 
-            await expect(client.getConventionVersions('org.team', 'c4-mapping', 3)).resolves.toEqual(['1.0.0', '1.1.0']);
-            await expect(client.getConventionVersion('org.team', 'c4-mapping', 3, '1.1.0')).resolves.toEqual({ 'unique-id': 'acme' });
+            await expect(client.getConventionVersions('org.team', 'c4-mapping', '3')).resolves.toEqual(['1.0.0', '1.1.0']);
+            await expect(client.getConventionVersion('org.team', 'c4-mapping', '3', '1.1.0')).resolves.toEqual({ 'unique-id': 'acme' });
         });
 
         it('rejects a convention version body that is not an object', async () => {
             mock.onGet(`${base}/3/versions/1.0.0`).reply(200, '<html>login</html>');
-            await expect(client.getConventionVersion('org.team', 'c4-mapping', 3, '1.0.0')).rejects.toBeInstanceOf(HubClientError);
+            await expect(client.getConventionVersion('org.team', 'c4-mapping', '3', '1.0.0')).rejects.toBeInstanceOf(HubClientError);
         });
 
         it('returns the inherited namespace default', async () => {

@@ -19,8 +19,8 @@ function serviceWith(
     } as unknown as ConventionService;
 }
 
-const acme: ConventionSummary = { id: 3, name: 'acme-c4', description: 'Acme mapping', versionCount: 2 };
-const other: ConventionSummary = { id: 4, name: 'draft-c4', versionCount: 1 };
+const acme: ConventionSummary = { id: '3', name: 'acme-c4', description: 'Acme mapping', versionCount: 2 };
+const other: ConventionSummary = { id: '4', name: 'draft-c4', versionCount: 1 };
 
 describe('NamespaceConventions', () => {
     it('lists the conventions of a type and marks the one the namespace sets as its default', async () => {
@@ -66,7 +66,7 @@ describe('NamespaceConventions', () => {
     });
 
     it('hides the version count when Hub reports 0, as in GitHub mode', async () => {
-        const service = serviceWith({ 'c4-mapping': [{ id: 7, name: 'acme-c4', versionCount: 0 }] }, {});
+        const service = serviceWith({ 'c4-mapping': [{ id: '7', name: 'acme-c4', versionCount: 0 }] }, {});
         render(<NamespaceConventions namespace="org" service={service} />);
 
         const row = within(await screen.findByTestId('convention-group-c4-mapping')).getByRole('listitem');

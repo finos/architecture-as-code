@@ -4,7 +4,8 @@ export interface ConventionTypeSummary {
 }
 
 export interface ConventionSummary {
-    id: number;
+    /** Numeric string in MongoDB/standalone modes, filename stem in GitHub mode. */
+    id: string;
     name: string;
     description?: string;
     versionCount: number;

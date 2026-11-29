@@ -86,7 +86,8 @@ export interface NarrativeDocumentVersion {
 }
 
 export interface HubConventionSummary {
-    id: number;
+    /** Numeric string in MongoDB/standalone modes, filename stem in GitHub mode. */
+    id: string;
     name: string;
     description?: string;
     versionCount: number;
@@ -324,13 +325,13 @@ export class CalmHubClient {
         return this.postConvention(endpoint, request);
     }
 
-    async createConventionVersion(namespace: string, conventionType: string, id: number, version: string, request: HubConventionRequest): Promise<string> {
+    async createConventionVersion(namespace: string, conventionType: string, id: string, version: string, request: HubConventionRequest): Promise<string> {
         const endpoint = `/api/calm/namespaces/${namespace}/conventions/${conventionType}/${id}/versions/${version}`;
         return this.postConvention(endpoint, request);
     }
 
     /** Returns the versions of a convention, oldest first. */
-    async getConventionVersions(namespace: string, conventionType: string, id: number): Promise<string[]> {
+    async getConventionVersions(namespace: string, conventionType: string, id: string): Promise<string[]> {
         const endpoint = `/api/calm/namespaces/${namespace}/conventions/${conventionType}/${id}/versions`;
         try {
             const response = await this.ax.get(endpoint);
@@ -340,7 +341,7 @@ export class CalmHubClient {
         }
     }
 
-    async getConventionVersion(namespace: string, conventionType: string, id: number, version: string): Promise<object> {
+    async getConventionVersion(namespace: string, conventionType: string, id: string, version: string): Promise<object> {
         const endpoint = `/api/calm/namespaces/${namespace}/conventions/${conventionType}/${id}/versions/${version}`;
         try {
             const response = await this.ax.get(endpoint);

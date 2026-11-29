@@ -1497,7 +1497,7 @@ export interface ConventionPushResult {
     status: PushAction;
     namespace: string;
     conventionType: string;
-    id: number;
+    id: string;
     name: string;
     version: string;
     location: string;
@@ -1505,7 +1505,7 @@ export interface ConventionPushResult {
 }
 
 // Matches the absolute Location header that Hub returns for a created version.
-function conventionVersionLocation(calmHubUrl: string, namespace: string, conventionType: string, id: number, version: string): string {
+function conventionVersionLocation(calmHubUrl: string, namespace: string, conventionType: string, id: string, version: string): string {
     return `${calmHubUrl.replace(/\/+$/, '')}/api/calm/namespaces/${namespace}/conventions/${conventionType}/${id}/versions/${version}`;
 }
 
@@ -1538,7 +1538,7 @@ export async function runPushConvention(options: PushConventionOptions): Promise
         let result: Omit<ConventionPushResult, 'default'>;
         if (matches.length === 0) {
             const location = await client.createConvention(namespace, conventionType, request);
-            const id = Number(/\/conventions\/[^/]+\/(\d+)\/versions\//.exec(location)?.[1]);
+            const id = /\/conventions\/[^/]+\/(\d+)\/versions\//.exec(location)?.[1];
             if (!id) {
                 throw new HubCommandError(0, `Cannot read the convention ID from the Location ${location}`, requestedCommand);
             }
@@ -1560,7 +1560,8 @@ export async function runPushConvention(options: PushConventionOptions): Promise
 
         if (options.setDefault) {
             try {
-                await client.setNamespaceDefaultConvention(namespace, conventionType, result.id, result.version);
+                // The default request still carries an integer id; GitHub mode refuses writes.
+                await client.setNamespaceDefaultConvention(namespace, conventionType, Number(result.id), result.version);
             } catch (err) {
                 if (result.status !== 'created' || !(err instanceof HubClientError)) {
                     throw err;
@@ -1612,8 +1613,8 @@ export async function runPullConvention(options: PullConventionOptions): Promise
     const { namespace, conventionType, version } = options;
     const requestedCommand = `pull convention ${conventionType}`;
 
-    const id = options.id === undefined ? undefined : Number(options.id);
-    if (id !== undefined && !(Number.isInteger(id) && id > 0)) {
+    const id = options.id;
+    if (id !== undefined && !/^[1-9]\d*$/.test(id)) {
         printError(0, `The convention ID must be a positive integer: ${options.id}`, requestedCommand, 'json');
         process.exit(1);
     }

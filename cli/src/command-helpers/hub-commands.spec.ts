@@ -2894,7 +2894,7 @@ describe('hub-commands', () => {
         describe('runPushConvention', () => {
             it('creates a convention named by its unique-id and reads its ID from the Location', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 2, name: 'other', versionCount: 1 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '2', name: 'other', versionCount: 1 }]);
                 vi.mocked(mockClient.createConvention).mockResolvedValue(`${base}/17/versions/1.0.0`);
 
                 await runPushConvention({ ...pushOptions, description: 'Acme mapping' });
@@ -2902,28 +2902,28 @@ describe('hub-commands', () => {
                 expect(mockClient.createConvention).toHaveBeenCalledWith('org.team', 'c4-mapping',
                     { name: 'acme', description: 'Acme mapping', conventionJson: JSON.stringify(mapping) });
                 expect(hubOutput.printJsonSuccess).toHaveBeenCalledWith({
-                    status: 'created', namespace: 'org.team', conventionType: 'c4-mapping', id: 17, name: 'acme',
+                    status: 'created', namespace: 'org.team', conventionType: 'c4-mapping', id: '17', name: 'acme',
                     version: '1.0.0', location: `${base}/17/versions/1.0.0`, default: false
                 });
             });
 
             it('adds the next version after the latest one when the content changed', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 3, name: 'acme', versionCount: 2 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '3', name: 'acme', versionCount: 2 }]);
                 vi.mocked(mockClient.getConventionVersions).mockResolvedValue(['1.0.0', '1.2.0']);
                 vi.mocked(mockClient.getConventionVersion).mockResolvedValue({ ...mapping, nesting: 'strict' });
                 vi.mocked(mockClient.createConventionVersion).mockResolvedValue(`${base}/3/versions/1.3.0`);
 
                 await runPushConvention({ ...pushOptions, changeType: 'MINOR' });
 
-                expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', 3, '1.2.0');
-                expect(mockClient.createConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', 3, '1.3.0', expect.objectContaining({ name: 'acme' }));
-                expect(hubOutput.printJsonSuccess).toHaveBeenCalledWith(expect.objectContaining({ status: 'created', id: 3, version: '1.3.0' }));
+                expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', '3', '1.2.0');
+                expect(mockClient.createConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', '3', '1.3.0', expect.objectContaining({ name: 'acme' }));
+                expect(hubOutput.printJsonSuccess).toHaveBeenCalledWith(expect.objectContaining({ status: 'created', id: '3', version: '1.3.0' }));
             });
 
             it('skips an unchanged convention, whatever its key order, and can still set it as the default', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 3, name: 'acme', versionCount: 1 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '3', name: 'acme', versionCount: 1 }]);
                 vi.mocked(mockClient.getConventionVersions).mockResolvedValue(['1.0.0']);
                 vi.mocked(mockClient.getConventionVersion).mockResolvedValue({ nesting: 'demote', 'node-types': { 'aws:lambda': 'container' }, 'unique-id': 'acme' });
 
@@ -2938,19 +2938,19 @@ describe('hub-commands', () => {
 
             it('adds the next version when only the description changed', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 3, name: 'acme', description: 'Old', versionCount: 1 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '3', name: 'acme', description: 'Old', versionCount: 1 }]);
                 vi.mocked(mockClient.getConventionVersions).mockResolvedValue(['1.0.0']);
                 vi.mocked(mockClient.getConventionVersion).mockResolvedValue(mapping);
                 vi.mocked(mockClient.createConventionVersion).mockResolvedValue(`${base}/3/versions/1.0.1`);
 
                 await runPushConvention({ ...pushOptions, description: 'New' });
 
-                expect(mockClient.createConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', 3, '1.0.1', expect.objectContaining({ description: 'New' }));
+                expect(mockClient.createConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', '3', '1.0.1', expect.objectContaining({ description: 'New' }));
             });
 
             it('names the created version when only setting the default fails', async () => {
                 const { mockClient, shared } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 3, name: 'acme', versionCount: 1 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '3', name: 'acme', versionCount: 1 }]);
                 vi.mocked(mockClient.getConventionVersions).mockResolvedValue(['1.0.2']);
                 vi.mocked(mockClient.getConventionVersion).mockResolvedValue({ ...mapping, nesting: 'strict' });
                 vi.mocked(mockClient.createConventionVersion).mockResolvedValue(`${base}/3/versions/1.0.3`);
@@ -2963,7 +2963,7 @@ describe('hub-commands', () => {
 
             it('uses --name over the unique-id to find the convention', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 4, name: 'acme', versionCount: 1 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '4', name: 'acme', versionCount: 1 }]);
                 vi.mocked(mockClient.createConvention).mockResolvedValue(`${base}/5/versions/1.0.0`);
 
                 await runPushConvention({ ...pushOptions, name: 'acme-v2' });
@@ -2982,7 +2982,7 @@ describe('hub-commands', () => {
 
             it('exits when several conventions in the namespace have the name', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 3, name: 'acme', versionCount: 1 }, { id: 8, name: 'acme', versionCount: 1 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '3', name: 'acme', versionCount: 1 }, { id: '8', name: 'acme', versionCount: 1 }]);
 
                 await expect(runPushConvention(pushOptions)).rejects.toThrow('process.exit');
                 expect(mockClient.createConvention).not.toHaveBeenCalled();
@@ -3049,7 +3049,7 @@ describe('hub-commands', () => {
 
                 await runPullConvention({ calmHubOptions: hub, conventionType: 'c4-mapping', namespace: 'org.team', id: '3', output: 'out.json' });
 
-                expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', 3, '1.10.0');
+                expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', '3', '1.10.0');
                 expect(mockClient.getNamespaceDefaultConvention).not.toHaveBeenCalled();
                 expect(fs.writeFile).toHaveBeenCalledWith('out.json', JSON.stringify(mapping, null, 2), 'utf-8');
             });
@@ -3060,7 +3060,7 @@ describe('hub-commands', () => {
 
                 await runPullConvention({ calmHubOptions: hub, conventionType: 'c4-mapping', namespace: 'org.team', id: '3', version: '1.0.0' });
 
-                expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', 3, '1.0.0');
+                expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', '3', '1.0.0');
                 expect(mockClient.getConventionVersions).not.toHaveBeenCalled();
             });
 
@@ -3080,13 +3080,13 @@ describe('hub-commands', () => {
         describe('runListConventions', () => {
             it('renders an ID/NAME/VERSIONS/DESCRIPTION table when format is pretty', async () => {
                 const { mockClient } = await getSharedMocks();
-                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: 3, name: 'acme', versionCount: 2 }]);
+                vi.mocked(mockClient.listConventions).mockResolvedValue([{ id: '3', name: 'acme', versionCount: 2 }]);
 
                 await runListConventions({ calmHubOptions: hub, conventionType: 'c4-mapping', namespace: 'org.team', format: 'pretty' });
 
                 expect(mockClient.listConventions).toHaveBeenCalledWith('org.team', 'c4-mapping');
                 expect(hubOutput.printTableSuccess).toHaveBeenCalledWith(
-                    [{ ID: 3, NAME: 'acme', VERSIONS: 2, DESCRIPTION: '' }],
+                    [{ ID: '3', NAME: 'acme', VERSIONS: 2, DESCRIPTION: '' }],
                     ['ID', 'NAME', 'VERSIONS', 'DESCRIPTION'].map(key => ({ key, header: key }))
                 );
             });

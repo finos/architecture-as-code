@@ -23,7 +23,7 @@ describe('ConventionService', () => {
     });
 
     it('fetches the conventions of a type in a namespace', async () => {
-        const conventions = [{ id: 3, name: 'acme', versionCount: 2 }];
+        const conventions = [{ id: '3', name: 'acme', versionCount: 2 }];
         mock.onGet(base).reply(200, { values: conventions });
         await expect(service.fetchConventions('org.team', 'c4-mapping')).resolves.toEqual(conventions);
     });

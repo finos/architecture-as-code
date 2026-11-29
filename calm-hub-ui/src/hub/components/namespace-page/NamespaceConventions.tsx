@@ -54,7 +54,7 @@ export function NamespaceConventions({ namespace, service }: NamespaceConvention
                         >
                             {conventions.map((convention) => {
                                 const isDefault =
-                                    defaultConvention?.namespace === namespace && defaultConvention.conventionId === convention.id;
+                                    defaultConvention?.namespace === namespace && String(defaultConvention.conventionId) === convention.id;
                                 return (
                                     <li
                                         key={convention.id}
