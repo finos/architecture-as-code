@@ -9,9 +9,11 @@ export interface Decorator {
     targetType?: string[];
     appliesTo: string[];
     data: DecoratorData;
-    /** Hub-owned UTC ISO-8601 times. A decorator stored before Hub recorded them has none. */
+    /** Hub-owned UTC ISO-8601 times and writers. A decorator stored before Hub recorded them has none. */
     creationDateTime?: string;
+    createdBy?: string;
     updateDateTime?: string;
+    updatedBy?: string;
 }
 
 export type ControlEvaluationStatus = 'met' | 'not-met' | 'not-applicable';

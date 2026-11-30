@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useNamespaceItems } from './useNamespaceItems.js';
+import { stampsOf, useNamespaceItems } from './useNamespaceItems.js';
 
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () {
@@ -113,5 +113,10 @@ describe('useNamespaceItems', () => {
         expect(result.current.loading).toBe(true);
         expect(result.current.groups).toEqual([]);
         await waitFor(() => expect(result.current.loading).toBe(false));
+    });
+
+    it('keeps only the stamp fields, and none when a summary has none', () => {
+        expect(stampsOf({ updatedBy: 'bob', id: '1', name: 'n' } as never)).toEqual({ updatedBy: 'bob' });
+        expect(stampsOf({})).toBeUndefined();
     });
 });

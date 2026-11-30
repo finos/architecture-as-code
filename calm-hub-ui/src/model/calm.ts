@@ -21,7 +21,15 @@ export type CalmType = 'Architectures' | 'Patterns' | 'Flows' | 'ADRs' | 'Standa
 /**
  * Summary returned from the API for namespace-scoped resources.
  */
-export interface ResourceSummary {
+/** Who created and last updated a stored resource or version, and when (#3912). Each field can be missing. */
+export interface WriteStamps {
+    creationDateTime?: string;
+    createdBy?: string;
+    updateDateTime?: string;
+    updatedBy?: string;
+}
+
+export interface ResourceSummary extends WriteStamps {
     id: string;
     name: string;
     description: string;
@@ -57,7 +65,7 @@ export function isSlug(id: string): boolean {
 /**
  * Summary returned from the API for ADR resources (title + status instead of name + description).
  */
-export interface AdrSummary {
+export interface AdrSummary extends WriteStamps {
     id: number;
     title: string;
     status: string;

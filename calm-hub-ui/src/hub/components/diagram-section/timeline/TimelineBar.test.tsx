@@ -293,4 +293,18 @@ describe('TimelineBar', () => {
             expect(title).toHaveAttribute('title', '1.0.0');
         });
     });
+
+    it('shows who created the version on show in the expanded panel', () => {
+        render(
+            <TimelineBar
+                moments={moments}
+                currentVersion="1.5.0"
+                versionStamps={{ '1.5.0': { createdBy: 'alice' }, '2.0.0': { createdBy: 'bob' } }}
+                onNavigate={vi.fn()}
+            />
+        );
+        fireEvent.click(screen.getByRole('button', { name: /expand timeline/i }));
+
+        expect(screen.getByTestId('write-stamps')).toHaveTextContent('Created by alice');
+    });
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalmService } from '../../../service/calm-service.js';
 import { InterfaceService } from '../../../service/interface-service.js';
 import { AdrService } from '../../../service/adr-service/adr-service.js';
-import { ResourceSummary } from '../../../model/calm.js';
+import { ResourceSummary, WriteStamps } from '../../../model/calm.js';
 import { type TypeInUI } from '../tree-navigation/navigation-loaders.js';
 
 export interface NamespaceItem {
@@ -14,6 +14,15 @@ export interface NamespaceItem {
     customId?: string;
     /** Stored-version count for the version-map types; drives the "N versions" scent. */
     versionCount?: number;
+    /** Who created and last updated the item (#3912). */
+    stamps?: WriteStamps;
+}
+
+/** Only the stamp fields, so that an item does not keep the whole summary. */
+export function stampsOf(source: WriteStamps): WriteStamps | undefined {
+    const { creationDateTime, createdBy, updateDateTime, updatedBy } = source;
+    const stamps: WriteStamps = { creationDateTime, createdBy, updateDateTime, updatedBy };
+    return Object.values(stamps).some((value) => value !== undefined) ? stamps : undefined;
 }
 
 export interface NamespaceItemGroup {
@@ -27,6 +36,7 @@ const summaryToItem = (s: ResourceSummary): NamespaceItem => ({
     description: s.description,
     customId: s.customId,
     versionCount: s.versionCount,
+    stamps: stampsOf(s),
 });
 
 /**
@@ -61,7 +71,7 @@ export function useNamespaceItems(namespace: string): { groups: NamespaceItemGro
                 { type: 'Standards', items: standards.map(summaryToItem) },
                 {
                     type: 'ADRs',
-                    items: adrs.map((a) => ({ id: a.id.toString(), name: `${a.title} (${a.status})` })),
+                    items: adrs.map((a) => ({ id: a.id.toString(), name: `${a.title} (${a.status})`, stamps: stampsOf(a) })),
                 },
                 {
                     type: 'Interfaces',
@@ -70,6 +80,7 @@ export function useNamespaceItems(namespace: string): { groups: NamespaceItemGro
                         name: i.name,
                         description: i.description,
                         customId: i.customId,
+                        stamps: stampsOf(i),
                     })),
                 },
             ])
