@@ -28,6 +28,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.WriteStampStore;
+import org.junit.jupiter.api.BeforeEach;
 
 import static io.restassured.RestAssured.given;
 import static org.finos.calm.resources.ResourceValidationConstants.LIMIT_MESSAGE;
@@ -47,6 +50,16 @@ import static org.mockito.Mockito.*;
 @QuarkusTest
 @ExtendWith(MockitoExtension.class)
 public class TestPatternResourceShould {
+
+    @InjectMock
+    WriteStampStore mockWriteStamps;
+
+    // A real reader gives no stamps rather than null.
+    @BeforeEach
+    void stubNoWriteStamps() {
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+    }
 
     @InjectMock
     PatternStore mockPatternStore;

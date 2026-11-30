@@ -21,6 +21,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.stream.Stream;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.WriteStampStore;
+import org.junit.jupiter.api.BeforeEach;
 
 import static io.restassured.RestAssured.given;
 import static org.finos.calm.resources.ResourceValidationConstants.DOMAIN_MESSAGE;
@@ -35,6 +38,16 @@ import static org.mockito.Mockito.*;
 @QuarkusTest
 @ExtendWith(MockitoExtension.class)
 public class TestControlResourceShould {
+
+    @InjectMock
+    WriteStampStore mockWriteStamps;
+
+    // A real reader gives no stamps rather than null.
+    @BeforeEach
+    void stubNoWriteStamps() {
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+    }
 
     private static final String INVALID_DOMAIN = "invalid-domain";
     private static final String VALID_DOMAIN = "valid-domain";
