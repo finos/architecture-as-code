@@ -7,6 +7,7 @@ import org.finos.calm.domain.Decorator;
 import org.finos.calm.store.nitrite.NitriteCounterStore;
 import org.finos.calm.store.nitrite.NitriteDecoratorStore;
 import org.finos.calm.store.nitrite.NitriteNamespaceStore;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,7 +97,7 @@ class TestNitriteDecoratorSplitStepShould {
 
         NitriteNamespaceStore namespaceStore = mock(NitriteNamespaceStore.class);
         when(namespaceStore.namespaceExists(NAMESPACE)).thenReturn(true);
-        NitriteDecoratorStore store = new NitriteDecoratorStore(db, namespaceStore, mock(NitriteCounterStore.class));
+        NitriteDecoratorStore store = new NitriteDecoratorStore(db, namespaceStore, mock(NitriteCounterStore.class), FixedWriteStamper.STAMPER);
 
         assertThat(store.getDecoratorsForNamespace(NAMESPACE, TARGET_B, null), contains(2));
         assertThat(store.getDecoratorValuesForNamespace(NAMESPACE, TARGET_A, "deployment").stream()

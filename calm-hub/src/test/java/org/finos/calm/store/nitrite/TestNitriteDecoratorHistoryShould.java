@@ -10,6 +10,7 @@ import org.finos.calm.domain.DecoratorHistoryEntry;
 import org.finos.calm.domain.exception.DecoratorNotFoundException;
 import org.finos.calm.domain.exception.DecoratorSupersededException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class TestNitriteDecoratorHistoryShould {
         doCallRealMethod().when(namespaceStore).requireNamespace(anyString());
         when(namespaceStore.namespaceExists(NAMESPACE)).thenReturn(true);
         when(counterStore.getNextDecoratorSequenceValue()).thenReturn(1, 2, 3, 4);
-        store = new NitriteDecoratorStore(database, namespaceStore, counterStore);
+        store = new NitriteDecoratorStore(database, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     @AfterEach
@@ -99,7 +100,7 @@ class TestNitriteDecoratorHistoryShould {
         doThrow(new NitriteIOException("disk full")).when(failingMark).update(any(Filter.class), any(Document.class));
         Nitrite failingDatabase = mock(Nitrite.class);
         when(failingDatabase.getCollection(NitriteDecoratorStore.COLLECTION_NAME)).thenReturn(failingMark);
-        NitriteDecoratorStore failingStore = new NitriteDecoratorStore(failingDatabase, namespaceStore, counterStore);
+        NitriteDecoratorStore failingStore = new NitriteDecoratorStore(failingDatabase, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
         failingStore.createDecorator(NAMESPACE, decorator("first"));
 
         assertThrows(NitriteIOException.class, () -> failingStore.supersedeDecorator(NAMESPACE, 1, decorator("second")));

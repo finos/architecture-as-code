@@ -307,8 +307,9 @@ curl -X POST http://localhost:8080/api/calm/namespaces/demo/decorators \
   -d '{"unique-id":"risk-order-service","type":"release-risk","target":["/api/calm/namespaces/demo/architectures/1/versions/1-0-0"],"target-type":["architecture"],"applies-to":["order-service"],"data":{"risk":"medium","summary":"2.4.0 is rolling out"}}'
 ```
 
-The decorator `target` writes the version with `-`, not `.`. Do not send `creationDateTime` or
-`updateDateTime`: CALM Hub sets them, and refuses a decorator that has them with `400`.
+The decorator `target` writes the version with `-`, not `.`. Do not send `creationDateTime`,
+`createdBy`, `updateDateTime` or `updatedBy`: CALM Hub sets them, and refuses a decorator that has
+them with `400`.
 
 | Where | What you see |
 |---|---|

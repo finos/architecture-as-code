@@ -22,6 +22,7 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.ReservedDecoratorTypeException;
 import org.finos.calm.store.DecoratorStore;
 import org.finos.calm.store.util.DecoratorTimestamps;
+import org.finos.calm.store.util.WriteStamp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,8 +42,9 @@ public class DecoratorWriteService {
 
     private static final Logger LOG = LoggerFactory.getLogger(DecoratorWriteService.class);
     // Hub keeps these beside the decorator, so a client copy would be stored and never returned.
-    private static final List<String> HUB_OWNED_FIELDS = List.of(DecoratorTimestamps.CREATION_DATE_TIME_FIELD,
-            DecoratorTimestamps.UPDATE_DATE_TIME_FIELD, DecoratorTimestamps.SUPERSEDED_DATE_TIME_FIELD, "supersedes", "supersededBy");
+    private static final List<String> HUB_OWNED_FIELDS = List.of(WriteStamp.CREATION_DATE_TIME_FIELD,
+            WriteStamp.CREATED_BY_FIELD, WriteStamp.UPDATE_DATE_TIME_FIELD, WriteStamp.UPDATED_BY_FIELD,
+            DecoratorTimestamps.SUPERSEDED_DATE_TIME_FIELD, "supersedes", "supersededBy");
 
     private final DecoratorStore decoratorStore;
     private final DecoratorConfig config;

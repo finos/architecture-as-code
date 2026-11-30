@@ -22,6 +22,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import org.finos.calm.store.util.SystemWrites;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static io.restassured.RestAssured.given;
 import static integration.MongoSetup.counterSetup;
@@ -392,10 +395,12 @@ public class MongoDecoratorIntegration {
     @Order(14)
     void end_to_end_read_and_delete_a_history_larger_than_16_mb() throws Exception {
         String blob = "x".repeat(900_000);
-        int id = decoratorStore.createDecorator("finos", largeDecorator(blob, 0));
+        int id = asSystem(() -> decoratorStore.createDecorator("finos", largeDecorator(blob, 0)));
         int firstId = id;
         for (int i = 1; i < 20; i++) {
-            id = decoratorStore.supersedeDecorator("finos", id, largeDecorator(blob, i));
+            int previous = id;
+            int index = i;
+            id = asSystem(() -> decoratorStore.supersedeDecorator("finos", previous, largeDecorator(blob, index)));
         }
 
         given()
@@ -420,8 +425,8 @@ public class MongoDecoratorIntegration {
     @Test
     @Order(15)
     void end_to_end_allow_only_one_successor_for_a_decorator() throws Exception {
-        int id = decoratorStore.createDecorator("finos", reservedDecorator("open"));
-        decoratorStore.supersedeDecorator("finos", id, reservedDecorator("closed"));
+        int id = asSystem(() -> decoratorStore.createDecorator("finos", reservedDecorator("open")));
+        asSystem(() -> decoratorStore.supersedeDecorator("finos", id, reservedDecorator("closed")));
 
         try (MongoClient mongoClient = MongoClients.create(mongoTestConnection.connectionString())) {
             MongoDatabase database = mongoClient.getDatabase(mongoTestConnection.database());
@@ -449,5 +454,22 @@ public class MongoDecoratorIntegration {
                     "data": {"status": "%s"}
                 }
                 """.formatted(BASE_DECORATOR, status);
+    }
+
+    /** Seeds through the store, outside a request, as Hub's own in-process writes do. */
+    private static <T> T asSystem(Callable<T> write) throws Exception {
+        AtomicReference<T> result = new AtomicReference<>();
+        AtomicReference<Exception> failure = new AtomicReference<>();
+        SystemWrites.run(() -> {
+            try {
+                result.set(write.call());
+            } catch (Exception e) {
+                failure.set(e);
+            }
+        });
+        if (failure.get() != null) {
+            throw failure.get();
+        }
+        return result.get();
     }
 }

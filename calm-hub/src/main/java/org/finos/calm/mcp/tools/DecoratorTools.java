@@ -255,10 +255,16 @@ public class DecoratorTools {
         }
     }
 
-    // A decorator stored before Hub recorded times has none.
+    // A decorator stored before Hub recorded times or writers has none.
     private static String times(Decorator dec, String prefix) {
-        return (dec.getCreationDateTime() == null ? "" : prefix + "creationDateTime: " + dec.getCreationDateTime())
-                + (dec.getUpdateDateTime() == null ? "" : prefix + "updateDateTime: " + dec.getUpdateDateTime());
+        return line(prefix, "creationDateTime", dec.getCreationDateTime())
+                + line(prefix, "createdBy", dec.getCreatedBy())
+                + line(prefix, "updateDateTime", dec.getUpdateDateTime())
+                + line(prefix, "updatedBy", dec.getUpdatedBy());
+    }
+
+    private static String line(String prefix, String name, String value) {
+        return value == null ? "" : prefix + name + ": " + value;
     }
 
     // The decorator ID is null on create.

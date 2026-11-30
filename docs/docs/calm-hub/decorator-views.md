@@ -89,7 +89,7 @@ off, set `calm.extensions."deployment".enabled=false`, or the same for `control-
 
 1. Write decorators with your own service account, as in
    [Show your decorators in Hub](index.md#show-your-decorators-in-hub). Use a stable `type`, and put
-   the status in `data`. Do not send `creationDateTime` or `updateDateTime`: Hub sets them, and
+   the status in `data`. Do not send `creationDateTime`, `createdBy`, `updateDateTime` or `updatedBy`: Hub sets them, and
    refuses a decorator that has them with `400` (see
    [Decorator write rules](mcp-and-api.md#decorator-write-rules)).
 2. Put a manifest with only `decorator-views` at `<calm.extensions.dir>/<id>/extension.json`:
