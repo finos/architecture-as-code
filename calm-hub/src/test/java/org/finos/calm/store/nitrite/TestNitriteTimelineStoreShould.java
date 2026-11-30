@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.TimelineVersionNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.timeline.CreateTimelineRequest;
 import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -79,7 +80,7 @@ public class TestNitriteTimelineStoreShould {
         when(mockDb.getCollection("timelineVersions")).thenReturn(versionCollection);
         when(mockNamespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new NitriteTimelineStore(mockDb, mockNamespaceStore, mockCounterStore);
+        store = new NitriteTimelineStore(mockDb, mockNamespaceStore, mockCounterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {

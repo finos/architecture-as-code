@@ -35,7 +35,7 @@ import static org.hamcrest.Matchers.not;
 @QuarkusTest
 @TestProfile(NitriteIntegrationTestProfile.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@TestSecurity(authorizationEnabled = false)
+@TestSecurity(user = "mcp-integration", authorizationEnabled = false)
 public class NitriteMcpIntegration {
 
     private static final Logger logger = LoggerFactory.getLogger(NitriteMcpIntegration.class);

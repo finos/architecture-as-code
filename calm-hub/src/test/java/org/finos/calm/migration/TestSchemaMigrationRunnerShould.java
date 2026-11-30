@@ -3,6 +3,7 @@ package org.finos.calm.migration;
 import org.finos.calm.migration.steps.MongoIndexInitializationStep;
 import org.finos.calm.migration.steps.NamespaceAccessBackfillStep;
 import org.finos.calm.store.SchemaVersionStore;
+import org.finos.calm.store.util.SystemWrites;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,6 +15,7 @@ import org.mockito.quality.Strictness;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongConsumer;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -69,6 +71,21 @@ class TestSchemaMigrationRunnerShould {
         inOrder.verify(namespaceMigrationService).apply();
         inOrder.verify(schemaVersionStore).setSchemaVersion(2);
         verify(schemaVersionStore).releaseMigrationLock(anyString());
+    }
+
+    @Test
+    void run_each_step_as_the_system_writer() {
+        when(schemaVersionStore.getSchemaVersion()).thenReturn(0);
+        AtomicBoolean systemWrites = new AtomicBoolean();
+        doAnswer(invocation -> {
+            systemWrites.set(SystemWrites.active());
+            return null;
+        }).when(mongoIndexInitializer).apply();
+
+        newRunner(List.of(mongoIndexInitializer)).onStart(null);
+
+        assertThat(systemWrites.get(), is(true));
+        assertThat(SystemWrites.active(), is(false));
     }
 
     @Test

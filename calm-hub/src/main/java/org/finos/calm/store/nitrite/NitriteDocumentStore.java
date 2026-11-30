@@ -16,6 +16,7 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.DocumentStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ public class NitriteDocumentStore implements DocumentStore {
     private static final String MARKDOWN_FIELD = "documentMarkdown";
 
     private final Nitrite database;
+    private final WriteStamper stamper;
     private final NitriteNamespaceStore namespaceStore;
     private final NitriteCounterStore counterStore;
     private final Map<String, NitriteVersionDocumentStore> stores = new ConcurrentHashMap<>();
@@ -41,7 +43,9 @@ public class NitriteDocumentStore implements DocumentStore {
     public NitriteDocumentStore(
             @StandaloneQualifier Nitrite database,
             NitriteNamespaceStore namespaceStore,
-            NitriteCounterStore counterStore) {
+            NitriteCounterStore counterStore,
+            WriteStamper stamper) {
+        this.stamper = stamper;
         this.database = database;
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
@@ -102,7 +106,7 @@ public class NitriteDocumentStore implements DocumentStore {
     private NitriteVersionDocumentStore store(String documentType) {
         return stores.computeIfAbsent(documentType, type -> new NitriteVersionDocumentStore(
                 database.getCollection(HEADER_COLLECTION), database.getCollection(VERSION_COLLECTION), ID_FIELD,
-                "Document", TYPE_FIELD, type));
+                "Document", TYPE_FIELD, type, stamper));
     }
 
     private NitriteVersionDocumentStore requireDocument(String namespace, String documentType, Integer documentId)

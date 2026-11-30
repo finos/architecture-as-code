@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.InterfaceVersionNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.interfaces.CreateInterfaceRequest;
 import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -76,7 +77,7 @@ public class TestNitriteInterfaceStoreShould {
         when(mockDb.getCollection("interfaceVersions")).thenReturn(versionCollection);
         when(mockNamespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new NitriteInterfaceStore(mockDb, mockNamespaceStore, mockCounterStore);
+        store = new NitriteInterfaceStore(mockDb, mockNamespaceStore, mockCounterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {

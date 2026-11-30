@@ -16,6 +16,7 @@ import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.pattern.CreatePatternRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -80,7 +81,7 @@ public class TestNitritePatternStoreShould {
         when(mockDb.getCollection("patternVersions")).thenReturn(versionCollection);
         when(mockNamespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new NitritePatternStore(mockDb, mockNamespaceStore, mockCounterStore);
+        store = new NitritePatternStore(mockDb, mockNamespaceStore, mockCounterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {

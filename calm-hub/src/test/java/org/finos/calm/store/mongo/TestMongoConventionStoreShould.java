@@ -21,6 +21,7 @@ import org.finos.calm.domain.exception.ConventionNotFoundException;
 import org.finos.calm.domain.exception.ConventionVersionExistsException;
 import org.finos.calm.domain.exception.ConventionVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -85,7 +86,7 @@ class TestMongoConventionStoreShould {
         when(headerFind.sort(any(Bson.class))).thenReturn(headerFind);
         when(versionFind.projection(any(Bson.class))).thenReturn(versionFind);
         when(headers.updateOne(any(Bson.class), any(Bson.class))).thenReturn(UpdateResult.acknowledged(1, 1L, null));
-        store = new MongoConventionStore(database, counterStore, namespaceStore);
+        store = new MongoConventionStore(database, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     @Test

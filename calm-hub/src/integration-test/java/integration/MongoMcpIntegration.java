@@ -40,7 +40,7 @@ import static org.hamcrest.Matchers.not;
 @QuarkusTest
 @TestProfile(IntegrationTestProfile.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@TestSecurity(authorizationEnabled = false)
+@TestSecurity(user = "mcp-integration", authorizationEnabled = false)
 public class MongoMcpIntegration {
 
     private static final Logger logger = LoggerFactory.getLogger(MongoMcpIntegration.class);
