@@ -241,7 +241,7 @@ public class GitHubControlStore implements ControlStore {
         throw new GitHubWriteNotSupportedException(WRITE_UNSUPPORTED);
     }
 
-    private RegistryEntry findControlEntry(String domain, GitHubResourceId controlId) throws DomainNotFoundException, ControlNotFoundException {
+    RegistryEntry findControlEntry(String domain, GitHubResourceId controlId) throws DomainNotFoundException, ControlNotFoundException {
         Set<String> accessible = accessFilter.getAccessibleNamespaces();
         boolean domainExists = false;
         List<RegistryEntry> matches = new ArrayList<>();
@@ -275,7 +275,7 @@ public class GitHubControlStore implements ControlStore {
         return match;
     }
 
-    private String findNamespaceForControl(RegistryEntry entry) {
+    String findNamespaceForControl(RegistryEntry entry) {
         Set<String> accessible = accessFilter.getAccessibleNamespaces();
         for (String namespace : registryService.getSnapshot().getNamespaces()) {
             if (!accessible.contains(namespace)) {

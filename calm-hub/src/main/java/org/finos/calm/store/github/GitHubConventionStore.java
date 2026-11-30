@@ -149,7 +149,7 @@ public class GitHubConventionStore extends AbstractReadOnlyGitHubStore implement
         }
     }
 
-    private RegistryEntry entry(String namespace, ConventionType type, ResourceId id) throws ConventionNotFoundException {
+    RegistryEntry entry(String namespace, ConventionType type, ResourceId id) throws ConventionNotFoundException {
         org.finos.calm.domain.GitHubResourceId github = ResourceIds.github(id);
         List<RegistryEntry> matches = entries(namespace, type)
                 .filter(e -> RegistryIdentity.matches(github.name(), github.path(), github.variant(), e))

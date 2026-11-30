@@ -124,7 +124,7 @@ CALM Hub records who created and last updated each resource and each version, an
 | `GET .../versions/{version}/metadata` | `{"calm": {...}}` with the fields. A missing version gives the same error as the version `GET` |
 | MCP list and list-versions tools | The fields after each entry |
 
-The update fields change only when the content changes: a new version, a snapshot that is posted again, a `PUT` overwrite, or a new name or description. A field is left out when CALM Hub has no value for it, for example for a version stored before it recorded these fields. In GitHub mode the fields are not available yet.
+The update fields change only when the content changes: a new version, a snapshot that is posted again, a `PUT` overwrite, or a new name or description. A field is left out when CALM Hub has no value for it, for example for a version stored before it recorded these fields. In GitHub mode the fields come from git commits and are not in the resource lists (see [GitHub storage](github-storage.md#versions)).
 
 With OIDC, set `quarkus.oidc.token.principal-claim` (`CALM_OIDC_USERNAME_CLAIM`) to a claim that is unique and is not used again, such as `preferred_username`, the default. Do not change it later: the stored names and the user access grants would no longer match.
 

@@ -1,6 +1,7 @@
 package org.finos.calm.store.util;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 
@@ -25,6 +26,10 @@ public final class DecoratorTimestamps {
     }
 
     static String now(Clock clock) {
-        return FORMAT.format(clock.instant());
+        return format(clock.instant());
+    }
+
+    public static String format(Instant instant) {
+        return FORMAT.format(instant);
     }
 }

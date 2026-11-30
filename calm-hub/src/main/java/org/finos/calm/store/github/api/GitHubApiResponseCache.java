@@ -51,6 +51,7 @@ public class GitHubApiResponseCache {
     private static final Duration CONTENT_TTL = Duration.ofDays(365);
 
     private final Cache<String, List<String>> versionsCache;
+    private final Cache<String, List<FileCommit>> historyCache;
     private final Cache<String, String> contentCache;
 
     @Inject
@@ -65,6 +66,7 @@ public class GitHubApiResponseCache {
     // package-private visibility is not a seam once encapsulation is real.
     public GitHubApiResponseCache(long maxSize, Ticker ticker) {
         this.versionsCache = buildCache(maxSize, ticker, VERSIONS_TTL);
+        this.historyCache = buildCache(maxSize, ticker, VERSIONS_TTL);
         this.contentCache = buildCache(maxSize, ticker, CONTENT_TTL);
     }
 
@@ -97,6 +99,16 @@ public class GitHubApiResponseCache {
      */
     public void putVersions(String repoFullName, String branch, String filePath, List<String> versions) {
         write(versionsCache, versionsKey(repoFullName, branch, filePath), versions == null ? null : List.copyOf(versions));
+    }
+
+    /** Reads the cached commit history of a file on a branch, oldest first, if present and not expired. */
+    public Optional<List<FileCommit>> getHistory(String repoFullName, String branch, String filePath) {
+        return read(historyCache, versionsKey(repoFullName, branch, filePath));
+    }
+
+    /** Caches the commit history of a file on a branch for the same time as its version list. */
+    public void putHistory(String repoFullName, String branch, String filePath, List<FileCommit> history) {
+        write(historyCache, versionsKey(repoFullName, branch, filePath), history == null ? null : List.copyOf(history));
     }
 
     /**
