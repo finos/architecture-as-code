@@ -7,8 +7,8 @@ const ax = axios.create();
 const mock = new AxiosMockAdapter(ax as never);
 
 const domain = 'security';
-const controlId = 1;
-const configId = 10;
+const controlId = "1";
+const configId = "10";
 const version = '0.1.0';
 
 describe('ControlService', () => {
@@ -63,8 +63,8 @@ describe('ControlService', () => {
     // ──────────────────────────────────────────────────
     describe('fetchControlsForDomain', () => {
         const expectedControls = [
-            { id: 1, name: 'Access Control', description: 'Controls access' },
-            { id: 2, name: 'Encryption', description: 'Data encryption standards' },
+            { id: '1', name: 'Access Control', description: 'Controls access' },
+            { id: '2', name: 'Encryption', description: 'Data encryption standards' },
         ];
 
         it('should call the correct endpoint and return controls', async () => {
@@ -92,6 +92,36 @@ describe('ControlService', () => {
             mock.onGet(`/api/calm/domains/${domain}/controls`).reply(500, { message: 'Error' });
 
             await expect(controlService.fetchControlsForDomain(domain)).rejects.toThrowError();
+        });
+    });
+
+    describe('control identity query', () => {
+        it('appends path and variant to control reads', async () => {
+            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=aws%2Fprod&variant=calm')
+                .reply(200, { values: ['1.0.0'] });
+
+            const result = await controlService.fetchRequirementVersions(domain, controlId, {
+                path: 'aws/prod',
+                variant: 'calm',
+            });
+
+            expect(result).toEqual(['1.0.0']);
+        });
+
+        it('omits the variant when only the path is set', async () => {
+            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=aws%2Fprod')
+                .reply(200, { values: ['2.0.0'] });
+
+            expect(await controlService.fetchRequirementVersions(domain, controlId, { path: 'aws/prod' }))
+                .toEqual(['2.0.0']);
+        });
+
+        it('omits the path when only the variant is set', async () => {
+            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?variant=markdown')
+                .reply(200, { values: ['3.0.0'] });
+
+            expect(await controlService.fetchRequirementVersions(domain, controlId, { variant: 'markdown' }))
+                .toEqual(['3.0.0']);
         });
     });
 
@@ -154,9 +184,9 @@ describe('ControlService', () => {
     describe('fetchConfigurationsForControl', () => {
         it('should call the correct endpoint and return config details', async () => {
             const expected = [
-                { id: 10, name: 'config-a', title: 'Config A' },
-                { id: 20, name: 'config-b', title: null },
-                { id: 30 },
+                { id: '10', name: 'config-a', title: 'Config A' },
+                { id: '20', name: 'config-b', title: null },
+                { id: '30' },
             ];
             mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations`).reply(200, { values: expected });
 

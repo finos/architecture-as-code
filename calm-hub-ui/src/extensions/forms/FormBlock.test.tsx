@@ -8,6 +8,7 @@ import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
 import { useExtensionRevision } from '../extensionRefresh.js';
 import { FormPoint } from './FormBlock.js';
+import { FormDrafts, FormDraftsContext } from './formDrafts.js';
 
 const REVIEW: ExtensionForm = {
     id: 'request-review',
@@ -169,6 +170,26 @@ describe('FormBlock', () => {
         expect(submitButton()).toHaveFocus();
     });
 
+    it('checks and sends the input that the draft holds when the form has not shown the edit', async () => {
+        // As between the first render of a form and its effects: the form does not listen to its draft yet.
+        const drafts = new FormDrafts();
+        vi.spyOn(drafts, 'subscribe').mockReturnValue(() => {});
+        await show(
+            <ExtensionsProvider>
+                <FormDraftsContext.Provider value={drafts}>
+                    <ExtensionSlot extension={extension} contribution={panel} context={API} point="detail-panel" headingLevel={3} />
+                </FormDraftsContext.Provider>
+            </ExtensionsProvider>
+        );
+        await fill();
+        expect(screen.getByLabelText(/Note/)).toHaveValue('');
+
+        await sendConfirmed();
+
+        expect(submissions).toHaveLength(1);
+        expect(submissions[0].input).toEqual({ reviewType: 'design', note: 'Check the ledger', urgent: false });
+    });
+
     it('keeps the input after a refusal and does not refresh', async () => {
         await show(<Slot />);
         await fill();
@@ -307,7 +328,7 @@ describe('FormBlock', () => {
 
     it('sends a screen form to the target that the page context fills, and keeps it after an edit', async () => {
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
-        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([{ id: 1, name: 'Payments' } as never]);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([{ id: '1', name: 'Payments' } as never]);
         vi.spyOn(CalmService.prototype, 'fetchArchitectureVersions').mockResolvedValue(['1.0.0']);
         vi.spyOn(CalmService.prototype, 'fetchArchitecture').mockResolvedValue({
             data: { nodes: [{ 'unique-id': 'api' }, { 'unique-id': 'db' }] },
@@ -457,7 +478,7 @@ describe('FormBlock', () => {
 
     it('lets a screen form choose its target', async () => {
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
-        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([{ id: 1, name: 'Payments' } as never]);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([{ id: '1', name: 'Payments' } as never]);
         vi.spyOn(CalmService.prototype, 'fetchArchitectureVersions').mockResolvedValue(['1.0.0']);
         await show(<Slot point="screen" context={{}} ext={{ ...extension, contributes: { form: [{ ...REVIEW, target: 'resource' }] } }} />);
         await fill();
@@ -491,7 +512,7 @@ describe('FormBlock', () => {
     it('lists the nodes of an architecture, not the nodes that it declares as a pattern does, and sends the node that the user chooses', async () => {
         const declares = (id: string) => ({ properties: { nodes: { prefixItems: [{ properties: { 'unique-id': { const: id } } }] } } });
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
-        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([{ id: 1, name: 'Payments' } as never]);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([{ id: '1', name: 'Payments' } as never]);
         vi.spyOn(CalmService.prototype, 'fetchArchitectureVersions').mockResolvedValue(['1.0.0']);
         vi.spyOn(CalmService.prototype, 'fetchArchitecture').mockResolvedValue({
             data: {
@@ -539,8 +560,8 @@ describe('FormBlock', () => {
         };
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
         vi.spyOn(CalmService.prototype, 'fetchPatternSummaries').mockResolvedValue([
-            { id: 7, name: 'Gateway' },
-            { id: 8, name: 'Mixed' },
+            { id: '7', name: 'Gateway' },
+            { id: '8', name: 'Mixed' },
         ] as never);
         vi.spyOn(CalmService.prototype, 'fetchPatternVersions').mockResolvedValue(['1.0.0']);
         vi.spyOn(CalmService.prototype, 'fetchPattern').mockImplementation(async (_namespace, id) => ({ data: patterns[id] }) as never);

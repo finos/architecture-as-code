@@ -151,7 +151,7 @@ const catalogue = {
             standards: [],
             interfaces: [],
             adrs: [],
-            controls: [{ namespace: 'finos', id: 2, name: 'Available catalogue result' }],
+            controls: [{ namespace: 'finos', id: '2', name: 'Available catalogue result' }],
         }),
 } as unknown as SearchService;
 function SearchPage() {

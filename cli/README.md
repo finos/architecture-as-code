@@ -309,7 +309,7 @@ Generate files from a CALM model using a template bundle, a single file, or a di
 Options:
   -a, --architecture <path>               Path to the CALM model JSON file.
   -o, --output <path>                     Path to output directory.
-      --clear-output-directory            Completely delete the contents of the output path before generation.
+      --clear-output-directory            Clear the output directory before processing (default: false)
   -b, --bundle <path>                     Path to the template bundle directory.
   -t, --template <path>                   Path to a single .hbs or .md template file
   -d, --template-dir <path>               Path to a directory of .hbs/.md templates
@@ -323,7 +323,10 @@ Options:
 If the output directory exists, files will be modified if they already
 exist. Files that are not in the template bundle will be unmodified.
 The `--clear-output-directory` option changes this behaviour to delete all
-files and subdirectories from the output path first.
+files and subdirectories from the output directory first. `calm template --template`
+rejects `--clear-output-directory` when `--output` is a file, and the CLI refuses
+to clear a filesystem root or any directory that is or contains the current
+working directory, the architecture file, or the template/bundle path.
 
 ### Creating a Template Bundle
 
@@ -362,7 +365,7 @@ Generate a documentation website from your CALM model using a template or templa
 Options:
   -a, --architecture <path>               Path to the CALM model JSON file.
   -o, --output <path>                     Path to output directory.
-      --clear-output-directory            Completely delete the contents of the output path before generation.
+      --clear-output-directory            Clear the output directory before processing (default: false)
       --scaffold                          Generate scaffold only (templates with placeholders, no rendering).
   -t, --template <path>                   Path to a single .hbs or .md template file
   -d, --template-dir <path>               Path to a directory of .hbs/.md templates
@@ -380,7 +383,11 @@ Options:
 If the output directory exists, files will be modified if they already
 exist. Other files will be unmodified.
 The `--clear-output-directory` option changes this behaviour to delete all
-files and subdirectories from the output path first.
+files and subdirectories from the output directory first. When `--template`
+is used with a file `--output` path, `--clear-output-directory` is rejected,
+and the CLI refuses to clear a filesystem root or any directory that is or
+contains the current working directory, the architecture file, or the
+template/bundle path.
 
 ### Two-Stage Workflow (Scaffold Mode)
 

@@ -30,10 +30,10 @@ const calmServiceMock = {
     fetchArchitectureTimeline: vi.fn().mockRejectedValue(new Error('no timeline')),
     fetchArchitectureSummaries: vi
         .fn()
-        .mockResolvedValue([{ id: 1, name: 'Trading System', description: '', customId: 'test-arch' }]),
+        .mockResolvedValue([{ id: '1', name: 'Trading System', description: '', customId: 'test-arch' }]),
     fetchPatternSummaries: vi
         .fn()
-        .mockResolvedValue([{ id: 1, name: 'Signup Pattern', description: '', customId: 'test-pattern' }]),
+        .mockResolvedValue([{ id: '1', name: 'Signup Pattern', description: '', customId: 'test-pattern' }]),
     fetchMappings: vi
         .fn()
         .mockResolvedValue([{ namespace: 'arch-namespace', customId: 'test-arch', resourceType: 'Architectures', numericId: 42 }]),
@@ -273,7 +273,7 @@ describe('DiagramSection', () => {
         });
 
         it('hides the tab for a pattern that has no name', async () => {
-            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: 1, name: 'Signup Pattern', description: '' }]);
+            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: '1', name: 'Signup Pattern', description: '' }]);
             renderPattern({ ...patternData, id: '1' });
 
             await waitFor(() => expect(calmServiceMock.fetchPatternSummaries).toHaveBeenCalled());
@@ -422,7 +422,7 @@ describe('DiagramSection', () => {
         });
 
         it('does not show the panel from a link when the pattern has no name', async () => {
-            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: 1, name: 'Signup Pattern', description: '' }]);
+            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: '1', name: 'Signup Pattern', description: '' }]);
             render(
                 <MemoryRouter initialEntries={['/?tab=used-by']}>
                     <DiagramSection data={{ ...patternData, id: '1' }} />

@@ -7,7 +7,7 @@ const ax = axios.create();
 const mock = new AxiosMockAdapter(ax as never);
 
 const namespace = 'org.finos';
-const interfaceId = 1;
+const interfaceId = '1';
 const version = '1.0.0';
 
 describe('InterfaceService', () => {
@@ -22,8 +22,8 @@ describe('InterfaceService', () => {
     // ──────────────────────────────────────────────────
     describe('fetchInterfacesForNamespace', () => {
         const expectedInterfaces = [
-            { id: 1, name: 'Payment API', description: 'Payment gateway interface' },
-            { id: 2, name: 'Auth API', description: 'Authentication interface' },
+            { id: '1', name: 'Payment API', description: 'Payment gateway interface' },
+            { id: '2', name: 'Auth API', description: 'Authentication interface' },
         ];
 
         it('should call the correct endpoint and return interfaces', async () => {

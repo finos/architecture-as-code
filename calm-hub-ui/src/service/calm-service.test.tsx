@@ -182,8 +182,8 @@ describe('CalmService', () => {
     describe('fetchPatternSummaries', () => {
         it('should retrieve pattern summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 1, name: 'Pattern One', description: 'First' },
-                { id: 2, name: 'Pattern Two', description: 'Second' },
+                { id: '1', name: 'Pattern One', description: 'First' },
+                { id: '2', name: 'Pattern Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`).reply(200, {
                 values: expectedSummaries,
@@ -243,8 +243,8 @@ describe('CalmService', () => {
     describe('fetchFlowSummaries', () => {
         it('should retrieve flow summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 10, name: 'Flow One', description: 'First' },
-                { id: 20, name: 'Flow Two', description: 'Second' },
+                { id: '10', name: 'Flow One', description: 'First' },
+                { id: '20', name: 'Flow Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`).reply(200, {
                 values: expectedSummaries,
@@ -264,8 +264,8 @@ describe('CalmService', () => {
     describe('fetchArchitectureSummaries', () => {
         it('should retrieve architecture summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 5, name: 'Arch One', description: 'First' },
-                { id: 6, name: 'Arch Two', description: 'Second' },
+                { id: '5', name: 'Arch One', description: 'First' },
+                { id: '6', name: 'Arch Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${namespace}/architectures`).reply(200, {
                 values: expectedSummaries,
@@ -466,8 +466,8 @@ describe('CalmService', () => {
     describe('fetchStandardSummaries', () => {
         it('should retrieve standard summaries for a namespace', async () => {
             const expectedSummaries = [
-                { id: 10, name: 'Standard One', description: 'First' },
-                { id: 20, name: 'Standard Two', description: 'Second' },
+                { id: '10', name: 'Standard One', description: 'First' },
+                { id: '20', name: 'Standard Two', description: 'Second' },
             ];
             mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`).reply(200, {
                 values: expectedSummaries,
@@ -685,9 +685,15 @@ describe('CalmService', () => {
         });
 
         it('resolves a slug to its numeric id through the mappings', async () => {
-            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(200, { values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', numericId: 42 }] });
+            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(200, { values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: '42', numericId: 42 }] });
             expect(await calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0'))
                 .toBe(`/api/calm/namespaces/${namespace}/architectures/42/versions/1-0-0`);
+        });
+
+        it('resolves a slug in GitHub mode from the string id without a numeric id', async () => {
+            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(200, { values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: 'my-arch' }] });
+            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0'))
+                .toBe(`/api/calm/namespaces/${namespace}/architectures/my-arch/versions/1-0-0`);
         });
 
         it('returns undefined when the slug cannot be resolved', async () => {

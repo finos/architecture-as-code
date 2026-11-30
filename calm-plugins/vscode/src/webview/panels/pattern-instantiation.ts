@@ -1,3 +1,4 @@
+import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../extension/services/workspace-asset-service';
 
 export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[]): any {
@@ -120,17 +121,18 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
 }
 
 function findStandardNode(defId: string, standardNodes: StandardNodeDef[]): StandardNodeDef | undefined {
-    // Bare id (no colon): exact match
+    // Bare id (no colon): a Hub standard still wins over a local file with the same stem.
     if (!defId.includes(':')) {
         const matches = standardNodes.filter((n) => n.id === defId);
-        if (matches.length === 0) return undefined;
-        return matches.find((n) => !!n.namespace) ?? matches[0];
+        const hubMatches = matches.filter((n) => n.namespace);
+        return findCataloguedStandard(hubMatches.length > 0 ? hubMatches : matches, defId);
     }
 
-    // CURIE: parse {namespace}:standards:{id} and match both namespace and id
+    // CURIE: parse {namespace}:standards:{id} and match both namespace and id.
     const parts = defId.split(':');
     if (parts.length < 3 || parts[1] !== 'standards') return undefined;
-    const ns = parts[0];
-    const id = parts[2];
-    return standardNodes.find((n) => n.id === id && n.namespace === ns);
+    return findCataloguedStandard(
+        standardNodes.filter((n) => n.namespace === parts[0]),
+        parts[2]
+    );
 }

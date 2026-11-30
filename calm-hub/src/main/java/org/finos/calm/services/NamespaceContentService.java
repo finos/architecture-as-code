@@ -7,6 +7,7 @@ import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ConventionStore;
 import org.finos.calm.store.DecoratorStore;
+import org.finos.calm.store.DocumentStore;
 import org.finos.calm.store.FlowStore;
 import org.finos.calm.store.InterfaceStore;
 import org.finos.calm.store.LayoutStore;
@@ -16,6 +17,8 @@ import org.finos.calm.store.StandardStore;
 import org.finos.calm.store.TimelineStore;
 
 import java.util.List;
+
+import static org.finos.calm.resources.ResourceValidationConstants.NARRATIVE_DOCUMENT_TYPES;
 
 /**
  * Checks whether a namespace holds any content, across every namespace-scoped resource
@@ -37,6 +40,7 @@ public class NamespaceContentService {
     private final LayoutStore layoutStore;
     private final PatternLayoutStore patternLayoutStore;
     private final ConventionStore conventionStore;
+    private final DocumentStore documentStore;
 
     @Inject
     @SuppressWarnings("java:S107") // emptiness check legitimately needs every namespace-scoped store
@@ -50,7 +54,8 @@ public class NamespaceContentService {
                                    DecoratorStore decoratorStore,
                                    LayoutStore layoutStore,
                                    PatternLayoutStore patternLayoutStore,
-                                   ConventionStore conventionStore) {
+                                   ConventionStore conventionStore,
+                                   DocumentStore documentStore) {
         this.architectureStore = architectureStore;
         this.patternStore = patternStore;
         this.flowStore = flowStore;
@@ -62,12 +67,14 @@ public class NamespaceContentService {
         this.layoutStore = layoutStore;
         this.patternLayoutStore = patternLayoutStore;
         this.conventionStore = conventionStore;
+        this.documentStore = documentStore;
     }
 
     /**
      * @param namespace the namespace to check
      * @return true if the namespace holds any architecture, pattern, flow, standard, adr,
-     *         interface, timeline, decorator, saved architecture/pattern layout, convention or convention default
+     *         interface, timeline, decorator, saved architecture/pattern layout, convention,
+     *         convention default or document
      */
     public boolean hasContent(String namespace) {
         return isNotEmpty(() -> architectureStore.getArchitecturesForNamespace(namespace))
@@ -91,7 +98,17 @@ public class NamespaceContentService {
                 // be empty today, but PatternResource exposes no DELETE either.
                 || isNotEmpty(() -> patternLayoutStore.getPatternIdsWithLayoutForNamespace(namespace))
                 // A child namespace inherits this namespace's defaults, so they must go before it does.
-                || conventionStore.hasContent(namespace);
+                || conventionStore.hasContent(namespace)
+                || hasAnyDocument(namespace);
+    }
+
+    private boolean hasAnyDocument(String namespace) {
+        for (String documentType : NARRATIVE_DOCUMENT_TYPES) {
+            if (isNotEmpty(() -> documentStore.getDocumentsForNamespace(namespace, documentType))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

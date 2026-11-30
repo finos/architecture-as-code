@@ -56,6 +56,7 @@ CALM Hub classifies the `.json` and `.md` files in each repository from their co
 | `calm.github.http.connect-timeout` | `CALM_GITHUB_HTTP_CONNECT_TIMEOUT` | `10` | GitHub API connect timeout, in seconds |
 | `calm.github.http.request-timeout` | `CALM_GITHUB_HTTP_REQUEST_TIMEOUT` | `30` | GitHub API request timeout, in seconds |
 | `calm.oidc.roles.access` | `CALM_OIDC_ROLES_ACCESS` | (none) | Groups that can read a namespace whose entry lists no groups, separated by `;` |
+| `calm.oidc.roles.allow-authenticated-read` | `CALM_OIDC_ROLES_ALLOW_AUTHENTICATED_READ` | `false` | When `true`, any authenticated user can read a namespace that has no groups (neither per-namespace nor via `calm.oidc.roles.access`) |
 
 Set the token as an environment variable or secret. Do not put it in a properties file.
 
@@ -78,8 +79,15 @@ In this mode, a version is a commit, not a number.
 
 - The versions of a document are the abbreviated (7-character) SHAs of the commits that changed its file on the configured branch, oldest first. CALM Hub gets them from the GitHub commits API, up to `calm.github.max-versions`.
 - If the API returns no history (for example, it cannot be reached or the rate limit is exceeded), the version list has one entry: the SHA of the commit that the clone holds.
-- There is no semantic version and no `latest` version. A request for a version that is not a commit SHA returns `404`.
+- There is no semantic version. The unversioned `GET /calm/namespaces/{ns}/{type}/{name}` resolves "latest" to the clone's current HEAD SHA; if there is no local clone it returns `404`.
+- A request for a version that is not a commit SHA returns `404`.
 - CALM Hub reads the version that the clone holds from disk. It gets any other version from the GitHub contents API and caches the response.
+
+### Resource identity
+
+A GitHub resource is identified by its filename stem (the part before the first dot), plus an optional parent-folder `path` and compound-extension `variant`. The first known type folder (`architectures/`, `patterns/`, and so on) is removed from the path. The `?path=` and `?variant=` query parameters narrow the lookup on both API surfaces. The document's `unique-id` is not used for identity.
+
+An omitted parameter means "any": if several files match, the one with no value for the missing part is chosen (`foo.json` over `team/foo.json`, or over `foo.dev.json`). An explicitly empty value (`?path=`) still means "none" and matches only a file with no path. The request fails with `404` when more than one file remains, rather than serving an arbitrary match.
 
 ---
 
@@ -99,7 +107,7 @@ GitHub mode has no stored access grants. Read access to a namespace comes from t
 
 - A caller can read a namespace if one of their groups is in the namespace's `groups` field.
 - If the entry lists no groups, `calm.oidc.roles.access` applies instead.
-- If neither is set, no caller gets access to the namespace through groups.
+- If neither is set and `calm.oidc.roles.allow-authenticated-read` is `false` (the default), no caller gets access to the namespace through groups. When `allow-authenticated-read` is `true`, any authenticated user can read the namespace.
 - A caller can read a control domain if they can read a namespace that has controls in that domain.
 - `calm.auth.allow-public-read=true` makes every namespace readable by every caller. With `calm.auth.enabled=false` (local testing only), every namespace is visible.
 
