@@ -13,6 +13,7 @@ import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.PatternStore;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,9 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TestPatternToolsShould {
+
+    @Mock
+    WriteStampStore writeStamps;
 
     @Mock
     PatternStore patternStore;

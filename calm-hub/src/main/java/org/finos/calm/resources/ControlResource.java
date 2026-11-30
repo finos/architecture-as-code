@@ -24,6 +24,9 @@ import org.finos.calm.domain.controls.CreateControlRequirement;
 import org.finos.calm.domain.exception.*;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.store.ControlStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.ControlConfigurationNamespace;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,6 +44,9 @@ public class ControlResource {
 
     @Inject
     ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     private final ControlStore store;
 
@@ -106,11 +112,13 @@ public class ControlResource {
             @PathParam("domain")
             @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
             String domain,
-            @Valid @BeanParam ControlIdParam controlIdParam) {
+            @Valid @BeanParam ControlIdParam controlIdParam,
+            @QueryParam("detail") boolean detail) {
         ResourceId resourceId = controlIdParam.toResourceId(resourceIdResolver);
         int controlId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(new ValueWrapper<>(store.getRequirementVersions(domain, resourceId))).build();
+            return Response.ok(WriteStampResponses.versions(store.getRequirementVersions(domain, resourceId), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.CONTROL_REQUIREMENT, null, domain, resourceId))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving requirement versions", domain, e);
             return invalidDomainResponse(domain);
@@ -139,7 +147,8 @@ public class ControlResource {
         ResourceId resourceId = controlIdParam.toResourceId(resourceIdResolver);
         int controlId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(store.getRequirementForVersion(domain, resourceId, version)).build();
+            return WriteStampResponses.withLastModified(Response.ok(store.getRequirementForVersion(domain, resourceId, version)),
+                    writeStamps.getVersionStamps(StampedFamily.CONTROL_REQUIREMENT, null, domain, resourceId, version)).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving requirement version", domain, e);
             return invalidDomainResponse(domain);
@@ -150,6 +159,27 @@ public class ControlResource {
             logger.error("Requirement version [{}] not found for control [{}]", version, controlId, e);
             return invalidVersionResponse(version);
         }
+    }
+
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("{domain}/controls/{controlId}/requirement/versions/{version}/metadata")
+    @Operation(summary = "Retrieve the Hub metadata of a requirement version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
+    public Response getRequirementMetadata(
+            @PathParam("domain")
+            @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
+            String domain,
+            @Valid @BeanParam ControlIdParam controlIdParam,
+            @PathParam("version")
+            @Pattern(regexp = VERSION_OR_SHA_REGEX, message = VERSION_OR_SHA_MESSAGE)
+            String version) {
+        Response versionResponse = getRequirementForVersion(domain, controlIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.CONTROL_REQUIREMENT,
+                null, domain, controlIdParam.toResourceId(resourceIdResolver), version))).build();
     }
 
     @POST
@@ -257,11 +287,15 @@ public class ControlResource {
             @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
             String domain,
             @Valid @BeanParam ControlIdParam controlIdParam,
-            @Valid @BeanParam ConfigIdParam configIdParam) {
+            @Valid @BeanParam ConfigIdParam configIdParam,
+            @QueryParam("detail") boolean detail) {
         ResourceId controlResourceId = controlIdParam.toResourceId(resourceIdResolver);
         ResourceId configResourceId = configIdParam.toResourceId(resourceIdResolver);
         try {
-            return Response.ok(new ValueWrapper<>(store.getConfigurationVersions(domain, controlResourceId, configResourceId))).build();
+            return Response.ok(WriteStampResponses.versions(
+                    store.getConfigurationVersions(domain, controlResourceId, configResourceId), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.CONTROL_CONFIGURATION, null,
+                            configurationNamespace(domain, controlResourceId), configResourceId))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving configuration versions", domain, e);
             return invalidDomainResponse(domain);
@@ -295,7 +329,10 @@ public class ControlResource {
         ResourceId controlResourceId = controlIdParam.toResourceId(resourceIdResolver);
         ResourceId configResourceId = configIdParam.toResourceId(resourceIdResolver);
         try {
-            return Response.ok(store.getConfigurationForVersion(domain, controlResourceId, configResourceId, version)).build();
+            return WriteStampResponses.withLastModified(
+                    Response.ok(store.getConfigurationForVersion(domain, controlResourceId, configResourceId, version)),
+                    writeStamps.getVersionStamps(StampedFamily.CONTROL_CONFIGURATION, null,
+                            configurationNamespace(domain, controlResourceId), configResourceId, version)).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving configuration version", domain, e);
             return invalidDomainResponse(domain);
@@ -311,6 +348,35 @@ public class ControlResource {
                     STRICT_SANITIZATION_POLICY.sanitize(configIdParam.rawId()), e);
             return invalidVersionResponse(version);
         }
+    }
+
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("{domain}/controls/{controlId}/configurations/{configId}/versions/{version}/metadata")
+    @Operation(summary = "Retrieve the Hub metadata of a configuration version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
+    public Response getConfigurationMetadata(
+            @PathParam("domain")
+            @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
+            String domain,
+            @Valid @BeanParam ControlIdParam controlIdParam,
+            @Valid @BeanParam ConfigIdParam configIdParam,
+            @PathParam("version")
+            @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE)
+            String version) {
+        Response versionResponse = getConfigurationForVersion(domain, controlIdParam, configIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId controlResourceId = controlIdParam.toResourceId(resourceIdResolver);
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.CONTROL_CONFIGURATION,
+                null, configurationNamespace(domain, controlResourceId), configIdParam.toResourceId(resourceIdResolver),
+                version))).build();
+    }
+
+    // The control stores keep configurations under a namespace derived from the domain and the control.
+    private String configurationNamespace(String domain, ResourceId controlResourceId) {
+        return ControlConfigurationNamespace.of(domain, resourceIdResolver.numericForWrite(controlResourceId));
     }
 
     @POST

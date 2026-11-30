@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,9 +54,9 @@ import static org.finos.calm.store.util.NitriteVersionDocumentStore.INITIAL_VERS
 public class NitriteArchitectureStore implements ArchitectureStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitriteArchitectureStore.class);
-    private static final String HEADER_COLLECTION = "architectures";
-    private static final String VERSION_COLLECTION = "architectureVersions";
-    private static final String ID_FIELD = "architectureId";
+    private static final String HEADER_COLLECTION = StampedFamily.ARCHITECTURE.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.ARCHITECTURE.versionCollection();
+    private static final String ID_FIELD = StampedFamily.ARCHITECTURE.idField();
     private static final String RESOURCE_LABEL = "Architecture";
 
     private final NitriteNamespaceStore namespaceStore;

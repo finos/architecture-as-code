@@ -14,6 +14,7 @@ import org.finos.calm.domain.exception.ConventionVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.services.ConventionService;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +39,9 @@ import static org.mockito.Mockito.when;
 class TestConventionToolsShould {
 
     private static final ConventionType C4 = ConventionType.C4_MAPPING;
+
+    @Mock
+    WriteStampStore writeStamps;
 
     @Mock
     ConventionService conventionService;

@@ -14,6 +14,7 @@ import com.mongodb.client.result.DeleteResult;
 import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
@@ -21,7 +22,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared MongoDB access for the header/version document shape: one <em>header</em>
@@ -85,6 +89,9 @@ public class MongoVersionDocumentStore {
     private final String discriminatorField;
     private final String discriminatorValue;
     private final WriteStamper stamper;
+
+    private static final Bson STAMP_PROJECTION = Projections.include(WriteStamp.CREATION_DATE_TIME_FIELD,
+            WriteStamp.CREATED_BY_FIELD, WriteStamp.UPDATE_DATE_TIME_FIELD, WriteStamp.UPDATED_BY_FIELD);
 
     /**
      * @param headerCollection  the existing per-type collection, now holding headers
@@ -487,6 +494,38 @@ public class MongoVersionDocumentStore {
     }
 
     /**
+     * @return the stamps of one version, with {@code null} fields for a version stored before Hub recorded them, or
+     * {@code null} if that version (or the resource) doesn't exist.
+     */
+    public WriteStamps getVersionStamps(String namespace, int resourceId, String version) {
+        Document versionDocument = versionCollection
+                .find(versionFilter(namespace, resourceId, versionScheme.canonicalise(version)))
+                .projection(STAMP_PROJECTION)
+                .first();
+        return versionDocument == null ? null : stampsOf(versionDocument);
+    }
+
+    /**
+     * @return the stamps of every version of one resource, keyed by version, in this store's version order. Reads only
+     * the version and stamp fields, never the content.
+     */
+    public Map<String, WriteStamps> listVersionStamps(String namespace, int resourceId) {
+        Map<String, WriteStamps> stamps = new HashMap<>();
+        versionCollection.find(headerFilter(namespace, resourceId))
+                .projection(Projections.fields(Projections.include(VERSION_FIELD), STAMP_PROJECTION))
+                .forEach(document -> stamps.put(document.getString(VERSION_FIELD), stampsOf(document)));
+        Map<String, WriteStamps> ordered = new LinkedHashMap<>();
+        stamps.keySet().stream().sorted(versionScheme.order()).forEach(version -> ordered.put(version, stamps.get(version)));
+        return ordered;
+    }
+
+    private static WriteStamps stampsOf(Document document) {
+        return new WriteStamps(document.getString(WriteStamp.CREATION_DATE_TIME_FIELD),
+                document.getString(WriteStamp.CREATED_BY_FIELD), document.getString(WriteStamp.UPDATE_DATE_TIME_FIELD),
+                document.getString(WriteStamp.UPDATED_BY_FIELD));
+    }
+
+    /**
      * @return the highest-ranking version of one resource, or {@code null} if it has none.
      *
      * <p>Resolved by listing and ranking in memory rather than by a database sort, because
@@ -557,11 +596,15 @@ public class MongoVersionDocumentStore {
         String name = header.getString(NAME_FIELD);
         String description = header.getString(DESCRIPTION_FIELD);
         Integer versionCount = header.getInteger(VERSION_COUNT_FIELD);
-        return new NamespaceResourceSummary(
+        NamespaceResourceSummary summary = new NamespaceResourceSummary(
                 name == null ? resourceLabel + " " + resourceId : name,
                 description == null ? "" : description,
                 resourceId,
                 versionCount == null ? 0 : versionCount);
+        summary.setStamps(WriteStamps.ofNullable(header.getString(WriteStamp.CREATION_DATE_TIME_FIELD),
+                header.getString(WriteStamp.CREATED_BY_FIELD), header.getString(WriteStamp.UPDATE_DATE_TIME_FIELD),
+                header.getString(WriteStamp.UPDATED_BY_FIELD)));
+        return summary;
     }
 
     /**

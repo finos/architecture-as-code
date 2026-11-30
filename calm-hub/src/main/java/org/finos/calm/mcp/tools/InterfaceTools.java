@@ -19,6 +19,8 @@ import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.InterfaceStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +37,9 @@ import java.util.Optional;
 public class InterfaceTools {
 
     private static final Logger logger = LoggerFactory.getLogger(InterfaceTools.class);
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -58,7 +63,7 @@ public class InterfaceTools {
         try {
             List<NamespaceInterfaceSummary> interfaces = interfaceStore.getInterfacesForNamespace(namespace);
             List<McpResponseFormatter.ResourceSummary> summaries = interfaces.stream()
-                    .map(i -> new McpResponseFormatter.ResourceSummary(i.getId(), i.getName(), i.getDescription(), i.getTags()))
+                    .map(i -> new McpResponseFormatter.ResourceSummary(i.getId(), i.getName(), i.getDescription(), i.getTags(), i.getStamps()))
                     .toList();
             return McpResponseFormatter.formatResourceList("interface", namespace, summaries);
         } catch (NamespaceNotFoundException e) {
@@ -83,8 +88,10 @@ public class InterfaceTools {
         if (err.isPresent()) return err.get();
 
         try {
-            List<String> versions = interfaceStore.getInterfaceVersions(namespace, resolve(interfaceId, path, variant));
-            return McpResponseFormatter.formatVersionList("interface", interfaceId, namespace, versions);
+            ResourceId resourceId = resolve(interfaceId, path, variant);
+            List<String> versions = interfaceStore.getInterfaceVersions(namespace, resourceId);
+            return McpResponseFormatter.formatVersionList("interface", interfaceId, "namespace", namespace, versions,
+                    writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());

@@ -35,6 +35,8 @@ import org.slf4j.LoggerFactory;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_MESSAGE;
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_REGEX;
@@ -50,6 +52,9 @@ public class FlowResource {
 
     @Inject
     ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     private final FlowStore store;
     private final CustomIdEnrichmentService customIds;
@@ -151,7 +156,8 @@ public class FlowResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getFlowVersions(
             @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam FlowIdParam flowIdParam
+            @Valid @BeanParam FlowIdParam flowIdParam,
+            @QueryParam("detail") boolean detail
     ) {
         ResourceId resourceId = flowIdParam.toResourceId(resourceIdResolver);
         int flowId = resourceIdResolver.numericForWrite(resourceId);
@@ -161,7 +167,8 @@ public class FlowResource {
                 .build();
 
         try {
-            return Response.ok(new ValueWrapper<>(store.getFlowVersions(namespace, resourceId))).build();
+            return Response.ok(WriteStampResponses.versions(store.getFlowVersions(namespace, resourceId), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.FLOW, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting versions of flow", flow, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -188,9 +195,28 @@ public class FlowResource {
         return getFlowInternal(namespace, resourceId, version, flowIdParam.rawId());
     }
 
+    @GET
+    @Path("{namespace}/flows/{flowId}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of a flow version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getFlowMetadata(
+            @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam FlowIdParam flowIdParam,
+            @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
+    ) {
+        Response versionResponse = getFlow(namespace, flowIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.FLOW, null, namespace,
+                flowIdParam.toResourceId(resourceIdResolver), version))).build();
+    }
+
     private Response getFlowInternal(String namespace, ResourceId resourceId, String version, String rawId) {
         try {
-            return Response.ok(store.getFlowForVersion(namespace, resourceId, version)).build();
+            return WriteStampResponses.withLastModified(Response.ok(store.getFlowForVersion(namespace, resourceId, version)),
+                    writeStamps.getVersionStamps(StampedFamily.FLOW, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting a flow", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

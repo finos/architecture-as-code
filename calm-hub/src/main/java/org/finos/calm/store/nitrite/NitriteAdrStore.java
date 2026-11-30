@@ -18,6 +18,7 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.VersionScheme;
 import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
@@ -46,9 +47,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 public class NitriteAdrStore implements AdrStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitriteAdrStore.class);
-    private static final String HEADER_COLLECTION = "adrs";
-    private static final String VERSION_COLLECTION = "adrVersions";
-    private static final String ID_FIELD = "adrId";
+    private static final String HEADER_COLLECTION = StampedFamily.ADR.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.ADR.versionCollection();
+    private static final String ID_FIELD = StampedFamily.ADR.idField();
     private static final String RESOURCE_LABEL = "ADR";
 
     private final NitriteNamespaceStore namespaceStore;
@@ -78,7 +79,10 @@ public class NitriteAdrStore implements AdrStore {
 
         List<NamespaceAdrSummary> summaries = new ArrayList<>();
         for (NamespaceResourceSummary header : documentStore.listSummariesPaged(namespace, PageRequest.UNPAGED)) {
-            summaries.add(toAdrSummary(namespace, header.getId() == null ? null : ResourceIds.parseNumeric(header.getId())));
+            NamespaceAdrSummary summary =
+                    toAdrSummary(namespace, header.getId() == null ? null : ResourceIds.parseNumeric(header.getId()));
+            summary.setStamps(header.getStamps());
+            summaries.add(summary);
         }
         return summaries;
     }

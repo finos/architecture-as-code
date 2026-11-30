@@ -16,6 +16,7 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,9 +45,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 public class NitritePatternStore implements PatternStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitritePatternStore.class);
-    private static final String HEADER_COLLECTION = "patterns";
-    private static final String VERSION_COLLECTION = "patternVersions";
-    private static final String ID_FIELD = "patternId";
+    private static final String HEADER_COLLECTION = StampedFamily.PATTERN.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.PATTERN.versionCollection();
+    private static final String ID_FIELD = StampedFamily.PATTERN.idField();
     private static final String RESOURCE_LABEL = "Pattern";
 
     private final NitriteNamespaceStore namespaceStore;

@@ -24,6 +24,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -41,6 +42,8 @@ import org.finos.calm.domain.exception.DocumentVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.DocumentService;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -58,6 +61,9 @@ public class DocumentResource {
 
     @Inject
     ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     private static final java.util.regex.Pattern FRONTMATTER_PATTERN =
             java.util.regex.Pattern.compile(
@@ -153,7 +159,8 @@ public class DocumentResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE)
                     String namespace,
             @PathParam("documentType") String type,
-            @Valid @BeanParam IdParam idParam) {
+            @Valid @BeanParam IdParam idParam,
+            @QueryParam("detail") boolean detail) {
         ResourceId resourceId = idParam.toResourceId(resourceIdResolver);
         int id = resourceIdResolver.numericForWrite(resourceId);
         Response invalidResponse = validateDocumentType(type);
@@ -161,9 +168,8 @@ public class DocumentResource {
             return invalidResponse;
         }
         try {
-            return Response.ok(
-                            new ValueWrapper<>(
-                                    documentService.getDocumentVersions(namespace, type, id)))
+            return Response.ok(WriteStampResponses.versions(documentService.getDocumentVersions(namespace, type, id),
+                    detail, () -> writeStamps.getVersionStamps(StampedFamily.DOCUMENT, type, namespace, resourceId)))
                     .build();
         } catch (NamespaceNotFoundException e) {
             LOGGER.error(
@@ -200,11 +206,10 @@ public class DocumentResource {
             return invalidResponse;
         }
         try {
-            return Response.ok(
-                            new DocumentVersionResponse(
-                                    documentService.getDocumentForVersion(
-                                            namespace, type, id, version)))
-                    .build();
+            DocumentVersionResponse document = new DocumentVersionResponse(
+                    documentService.getDocumentForVersion(namespace, type, id, version));
+            return WriteStampResponses.withLastModified(Response.ok(document),
+                    writeStamps.getVersionStamps(StampedFamily.DOCUMENT, type, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             LOGGER.error(
                     "Namespace [{}] was not found while getting a document version",
@@ -219,6 +224,27 @@ public class DocumentResource {
                     e);
             return notFound();
         }
+    }
+
+    @GET
+    @Path("{namespace}/documents/{documentType}/{id}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Get the Hub metadata of a narrative document version",
+            description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response metadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE)
+                    String namespace,
+            @PathParam("documentType") String type,
+            @Valid @BeanParam IdParam idParam,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE)
+                    String version) {
+        Response versionResponse = get(namespace, type, idParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.DOCUMENT, type,
+                namespace, idParam.toResourceId(resourceIdResolver), version))).build();
     }
 
     @POST

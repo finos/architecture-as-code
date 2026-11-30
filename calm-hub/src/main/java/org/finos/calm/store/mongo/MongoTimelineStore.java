@@ -15,6 +15,7 @@ import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.store.TimelineStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
@@ -44,9 +45,9 @@ import static org.finos.calm.store.util.MongoVersionDocumentStore.INITIAL_VERSIO
 @Typed(MongoTimelineStore.class)
 public class MongoTimelineStore implements TimelineStore {
 
-    private static final String HEADER_COLLECTION = "timelines";
-    private static final String VERSION_COLLECTION = "timelineVersions";
-    private static final String ID_FIELD = "timelineId";
+    private static final String HEADER_COLLECTION = StampedFamily.TIMELINE.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.TIMELINE.versionCollection();
+    private static final String ID_FIELD = StampedFamily.TIMELINE.idField();
     private static final String RESOURCE_LABEL = "Timeline";
 
     private final MongoCounterStore counterStore;
@@ -74,7 +75,10 @@ public class MongoTimelineStore implements TimelineStore {
 
     /** Drops the version count, which {@link NamespaceTimelineSummary} does not carry. */
     private static NamespaceTimelineSummary toTimelineSummary(NamespaceResourceSummary summary) {
-        return new NamespaceTimelineSummary(summary.getName(), summary.getDescription(), summary.getId());
+        NamespaceTimelineSummary timelineSummary =
+                new NamespaceTimelineSummary(summary.getName(), summary.getDescription(), summary.getId());
+        timelineSummary.setStamps(summary.getStamps());
+        return timelineSummary;
     }
 
     @Override

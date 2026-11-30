@@ -18,6 +18,8 @@ import org.finos.calm.domain.exception.DomainNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.ControlStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +36,9 @@ import java.util.stream.Collectors;
 public class ControlTools {
 
     private static final Logger logger = LoggerFactory.getLogger(ControlTools.class);
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -57,7 +62,7 @@ public class ControlTools {
         try {
             List<ControlDetail> controls = controlStore.getControlsForDomain(domain);
             List<McpResponseFormatter.ResourceSummary> summaries = controls.stream()
-                    .map(c -> new McpResponseFormatter.ResourceSummary(c.getId(), c.getName(), c.getDescription(), c.getTags()))
+                    .map(c -> new McpResponseFormatter.ResourceSummary(c.getId(), c.getName(), c.getDescription(), c.getTags(), c.getStamps()))
                     .collect(Collectors.toList());
             return McpResponseFormatter.formatResourceList("control", "domain", domain, summaries);
         } catch (DomainNotFoundException e) {
@@ -116,8 +121,10 @@ public class ControlTools {
         if (err.isPresent()) return err.get();
 
         try {
-            List<String> versions = controlStore.getRequirementVersions(domain, resolve(controlId, path, variant));
-            return McpResponseFormatter.formatVersionList("control", controlId, "domain", domain, versions);
+            ResourceId resourceId = resolve(controlId, path, variant);
+            List<String> versions = controlStore.getRequirementVersions(domain, resourceId);
+            return McpResponseFormatter.formatVersionList("control", controlId, "domain", domain, versions,
+                    writeStamps.getVersionStamps(StampedFamily.CONTROL_REQUIREMENT, null, domain, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());

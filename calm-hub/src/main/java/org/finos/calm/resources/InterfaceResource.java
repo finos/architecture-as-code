@@ -31,6 +31,9 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 
 import static org.finos.calm.resources.ResourceValidationConstants.*;
 
@@ -40,6 +43,9 @@ public class InterfaceResource {
 
     @Inject
     ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     private final InterfaceStore interfaceStore;
     private final CustomIdEnrichmentService customIds;
@@ -97,12 +103,14 @@ public class InterfaceResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getInterfaceVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam InterfaceIdParam interfaceIdParam
+            @Valid @BeanParam InterfaceIdParam interfaceIdParam,
+            @QueryParam("detail") boolean detail
     ) {
         ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
         int interfaceId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(new ValueWrapper<>(interfaceStore.getInterfaceVersions(namespace, resourceId))).build();
+            return Response.ok(WriteStampResponses.versions(interfaceStore.getInterfaceVersions(namespace, resourceId), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving interface versions", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -124,7 +132,8 @@ public class InterfaceResource {
         ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
         int interfaceId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(interfaceStore.getInterfaceForVersion(namespace, resourceId, version)).build();
+            return WriteStampResponses.withLastModified(Response.ok(interfaceStore.getInterfaceForVersion(namespace, resourceId, version)),
+                    writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId, version)).build();
         } catch (InterfaceNotFoundException e) {
             logger.error("Invalid interface [{}] when retrieving interface versions", interfaceId, e);
             return invalidInterfaceResponse(interfaceId);
@@ -135,6 +144,24 @@ public class InterfaceResource {
             logger.error("Invalid namespace [{}] when retrieving interface versions", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
         }
+    }
+
+    @GET
+    @Path("{namespace}/interfaces/{interfaceId}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of a interface version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getInterfaceMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam InterfaceIdParam interfaceIdParam,
+            @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
+    ) {
+        Response versionResponse = getInterfaceForVersion(namespace, interfaceIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace,
+                interfaceIdParam.toResourceId(resourceIdResolver), version))).build();
     }
 
     @POST

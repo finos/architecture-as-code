@@ -15,6 +15,7 @@ import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.finos.calm.domain.exception.StorageWriteException;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -743,6 +744,21 @@ class TestMongoVersionDocumentStoreShould {
 
         verify(iterable, never()).skip(anyInt());
         verify(iterable, never()).limit(anyInt());
+    }
+
+    @Test
+    void give_a_summary_the_stamps_of_its_header_and_none_to_an_old_header() {
+        stubFind(headerCollection, List.of(
+                header(1, "Stamped", "d", 1).append("creationDateTime", "2026-11-30T10:15:30.123Z")
+                        .append("createdBy", "alice").append("updateDateTime", "2026-11-30T11:15:30.123Z")
+                        .append("updatedBy", "bob"),
+                header(2, "Old", "d", 1)));
+
+        List<NamespaceResourceSummary> summaries = store.listSummariesPaged(NAMESPACE, PageRequest.UNPAGED);
+
+        assertThat(summaries.get(0).getStamps(), is(new WriteStamps(
+                "2026-11-30T10:15:30.123Z", "alice", "2026-11-30T11:15:30.123Z", "bob")));
+        assertThat(summaries.get(1).getStamps(), is(nullValue()));
     }
 
     @Test

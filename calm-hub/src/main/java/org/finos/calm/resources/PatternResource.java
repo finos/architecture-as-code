@@ -33,6 +33,8 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_MESSAGE;
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_REGEX;
@@ -48,6 +50,9 @@ public class PatternResource {
 
     @Inject
     ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     private final PatternStore store;
     private final CustomIdEnrichmentService customIds;
@@ -125,7 +130,8 @@ public class PatternResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getPatternVersions(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam PatternIdParam patternIdParam
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            @QueryParam("detail") boolean detail
     ) {
         ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
         int patternId = resourceIdResolver.numericForWrite(resourceId);
@@ -135,7 +141,8 @@ public class PatternResource {
                 .build();
 
         try {
-            return Response.ok(new ValueWrapper<>(store.getPatternVersions(namespace, resourceId))).build();
+            return Response.ok(WriteStampResponses.versions(store.getPatternVersions(namespace, resourceId), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
 
             logger.error("Invalid namespace [{}] when getting versions of pattern", namespace, e);
@@ -168,7 +175,8 @@ public class PatternResource {
                 .build();
 
         try {
-            return Response.ok(store.getPatternForVersion(namespace, resourceId, version)).build();
+            return WriteStampResponses.withLastModified(Response.ok(store.getPatternForVersion(namespace, resourceId, version)),
+                    writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting a pattern", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -179,6 +187,24 @@ public class PatternResource {
             logger.error("Invalid version [{}] when getting a pattern", version, e);
             return invalidVersionResponse(version);
         }
+    }
+
+    @GET
+    @Path("{namespace}/patterns/{patternId}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of a pattern version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getPatternMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
+    ) {
+        Response versionResponse = getPattern(namespace, patternIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace,
+                patternIdParam.toResourceId(resourceIdResolver), version))).build();
     }
 
     @POST

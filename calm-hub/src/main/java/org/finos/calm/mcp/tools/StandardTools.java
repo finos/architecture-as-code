@@ -19,6 +19,8 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.StandardStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +37,9 @@ import java.util.Optional;
 public class StandardTools {
 
     private static final Logger logger = LoggerFactory.getLogger(StandardTools.class);
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -58,7 +63,7 @@ public class StandardTools {
         try {
             List<NamespaceResourceSummary> standards = standardStore.getStandardsForNamespace(namespace);
             List<McpResponseFormatter.ResourceSummary> summaries = standards.stream()
-                    .map(s -> new McpResponseFormatter.ResourceSummary(s.getId(), s.getName(), s.getDescription(), s.getTags()))
+                    .map(s -> new McpResponseFormatter.ResourceSummary(s.getId(), s.getName(), s.getDescription(), s.getTags(), s.getStamps()))
                     .toList();
             return McpResponseFormatter.formatResourceList("standard", namespace, summaries);
         } catch (NamespaceNotFoundException e) {
@@ -83,8 +88,10 @@ public class StandardTools {
         if (err.isPresent()) return err.get();
 
         try {
-            List<String> versions = standardStore.getStandardVersions(namespace, resolve(standardId, path, variant));
-            return McpResponseFormatter.formatVersionList("standard", standardId, namespace, versions);
+            ResourceId resourceId = resolve(standardId, path, variant);
+            List<String> versions = standardStore.getStandardVersions(namespace, resourceId);
+            return McpResponseFormatter.formatVersionList("standard", standardId, "namespace", namespace, versions,
+                    writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());

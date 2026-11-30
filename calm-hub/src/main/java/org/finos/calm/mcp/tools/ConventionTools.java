@@ -17,6 +17,8 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ConventionService;
 import org.finos.calm.services.ResourceIdResolver;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,6 +38,9 @@ public class ConventionTools {
     private static final String CONVENTION_TYPES = Arrays.stream(ConventionType.values())
             .map(ConventionType::getName)
             .collect(Collectors.joining(", "));
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -61,7 +66,7 @@ public class ConventionTools {
         try {
             return McpResponseFormatter.formatResourceList(conventionType + " convention", namespace,
                     conventionService.getConventionsForNamespace(namespace, ConventionType.fromName(conventionType).orElseThrow()).stream()
-                            .map(s -> new McpResponseFormatter.ResourceSummary(s.getId(), s.getName(), s.getDescription(), s.getTags()))
+                            .map(s -> new McpResponseFormatter.ResourceSummary(s.getId(), s.getName(), s.getDescription(), s.getTags(), s.getStamps()))
                             .toList());
         } catch (NamespaceNotFoundException e) {
             logger.warn("Namespace not found [{}]", namespace, e);
@@ -87,8 +92,11 @@ public class ConventionTools {
         if (err.isPresent()) return err.get();
 
         try {
-            return McpResponseFormatter.formatVersionList("convention", conventionId, namespace,
-                    conventionService.getConventionVersions(namespace, ConventionType.fromName(conventionType).orElseThrow(), resolve(conventionId, path, variant)));
+            ConventionType type = ConventionType.fromName(conventionType).orElseThrow();
+            ResourceId resourceId = resolve(conventionId, path, variant);
+            return McpResponseFormatter.formatVersionList("convention", conventionId, "namespace", namespace,
+                    conventionService.getConventionVersions(namespace, type, resourceId),
+                    writeStamps.getVersionStamps(StampedFamily.CONVENTION, type.getName(), namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());

@@ -5,6 +5,7 @@ import org.dizitart.no2.collection.DocumentCursor;
 import org.dizitart.no2.collection.NitriteCollection;
 import org.dizitart.no2.exceptions.NitriteException;
 import org.dizitart.no2.filters.Filter;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -626,6 +627,21 @@ class TestNitriteVersionDocumentStoreShould {
         assertThat(store.listSummariesPaged(NAMESPACE, new PageRequest(null, 1)), contains(
                 new NamespaceResourceSummary("Second", "d", 2, 1),
                 new NamespaceResourceSummary("Third", "d", 3, 1)));
+    }
+
+    @Test
+    void give_a_summary_the_stamps_of_its_header_and_none_to_an_old_header() {
+        stubFind(headerCollection, List.of(
+                header(1, "Stamped", "d", 1).put("creationDateTime", "2026-11-30T10:15:30.123Z")
+                        .put("createdBy", "alice").put("updateDateTime", "2026-11-30T11:15:30.123Z")
+                        .put("updatedBy", "bob"),
+                header(2, "Old", "d", 1)));
+
+        List<NamespaceResourceSummary> summaries = store.listSummariesPaged(NAMESPACE, PageRequest.UNPAGED);
+
+        assertThat(summaries.get(0).getStamps(), is(new WriteStamps(
+                "2026-11-30T10:15:30.123Z", "alice", "2026-11-30T11:15:30.123Z", "bob")));
+        assertThat(summaries.get(1).getStamps(), is(nullValue()));
     }
 
     @Test

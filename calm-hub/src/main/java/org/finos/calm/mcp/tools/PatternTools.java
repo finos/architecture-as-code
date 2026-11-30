@@ -19,6 +19,8 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.PatternStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +36,9 @@ import java.util.Optional;
 public class PatternTools {
 
     private static final Logger logger = LoggerFactory.getLogger(PatternTools.class);
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -61,7 +66,7 @@ public class PatternTools {
         try {
             List<NamespaceResourceSummary> patterns = patternStore.getPatternsForNamespace(namespace);
             List<McpResponseFormatter.ResourceSummary> summaries = patterns.stream()
-                    .map(p -> new McpResponseFormatter.ResourceSummary(p.getId(), p.getName(), p.getDescription(), p.getTags()))
+                    .map(p -> new McpResponseFormatter.ResourceSummary(p.getId(), p.getName(), p.getDescription(), p.getTags(), p.getStamps()))
                     .toList();
             return McpResponseFormatter.formatResourceList("pattern", namespace, summaries);
         } catch (NamespaceNotFoundException e) {
@@ -86,9 +91,10 @@ public class PatternTools {
         if (err.isPresent()) return err.get();
 
         try {
-            List<String> versions = patternStore.getPatternVersions(namespace,
-                    resolve(patternId, path, variant));
-            return McpResponseFormatter.formatVersionList("pattern", patternId, namespace, versions);
+            ResourceId resourceId = resolve(patternId, path, variant);
+            List<String> versions = patternStore.getPatternVersions(namespace, resourceId);
+            return McpResponseFormatter.formatVersionList("pattern", patternId, "namespace", namespace, versions,
+                    writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());

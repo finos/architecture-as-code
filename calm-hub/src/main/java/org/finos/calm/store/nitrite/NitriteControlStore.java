@@ -24,6 +24,7 @@ import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.ControlConfigurationNamespace;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
 import org.finos.calm.store.util.WriteStamper;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,10 +65,10 @@ public class NitriteControlStore implements ControlStore {
         this.domainStore = domainStore;
         this.counterStore = counterStore;
         this.requirementStore = new NitriteVersionDocumentStore(
-                db.getCollection("controls"), db.getCollection("controlVersions"), "controlId", "Control", stamper);
+                db.getCollection(StampedFamily.CONTROL_REQUIREMENT.headerCollection()), db.getCollection(StampedFamily.CONTROL_REQUIREMENT.versionCollection()), StampedFamily.CONTROL_REQUIREMENT.idField(), "Control", stamper);
         this.configurationStore = new NitriteVersionDocumentStore(
-                db.getCollection("controlConfigurations"), db.getCollection("controlConfigurationVersions"),
-                "configurationId", "Configuration", stamper);
+                db.getCollection(StampedFamily.CONTROL_CONFIGURATION.headerCollection()), db.getCollection(StampedFamily.CONTROL_CONFIGURATION.versionCollection()),
+                StampedFamily.CONTROL_CONFIGURATION.idField(), "Configuration", stamper);
         LOG.info("NitriteControlStore initialized with collections: controls / controlVersions / "
                 + "controlConfigurations / controlConfigurationVersions");
     }
@@ -79,7 +80,9 @@ public class NitriteControlStore implements ControlStore {
         List<ControlDetail> result = new ArrayList<>();
         for (NamespaceResourceSummary summary : requirementStore.listSummariesPaged(domain, PageRequest.UNPAGED)) {
             String title = titleFromJsonString(requirementStore.getLatestVersionContent(domain, ResourceIds.parseNumeric(summary.getId())));
-            result.add(new ControlDetail(summary.getId(), summary.getName(), summary.getDescription(), title));
+            ControlDetail detail = new ControlDetail(summary.getId(), summary.getName(), summary.getDescription(), title);
+            detail.setStamps(summary.getStamps());
+            result.add(detail);
         }
         return result;
     }
@@ -146,7 +149,9 @@ public class NitriteControlStore implements ControlStore {
         List<ControlConfigDetail> details = new ArrayList<>();
         for (NamespaceResourceSummary summary : configurationStore.listSummariesPaged(configNamespace, PageRequest.UNPAGED)) {
             String title = titleFromJsonString(configurationStore.getLatestVersionContent(configNamespace, ResourceIds.parseNumeric(summary.getId())));
-            details.add(new ControlConfigDetail(summary.getId(), summary.getName(), title));
+            ControlConfigDetail detail = new ControlConfigDetail(summary.getId(), summary.getName(), title);
+            detail.setStamps(summary.getStamps());
+            details.add(detail);
         }
         return details;
     }

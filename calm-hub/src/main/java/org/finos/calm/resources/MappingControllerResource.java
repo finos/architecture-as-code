@@ -31,6 +31,8 @@ import jakarta.enterprise.inject.Instance;
 import java.util.Optional;
 import java.util.Set;
 import org.finos.calm.store.util.SemanticVersionOrder;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -80,6 +82,9 @@ public class MappingControllerResource {
 
     @Inject
     SecurityIdentity identity;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @ConfigProperty(name = "allow.put.operations", defaultValue = "false")
     Boolean allowPutOperations;
@@ -401,7 +406,8 @@ public class MappingControllerResource {
             @PathParam("type") String type,
             @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
             @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
-            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant,
+            @QueryParam("detail") boolean detail
     ) {
         ResourceType resourceType = documentParser.parseTypePlural(type);
         if (resourceType == null) {
@@ -426,7 +432,8 @@ public class MappingControllerResource {
                         .sorted(SemanticVersionOrder.ASCENDING)
                         .toList();
             }
-            return Response.ok(new ValueWrapper<>(sortedVersions)).build();
+            return Response.ok(WriteStampResponses.versions(sortedVersions, detail, () -> writeStamps.getVersionStamps(
+                    StampedFamily.of(resourceType), null, namespace, resourceId))).build();
         } catch (MappingNotFoundException e) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
@@ -479,7 +486,8 @@ public class MappingControllerResource {
             ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
             String json = service.getResourceJson(namespace, resourceType, resourceId, version);
             String rewrittenJson = documentParser.rewriteId(json, namespace, resourceType, name, version);
-            return Response.ok(rewrittenJson).build();
+            return WriteStampResponses.withLastModified(Response.ok(rewrittenJson), writeStamps.getVersionStamps(
+                    StampedFamily.of(resourceType), null, namespace, resourceId, version)).build();
         } catch (MappingNotFoundException e) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
@@ -505,6 +513,36 @@ public class MappingControllerResource {
                     STRICT_SANITIZATION_POLICY.sanitize(name), STRICT_SANITIZATION_POLICY.sanitize(version),
                     STRICT_SANITIZATION_POLICY.sanitize(namespace), e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    @GET
+    @Path("namespaces/{namespace}/{type}/{name}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Get the Hub metadata of a version of a named resource",
+            description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getResourceVersionMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant
+    ) {
+        Response versionResponse = getResourceVersion(namespace, type, name, version, path, variant);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.of(resourceType),
+                    null, namespace, resourceId, version))).build();
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the version read.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
         }
     }
 

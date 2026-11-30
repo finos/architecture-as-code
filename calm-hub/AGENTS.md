@@ -142,6 +142,13 @@ CALM Hub supports pluggable storage backends via CDI Producers:
   `content`, never inside it. `PrincipalWriteStamper` gives the caller's principal name. A write
   with no request and no caller fails: run in-process writes (migrations, seeders) in
   `SystemWrites.run(...)`, which stamps `system`
+- `WriteStampStore` reads the stamps through `StampedFamily`, which repeats each store's collection
+  names, id field and discriminator. A new versioned type, or a renamed collection, needs an entry
+  there. A version resource adds `?detail=true`, `Last-Modified` and `…/metadata` through
+  `WriteStampResponses`; the `…/metadata` method calls the version `GET` first, so both give the
+  same errors
+- REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and
+  `@JsonInclude` have no effect there. Give a flat field its own getter (see `NamespaceResourceSummary`)
 
 Example Producer Pattern:
 ```java

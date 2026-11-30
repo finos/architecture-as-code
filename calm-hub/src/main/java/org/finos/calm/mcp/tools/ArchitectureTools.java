@@ -18,6 +18,8 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +36,9 @@ import java.util.Optional;
 public class ArchitectureTools {
 
     private static final Logger logger = LoggerFactory.getLogger(ArchitectureTools.class);
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -61,7 +66,7 @@ public class ArchitectureTools {
         try {
             List<NamespaceResourceSummary> architectures = architectureStore.getArchitecturesForNamespace(namespace);
             List<McpResponseFormatter.ResourceSummary> summaries = architectures.stream()
-                    .map(a -> new McpResponseFormatter.ResourceSummary(a.getId(), a.getName(), a.getDescription(), a.getTags()))
+                    .map(a -> new McpResponseFormatter.ResourceSummary(a.getId(), a.getName(), a.getDescription(), a.getTags(), a.getStamps()))
                     .toList();
             return McpResponseFormatter.formatResourceList("architecture", namespace, summaries);
         } catch (NamespaceNotFoundException e) {
@@ -86,9 +91,10 @@ public class ArchitectureTools {
         if (err.isPresent()) return err.get();
 
         try {
-            List<String> versions = architectureStore.getArchitectureVersions(namespace,
-                    resolve(architectureId, path, variant));
-            return McpResponseFormatter.formatVersionList("architecture", architectureId, namespace, versions);
+            ResourceId resourceId = resolve(architectureId, path, variant);
+            List<String> versions = architectureStore.getArchitectureVersions(namespace, resourceId);
+            return McpResponseFormatter.formatVersionList("architecture", architectureId, "namespace", namespace, versions,
+                    writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());

@@ -24,6 +24,7 @@ import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.ControlConfigurationNamespace;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
 import org.finos.calm.store.util.WriteStamper;
+import org.finos.calm.store.util.StampedFamily;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -60,11 +61,11 @@ public class MongoControlStore implements ControlStore {
         this.counterStore = counterStore;
         this.domainStore = domainStore;
         this.requirementStore = new MongoVersionDocumentStore(
-                database.getCollection("controls"), database.getCollection("controlVersions"),
-                "controlId", "Control", stamper);
+                database.getCollection(StampedFamily.CONTROL_REQUIREMENT.headerCollection()), database.getCollection(StampedFamily.CONTROL_REQUIREMENT.versionCollection()),
+                StampedFamily.CONTROL_REQUIREMENT.idField(), "Control", stamper);
         this.configurationStore = new MongoVersionDocumentStore(
-                database.getCollection("controlConfigurations"), database.getCollection("controlConfigurationVersions"),
-                "configurationId", "Configuration", stamper);
+                database.getCollection(StampedFamily.CONTROL_CONFIGURATION.headerCollection()), database.getCollection(StampedFamily.CONTROL_CONFIGURATION.versionCollection()),
+                StampedFamily.CONTROL_CONFIGURATION.idField(), "Configuration", stamper);
     }
 
     @Override
@@ -74,7 +75,9 @@ public class MongoControlStore implements ControlStore {
         List<ControlDetail> result = new ArrayList<>();
         for (NamespaceResourceSummary summary : requirementStore.listSummariesPaged(domain, PageRequest.UNPAGED)) {
             String title = titleOf(requirementStore.getLatestVersionContent(domain, ResourceIds.parseNumeric(summary.getId())));
-            result.add(new ControlDetail(summary.getId(), summary.getName(), summary.getDescription(), title));
+            ControlDetail detail = new ControlDetail(summary.getId(), summary.getName(), summary.getDescription(), title);
+            detail.setStamps(summary.getStamps());
+            result.add(detail);
         }
         return result;
     }
@@ -146,7 +149,9 @@ public class MongoControlStore implements ControlStore {
         List<ControlConfigDetail> details = new ArrayList<>();
         for (NamespaceResourceSummary summary : configurationStore.listSummariesPaged(configNamespace, PageRequest.UNPAGED)) {
             String title = titleOf(configurationStore.getLatestVersionContent(configNamespace, ResourceIds.parseNumeric(summary.getId())));
-            details.add(new ControlConfigDetail(summary.getId(), summary.getName(), title));
+            ControlConfigDetail detail = new ControlConfigDetail(summary.getId(), summary.getName(), title);
+            detail.setStamps(summary.getStamps());
+            details.add(detail);
         }
         return details;
     }
