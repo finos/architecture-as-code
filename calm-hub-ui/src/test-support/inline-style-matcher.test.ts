@@ -29,6 +29,12 @@ describe('toHaveInlineStyle', () => {
         expect(() => expect(element).not.toHaveInlineStyle({ backgroundColor: 'var(--calm-redesign-tint-bg)' })).toThrow();
     });
 
+    it('throws when jsdom cannot parse the expected value, also with .not', () => {
+        const message = 'toHaveInlineStyle: jsdom cannot parse color: "not-a-colour"';
+        expect(() => expect(styled({})).toHaveInlineStyle({ color: 'not-a-colour' })).toThrow(message);
+        expect(() => expect(styled({})).not.toHaveInlineStyle({ color: 'not-a-colour' })).toThrow(message);
+    });
+
     it('normalizes the expected value as the browser does', () => {
         expect(styled({ color: '#ffffff' })).toHaveInlineStyle({ color: '#ffffff' });
     });

@@ -10,6 +10,8 @@ function toHaveInlineStyle(this: { isNot: boolean }, element: HTMLElement, expec
         const name = property.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
         probe.style.setProperty(name, value);
         const want = probe.style.getPropertyValue(name);
+        // jsdom drops a value it cannot parse. Throw, so that "" never equals an unset property, also with .not.
+        if (want === '') throw new Error(`toHaveInlineStyle: jsdom cannot parse ${name}: "${value}"`);
         const got = element.style.getPropertyValue(name);
         if (want !== got) mismatches.push(`${name}: expected "${want}", got "${got}"`);
     }
