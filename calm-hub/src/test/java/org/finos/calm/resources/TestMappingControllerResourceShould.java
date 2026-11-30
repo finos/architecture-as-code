@@ -2429,4 +2429,61 @@ public class TestMappingControllerResourceShould {
                 .then().statusCode(404)
                 .body(containsString("Invalid version provided"));
     }
+
+    @Test
+    void answer_404_when_the_mapping_is_removed_between_the_version_read_and_the_metadata_read() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("removed").setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "removed"))
+                .thenReturn(mapping)
+                .thenThrow(new MappingNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenReturn(versionedDoc("finos", "patterns", "removed", "1.0.0"));
+
+        given().when().get("/calm/namespaces/finos/patterns/removed/versions/1.0.0/metadata")
+                .then().statusCode(404)
+                .body(containsString("Resource not found: removed"));
+    }
+
+    private void givenAPatternNamed(String name) throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId(name).setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, name)).thenReturn(mapping);
+    }
+
+    @Test
+    void answer_400_when_the_store_refuses_the_resource_id_on_list_versions() throws Exception {
+        givenAPatternNamed("bad-id");
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
+                .thenThrow(new InvalidResourceIdException("Invalid resource id"));
+
+        given().when().get("/calm/namespaces/finos/patterns/bad-id/versions").then().statusCode(400);
+    }
+
+    @Test
+    void answer_404_when_the_resource_id_is_ambiguous_on_list_versions() throws Exception {
+        givenAPatternNamed("two-files");
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
+                .thenThrow(new AmbiguousResourceIdException("Two files match"));
+
+        given().when().get("/calm/namespaces/finos/patterns/two-files/versions").then().statusCode(404);
+    }
+
+    @Test
+    void answer_400_when_the_store_refuses_the_resource_id_on_get_version() throws Exception {
+        givenAPatternNamed("bad-id");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new InvalidResourceIdException("Invalid resource id"));
+
+        given().when().get("/calm/namespaces/finos/patterns/bad-id/versions/1.0.0").then().statusCode(400);
+    }
+
+    @Test
+    void answer_404_when_the_resource_id_is_ambiguous_on_get_version() throws Exception {
+        givenAPatternNamed("two-files");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new AmbiguousResourceIdException("Two files match"));
+
+        given().when().get("/calm/namespaces/finos/patterns/two-files/versions/1.0.0").then().statusCode(404);
+    }
 }

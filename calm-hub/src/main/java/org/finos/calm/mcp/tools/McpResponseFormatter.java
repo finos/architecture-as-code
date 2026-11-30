@@ -34,12 +34,7 @@ public final class McpResponseFormatter {
      * Lightweight projection for ADR list entries, carrying the status field
      * that distinguishes ADRs from generic name/description resources.
      */
-    public record AdrSummary(Integer id, String title, String status, WriteStamps stamps) {
-
-        public AdrSummary(Integer id, String title, String status) {
-            this(id, title, status, null);
-        }
-    }
+    public record AdrSummary(Integer id, String title, String status, WriteStamps stamps) {}
 
     /**
      * Formats a list of resource summaries for a namespace. Delegates to the
@@ -80,30 +75,9 @@ public final class McpResponseFormatter {
     }
 
     /**
-     * Formats a version list for a given resource in a namespace. Delegates to the
-     * container-aware overload with {@code "namespace"} as the container type.
+     * Formats a version list for a given resource in any container type (e.g. namespace or domain), with who created
+     * and updated each version. When the list is empty the message includes the container for diagnostic context.
      */
-    public static ToolResponse formatVersionList(String resourceType, int id, String namespace, List<String> versions) {
-        return formatVersionList(resourceType, String.valueOf(id), namespace, versions);
-    }
-
-    public static ToolResponse formatVersionList(String resourceType, String id, String namespace, List<String> versions) {
-        return formatVersionList(resourceType, id, "namespace", namespace, versions);
-    }
-
-    /**
-     * Formats a version list for a given resource in any container type (e.g. namespace or domain).
-     * When the list is empty the message includes the container for diagnostic context.
-     */
-    public static ToolResponse formatVersionList(String resourceType, int id, String containerType, String containerName, List<String> versions) {
-        return formatVersionList(resourceType, String.valueOf(id), containerType, containerName, versions);
-    }
-
-    public static ToolResponse formatVersionList(String resourceType, String id, String containerType, String containerName, List<String> versions) {
-        return formatVersionList(resourceType, id, containerType, containerName, versions, Map.of());
-    }
-
-    /** As {@link #formatVersionList(String, String, String, String, List)}, with who created and updated each version. */
     public static ToolResponse formatVersionList(String resourceType, String id, String containerType, String containerName,
                                                  List<String> versions, Map<String, WriteStamps> stamps) {
         if (versions.isEmpty()) {
@@ -157,12 +131,8 @@ public final class McpResponseFormatter {
     }
 
     /**
-     * Formats an integer revision list for a resource in a namespace.
+     * Formats an integer revision list for a resource in a namespace, with who created and updated each revision.
      */
-    public static ToolResponse formatRevisionList(String resourceType, int id, String namespace, List<Integer> revisions) {
-        return formatRevisionList(resourceType, id, namespace, revisions, Map.of());
-    }
-
     public static ToolResponse formatRevisionList(String resourceType, int id, String namespace, List<Integer> revisions,
                                                   Map<String, WriteStamps> stamps) {
         if (revisions.isEmpty()) {
