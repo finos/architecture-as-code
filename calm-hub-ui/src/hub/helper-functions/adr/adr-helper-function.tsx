@@ -24,9 +24,9 @@ export function GetDate(props: { date: string }) {
     );
 }
 
-export function DisplayLinks(props: { links: Link[] }) {
+export function DisplayLinks(props: { links?: Link[] | null }) {
     const returnList = [];
-    for (const link of props.links) {
+    for (const link of props.links ?? []) {
         returnList.push(
             <li key={link.rel} className="ms-3 list-row">
                 <a href={link.href} rel={link.rel} target="_blank" className="underline">
@@ -38,9 +38,9 @@ export function DisplayLinks(props: { links: Link[] }) {
     return returnList;
 }
 
-export function DisplayDecisionDrivers(props: { drivers: string[] }) {
+export function DisplayDecisionDrivers(props: { drivers?: string[] | null }) {
     const returnList = [];
-    for (const driver of props.drivers) {
+    for (const driver of props.drivers ?? []) {
         returnList.push(
             <li className="ms-3" key={driver}>
                 {driver}
@@ -50,25 +50,26 @@ export function DisplayDecisionDrivers(props: { drivers: string[] }) {
     return returnList;
 }
 
-function getListOfConsequences(consequences: string[], positive: boolean) {
+function getListOfConsequences(consequences: string[] | null | undefined, positive: boolean) {
+    const items = consequences ?? [];
     const returnList = [];
     let bulletStyling = 'ps-4 marker-negative list-none';
     if (positive) {
         bulletStyling = 'ps-4 marker-positive list-none';
     }
-    for (let i = 0; i < consequences.length; i++) {
+    for (let i = 0; i < items.length; i++) {
         returnList.push(
-            <li key={consequences[i].valueOf()} className={bulletStyling}>
-                {consequences[i].valueOf()}
+            <li key={items[i].valueOf()} className={bulletStyling}>
+                {items[i].valueOf()}
             </li>
         );
     }
     return returnList;
 }
 
-export function DisplayConsideredOptions(props: { consideredOptions: Option[] }) {
+export function DisplayConsideredOptions(props: { consideredOptions?: Option[] | null }) {
     const returnList = [];
-    for (const [index, consideredOption] of props.consideredOptions.entries()) {
+    for (const [index, consideredOption] of (props.consideredOptions ?? []).entries()) {
         returnList.push(
             <div className="mt-3">
                 <div className="collapse collapse-arrow border border-l-4 border-base-300 border-l-blue-500">
