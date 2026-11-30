@@ -89,7 +89,7 @@ public class MongoWriteStampIntegration {
                 .when().post("/api/calm/namespaces/" + NAMESPACE + "/architectures")
                 .then().statusCode(201)
                 .extract().header("Location");
-        Matcher idInLocation = Pattern.compile("/architectures/(\\d+)").matcher(location);
+        Matcher idInLocation = Pattern.compile("/architectures/(\\d{1,9})").matcher(location);
         assertThat(idInLocation.find(), is(true));
         return Integer.parseInt(idInLocation.group(1));
     }
