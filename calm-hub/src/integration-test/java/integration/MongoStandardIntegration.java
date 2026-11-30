@@ -161,7 +161,7 @@ public class MongoStandardIntegration {
                 .when().get("/api/calm/namespaces/finos/standards")
                 .then()
                 .statusCode(200)
-                .body("values", hasItem(equalTo(expected)));
+                .body("values", hasItem(SummaryMatchers.stampedSummary(expected)));
     }
 
     private void setupTestStandardForPersistenceRetrieval() {

@@ -94,7 +94,7 @@ public class MongoInterfaceIntegration {
                 .then()
                 .statusCode(200)
                 .body("values", hasSize(1))
-                .body("values", hasItem(equalTo(expected)));
+                .body("values", hasItem(SummaryMatchers.stampedSummary(expected)));
     }
 
     @Test
@@ -166,7 +166,7 @@ public class MongoInterfaceIntegration {
                 .when().get("/api/calm/namespaces/finos/interfaces")
                 .then()
                 .statusCode(200)
-                .body("values", hasItem(equalTo(expected)));
+                .body("values", hasItem(SummaryMatchers.stampedSummary(expected)));
     }
 
     @Test
