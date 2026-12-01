@@ -551,6 +551,7 @@ For a quick human-readable overview, use `--format summary`:
 % calm diff -a ./baseline.arch.json -b ./updated.arch.json --format summary
 CALM architecture diff
 ----------------------
+Key: + added  - removed  ~ modified  ↔ renamed  = unchanged
 Nodes:         +1  -0  ~1  ↔0  =3
 Relationships: +1  -0  ~0  ↔0  =2
 Flows:         +0  -0  ~1  =1

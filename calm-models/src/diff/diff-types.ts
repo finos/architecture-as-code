@@ -59,6 +59,42 @@ export interface UndiffableDiffItems {
     relationships: unknown[];
 }
 
+/**
+ * What a pattern asks of an architecture for one item, strongest first:
+ * - `required`: a `prefixItems` entry that `minItems` counts. The architecture must have it.
+ * - `alternative`: one option of a `oneOf`/`anyOf` entry. The architecture can use another option.
+ * - `optional-beyond-minimum`: a `prefixItems` entry that `minItems` does not count.
+ *   The architecture can omit it, but only together with each entry after it.
+ * - `catalogue`: one option of `items`. The architecture can omit it.
+ */
+export type PatternObligation = 'required' | 'alternative' | 'optional-beyond-minimum' | 'catalogue';
+
+/** A pattern without `minItems` counts as 0. */
+export interface MinItemsChange {
+    from: number;
+    to: number;
+}
+
+export interface MinItemsChanged {
+    nodes?: MinItemsChange;
+    relationships?: MinItemsChange;
+}
+
+export interface ObligationChange<T> {
+    item: T;
+    from: PatternObligation;
+    to: PatternObligation;
+}
+
+/**
+ * Pattern items that both versions declare, at a different obligation. An item
+ * can also be in a `Modified` bucket when its content changed too.
+ */
+export interface ObligationChangedItems {
+    nodes: ObligationChange<CalmNodeSchema>[];
+    relationships: ObligationChange<CalmRelationshipSchema>[];
+}
+
 export type ChangeType = 'added' | 'removed' | 'unchanged';
 
 export interface StringDiffItem {
@@ -101,6 +137,8 @@ export interface NodesAndRelationshipsDiffResult {
 
     invalidItems?: InvalidDiffItems;
     undiffableItems?: UndiffableDiffItems;
+    obligationChanged?: ObligationChangedItems;
+    minItemsChanged?: MinItemsChanged;
 }
 
 /**
