@@ -1,0 +1,48 @@
+name: OSV Re-check
+
+# When the OSV Scanner run on main passes after a failure, for example after the OSV Fix
+# pull request merges, re-runs the failed osv-scanner check of each open pull request
+# against main. The check merges the current main before it scans, so the pull request
+# branch does not change. See SECURITY.md, "Dependency and Code Scanning Policy".
+
+permissions:
+    contents: read
+
+on:
+    workflow_run:
+        workflows: ['OSV Scanner']
+        types: [completed]
+        branches: [main]
+
+# No concurrency group: a pending run that a later one replaced could be the only run
+# after the failure.
+jobs:
+    osv-recheck:
+        name: osv-recheck
+        runs-on: ubuntu-latest
+        # The script waits up to 30 minutes for checks that are still running.
+        timeout-minutes: 45
+        # As in osv-fix.yml, a pull request from a fork can also call its branch main.
+        if: >-
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event != 'pull_request' &&
+            github.event.workflow_run.head_repository.full_name == github.repository
+        permissions:
+            actions: write
+            contents: read
+            pull-requests: read
+        steps:
+            - name: Harden Runner
+              uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2
+              with:
+                  egress-policy: audit
+
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: main
+
+            - name: Re-run failed osv-scanner checks
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: bash scripts/osv-recheck.sh "${{ github.event.workflow_run.id }}"

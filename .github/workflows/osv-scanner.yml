@@ -36,6 +36,23 @@ jobs:
 
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  # All commits and trees, so the next step can merge the base branch.
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # The pull request merge commit is from the time of the event, and a re-run uses
+            # it again. Merge the current base branch, so that a re-run (for example by
+            # osv-recheck.yml after a fix merges to main) scans the tree that would merge.
+            - name: Merge the current base branch
+              if: ${{ github.event_name == 'pull_request' }}
+              env:
+                  BASE_REF: ${{ github.base_ref }}
+              run: |
+                  if ! git -c user.name=osv-scanner -c user.email=osv-scanner@invalid merge --quiet --no-edit "origin/$BASE_REF"; then
+                    git merge --abort
+                    echo "::warning::The pull request does not merge cleanly with the current $BASE_REF. Scanning the merge commit of the event."
+                  fi
 
             - name: Install osv-scanner
               run: bash scripts/osv-install.sh
