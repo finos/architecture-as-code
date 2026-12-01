@@ -11,13 +11,13 @@ describe('CountBadge', () => {
 
     it('renders a grey resting badge by default', () => {
         render(<CountBadge count={1} />);
-        expect(screen.getByTestId('count-badge')).toHaveStyle({ backgroundColor: colors.redesign.badgeBg });
+        expect(screen.getByTestId('count-badge')).toHaveInlineStyle({ backgroundColor: colors.redesign.badgeBg });
     });
 
     it('fills blue with white text when active', () => {
         render(<CountBadge count={1} active />);
         const badge = screen.getByTestId('count-badge');
-        expect(badge).toHaveStyle({ backgroundColor: 'var(--color-interaction)' });
+        expect(badge).toHaveInlineStyle({ backgroundColor: 'var(--color-interaction)' });
         expect(badge).toHaveStyle({ color: '#ffffff' });
     });
 

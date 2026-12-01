@@ -29,6 +29,6 @@ describe('TabButton', () => {
         render(<TabButton isActive={false} onClick={vi.fn()}>Inactive</TabButton>);
 
         const button = screen.getByRole('button', { name: 'Inactive' });
-        expect(button.style.background).toBe('transparent');
+        expect(button.style.backgroundColor).toBe('transparent');
     });
 });
