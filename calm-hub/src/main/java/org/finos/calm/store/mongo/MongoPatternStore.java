@@ -14,6 +14,7 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
 
@@ -50,14 +51,15 @@ public class MongoPatternStore implements PatternStore {
     private final MongoNamespaceStore namespaceStore;
     private final MongoVersionDocumentStore documentStore;
 
-    public MongoPatternStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoPatternStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
         this.documentStore = new MongoVersionDocumentStore(
                 database.getCollection(HEADER_COLLECTION),
                 database.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
     }
 
     @Override

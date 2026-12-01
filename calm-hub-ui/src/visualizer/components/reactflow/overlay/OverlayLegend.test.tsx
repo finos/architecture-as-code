@@ -166,6 +166,6 @@ describe('OverlayLegend below 1024px', () => {
         renderAt(false);
         expect(screen.getAllByTestId('overlay-legend-row')).toHaveLength(2);
         expect(screen.queryByRole('button', { name: /^Overlays/ })).not.toBeInTheDocument();
-        expect(screen.getByTestId('overlay-legend').style.maxWidth).toBe('calc(100vw - 120px)');
+        expect(screen.getByTestId('overlay-legend').style.maxWidth).toBe('calc(-120px + 100vw)');
     });
 });

@@ -55,10 +55,10 @@ describe('CollapsedRail', () => {
     it('accents the root initial whose subtree contains the active namespace', () => {
         renderRail('/namespace/finos.calm');
         const finosInitial = screen.getByRole('button', { name: 'finos' });
-        expect(finosInitial).toHaveStyle({ backgroundColor: colors.redesign.tintBg, boxShadow: redesignTokens.shadow.railAccent });
+        expect(finosInitial).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg, boxShadow: redesignTokens.shadow.railAccent });
 
         const acmeInitial = screen.getByRole('button', { name: 'acme' });
-        expect(acmeInitial).not.toHaveStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(acmeInitial).not.toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
     });
 
     it('opens the fly-out for a root on hover', () => {

@@ -8,6 +8,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import org.finos.calm.migration.steps.MongoIndexInitializationStep;
 import org.finos.calm.store.SchemaVersionStore;
+import org.finos.calm.store.util.SystemWrites;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -183,7 +184,7 @@ public class SchemaMigrationRunner {
             } else {
                 LOG.info("Running schema migration step for version {} -> {}", version, version + 1);
                 try {
-                    step.apply();
+                    SystemWrites.run(step::apply);
                 } catch (RuntimeException e) {
                     LOG.error("Schema migration step for version {} -> {} failed — leaving schema version at {}",
                             version, version + 1, version, e);

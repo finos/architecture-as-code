@@ -23,6 +23,7 @@ import org.finos.calm.store.ControlStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.ControlConfigurationNamespace;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,14 +60,14 @@ public class NitriteControlStore implements ControlStore {
     private final NitriteVersionDocumentStore configurationStore;
 
     @Inject
-    public NitriteControlStore(@StandaloneQualifier Nitrite db, NitriteDomainStore domainStore, NitriteCounterStore counterStore) {
+    public NitriteControlStore(@StandaloneQualifier Nitrite db, NitriteDomainStore domainStore, NitriteCounterStore counterStore, WriteStamper stamper) {
         this.domainStore = domainStore;
         this.counterStore = counterStore;
         this.requirementStore = new NitriteVersionDocumentStore(
-                db.getCollection("controls"), db.getCollection("controlVersions"), "controlId", "Control");
+                db.getCollection("controls"), db.getCollection("controlVersions"), "controlId", "Control", stamper);
         this.configurationStore = new NitriteVersionDocumentStore(
                 db.getCollection("controlConfigurations"), db.getCollection("controlConfigurationVersions"),
-                "configurationId", "Configuration");
+                "configurationId", "Configuration", stamper);
         LOG.info("NitriteControlStore initialized with collections: controls / controlVersions / "
                 + "controlConfigurations / controlConfigurationVersions");
     }

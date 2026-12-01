@@ -21,6 +21,7 @@ import org.finos.calm.store.ConventionStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.CanonicalVersion;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
 import java.util.Optional;
@@ -39,10 +40,12 @@ public class MongoConventionStore implements ConventionStore {
     private static final String VERSION_FIELD = "version";
 
     private final MongoDatabase database;
+    private final WriteStamper stamper;
     private final MongoCounterStore counterStore;
     private final MongoNamespaceStore namespaceStore;
 
-    public MongoConventionStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoConventionStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
+        this.stamper = stamper;
         this.database = database;
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
@@ -132,7 +135,7 @@ public class MongoConventionStore implements ConventionStore {
     private MongoVersionDocumentStore store(ConventionType type) {
         return new MongoVersionDocumentStore(
                 database.getCollection(HEADER_COLLECTION), database.getCollection(VERSION_COLLECTION), ID_FIELD,
-                "Convention", TYPE_FIELD, type.getName());
+                "Convention", TYPE_FIELD, type.getName(), stamper);
     }
 
     private MongoVersionDocumentStore requireConvention(String namespace, ConventionType type, int id)

@@ -10,8 +10,8 @@ import java.time.format.DateTimeFormatter;
  */
 public final class DecoratorTimestamps {
 
-    public static final String CREATION_DATE_TIME_FIELD = "creationDateTime";
-    public static final String UPDATE_DATE_TIME_FIELD = "updateDateTime";
+    public static final String CREATION_DATE_TIME_FIELD = WriteStamp.CREATION_DATE_TIME_FIELD;
+    public static final String UPDATE_DATE_TIME_FIELD = WriteStamp.UPDATE_DATE_TIME_FIELD;
     public static final String SUPERSEDED_DATE_TIME_FIELD = "supersededDateTime";
 
     private static final DateTimeFormatter FORMAT =
