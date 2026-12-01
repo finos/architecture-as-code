@@ -5,6 +5,17 @@ All notable changes to the CALM Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.2](https://github.com/finos/architecture-as-code/compare/calm-server-v0.11.1...calm-server-v0.11.2) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* normalize static asset root paths in MermaidBrowserRenderer on Windows ([#3884](https://github.com/finos/architecture-as-code/issues/3884)) ([8d065a0](https://github.com/finos/architecture-as-code/commit/8d065a0fc961c6f9193a1c7a7132f579a2571cd2))
+* prevent --clear-output-directory from deleting parent or unsafe directories ([#3882](https://github.com/finos/architecture-as-code/issues/3882)) ([a9bc4f7](https://github.com/finos/architecture-as-code/commit/a9bc4f7063195a0ea91219a28d326a7ea4e4786e)), closes [#3881](https://github.com/finos/architecture-as-code/issues/3881)
+
+### ⚡ Performance Improvements
+
+* load the schema directory once per generation ([#3847](https://github.com/finos/architecture-as-code/issues/3847)) ([6729bf8](https://github.com/finos/architecture-as-code/commit/6729bf887fd3f43b7e6af2e069f1ca6d93992eec))
+
 ## [0.11.1](https://github.com/finos/architecture-as-code/compare/calm-server-v0.11.0...calm-server-v0.11.1) (2026-11-24)
 
 ### 🐛 Bug Fixes
