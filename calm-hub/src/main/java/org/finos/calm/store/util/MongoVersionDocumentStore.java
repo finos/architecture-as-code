@@ -84,6 +84,7 @@ public class MongoVersionDocumentStore {
     private final VersionScheme versionScheme;
     private final String discriminatorField;
     private final String discriminatorValue;
+    private final WriteStamper stamper;
 
     /**
      * @param headerCollection  the existing per-type collection, now holding headers
@@ -93,12 +94,14 @@ public class MongoVersionDocumentStore {
      * @param idField           the type's numeric id field (e.g. {@code architectureId})
      * @param resourceLabel     human-readable type name, used only to synthesise a
      *                          display name when a header has none (e.g. {@code Architecture})
+     * @param stamper           gives the writer and time that each write records (#3912)
      */
     public MongoVersionDocumentStore(MongoCollection<Document> headerCollection,
                                      MongoCollection<Document> versionCollection,
                                      String idField,
-                                     String resourceLabel) {
-        this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC);
+                                     String resourceLabel,
+                                     WriteStamper stamper) {
+        this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC, stamper);
     }
 
     /**
@@ -111,8 +114,9 @@ public class MongoVersionDocumentStore {
                                      MongoCollection<Document> versionCollection,
                                      String idField,
                                      String resourceLabel,
-                                     VersionScheme versionScheme) {
-        this(headerCollection, versionCollection, idField, resourceLabel, versionScheme, null, null);
+                                     VersionScheme versionScheme,
+                                     WriteStamper stamper) {
+        this(headerCollection, versionCollection, idField, resourceLabel, versionScheme, null, null, stamper);
     }
 
     /**
@@ -126,9 +130,10 @@ public class MongoVersionDocumentStore {
                                      String idField,
                                      String resourceLabel,
                                      String discriminatorField,
-                                     String discriminatorValue) {
+                                     String discriminatorValue,
+                                     WriteStamper stamper) {
         this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC,
-                discriminatorField, discriminatorValue);
+                discriminatorField, discriminatorValue, stamper);
     }
 
     private MongoVersionDocumentStore(MongoCollection<Document> headerCollection,
@@ -137,7 +142,8 @@ public class MongoVersionDocumentStore {
                                       String resourceLabel,
                                       VersionScheme versionScheme,
                                       String discriminatorField,
-                                      String discriminatorValue) {
+                                      String discriminatorValue,
+                                      WriteStamper stamper) {
         this.headerCollection = headerCollection;
         this.versionCollection = versionCollection;
         this.idField = idField;
@@ -145,6 +151,7 @@ public class MongoVersionDocumentStore {
         this.versionScheme = versionScheme;
         this.discriminatorField = discriminatorField;
         this.discriminatorValue = discriminatorValue;
+        this.stamper = stamper;
     }
 
     /**
@@ -158,8 +165,8 @@ public class MongoVersionDocumentStore {
     }
 
     /**
-     * Inserts the header that makes a resource exist, with a zero version count and
-     * empty metadata.
+     * Inserts the header that makes a resource exist, with a zero version count, empty
+     * metadata and the creation stamp.
      *
      * <p>A plain insert with no duplicate-key retry: unlike the old shape — where
      * concurrent first-writes to a new namespace raced to create the shared namespace
@@ -173,6 +180,7 @@ public class MongoVersionDocumentStore {
                 .append(DESCRIPTION_FIELD, description)
                 .append(VERSION_COUNT_FIELD, 0)
                 .append(METADATA_FIELD, new Document());
+        header.putAll(createdFields(stamper.stamp()));
         addDiscriminator(header);
         try {
             headerCollection.insertOne(header);
@@ -315,11 +323,13 @@ public class MongoVersionDocumentStore {
      */
     public boolean createVersion(String namespace, int resourceId, String version, Document content) {
         String canonicalVersion = versionScheme.canonicalise(version);
+        WriteStamp stamp = stamper.stamp();
         Document versionDocument = new Document(NAMESPACE_FIELD, namespace)
                 .append(idField, resourceId)
                 .append(VERSION_FIELD, canonicalVersion)
                 .append(CONTENT_FIELD, content)
                 .append(METADATA_FIELD, new Document());
+        versionDocument.putAll(createdFields(stamp));
         addDiscriminator(versionDocument);
         try {
             versionCollection.insertOne(versionDocument);
@@ -332,14 +342,14 @@ public class MongoVersionDocumentStore {
                     namespace, idField, resourceId, canonicalVersion, e);
             throw MongoWriteFailures.toStorageWriteException(e);
         }
-        incrementVersionCount(namespace, resourceId);
+        recordVersionWrite(namespace, resourceId, stamp, true);
         return true;
     }
 
     /**
      * Writes a version whether or not it already exists, for the update-in-place path.
      *
-     * <p>Updates {@code content} only, deliberately leaving any {@code metadata} on an
+     * <p>Updates {@code content} and the update stamp, deliberately leaving any {@code metadata} on an
      * existing version document untouched — overwriting the whole document would
      * silently discard per-version metadata (the field reserved for document archiving).
      * Metadata is initialised to empty only when this call is the one that inserts.</p>
@@ -352,8 +362,13 @@ public class MongoVersionDocumentStore {
         // Canonical before the filter is built, so an upsert-insert derives its stored
         // version field from the canonical form via the filter's equality conditions.
         String canonicalVersion = versionScheme.canonicalise(version);
+        WriteStamp stamp = stamper.stamp();
         Bson update = Updates.combine(
                 Updates.set(CONTENT_FIELD, content),
+                Updates.set(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime()),
+                Updates.set(WriteStamp.UPDATED_BY_FIELD, stamp.by()),
+                Updates.setOnInsert(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime()),
+                Updates.setOnInsert(WriteStamp.CREATED_BY_FIELD, stamp.by()),
                 Updates.setOnInsert(METADATA_FIELD, new Document()));
         boolean inserted;
         try {
@@ -365,11 +380,9 @@ public class MongoVersionDocumentStore {
                     namespace, idField, resourceId, canonicalVersion, e);
             throw MongoWriteFailures.toStorageWriteException(e);
         }
-        // Outside the try, matching createVersion: the count is best-effort follow-up
+        // Outside the try, matching createVersion: the header write is best-effort follow-up
         // work once the version is stored, not part of the write being translated above.
-        if (inserted) {
-            incrementVersionCount(namespace, resourceId);
-        }
+        recordVersionWrite(namespace, resourceId, stamp, inserted);
     }
 
     /**
@@ -386,7 +399,7 @@ public class MongoVersionDocumentStore {
      * the name untouched. Calling this first would rename on a request that then fails
      * with a 409, which no caller expects.</p>
      *
-     * <p>Unlike {@link #incrementVersionCount}, a failure here is translated and thrown
+     * <p>Unlike {@link #recordVersionWrite}, a failure here is translated and thrown
      * rather than swallowed: this is user-supplied data, not a derived counter, so
      * silently dropping a rename is a wrong answer rather than a stale display number.
      * The cost is that the atomicity the old shape had is genuinely gone — a failure
@@ -395,7 +408,8 @@ public class MongoVersionDocumentStore {
     public void updateHeaderDetails(String namespace, int resourceId, String name, String description) {
         try {
             UpdateResult result = headerCollection.updateOne(headerFilter(namespace, resourceId),
-                    Updates.combine(Updates.set(NAME_FIELD, name), Updates.set(DESCRIPTION_FIELD, description)));
+                    Updates.combine(Updates.set(NAME_FIELD, name), Updates.set(DESCRIPTION_FIELD, description),
+                            updatedFields(stamper.stamp())));
             if (result.getMatchedCount() == 0) {
                 LOG.warn("No header to update details on [namespace={}, {}={}]", namespace, idField, resourceId);
             }
@@ -429,6 +443,7 @@ public class MongoVersionDocumentStore {
         if (updates.isEmpty()) {
             return;
         }
+        updates.add(updatedFields(stamper.stamp()));
         try {
             UpdateResult result = headerCollection.updateOne(
                     headerFilter(namespace, resourceId), Updates.combine(updates));
@@ -550,10 +565,11 @@ public class MongoVersionDocumentStore {
     }
 
     /**
-     * Keeps the header's denormalised {@code versionCount} in step with the version
-     * collection. Best-effort by design: it is always called <em>after</em> the version
-     * document is durably stored, so neither a miss nor a failed write is worth failing
-     * the caller's write over.
+     * Keeps the header in step with a version write: the update stamp always, and the
+     * denormalised {@code versionCount} when the write inserted a version. One update, so
+     * the two cannot disagree. Best-effort by design: it is always called <em>after</em> the
+     * version document is durably stored, so neither a miss nor a failed write is worth
+     * failing the caller's write over.
      *
      * <p>A miss means the header is gone while its versions aren't — a real inconsistency
      * worth surfacing. A driver failure means the count write itself didn't land. Both
@@ -566,23 +582,25 @@ public class MongoVersionDocumentStore {
      * version that <em>was</em> written, and a caller retrying that "failure" would then
      * be told the version already exists.</p>
      */
-    private void incrementVersionCount(String namespace, int resourceId) {
+    private void recordVersionWrite(String namespace, int resourceId, WriteStamp stamp, boolean inserted) {
+        Bson update = inserted
+                ? Updates.combine(Updates.inc(VERSION_COUNT_FIELD, 1), updatedFields(stamp))
+                : updatedFields(stamp);
         try {
-            UpdateResult result = headerCollection.updateOne(
-                    headerFilter(namespace, resourceId), Updates.inc(VERSION_COUNT_FIELD, 1));
+            UpdateResult result = headerCollection.updateOne(headerFilter(namespace, resourceId), update);
             if (result.getMatchedCount() == 0) {
-                LOG.warn("Wrote a version with no matching header to count it [namespace={}, {}={}] — "
-                        + "versionCount for this resource is now understated", namespace, idField, resourceId);
+                LOG.warn("Wrote a version with no matching header to record it on [namespace={}, {}={}] — "
+                        + "the header's versionCount and update stamp are now stale", namespace, idField, resourceId);
             }
         } catch (MongoException e) {
-            LOG.warn("Failed to increment versionCount after writing a version [namespace={}, {}={}] — "
-                    + "versionCount for this resource is now understated", namespace, idField, resourceId, e);
+            LOG.warn("Failed to record a version write on its header [namespace={}, {}={}] — "
+                    + "the header's versionCount and update stamp are now stale", namespace, idField, resourceId, e);
         }
     }
 
     /**
-     * Undoes {@link #incrementVersionCount}, called only after a version document has
-     * actually been deleted. Best-effort, matching {@link #incrementVersionCount}: a
+     * Undoes {@link #recordVersionWrite}, called only after a version document has
+     * actually been deleted. Best-effort, matching {@link #recordVersionWrite}: a
      * derived counter must not fail a delete that already succeeded.
      *
      * <p>Filtered to {@code versionCount > 0} so the {@code $inc(-1)} can never go negative.</p>
@@ -601,6 +619,19 @@ public class MongoVersionDocumentStore {
             LOG.warn("Failed to decrement versionCount after deleting a version [namespace={}, {}={}] — "
                     + "versionCount for this resource is now overstated", namespace, idField, resourceId, e);
         }
+    }
+
+    private static Document createdFields(WriteStamp stamp) {
+        return new Document(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime())
+                .append(WriteStamp.CREATED_BY_FIELD, stamp.by())
+                .append(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime())
+                .append(WriteStamp.UPDATED_BY_FIELD, stamp.by());
+    }
+
+    private static Bson updatedFields(WriteStamp stamp) {
+        return Updates.combine(
+                Updates.set(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime()),
+                Updates.set(WriteStamp.UPDATED_BY_FIELD, stamp.by()));
     }
 
     private Bson headerFilter(String namespace, int resourceId) {

@@ -25,6 +25,7 @@ import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.pattern.CreatePatternRequest;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.CustomIdEnrichmentService;
+import org.finos.calm.store.PatternLayoutStore;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.slf4j.Logger;
@@ -51,6 +52,7 @@ public class PatternResource {
     private final PatternStore store;
     private final CustomIdEnrichmentService customIds;
     private final ResourceMappingStore mappingStore;
+    private final PatternLayoutStore patternLayoutStore;
 
     private final Logger logger = LoggerFactory.getLogger(PatternResource.class);
 
@@ -58,10 +60,12 @@ public class PatternResource {
     Boolean allowPutOperations;
 
     @Inject
-    public PatternResource(PatternStore store, CustomIdEnrichmentService customIds, ResourceMappingStore mappingStore) {
+    public PatternResource(PatternStore store, CustomIdEnrichmentService customIds,
+                           ResourceMappingStore mappingStore, PatternLayoutStore patternLayoutStore) {
         this.store = store;
         this.customIds = customIds;
         this.mappingStore = mappingStore;
+        this.patternLayoutStore = patternLayoutStore;
     }
 
     @GET
@@ -292,6 +296,7 @@ public class PatternResource {
             return invalidPatternResponse(patternId);
         }
         MappingCleanup.deleteMapping(mappingStore, logger, namespace, ResourceType.PATTERN, patternId);
+        LayoutCleanup.deleteLayout(patternLayoutStore, logger, namespace, patternId);
         return Response.noContent().build();
     }
 

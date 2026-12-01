@@ -250,6 +250,70 @@ class TestNitriteLayoutStoreShould {
         verify(layoutCollection, never()).find(any(Filter.class));
     }
 
+    // ---- deleteLayout ----
+
+    @Test
+    void remove_existing_layout_document_on_delete() throws NamespaceNotFoundException {
+        String namespace = "finos";
+        when(namespaceStore.namespaceExists(namespace)).thenReturn(true);
+
+        Document existing = Document.createDocument("namespace", namespace)
+                .put("architectureId", 5).put("layout", LAYOUT_JSON);
+        when(layoutCollection.find(any(Filter.class))).thenReturn(cursor);
+        when(cursor.firstOrNull()).thenReturn(existing);
+
+        layoutStore.deleteLayout(namespace, 5);
+
+        verify(layoutCollection).remove(existing);
+    }
+
+    @Test
+    void no_op_when_deleting_layout_that_does_not_exist() throws NamespaceNotFoundException {
+        String namespace = "finos";
+        when(namespaceStore.namespaceExists(namespace)).thenReturn(true);
+        when(layoutCollection.find(any(Filter.class))).thenReturn(cursor);
+        when(cursor.firstOrNull()).thenReturn(null);
+
+        layoutStore.deleteLayout(namespace, 5);
+
+        verify(layoutCollection, never()).remove(any(Document.class));
+    }
+
+    @Test
+    void throw_namespace_not_found_when_deleting_layout_in_unknown_namespace() {
+        String namespace = "unknown";
+        when(namespaceStore.namespaceExists(namespace)).thenReturn(false);
+
+        assertThrows(NamespaceNotFoundException.class, () -> layoutStore.deleteLayout(namespace, 5));
+        verify(layoutCollection, never()).find(any(Filter.class));
+        verify(layoutCollection, never()).remove(any(Document.class));
+    }
+
+    @Test
+    void delete_only_target_layout_without_affecting_other_ids_or_namespaces() throws Exception {
+        try (Nitrite inMemoryDb = Nitrite.builder().openOrCreate()) {
+            when(namespaceStore.namespaceExists("finos")).thenReturn(true);
+            when(namespaceStore.namespaceExists("other")).thenReturn(true);
+            NitriteLayoutStore realStore = new NitriteLayoutStore(inMemoryDb, namespaceStore);
+
+            inMemoryDb.getCollection("architectures").insert(
+                    Document.createDocument("namespace", "finos").put("architectureId", 5),
+                    Document.createDocument("namespace", "finos").put("architectureId", 6),
+                    Document.createDocument("namespace", "other").put("architectureId", 5)
+            );
+            realStore.upsertLayout("finos", 5, LAYOUT_JSON);
+            realStore.upsertLayout("finos", 6, LAYOUT_JSON);
+            realStore.upsertLayout("other", 5, LAYOUT_JSON);
+
+            realStore.deleteLayout("finos", 5);
+
+            assertFalse(realStore.getLayout("finos", 5).isPresent());
+            assertTrue(realStore.getLayout("finos", 6).isPresent());
+            assertTrue(realStore.getLayout("other", 5).isPresent());
+            assertEquals(List.of(6), realStore.getArchitectureIdsWithLayoutForNamespace("finos"));
+        }
+    }
+
     /** Models the {@code DocumentCursor}'s plain-iteration path used by the ids listing. */
     private void stubIterableCursor(List<Document> documents) {
         when(layoutCollection.find(any(Filter.class))).thenReturn(cursor);

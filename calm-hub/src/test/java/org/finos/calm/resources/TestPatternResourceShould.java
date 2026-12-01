@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.pattern.CreatePatternRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
+import org.finos.calm.store.PatternLayoutStore;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,9 @@ public class TestPatternResourceShould {
 
     @InjectMock
     ResourceMappingStore mockResourceMappingStore;
+
+    @InjectMock
+    PatternLayoutStore mockPatternLayoutStore;
 
     @Test
     void return_a_404_when_an_invalid_namespace_is_provided_on_get_patterns() throws NamespaceNotFoundException {
@@ -571,5 +575,29 @@ public class TestPatternResourceShould {
                 .statusCode(404);
 
         verifyNoInteractions(mockResourceMappingStore);
+    }
+
+    @Test
+    void delete_pattern_also_cleans_up_its_saved_layout() throws Exception {
+        given()
+                .when()
+                .delete("/api/calm/namespaces/valid/patterns/12")
+                .then()
+                .statusCode(204);
+
+        verify(mockPatternLayoutStore, times(1)).deleteLayout("valid", 12);
+    }
+
+    @Test
+    void not_clean_up_the_saved_layout_when_deleting_a_missing_pattern() throws Exception {
+        doThrow(new PatternNotFoundException()).when(mockPatternStore).deletePattern("valid", 12);
+
+        given()
+                .when()
+                .delete("/api/calm/namespaces/valid/patterns/12")
+                .then()
+                .statusCode(404);
+
+        verifyNoInteractions(mockPatternLayoutStore);
     }
 }

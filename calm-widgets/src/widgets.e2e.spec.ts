@@ -324,6 +324,33 @@ describe('Widgets E2E - Handlebars Integration', () => {
             expect(prefixed).toContain('click svc__in__ns__in__cluster-a__iface__http "#svc__iface__http" "Jump to ◻ http"');
         });
 
+        it('renders click links from link-map when link-prefix is omitted', () => {
+            const node = (id: string, extra = {}) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: '', ...extra });
+            const context = {
+                nodes: [
+                    node('cluster'),
+                    node('svc', { interfaces: [{ 'unique-id': 'http', port: 80 }] }),
+                    node('loose'),
+                ],
+                relationships: [
+                    { 'unique-id': 'd1', 'relationship-type': { 'deployed-in': { container: 'cluster', nodes: ['svc'] } } },
+                ],
+            };
+            const linkMap = JSON.stringify({
+                svc: '/docs/svc',
+                svc__iface__http: '/docs/http',
+                loose: '/docs/loose',
+            });
+            const result = handlebars.compile(
+                `{{block-architecture this render-interfaces=true link-map='${linkMap}'}}`
+            )(context);
+
+            expect(result).toContain('click svc "/docs/svc" "Jump to svc"');
+            expect(result).toContain('click svc__iface__http "/docs/http" "Jump to ◻ http"');
+            expect(result).toContain('click loose "/docs/loose" "Jump to loose"');
+            expect(result).not.toContain('click cluster ');
+        });
+
         it('renders basic architecture structures (empty, single system, multiple systems)', () => {
             const { context, template, expected } = fixtures.loadFixture('block-architecture-widget', 'basic-structures');
             const compiled = handlebars.compile(template);

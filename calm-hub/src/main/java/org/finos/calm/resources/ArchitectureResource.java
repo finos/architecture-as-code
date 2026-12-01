@@ -37,6 +37,7 @@ import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ArchitectureTimelineService;
 import org.finos.calm.services.CustomIdEnrichmentService;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.LayoutStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,6 +69,7 @@ public class ArchitectureResource {
     private final ArchitectureTimelineService timelineService;
     private final CustomIdEnrichmentService customIds;
     private final ResourceMappingStore mappingStore;
+    private final LayoutStore layoutStore;
 
     private final Logger logger = LoggerFactory.getLogger(ArchitectureResource.class);
 
@@ -76,11 +78,13 @@ public class ArchitectureResource {
 
     @Inject
     public ArchitectureResource(ArchitectureStore store, ArchitectureTimelineService timelineService,
-                                CustomIdEnrichmentService customIds, ResourceMappingStore mappingStore) {
+                                CustomIdEnrichmentService customIds, ResourceMappingStore mappingStore,
+                                LayoutStore layoutStore) {
         this.store = store;
         this.timelineService = timelineService;
         this.customIds = customIds;
         this.mappingStore = mappingStore;
+        this.layoutStore = layoutStore;
     }
 
     /**
@@ -351,6 +355,7 @@ public class ArchitectureResource {
             return invalidArchitectureResponse(architectureId);
         }
         MappingCleanup.deleteMapping(mappingStore, logger, namespace, ResourceType.ARCHITECTURE, architectureId);
+        LayoutCleanup.deleteLayout(layoutStore, logger, namespace, architectureId);
         return Response.noContent().build();
     }
 

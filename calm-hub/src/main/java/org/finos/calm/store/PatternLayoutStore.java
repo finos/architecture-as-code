@@ -52,6 +52,16 @@ public interface PatternLayoutStore {
             throws NamespaceNotFoundException, PatternNotFoundException;
 
     /**
+     * Delete the saved default layout for a pattern, if one exists. A no-op when no layout
+     * has been saved for the given pattern.
+     *
+     * @param namespace the namespace the pattern belongs to
+     * @param patternId the id of the pattern
+     * @throws NamespaceNotFoundException if the namespace does not exist
+     */
+    void deleteLayout(String namespace, int patternId) throws NamespaceNotFoundException;
+
+    /**
      * Pattern ids in this namespace that currently have a saved default layout. Used only by
      * {@code NamespaceContentService} to guard namespace deletion.
      *

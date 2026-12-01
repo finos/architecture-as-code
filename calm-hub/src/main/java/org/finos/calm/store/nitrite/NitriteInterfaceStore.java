@@ -17,6 +17,7 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.InterfaceStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,14 +48,15 @@ public class NitriteInterfaceStore implements InterfaceStore {
     private final NitriteVersionDocumentStore documentStore;
 
     @Inject
-    public NitriteInterfaceStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore) {
+    public NitriteInterfaceStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore, WriteStamper stamper) {
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
         this.documentStore = new NitriteVersionDocumentStore(
                 db.getCollection(HEADER_COLLECTION),
                 db.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
         LOG.info("NitriteInterfaceStore initialized with collections: {} / {}", HEADER_COLLECTION, VERSION_COLLECTION);
     }
 

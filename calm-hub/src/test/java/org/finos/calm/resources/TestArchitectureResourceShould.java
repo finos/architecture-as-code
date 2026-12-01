@@ -17,6 +17,7 @@ import org.finos.calm.domain.exception.ArchitectureVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.services.ArchitectureTimelineService;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.LayoutStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.TimelineStore;
@@ -54,6 +55,9 @@ public class TestArchitectureResourceShould {
 
     @InjectMock
     ResourceMappingStore mockResourceMappingStore;
+
+    @InjectMock
+    LayoutStore mockLayoutStore;
 
     @InjectMock
     TimelineStore mockTimelineStore;
@@ -608,6 +612,30 @@ public class TestArchitectureResourceShould {
                 .statusCode(404);
 
         verifyNoInteractions(mockResourceMappingStore);
+    }
+
+    @Test
+    void delete_architecture_also_cleans_up_its_saved_layout() throws Exception {
+        given()
+                .when()
+                .delete("/api/calm/namespaces/valid/architectures/12")
+                .then()
+                .statusCode(204);
+
+        verify(mockLayoutStore, times(1)).deleteLayout("valid", 12);
+    }
+
+    @Test
+    void not_clean_up_the_saved_layout_when_deleting_a_missing_architecture() throws Exception {
+        doThrow(new ArchitectureNotFoundException()).when(mockArchitectureStore).deleteArchitecture("valid", 12);
+
+        given()
+                .when()
+                .delete("/api/calm/namespaces/valid/architectures/12")
+                .then()
+                .statusCode(404);
+
+        verifyNoInteractions(mockLayoutStore);
     }
 
     @Test

@@ -10,6 +10,8 @@ const viewport = document.createElement('div');
 viewport.className = 'react-flow__viewport';
 viewport.innerHTML = '<div class="react-flow__edgelabel-renderer"><div></div></div>';
 flow.appendChild(viewport);
+// A detached element has no computed style.
+document.body.appendChild(flow);
 vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 0, height: 0 } as DOMRect);
 vi.spyOn(viewport.querySelector('.react-flow__edgelabel-renderer > *')!, 'getBoundingClientRect')
     .mockReturnValue({ left: 0, top: -60, width: 220, height: 40 } as DOMRect);

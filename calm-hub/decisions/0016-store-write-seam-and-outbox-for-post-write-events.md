@@ -55,7 +55,7 @@ an outbox entry for them, so subscribers see them.
 **Outbox.**
 
 - For a new version, the version-document helpers write
-  `metadata.hooks.pending` from `WriteContext` in the same insert as the version
+  `metadata.calm.hooks.pending` from `WriteContext` in the same insert as the version
   document, so the event and the data commit together. A PUT overwrite
   (`allow.put.operations`) sets it in the same update as `content`, with a
   `version.updated` event.

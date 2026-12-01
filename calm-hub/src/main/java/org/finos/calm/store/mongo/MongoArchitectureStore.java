@@ -13,6 +13,7 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
 
@@ -56,14 +57,15 @@ public class MongoArchitectureStore implements ArchitectureStore {
     private final MongoNamespaceStore namespaceStore;
     private final MongoVersionDocumentStore documentStore;
 
-    public MongoArchitectureStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoArchitectureStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
         this.documentStore = new MongoVersionDocumentStore(
                 database.getCollection(HEADER_COLLECTION),
                 database.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
     }
 
     @Override

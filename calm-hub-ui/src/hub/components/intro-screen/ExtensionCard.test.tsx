@@ -156,7 +156,7 @@ describe('ExtensionCard', () => {
         });
         renderCard(fakeExtension(1));
         const label = await screen.findByText('Rolled back (30 days)');
-        expect(screen.getByTestId('extension-card-figures').style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+        expect(screen.getByTestId('extension-card-figures').style.gridTemplateColumns).toBe('repeat(2, minmax(0px, 1fr))');
         expect(label).not.toHaveClass('truncate');
         expect(label).toHaveClass('break-words');
         expect(screen.getByText('2.1 days')).not.toHaveClass('truncate');
@@ -181,7 +181,7 @@ describe('ExtensionCard', () => {
         });
         renderCard(fakeExtension(1));
         expect(await screen.findByText('Reviews')).toBeInTheDocument();
-        expect(screen.getByTestId('extension-card-figures').style.gridTemplateColumns).toBe('repeat(1, minmax(0, 1fr))');
+        expect(screen.getByTestId('extension-card-figures').style.gridTemplateColumns).toBe('repeat(1, minmax(0px, 1fr))');
     });
 
     it('shows the card without figures when the request fails', async () => {
