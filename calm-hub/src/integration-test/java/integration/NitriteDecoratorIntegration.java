@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class NitriteDecoratorIntegration {
 
+    private static final String NO_AUTH_PRINCIPAL = "no-auth";
+
     private static int reservedId;
     private static int successorId;
     private static int unreservedId;
@@ -124,11 +126,12 @@ public class NitriteDecoratorIntegration {
     @Test
     @Order(5)
     void end_to_end_update_decorator_by_id() {
-        given()
+        String updatedBefore = given()
                 .when().get("/api/calm/namespaces/finos/decorators/1")
                 .then()
                 .statusCode(200)
-                .body("data.status", equalTo("in-progress"));
+                .body("data.status", equalTo("in-progress"))
+                .extract().path("updateDateTime");
 
         given()
                 .contentType(ContentType.JSON)
@@ -141,7 +144,10 @@ public class NitriteDecoratorIntegration {
                 .when().get("/api/calm/namespaces/finos/decorators/1")
                 .then()
                 .statusCode(200)
-                .body("data.status", equalTo("completed"));
+                .body("data.status", equalTo("completed"))
+                .body("createdBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updatedBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updateDateTime", greaterThan(updatedBefore));
     }
 
     @Test
@@ -186,13 +192,17 @@ public class NitriteDecoratorIntegration {
                 .statusCode(200)
                 .body("data.status", equalTo("open"))
                 .body("creationDateTime", equalTo(created))
-                .body("updateDateTime", equalTo(created));
+                .body("updateDateTime", equalTo(created))
+                .body("createdBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updatedBy", equalTo(NO_AUTH_PRINCIPAL));
         String successorCreated = given()
                 .when().get("/api/calm/namespaces/finos/decorators/" + successorId)
                 .then()
                 .statusCode(200)
                 .body("data.status", equalTo("closed"))
                 .body("creationDateTime", greaterThanOrEqualTo(created))
+                .body("createdBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updatedBy", equalTo(NO_AUTH_PRINCIPAL))
                 .extract().path("creationDateTime");
         given()
                 .when().get("/api/calm/namespaces/finos/decorators/" + successorId)

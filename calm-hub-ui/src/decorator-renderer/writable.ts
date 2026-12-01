@@ -10,11 +10,11 @@ const WRITE_FIELDS: readonly [string, string][] = [
 ];
 
 /** Hub sets these, and refuses a write that has them. */
-const HUB_OWNED_FIELDS: ReadonlySet<string> = new Set(['creationDateTime', 'updateDateTime']);
+const HUB_OWNED_FIELDS: ReadonlySet<string> = new Set(['creationDateTime', 'createdBy', 'updateDateTime', 'updatedBy']);
 
 /**
  * A decorator as a write takes it, so that its JSON can be copied into a PUT: the field names of the write API, and no
- * Hub-owned times. A field that the read API does not name is kept as it is.
+ * Hub-owned times or writers. A field that the read API does not name is kept as it is.
  */
 export function writableDecorator(decorator: object): Record<string, unknown> {
     const source = decorator as Record<string, unknown>;

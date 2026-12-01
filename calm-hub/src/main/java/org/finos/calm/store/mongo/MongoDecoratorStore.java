@@ -26,7 +26,8 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.DecoratorStore;
 import org.finos.calm.store.util.DecoratorHistoryChain;
 import org.finos.calm.store.util.DecoratorJson;
-import org.finos.calm.store.util.DecoratorTimestamps;
+import org.finos.calm.store.util.WriteStamp;
+import org.finos.calm.store.util.WriteStamper;
 import org.finos.calm.store.util.MongoWriteFailures;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,8 @@ import java.util.stream.Collectors;
 import static org.finos.calm.store.util.DecoratorTimestamps.CREATION_DATE_TIME_FIELD;
 import static org.finos.calm.store.util.DecoratorTimestamps.SUPERSEDED_DATE_TIME_FIELD;
 import static org.finos.calm.store.util.DecoratorTimestamps.UPDATE_DATE_TIME_FIELD;
+import static org.finos.calm.store.util.WriteStamp.CREATED_BY_FIELD;
+import static org.finos.calm.store.util.WriteStamp.UPDATED_BY_FIELD;
 
 /**
  * MongoDB implementation of DecoratorStore.
@@ -66,7 +69,8 @@ public class MongoDecoratorStore implements DecoratorStore {
     public static final String TYPE_FIELD = "type";
     public static final String TARGET_FIELD = "target";
     public static final String DECORATOR_FIELD = "decorator";
-    // Hub-owned history links and times, stored beside the decorator rather than in it.
+    // Hub-owned history links and times, stored beside the decorator rather than in it. The decorator split
+    // migrations copy these fields, so the list must not change: the writer fields came after those migrations.
     public static final String SUPERSEDES_FIELD = "supersedes";
     public static final String SUPERSEDED_BY_FIELD = "supersededBy";
     public static final List<String> HUB_FIELDS = List.of(SUPERSEDES_FIELD, SUPERSEDED_BY_FIELD,
@@ -79,12 +83,15 @@ public class MongoDecoratorStore implements DecoratorStore {
     private final MongoCollection<Document> decoratorCollection;
     private final MongoNamespaceStore namespaceStore;
     private final MongoCounterStore counterStore;
+    private final WriteStamper stamper;
 
     @Inject
-    public MongoDecoratorStore(MongoDatabase database, MongoNamespaceStore namespaceStore, MongoCounterStore counterStore) {
+    public MongoDecoratorStore(MongoDatabase database, MongoNamespaceStore namespaceStore, MongoCounterStore counterStore,
+                               WriteStamper stamper) {
         this.decoratorCollection = database.getCollection(COLLECTION_NAME);
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
+        this.stamper = stamper;
     }
 
     /**
@@ -157,11 +164,9 @@ public class MongoDecoratorStore implements DecoratorStore {
         namespaceStore.requireNamespace(namespace);
 
         Document parsedDecorator = toBsonDocument(DecoratorJson.parseObject(decoratorJson));
+        WriteStamp stamp = stamper.stamp();
         int id = counterStore.getNextDecoratorSequenceValue();
-        String now = DecoratorTimestamps.now();
-        Document stored = toStoredDocument(namespace, id, parsedDecorator)
-                .append(CREATION_DATE_TIME_FIELD, now)
-                .append(UPDATE_DATE_TIME_FIELD, now);
+        Document stored = withCreatedFields(toStoredDocument(namespace, id, parsedDecorator), stamp);
 
         write(namespace, () -> decoratorCollection.insertOne(stored));
 
@@ -178,7 +183,9 @@ public class MongoDecoratorStore implements DecoratorStore {
         Map<String, Object> indexed = indexedFields(parsedDecorator);
         List<Bson> updates = new ArrayList<>();
         updates.add(Updates.set(DECORATOR_FIELD, parsedDecorator));
-        updates.add(Updates.set(UPDATE_DATE_TIME_FIELD, DecoratorTimestamps.now()));
+        WriteStamp stamp = stamper.stamp();
+        updates.add(Updates.set(UPDATE_DATE_TIME_FIELD, stamp.dateTime()));
+        updates.add(Updates.set(UPDATED_BY_FIELD, stamp.by()));
         for (String field : List.of(TYPE_FIELD, TARGET_FIELD)) {
             updates.add(indexed.containsKey(field) ? Updates.set(field, indexed.get(field)) : Updates.unset(field));
         }
@@ -208,13 +215,11 @@ public class MongoDecoratorStore implements DecoratorStore {
         if (decoratorCollection.countDocuments(currentById(namespace, id)) == 0) {
             throwSupersededOrNotFound(namespace, id);
         }
+        WriteStamp stamp = stamper.stamp();
         int newId = counterStore.getNextDecoratorSequenceValue();
-        String now = DecoratorTimestamps.now();
 
-        Document successor = toStoredDocument(namespace, newId, parsedDecorator)
-                .append(SUPERSEDES_FIELD, id)
-                .append(CREATION_DATE_TIME_FIELD, now)
-                .append(UPDATE_DATE_TIME_FIELD, now);
+        Document successor = withCreatedFields(toStoredDocument(namespace, newId, parsedDecorator)
+                .append(SUPERSEDES_FIELD, id), stamp);
         try {
             decoratorCollection.insertOne(successor);
         } catch (MongoWriteException e) {
@@ -229,7 +234,7 @@ public class MongoDecoratorStore implements DecoratorStore {
         }
 
         long matched = write(namespace, () -> decoratorCollection.updateOne(currentById(namespace, id),
-                Updates.combine(Updates.set(SUPERSEDED_BY_FIELD, newId), Updates.set(SUPERSEDED_DATE_TIME_FIELD, now))))
+                Updates.combine(Updates.set(SUPERSEDED_BY_FIELD, newId), Updates.set(SUPERSEDED_DATE_TIME_FIELD, stamp.dateTime()))))
                 .getMatchedCount();
         if (matched == 0) {
             // Deleted since the check: the successor has nothing to supersede.
@@ -402,7 +407,15 @@ public class MongoDecoratorStore implements DecoratorStore {
         }
         Decorator decorator = Decorator.fromDocument((Document) fromBsonValue(content));
         return decorator == null ? null
-                : decorator.withTimestamps(stored.getString(CREATION_DATE_TIME_FIELD), stored.getString(UPDATE_DATE_TIME_FIELD));
+                : decorator.withStamps(stored.getString(CREATION_DATE_TIME_FIELD), stored.getString(CREATED_BY_FIELD),
+                        stored.getString(UPDATE_DATE_TIME_FIELD), stored.getString(UPDATED_BY_FIELD));
+    }
+
+    private static Document withCreatedFields(Document stored, WriteStamp stamp) {
+        return stored.append(CREATION_DATE_TIME_FIELD, stamp.dateTime())
+                .append(CREATED_BY_FIELD, stamp.by())
+                .append(UPDATE_DATE_TIME_FIELD, stamp.dateTime())
+                .append(UPDATED_BY_FIELD, stamp.by());
     }
 
     private static Bson byId(String namespace, int id) {

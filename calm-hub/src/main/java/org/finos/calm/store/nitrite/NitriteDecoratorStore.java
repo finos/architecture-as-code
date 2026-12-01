@@ -21,7 +21,8 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.DecoratorStore;
 import org.finos.calm.store.util.DecoratorHistoryChain;
 import org.finos.calm.store.util.DecoratorJson;
-import org.finos.calm.store.util.DecoratorTimestamps;
+import org.finos.calm.store.util.WriteStamp;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +40,8 @@ import static org.dizitart.no2.filters.FluentFilter.where;
 import static org.finos.calm.store.util.DecoratorTimestamps.CREATION_DATE_TIME_FIELD;
 import static org.finos.calm.store.util.DecoratorTimestamps.SUPERSEDED_DATE_TIME_FIELD;
 import static org.finos.calm.store.util.DecoratorTimestamps.UPDATE_DATE_TIME_FIELD;
+import static org.finos.calm.store.util.WriteStamp.CREATED_BY_FIELD;
+import static org.finos.calm.store.util.WriteStamp.UPDATED_BY_FIELD;
 
 /**
  * NitriteDB implementation of DecoratorStore, used in standalone mode.
@@ -60,22 +63,28 @@ public class NitriteDecoratorStore implements DecoratorStore {
     public static final String TYPE_FIELD = "type";
     public static final String TARGET_FIELD = "target";
     public static final String DECORATOR_FIELD = "decorator";
-    // Hub-owned history links and times, stored beside the decorator rather than in it.
+    // Hub-owned history links and times, stored beside the decorator rather than in it. The decorator split
+    // migrations copy these fields, so the list must not change: the writer fields came after those migrations.
     public static final String SUPERSEDES_FIELD = "supersedes";
     public static final String SUPERSEDED_BY_FIELD = "supersededBy";
     public static final List<String> HUB_FIELDS = List.of(SUPERSEDES_FIELD, SUPERSEDED_BY_FIELD,
             CREATION_DATE_TIME_FIELD, UPDATE_DATE_TIME_FIELD, SUPERSEDED_DATE_TIME_FIELD);
+    private static final List<String> KEPT_ON_UPDATE = Stream.concat(HUB_FIELDS.stream(), Stream.of(CREATED_BY_FIELD))
+            .toList();
 
     private final NitriteCollection decoratorCollection;
     private final NitriteNamespaceStore namespaceStore;
     private final NitriteCounterStore counterStore;
+    private final WriteStamper stamper;
     private final Lock lock = new ReentrantLock();
 
     @Inject
-    public NitriteDecoratorStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore) {
+    public NitriteDecoratorStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore,
+                                 NitriteCounterStore counterStore, WriteStamper stamper) {
         this.decoratorCollection = db.getCollection(COLLECTION_NAME);
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
+        this.stamper = stamper;
         LOG.info("NitriteDecoratorStore initialized with collection: {}", COLLECTION_NAME);
     }
 
@@ -127,13 +136,11 @@ public class NitriteDecoratorStore implements DecoratorStore {
     public int createDecorator(String namespace, String decoratorJson) throws NamespaceNotFoundException {
         namespaceStore.requireNamespace(namespace);
         Document decorator = parseJsonToNitriteDocument(decoratorJson);
+        WriteStamp stamp = stamper.stamp();
         lock.lock();
         try {
             int id = counterStore.getNextDecoratorSequenceValue();
-            String now = DecoratorTimestamps.now();
-            decoratorCollection.insert(toStoredDocument(namespace, id, decorator)
-                    .put(CREATION_DATE_TIME_FIELD, now)
-                    .put(UPDATE_DATE_TIME_FIELD, now));
+            decoratorCollection.insert(withCreatedFields(toStoredDocument(namespace, id, decorator), stamp));
             LOG.debug("Created decorator with ID {} in namespace '{}'", id, namespace);
             return id;
         } finally {
@@ -142,20 +149,22 @@ public class NitriteDecoratorStore implements DecoratorStore {
     }
 
     // Nitrite's update merges nested documents, which would keep fields the new decorator
-    // drops, so an update replaces the stored document and keeps only its Hub fields.
+    // drops, so an update replaces the stored document and keeps only its Hub fields and creator.
     @Override
     public void updateDecorator(String namespace, int id, String decoratorJson)
             throws NamespaceNotFoundException, DecoratorNotFoundException, DecoratorSupersededException {
         namespaceStore.requireNamespace(namespace);
         Document decorator = parseJsonToNitriteDocument(decoratorJson);
+        WriteStamp stamp = stamper.stamp();
         lock.lock();
         try {
             Document existing = requireCurrent(namespace, id);
             Document replacement = toStoredDocument(namespace, id, decorator);
-            HUB_FIELDS.stream()
+            KEPT_ON_UPDATE.stream()
                     .filter(field -> existing.get(field) != null)
                     .forEach(field -> replacement.put(field, existing.get(field)));
-            replacement.put(UPDATE_DATE_TIME_FIELD, DecoratorTimestamps.now());
+            replacement.put(UPDATE_DATE_TIME_FIELD, stamp.dateTime());
+            replacement.put(UPDATED_BY_FIELD, stamp.by());
             decoratorCollection.remove(byId(namespace, id));
             decoratorCollection.insert(replacement);
             LOG.debug("Updated decorator with ID {} in namespace '{}'", id, namespace);
@@ -171,17 +180,15 @@ public class NitriteDecoratorStore implements DecoratorStore {
             throws NamespaceNotFoundException, DecoratorNotFoundException, DecoratorSupersededException {
         namespaceStore.requireNamespace(namespace);
         Document decorator = parseJsonToNitriteDocument(decoratorJson);
+        WriteStamp stamp = stamper.stamp();
         lock.lock();
         try {
             requireCurrent(namespace, id);
             int newId = counterStore.getNextDecoratorSequenceValue();
-            String now = DecoratorTimestamps.now();
-            decoratorCollection.insert(toStoredDocument(namespace, newId, decorator)
-                    .put(SUPERSEDES_FIELD, id)
-                    .put(CREATION_DATE_TIME_FIELD, now)
-                    .put(UPDATE_DATE_TIME_FIELD, now));
+            decoratorCollection.insert(withCreatedFields(toStoredDocument(namespace, newId, decorator)
+                    .put(SUPERSEDES_FIELD, id), stamp));
             decoratorCollection.update(byId(namespace, id), Document.createDocument(SUPERSEDED_BY_FIELD, newId)
-                    .put(SUPERSEDED_DATE_TIME_FIELD, now));
+                    .put(SUPERSEDED_DATE_TIME_FIELD, stamp.dateTime()));
             LOG.debug("Decorator with ID {} supersedes decorator {} in namespace '{}'", newId, id, namespace);
             return newId;
         } finally {
@@ -273,8 +280,16 @@ public class NitriteDecoratorStore implements DecoratorStore {
 
     private Decorator toDecorator(Document stored) {
         Document decorator = stored.get(DECORATOR_FIELD, Document.class);
-        return decorator == null ? null : documentToDecorator(decorator).withTimestamps(
-                stored.get(CREATION_DATE_TIME_FIELD, String.class), stored.get(UPDATE_DATE_TIME_FIELD, String.class));
+        return decorator == null ? null : documentToDecorator(decorator).withStamps(
+                stored.get(CREATION_DATE_TIME_FIELD, String.class), stored.get(CREATED_BY_FIELD, String.class),
+                stored.get(UPDATE_DATE_TIME_FIELD, String.class), stored.get(UPDATED_BY_FIELD, String.class));
+    }
+
+    private static Document withCreatedFields(Document stored, WriteStamp stamp) {
+        return stored.put(CREATION_DATE_TIME_FIELD, stamp.dateTime())
+                .put(CREATED_BY_FIELD, stamp.by())
+                .put(UPDATE_DATE_TIME_FIELD, stamp.dateTime())
+                .put(UPDATED_BY_FIELD, stamp.by());
     }
 
     // Nitrite only deserializes its own and JDK types, so no org.bson value may reach the store.

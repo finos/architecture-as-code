@@ -1000,7 +1000,8 @@ public class TestDecoratorResourceShould {
     @Test
     void return_the_hub_owned_times_on_every_read() throws Exception {
         Decorator current = new Decorator.DecoratorBuilder().setUniqueId("eval-2").setType("control-evaluation")
-                .setCreationDateTime("2026-11-03T11:45:00.000Z").setUpdateDateTime("2026-11-03T11:45:00.000Z").build();
+                .setCreationDateTime("2026-11-03T11:45:00.000Z").setCreatedBy("alice")
+                .setUpdateDateTime("2026-11-03T11:45:00.000Z").setUpdatedBy("bob").build();
         Decorator old = new Decorator.DecoratorBuilder().setUniqueId("eval-1").setType("control-evaluation")
                 .setCreationDateTime("2026-11-01T09:00:00.000Z").setUpdateDateTime("2026-11-02T10:30:00.000Z").build();
         when(decoratorStore.getDecoratorById("finos", 2)).thenReturn(Optional.of(current));
@@ -1012,7 +1013,9 @@ public class TestDecoratorResourceShould {
         given().when().get("/api/calm/namespaces/finos/decorators/2")
                 .then().statusCode(200)
                 .body("creationDateTime", equalTo("2026-11-03T11:45:00.000Z"))
-                .body("updateDateTime", equalTo("2026-11-03T11:45:00.000Z"));
+                .body("createdBy", equalTo("alice"))
+                .body("updateDateTime", equalTo("2026-11-03T11:45:00.000Z"))
+                .body("updatedBy", equalTo("bob"));
         given().when().get("/api/calm/namespaces/finos/decorators/values")
                 .then().statusCode(200)
                 .body("values[0].creationDateTime", equalTo("2026-11-03T11:45:00.000Z"));
@@ -1032,7 +1035,9 @@ public class TestDecoratorResourceShould {
         given().when().get("/api/calm/namespaces/finos/decorators/1")
                 .then().statusCode(200)
                 .body("$", not(hasKey("creationDateTime")))
-                .body("$", not(hasKey("updateDateTime")));
+                .body("$", not(hasKey("createdBy")))
+                .body("$", not(hasKey("updateDateTime")))
+                .body("$", not(hasKey("updatedBy")));
     }
 
     @Test

@@ -13,6 +13,7 @@ import org.dizitart.no2.Nitrite;
 import org.dizitart.no2.mvstore.MVStoreModule;
 import org.finos.calm.domain.Decorator;
 import org.finos.calm.domain.exception.DecoratorKeyRefusedException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -111,6 +112,6 @@ class TestNitriteDecoratorStorePersistenceShould {
     private static NitriteDecoratorStore storeFor(Nitrite db) {
         NitriteCounterStore counterStore = mock(NitriteCounterStore.class);
         when(counterStore.getNextDecoratorSequenceValue()).thenReturn(1);
-        return new NitriteDecoratorStore(db, mock(NitriteNamespaceStore.class), counterStore);
+        return new NitriteDecoratorStore(db, mock(NitriteNamespaceStore.class), counterStore, FixedWriteStamper.STAMPER);
     }
 }

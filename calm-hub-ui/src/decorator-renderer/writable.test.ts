@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { writableDecorator } from './writable.js';
 
 describe('writableDecorator', () => {
-    it('uses the field names of a write, in order, and leaves out the Hub-owned times', () => {
+    it('uses the field names of a write, in order, and leaves out the Hub-owned times and writers', () => {
         const writable = writableDecorator({
             data: { status: 'met' },
             appliesTo: ['api'],
             creationDateTime: '2026-11-01T10:00:00Z',
+            createdBy: 'alice',
             updateDateTime: '2026-11-02T10:00:00Z',
+            updatedBy: 'bob',
             uniqueId: 'd1',
             schema: 'https://example.org/s.json',
             type: 'scan',

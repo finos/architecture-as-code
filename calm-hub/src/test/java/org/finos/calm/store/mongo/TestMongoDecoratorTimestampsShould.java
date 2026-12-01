@@ -10,6 +10,7 @@ import org.bson.conversions.Bson;
 import org.finos.calm.domain.Decorator;
 import org.finos.calm.domain.DecoratorHistoryEntry;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,7 +65,7 @@ class TestMongoDecoratorTimestampsShould {
         doCallRealMethod().when(namespaceStore).requireNamespace(anyString());
         when(database.getCollection("decorators")).thenReturn(decoratorCollection);
         when(namespaceStore.namespaceExists("finos")).thenReturn(true);
-        decoratorStore = new MongoDecoratorStore(database, namespaceStore, counterStore);
+        decoratorStore = new MongoDecoratorStore(database, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     @Test
@@ -78,7 +79,10 @@ class TestMongoDecoratorTimestampsShould {
         String created = inserted.getValue().getString("creationDateTime");
         assertTrue(created.matches(UTC_MILLIS), created);
         assertEquals(created, inserted.getValue().getString("updateDateTime"));
+        assertEquals(FixedWriteStamper.STAMP.by(), inserted.getValue().getString("createdBy"));
+        assertEquals(FixedWriteStamper.STAMP.by(), inserted.getValue().getString("updatedBy"));
         assertFalse(inserted.getValue().get("decorator", Document.class).containsKey("creationDateTime"));
+        assertFalse(inserted.getValue().get("decorator", Document.class).containsKey("createdBy"));
     }
 
     @Test
@@ -91,7 +95,9 @@ class TestMongoDecoratorTimestampsShould {
 
         BsonDocument set = update.getValue().toBsonDocument().getDocument("$set");
         assertTrue(set.getString("updateDateTime").getValue().matches(UTC_MILLIS));
+        assertEquals(FixedWriteStamper.STAMP.by(), set.getString("updatedBy").getValue());
         assertFalse(set.containsKey("creationDateTime"));
+        assertFalse(set.containsKey("createdBy"));
         assertFalse(set.getDocument("decorator").containsKey("updateDateTime"));
     }
 
@@ -112,7 +118,10 @@ class TestMongoDecoratorTimestampsShould {
         assertTrue(superseded.matches(UTC_MILLIS), superseded);
         assertEquals(superseded, successor.getValue().getString("creationDateTime"));
         assertEquals(superseded, successor.getValue().getString("updateDateTime"));
+        assertEquals(FixedWriteStamper.STAMP.by(), successor.getValue().getString("createdBy"));
+        assertEquals(FixedWriteStamper.STAMP.by(), successor.getValue().getString("updatedBy"));
         assertFalse(marked.containsKey("updateDateTime"));
+        assertFalse(marked.containsKey("updatedBy"));
     }
 
     @Test
@@ -124,7 +133,9 @@ class TestMongoDecoratorTimestampsShould {
 
         Decorator byId = decoratorStore.getDecoratorById("finos", 2).orElseThrow();
         assertEquals(CREATED, byId.getCreationDateTime());
+        assertEquals("alice", byId.getCreatedBy());
         assertEquals(UPDATED, byId.getUpdateDateTime());
+        assertEquals("bob", byId.getUpdatedBy());
         assertEquals(List.of(byId), decoratorStore.getDecoratorValuesForNamespace("finos", null, null));
 
         List<DecoratorHistoryEntry> history = decoratorStore.getDecoratorHistory("finos", 2);
@@ -143,7 +154,9 @@ class TestMongoDecoratorTimestampsShould {
         Decorator decorator = decoratorStore.getDecoratorById("finos", 1).orElseThrow();
 
         assertNull(decorator.getCreationDateTime());
+        assertNull(decorator.getCreatedBy());
         assertNull(decorator.getUpdateDateTime());
+        assertNull(decorator.getUpdatedBy());
         assertNull(decoratorStore.getDecoratorHistory("finos", 1).getFirst().getSupersededDateTime());
     }
 
@@ -163,6 +176,8 @@ class TestMongoDecoratorTimestampsShould {
         return MongoDecoratorStore.toStoredDocument("finos", id,
                         new Document("unique-id", uniqueId).append("type", "control-evaluation"))
                 .append("creationDateTime", CREATED)
-                .append("updateDateTime", UPDATED);
+                .append("createdBy", "alice")
+                .append("updateDateTime", UPDATED)
+                .append("updatedBy", "bob");
     }
 }

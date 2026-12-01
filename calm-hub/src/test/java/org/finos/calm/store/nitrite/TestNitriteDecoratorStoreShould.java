@@ -7,6 +7,7 @@ import org.dizitart.no2.collection.NitriteCollection;
 import org.finos.calm.domain.Decorator;
 import org.finos.calm.domain.exception.DecoratorNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class TestNitriteDecoratorStoreShould {
         NitriteCounterStore counterStore = mock(NitriteCounterStore.class);
         when(counterStore.getNextDecoratorSequenceValue()).thenAnswer(invocation -> sequence.incrementAndGet());
 
-        store = new NitriteDecoratorStore(db, namespaceStore, counterStore);
+        store = new NitriteDecoratorStore(db, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     @AfterEach
