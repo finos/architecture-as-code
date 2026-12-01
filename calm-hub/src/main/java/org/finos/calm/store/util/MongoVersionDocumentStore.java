@@ -16,6 +16,10 @@ import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.exception.StorageWriteException;
+import org.finos.calm.domain.metadata.ArchiveStatus;
+import org.finos.calm.domain.metadata.ItemMetadata;
+import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.domain.metadata.MetadataState;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.slf4j.Logger;
@@ -77,6 +81,14 @@ public class MongoVersionDocumentStore {
     static final String DESCRIPTION_FIELD = "description";
     static final String VERSION_COUNT_FIELD = "versionCount";
     static final String METADATA_FIELD = "metadata";
+    private static final String STATUS_PATH = METADATA_FIELD + ".status";
+    private static final String USER_PATH = METADATA_FIELD + ".user";
+    private static final String ARCHIVED_AT_PATH = METADATA_FIELD + ".calm.archivedDateTime";
+    private static final String ARCHIVED_BY_PATH = METADATA_FIELD + ".calm.archivedBy";
+    /** Hub-internal: counts metadata patches, so that two patches of one item cannot lose each other's change. */
+    private static final String REVISION_PATH = METADATA_FIELD + ".calm.revision";
+    private static final int MAX_PATCH_ATTEMPTS = 5;
+    private static final Bson NOT_ARCHIVED = Filters.ne(STATUS_PATH, ArchiveStatus.ARCHIVED.name());
 
     /** The version every resource is created with. */
     public static final String INITIAL_VERSION = "1.0.0";
@@ -485,8 +497,24 @@ public class MongoVersionDocumentStore {
      * safe given the version count per resource is small.
      */
     public List<String> listVersions(String namespace, int resourceId) {
+        return listVersions(namespace, resourceId, true);
+    }
+
+    /**
+     * As {@link #listVersions(String, int)}. Without {@code includeArchived} it leaves out each version that is
+     * archived itself, and every version of an archived document.
+     */
+    public List<String> listVersions(String namespace, int resourceId, boolean includeArchived) {
+        Bson filter = headerFilter(namespace, resourceId);
+        if (!includeArchived) {
+            Document header = headerCollection.find(filter).projection(Projections.include(METADATA_FIELD)).first();
+            if (header != null && stateOf(header).status() == ArchiveStatus.ARCHIVED) {
+                return new ArrayList<>();
+            }
+            filter = Filters.and(filter, NOT_ARCHIVED);
+        }
         List<String> versions = new ArrayList<>();
-        versionCollection.find(headerFilter(namespace, resourceId))
+        versionCollection.find(filter)
                 .projection(Projections.include(VERSION_FIELD))
                 .forEach(document -> versions.add(document.getString(VERSION_FIELD)));
         versions.sort(versionScheme.order());
@@ -565,7 +593,12 @@ public class MongoVersionDocumentStore {
      * migration creates, so this is answered from the index without fetching documents.</p>
      */
     public int countHeaders(String namespace) {
-        return (int) headerCollection.countDocuments(namespaceFilter(namespace));
+        return countHeaders(namespace, true);
+    }
+
+    /** As {@link #countHeaders(String)}. Without {@code includeArchived} it leaves out the archived documents. */
+    public int countHeaders(String namespace, boolean includeArchived) {
+        return (int) headerCollection.countDocuments(headersOf(namespace, includeArchived));
     }
 
     /**
@@ -578,7 +611,13 @@ public class MongoVersionDocumentStore {
      * defined order, which would make paging return overlapping or missing rows.</p>
      */
     public List<NamespaceResourceSummary> listSummariesPaged(String namespace, PageRequest page) {
-        FindIterable<Document> headers = headerCollection.find(namespaceFilter(namespace))
+        return listSummariesPaged(namespace, page, true);
+    }
+
+    /** As {@link #listSummariesPaged(String, PageRequest)}, leaving out archived documents unless asked. */
+    public List<NamespaceResourceSummary> listSummariesPaged(String namespace, PageRequest page,
+                                                             boolean includeArchived) {
+        FindIterable<Document> headers = headerCollection.find(headersOf(namespace, includeArchived))
                 .sort(Sorts.ascending(idField));
         if (page.offset() != null) {
             headers = headers.skip(page.normalizedOffset());
@@ -662,6 +701,119 @@ public class MongoVersionDocumentStore {
             LOG.warn("Failed to decrement versionCount after deleting a version [namespace={}, {}={}] — "
                     + "versionCount for this resource is now overstated", namespace, idField, resourceId, e);
         }
+    }
+
+    /**
+     * @return the metadata of a document, or {@code null} if it does not exist. The archive date and user are the
+     * document's own.
+     */
+    public ItemMetadata getHeaderMetadata(String namespace, int resourceId) {
+        Document header = headerCollection.find(headerFilter(namespace, resourceId))
+                .projection(Projections.include(METADATA_FIELD)).first();
+        return header == null ? null : ItemMetadata.ofDocument(stateOf(header));
+    }
+
+    /**
+     * @return the metadata of a version, or {@code null} if it does not exist. The archive date and user are the
+     * earlier of the version's own and its document's.
+     */
+    public ItemMetadata getVersionMetadata(String namespace, int resourceId, String version) {
+        Document versionDocument = versionCollection
+                .find(versionFilter(namespace, resourceId, versionScheme.canonicalise(version)))
+                .projection(Projections.include(METADATA_FIELD)).first();
+        if (versionDocument == null) {
+            return null;
+        }
+        Document header = headerCollection.find(headerFilter(namespace, resourceId))
+                .projection(Projections.include(METADATA_FIELD)).first();
+        return ItemMetadata.ofVersion(stateOf(versionDocument), header == null ? MetadataState.EMPTY : stateOf(header));
+    }
+
+    /**
+     * Applies a patch to the metadata of a document. It leaves the update stamp alone: a metadata patch is not a
+     * content write (#3912).
+     *
+     * @return {@code false} if the document does not exist
+     */
+    public boolean patchHeaderMetadata(String namespace, int resourceId, MetadataPatch patch) {
+        return patchMetadata(headerCollection, headerFilter(namespace, resourceId), patch);
+    }
+
+    /** As {@link #patchHeaderMetadata}, for one version. */
+    public boolean patchVersionMetadata(String namespace, int resourceId, String version, MetadataPatch patch) {
+        return patchMetadata(versionCollection,
+                versionFilter(namespace, resourceId, versionScheme.canonicalise(version)), patch);
+    }
+
+    /**
+     * Reads, merges in memory and writes back only if the revision is the one that was read, so a concurrent patch
+     * is never lost. After {@value #MAX_PATCH_ATTEMPTS} lost races the write fails, and the caller can retry.
+     */
+    private boolean patchMetadata(MongoCollection<Document> collection, Bson filter, MetadataPatch patch) {
+        for (int attempt = 0; attempt < MAX_PATCH_ATTEMPTS; attempt++) {
+            Document stored = collection.find(filter).projection(Projections.include(METADATA_FIELD)).first();
+            if (stored == null) {
+                return false;
+            }
+            WriteStamp now = stamper.stamp();
+            MetadataState next = stateOf(stored).apply(patch, now.dateTime(), now.by());
+            Long revision = revisionOf(stored);
+            Bson sameRevision = revision == null
+                    ? Filters.exists(REVISION_PATH, false)
+                    : Filters.eq(REVISION_PATH, revision);
+            try {
+                UpdateResult result = collection.updateOne(Filters.and(filter, sameRevision),
+                        Updates.combine(metadataUpdates(next), Updates.inc(REVISION_PATH, 1)));
+                if (result.getMatchedCount() > 0) {
+                    return true;
+                }
+            } catch (MongoWriteException e) {
+                LOG.error("Failed to patch metadata", e);
+                throw MongoWriteFailures.toStorageWriteException(e);
+            }
+        }
+        throw StorageWriteException.writeFailed(
+                new IllegalStateException("The metadata changed during each of " + MAX_PATCH_ATTEMPTS + " attempts"));
+    }
+
+    private static Bson metadataUpdates(MetadataState state) {
+        List<Bson> updates = new ArrayList<>();
+        updates.add(state.status() == ArchiveStatus.ARCHIVED
+                ? Updates.set(STATUS_PATH, ArchiveStatus.ARCHIVED.name())
+                : Updates.unset(STATUS_PATH));
+        updates.add(state.user().isEmpty() ? Updates.unset(USER_PATH) : Updates.set(USER_PATH, new Document(state.user())));
+        if (state.archivedDateTime() == null) {
+            updates.add(Updates.unset(ARCHIVED_AT_PATH));
+            updates.add(Updates.unset(ARCHIVED_BY_PATH));
+        } else {
+            updates.add(Updates.set(ARCHIVED_AT_PATH, state.archivedDateTime()));
+            updates.add(Updates.set(ARCHIVED_BY_PATH, state.archivedBy()));
+        }
+        return Updates.combine(updates);
+    }
+
+    private static MetadataState stateOf(Document document) {
+        Document metadata = document.get(METADATA_FIELD, Document.class);
+        if (metadata == null) {
+            return MetadataState.EMPTY;
+        }
+        Document calm = metadata.get("calm", Document.class);
+        Document user = metadata.get("user", Document.class);
+        return new MetadataState(ArchiveStatus.ofStored(metadata.getString("status")),
+                user == null ? Map.of() : new LinkedHashMap<>(user),
+                calm == null ? null : calm.getString("archivedDateTime"),
+                calm == null ? null : calm.getString("archivedBy"));
+    }
+
+    private static Long revisionOf(Document document) {
+        Document metadata = document.get(METADATA_FIELD, Document.class);
+        Document calm = metadata == null ? null : metadata.get("calm", Document.class);
+        Object revision = calm == null ? null : calm.get("revision");
+        return revision instanceof Number number ? number.longValue() : null;
+    }
+
+    private Bson headersOf(String namespace, boolean includeArchived) {
+        return includeArchived ? namespaceFilter(namespace) : Filters.and(namespaceFilter(namespace), NOT_ARCHIVED);
     }
 
     private static Document createdFields(WriteStamp stamp) {
