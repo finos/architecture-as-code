@@ -1,5 +1,5 @@
 import { ValidationOutcome, ValidationOutput } from '../validation.output';
-import createJUnitReport from './junit-output';
+import createJUnitReport, { junitFormatter } from './junit-output';
 
 const jsonSchemaValidationOutput: ValidationOutput[] = [
     new ValidationOutput(
@@ -114,6 +114,40 @@ describe('createJUnitReport', () => {
         </testsuites>`;
 
         expect(actual.replace(/\s/g, '')).toBe(expected.replace(/\s/g, ''));
+    });
+
+    it('should not mark warning-only JSON Schema outputs as failures', () => {
+        const warningOutput = [
+            new ValidationOutput(
+                'control-legacy-naming',
+                'warning',
+                'Legacy control naming detected',
+                '/controls/0',
+                '#/controls'
+            )
+        ];
+        const validationOutcome = new ValidationOutcome(warningOutput, [], false, true);
+        const actual = createJUnitReport(validationOutcome, ruleset);
+
+        expect(actual).toContain('<testsuite name="JSON Schema Validation" tests="1" failures="0" errors="0" skipped="0">');
+        expect(actual).toContain('<testcase name="JSON Schema Validation succeeded"/>');
+        expect(actual).not.toContain('<failure/>');
+    });
+
+    it('should report timeline Spectral errors as failures in junitFormatter', () => {
+        const timelineError = [
+            new ValidationOutput(
+                'current-moment-must-reference-moment-in-timeline',
+                'error',
+                'Current-moment must reference a moment',
+                '/current-moment'
+            )
+        ];
+        const validationOutcome = new ValidationOutcome([], timelineError, true, false);
+        const actual = junitFormatter(validationOutcome);
+
+        expect(actual).toMatch(/<testsuite name="Spectral Suite"[^>]*failures="1"/);
+        expect(actual).toMatch(/<testcase name="current-moment-must-reference-moment-in-timeline">\s*<failure\/>\s*<\/testcase>/);
     });
 
 });
