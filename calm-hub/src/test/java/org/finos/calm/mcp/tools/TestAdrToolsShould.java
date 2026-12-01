@@ -13,6 +13,7 @@ import org.finos.calm.domain.exception.AdrRevisionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.store.AdrStore;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,9 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TestAdrToolsShould {
+
+    @Mock
+    WriteStampStore writeStamps;
 
     @Mock
     AdrStore adrStore;

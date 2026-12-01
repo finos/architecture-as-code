@@ -107,6 +107,27 @@ An architecture names its pattern in its own `$schema`, which `calm generate` se
 
 The hub answers on demand and caches nothing, reading the architectures you are allowed to see. See [ADR 0008](https://github.com/finos/architecture-as-code/blob/main/calm-hub/decisions/0008-pattern-implementations-read-the-architecture-schema.md) for why the link is resolved at request time rather than stored.
 
+### Who Wrote a Version
+
+CALM Hub records who created and last updated each resource and each version, and when. It keeps these fields outside the CALM document, so a version `GET` still returns the stored document unchanged.
+
+| Field | Value |
+|:------|:------|
+| `creationDateTime`, `updateDateTime` | UTC ISO-8601 with milliseconds, for example `2026-11-30T10:15:30.123Z` |
+| `createdBy`, `updatedBy` | The principal name of the caller, the same name that user access grants use, or `system` for a write that CALM Hub makes itself |
+
+| Where | What you get |
+|:------|:-------------|
+| A resource list (`GET .../architectures` and the other types) | The fields of each resource, beside its name |
+| `GET .../versions?detail=true` (`.../revisions?detail=true` for an ADR) | One object for each version: `version` and the fields. Without `detail`, the list is unchanged |
+| `GET .../versions/{version}` | A `Last-Modified` header with the update time |
+| `GET .../versions/{version}/metadata` | `{"calm": {...}}` with the fields. A missing version gives the same error as the version `GET` |
+| MCP list and list-versions tools | The fields after each entry |
+
+The update fields change only when the content changes: a new version, a snapshot that is posted again, a `PUT` overwrite, or a new name or description. A field is left out when CALM Hub has no value for it, for example for a version stored before it recorded these fields. In GitHub mode the fields are not available yet.
+
+With OIDC, set `quarkus.oidc.token.principal-claim` (`CALM_OIDC_USERNAME_CLAIM`) to a claim that is unique and is not used again, such as `preferred_username`, the default. Do not change it later: the stored names and the user access grants would no longer match.
+
 ### Snapshot Versions
 
 A version ending in `-SNAPSHOT` (e.g. `1.0.0-SNAPSHOT`) is mutable — it can be re-posted with new content. A release version (e.g. `1.0.0`) is immutable once created. Publishing a release deletes the matching snapshot, if one exists. Snapshots are supported on architectures, patterns, flows, standards, interfaces, and timelines only.

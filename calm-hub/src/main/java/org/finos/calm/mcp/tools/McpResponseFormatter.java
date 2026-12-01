@@ -2,8 +2,10 @@ package org.finos.calm.mcp.tools;
 
 import io.quarkiverse.mcp.server.ToolResponse;
 import org.finos.calm.domain.Tags;
+import org.finos.calm.domain.WriteStamps;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Utility class providing consistent response formatting for MCP tool responses.
@@ -17,10 +19,14 @@ public final class McpResponseFormatter {
      * Lightweight projection used to pass resource metadata to the formatter,
      * decoupled from any specific domain type.
      */
-    public record ResourceSummary(String id, String name, String description, Tags tags) {
+    public record ResourceSummary(String id, String name, String description, Tags tags, WriteStamps stamps) {
 
         public ResourceSummary(String id, String name, String description) {
-            this(id, name, description, null);
+            this(id, name, description, null, null);
+        }
+
+        public ResourceSummary(String id, String name, String description, Tags tags) {
+            this(id, name, description, tags, null);
         }
     }
 
@@ -28,7 +34,7 @@ public final class McpResponseFormatter {
      * Lightweight projection for ADR list entries, carrying the status field
      * that distinguishes ADRs from generic name/description resources.
      */
-    public record AdrSummary(Integer id, String title, String status) {}
+    public record AdrSummary(Integer id, String title, String status, WriteStamps stamps) {}
 
     /**
      * Formats a list of resource summaries for a namespace. Delegates to the
@@ -62,40 +68,48 @@ public final class McpResponseFormatter {
             if (s.tags() != null && s.tags().variant() != null && !s.tags().variant().isBlank()) {
                 sb.append(", Variant: ").append(s.tags().variant());
             }
+            sb.append(stampText(s.stamps()));
             sb.append("\n");
         }
         return ToolResponse.success(sb.toString());
     }
 
     /**
-     * Formats a version list for a given resource in a namespace. Delegates to the
-     * container-aware overload with {@code "namespace"} as the container type.
+     * Formats a version list for a given resource in any container type (e.g. namespace or domain), with who created
+     * and updated each version. When the list is empty the message includes the container for diagnostic context.
      */
-    public static ToolResponse formatVersionList(String resourceType, int id, String namespace, List<String> versions) {
-        return formatVersionList(resourceType, String.valueOf(id), namespace, versions);
-    }
-
-    public static ToolResponse formatVersionList(String resourceType, String id, String namespace, List<String> versions) {
-        return formatVersionList(resourceType, id, "namespace", namespace, versions);
-    }
-
-    /**
-     * Formats a version list for a given resource in any container type (e.g. namespace or domain).
-     * When the list is empty the message includes the container for diagnostic context.
-     */
-    public static ToolResponse formatVersionList(String resourceType, int id, String containerType, String containerName, List<String> versions) {
-        return formatVersionList(resourceType, String.valueOf(id), containerType, containerName, versions);
-    }
-
-    public static ToolResponse formatVersionList(String resourceType, String id, String containerType, String containerName, List<String> versions) {
+    public static ToolResponse formatVersionList(String resourceType, String id, String containerType, String containerName,
+                                                 List<String> versions, Map<String, WriteStamps> stamps) {
         if (versions.isEmpty()) {
             return ToolResponse.success("No versions found for " + resourceType + " " + id + " in " + containerType + " '" + containerName + "'.");
         }
         StringBuilder sb = new StringBuilder().append("Versions for ").append(resourceType).append(" ").append(id).append(":\n");
         for (String version : versions) {
-            sb.append("- ").append(version).append("\n");
+            sb.append("- ").append(version).append(stampText(stamps.get(version))).append("\n");
         }
         return ToolResponse.success(sb.toString());
+    }
+
+    /** Who created and last updated a record, and when, as a list suffix. Empty for a record with no stamps. */
+    static String stampText(WriteStamps stamps) {
+        if (stamps == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (stamps.creationDateTime() != null || stamps.createdBy() != null) {
+            sb.append(", Created: ").append(when(stamps.creationDateTime(), stamps.createdBy()));
+        }
+        if (stamps.updateDateTime() != null || stamps.updatedBy() != null) {
+            sb.append(", Updated: ").append(when(stamps.updateDateTime(), stamps.updatedBy()));
+        }
+        return sb.toString();
+    }
+
+    private static String when(String dateTime, String by) {
+        if (by == null) {
+            return dateTime;
+        }
+        return dateTime == null ? "by " + by : dateTime + " by " + by;
     }
 
     /**
@@ -110,21 +124,23 @@ public final class McpResponseFormatter {
             sb.append("- ID: ").append(s.id())
               .append(", Title: ").append(s.title())
               .append(", Status: ").append(s.status())
+              .append(stampText(s.stamps()))
               .append("\n");
         }
         return ToolResponse.success(sb.toString());
     }
 
     /**
-     * Formats an integer revision list for a resource in a namespace.
+     * Formats an integer revision list for a resource in a namespace, with who created and updated each revision.
      */
-    public static ToolResponse formatRevisionList(String resourceType, int id, String namespace, List<Integer> revisions) {
+    public static ToolResponse formatRevisionList(String resourceType, int id, String namespace, List<Integer> revisions,
+                                                  Map<String, WriteStamps> stamps) {
         if (revisions.isEmpty()) {
             return ToolResponse.success("No revisions found for " + resourceType + " " + id + " in namespace '" + namespace + "'.");
         }
         StringBuilder sb = new StringBuilder("Revisions for ").append(resourceType).append(" ").append(id).append(":\n");
         for (Integer revision : revisions) {
-            sb.append("- ").append(revision).append("\n");
+            sb.append("- ").append(revision).append(stampText(stamps.get(String.valueOf(revision)))).append("\n");
         }
         return ToolResponse.success(sb.toString());
     }

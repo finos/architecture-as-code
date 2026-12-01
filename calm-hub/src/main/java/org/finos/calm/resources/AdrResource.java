@@ -26,6 +26,8 @@ import org.finos.calm.domain.adr.Status;
 import org.finos.calm.domain.exception.*;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.store.AdrStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,6 +49,9 @@ public class AdrResource {
 
     @Inject
     ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
 
     private final AdrStore store;
     private final StorageWriteExceptionMapper storageWriteExceptionMapper;
@@ -218,7 +223,8 @@ public class AdrResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getAdrRevisions(
             @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam AdrIdParam adrIdParam
+            @Valid @BeanParam AdrIdParam adrIdParam,
+            @QueryParam("detail") boolean detail
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
         int adrId = resourceIdResolver.numericForWrite(resourceId);
@@ -228,7 +234,8 @@ public class AdrResource {
                 .build();
 
         try {
-            return Response.ok(new ValueWrapper<>(store.getAdrRevisions(adrMeta))).build();
+            return Response.ok(WriteStampResponses.versions(store.getAdrRevisions(adrMeta), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace, resourceId))).build();
         } catch(NamespaceNotFoundException | AdrNotFoundException | AdrRevisionNotFoundException e) {
             return handleException(e, namespace, adrId);
         }
@@ -270,10 +277,30 @@ public class AdrResource {
                 .build();
 
         try {
-            return Response.ok(store.getAdrRevision(adrMeta)).build();
+            return WriteStampResponses.withLastModified(Response.ok(store.getAdrRevision(adrMeta)),
+                    writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace, resourceId, String.valueOf(revision)))
+                    .build();
         } catch(Exception e) {
             return handleException(e, namespace, adrId, revision);
         }
+    }
+
+    @GET
+    @Path("{namespace}/adrs/{adrId}/revisions/{revision}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of an ADR revision", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getAdrRevisionMetadata(
+            @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam AdrIdParam adrIdParam,
+            @PathParam("revision") int revision
+    ) {
+        Response revisionResponse = getAdrRevision(namespace, adrIdParam, revision);
+        if (!WriteStampResponses.found(revisionResponse)) {
+            return revisionResponse;
+        }
+        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace,
+                adrIdParam.toResourceId(resourceIdResolver), String.valueOf(revision)))).build();
     }
 
     /**

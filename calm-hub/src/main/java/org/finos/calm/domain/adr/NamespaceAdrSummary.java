@@ -1,7 +1,10 @@
 package org.finos.calm.domain.adr;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.json.bind.annotation.JsonbTransient;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
+import org.finos.calm.domain.WriteStamps;
 import java.util.Objects;
 
 @RegisterForReflection
@@ -9,6 +12,7 @@ public class NamespaceAdrSummary {
     private String title;
     private String status;
     private Integer id;
+    private WriteStamps stamps;
 
     public NamespaceAdrSummary(String title, String status, Integer id) {
         this.title = title;
@@ -40,15 +44,42 @@ public class NamespaceAdrSummary {
         this.id = id;
     }
 
+    // JSON-B has no unwrapping, so the stamp fields are getters of their own.
+    @JsonbTransient
+    @JsonIgnore
+    public WriteStamps getStamps() {
+        return stamps;
+    }
+
+    public String getCreationDateTime() {
+        return stamps == null ? null : stamps.creationDateTime();
+    }
+
+    public String getCreatedBy() {
+        return stamps == null ? null : stamps.createdBy();
+    }
+
+    public String getUpdateDateTime() {
+        return stamps == null ? null : stamps.updateDateTime();
+    }
+
+    public String getUpdatedBy() {
+        return stamps == null ? null : stamps.updatedBy();
+    }
+
+    public void setStamps(WriteStamps stamps) {
+        this.stamps = stamps;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         NamespaceAdrSummary that = (NamespaceAdrSummary) o;
-        return Objects.equals(title, that.title) && Objects.equals(status, that.status) && Objects.equals(id, that.id);
+        return Objects.equals(title, that.title) && Objects.equals(status, that.status) && Objects.equals(id, that.id) && Objects.equals(stamps, that.stamps);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(title, status, id);
+        return Objects.hash(title, status, id, stamps);
     }
 }

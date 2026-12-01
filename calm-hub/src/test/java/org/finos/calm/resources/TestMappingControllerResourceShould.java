@@ -29,6 +29,10 @@ import org.finos.calm.security.CalmHubPermissionChecker;
 
 import java.util.Collections;
 import java.util.List;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
+import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -38,6 +42,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.hamcrest.Matchers.containsString;
 
 /**
  * Unit tests for {@link MappingControllerResource}.
@@ -50,6 +56,7 @@ import static org.mockito.Mockito.*;
 public class TestMappingControllerResourceShould {
 
     @InjectMock ResourceMappingStore mockMappingStore;
+    @InjectMock WriteStampStore mockWriteStamps;
     @InjectMock PatternStore mockPatternStore;
     @InjectMock ArchitectureStore mockArchitectureStore;
     @InjectMock FlowStore mockFlowStore;
@@ -65,6 +72,8 @@ public class TestMappingControllerResourceShould {
     void allowWritesByDefault() {
         when(mockPermissionChecker.canWrite(any(), any())).thenReturn(true);
         when(mockPermissionChecker.canWriteByDomain(any(), any())).thenReturn(true);
+        // A real reader gives no stamps rather than null.
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
     }
 
     /** Builds a document whose {@code $id} matches the versioned canonical URL for the resource, including a title. */
@@ -2360,5 +2369,121 @@ public class TestMappingControllerResourceShould {
                 .body("values", hasSize(2))
                 .body("values[0].customId", equalTo("arch-timeline"))
                 .body("values[1].customId", equalTo("payments-timeline"));
+    }
+
+    // --- write stamps (#3912) ---
+
+    private static final WriteStamps STAMPS =
+            new WriteStamps("2026-11-30T10:15:30.123Z", "alice", "2026-11-30T11:15:30.000Z", "bob");
+
+    private void givenAStampedPattern() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("stamped").setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "stamped")).thenReturn(mapping);
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenReturn(versionedDoc("finos", "patterns", "stamped", "1.0.0"));
+        when(mockWriteStamps.getVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class)))
+                .thenReturn(Map.of("1.0.0", STAMPS));
+        when(mockWriteStamps.getVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class),
+                eq("1.0.0"))).thenReturn(STAMPS);
+    }
+
+    @Test
+    void list_the_versions_of_a_named_resource_with_their_stamps_when_detail_is_set() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions?detail=true")
+                .then().statusCode(200)
+                .body("values[0].version", is("1.0.0"))
+                .body("values[0].createdBy", is("alice"))
+                .body("values[0].updatedBy", is("bob"));
+    }
+
+    @Test
+    void send_last_modified_with_a_version_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/1.0.0")
+                .then().statusCode(200)
+                .header("Last-Modified", "Mon, 30 Nov 2026 11:15:30 GMT");
+    }
+
+    @Test
+    void return_the_stamps_of_a_version_of_a_named_resource_under_the_calm_key() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/1.0.0/metadata")
+                .then().statusCode(200)
+                .body("calm.createdBy", is("alice"))
+                .body("calm.updateDateTime", is("2026-11-30T11:15:30.000Z"));
+    }
+
+    @Test
+    void answer_a_metadata_request_for_a_missing_named_version_as_the_version_request() throws Exception {
+        givenAStampedPattern();
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new PatternVersionNotFoundException());
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/2.0.0/metadata")
+                .then().statusCode(404)
+                .body(containsString("Invalid version provided"));
+    }
+
+    @Test
+    void answer_404_when_the_mapping_is_removed_between_the_version_read_and_the_metadata_read() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("removed").setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "removed"))
+                .thenReturn(mapping)
+                .thenThrow(new MappingNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenReturn(versionedDoc("finos", "patterns", "removed", "1.0.0"));
+
+        given().when().get("/calm/namespaces/finos/patterns/removed/versions/1.0.0/metadata")
+                .then().statusCode(404)
+                .body(containsString("Resource not found: removed"));
+    }
+
+    private void givenAPatternNamed(String name) throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId(name).setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, name)).thenReturn(mapping);
+    }
+
+    @Test
+    void answer_400_when_the_store_refuses_the_resource_id_on_list_versions() throws Exception {
+        givenAPatternNamed("bad-id");
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
+                .thenThrow(new InvalidResourceIdException("Invalid resource id"));
+
+        given().when().get("/calm/namespaces/finos/patterns/bad-id/versions").then().statusCode(400);
+    }
+
+    @Test
+    void answer_404_when_the_resource_id_is_ambiguous_on_list_versions() throws Exception {
+        givenAPatternNamed("two-files");
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
+                .thenThrow(new AmbiguousResourceIdException("Two files match"));
+
+        given().when().get("/calm/namespaces/finos/patterns/two-files/versions").then().statusCode(404);
+    }
+
+    @Test
+    void answer_400_when_the_store_refuses_the_resource_id_on_get_version() throws Exception {
+        givenAPatternNamed("bad-id");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new InvalidResourceIdException("Invalid resource id"));
+
+        given().when().get("/calm/namespaces/finos/patterns/bad-id/versions/1.0.0").then().statusCode(400);
+    }
+
+    @Test
+    void answer_404_when_the_resource_id_is_ambiguous_on_get_version() throws Exception {
+        givenAPatternNamed("two-files");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new AmbiguousResourceIdException("Two files match"));
+
+        given().when().get("/calm/namespaces/finos/patterns/two-files/versions/1.0.0").then().statusCode(404);
     }
 }

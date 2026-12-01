@@ -21,6 +21,7 @@ import org.finos.calm.store.ConventionStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.CanonicalVersion;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
@@ -37,11 +38,11 @@ import static org.dizitart.no2.filters.FluentFilter.where;
 @Typed(NitriteConventionStore.class)
 public class NitriteConventionStore implements ConventionStore {
 
-    static final String HEADER_COLLECTION = "conventions";
-    static final String VERSION_COLLECTION = "conventionVersions";
+    static final String HEADER_COLLECTION = StampedFamily.CONVENTION.headerCollection();
+    static final String VERSION_COLLECTION = StampedFamily.CONVENTION.versionCollection();
     static final String DEFAULT_COLLECTION = "conventionDefaults";
-    static final String ID_FIELD = "conventionId";
-    static final String TYPE_FIELD = "conventionType";
+    static final String ID_FIELD = StampedFamily.CONVENTION.idField();
+    static final String TYPE_FIELD = StampedFamily.CONVENTION.discriminatorField();
     private static final String NAMESPACE_FIELD = "namespace";
     private static final String VERSION_FIELD = "version";
 

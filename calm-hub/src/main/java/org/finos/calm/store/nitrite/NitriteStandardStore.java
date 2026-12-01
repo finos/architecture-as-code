@@ -16,6 +16,7 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.StandardStore;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,9 +41,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 public class NitriteStandardStore implements StandardStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitriteStandardStore.class);
-    private static final String HEADER_COLLECTION = "standards";
-    private static final String VERSION_COLLECTION = "standardVersions";
-    private static final String ID_FIELD = "standardId";
+    private static final String HEADER_COLLECTION = StampedFamily.STANDARD.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.STANDARD.versionCollection();
+    private static final String ID_FIELD = StampedFamily.STANDARD.idField();
     private static final String RESOURCE_LABEL = "Standard";
 
     private final NitriteNamespaceStore namespaceStore;

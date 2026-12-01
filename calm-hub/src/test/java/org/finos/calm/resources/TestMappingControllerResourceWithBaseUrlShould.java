@@ -27,6 +27,9 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.Collections;
 import java.util.List;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.WriteStampStore;
+import org.junit.jupiter.api.BeforeEach;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -43,6 +46,16 @@ import static org.mockito.Mockito.when;
 @QuarkusTest
 @TestProfile(BaseUrlConfiguredProfile.class)
 public class TestMappingControllerResourceWithBaseUrlShould {
+
+    @InjectMock
+    WriteStampStore mockWriteStamps;
+
+    // A real reader gives no stamps rather than null.
+    @BeforeEach
+    void stubNoWriteStamps() {
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+    }
 
     @InjectMock
     ResourceMappingStore mockMappingStore;

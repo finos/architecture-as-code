@@ -14,6 +14,7 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
@@ -42,9 +43,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 @Typed(MongoPatternStore.class)
 public class MongoPatternStore implements PatternStore {
 
-    private static final String HEADER_COLLECTION = "patterns";
-    private static final String VERSION_COLLECTION = "patternVersions";
-    private static final String ID_FIELD = "patternId";
+    private static final String HEADER_COLLECTION = StampedFamily.PATTERN.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.PATTERN.versionCollection();
+    private static final String ID_FIELD = StampedFamily.PATTERN.idField();
     private static final String RESOURCE_LABEL = "Pattern";
 
     private final MongoCounterStore counterStore;

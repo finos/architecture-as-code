@@ -16,6 +16,9 @@ import org.finos.calm.domain.adr.Status;
 import org.finos.calm.domain.exception.*;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.store.AdrStore;
+import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +38,9 @@ public class AdrTools {
 
     private static final Logger logger = LoggerFactory.getLogger(AdrTools.class);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -59,7 +65,7 @@ public class AdrTools {
         try {
             var adrs = adrStore.getAdrsForNamespace(namespace);
             List<McpResponseFormatter.AdrSummary> summaries = adrs.stream()
-                    .map(a -> new McpResponseFormatter.AdrSummary(a.getId(), a.getTitle(), a.getStatus()))
+                    .map(a -> new McpResponseFormatter.AdrSummary(a.getId(), a.getTitle(), a.getStatus(), a.getStamps()))
                     .collect(Collectors.toList());
             return McpResponseFormatter.formatAdrList(namespace, summaries);
         } catch (NamespaceNotFoundException e) {
@@ -123,7 +129,8 @@ public class AdrTools {
 
         try {
             List<Integer> revisions = adrStore.getAdrRevisions(adrMeta);
-            return McpResponseFormatter.formatRevisionList("ADR", adrId, namespace, revisions);
+            return McpResponseFormatter.formatRevisionList("ADR", adrId, namespace, revisions,
+                    writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace, new NumericResourceId(adrId)));
         } catch (NamespaceNotFoundException e) {
             logger.warn("Namespace not found [{}]", namespace, e);
             return ToolResponse.error("Error: Namespace '" + namespace + "' not found.");

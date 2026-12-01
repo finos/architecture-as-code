@@ -1,9 +1,12 @@
 package org.finos.calm.domain.interfaces;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.json.bind.annotation.JsonbTransient;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import org.finos.calm.domain.CustomIdentifiable;
 import org.finos.calm.domain.Tags;
+import org.finos.calm.domain.WriteStamps;
 
 import java.util.Objects;
 
@@ -14,6 +17,7 @@ public class NamespaceInterfaceSummary implements CustomIdentifiable {
     private String id;
     private String customId;
     private Tags tags;
+    private WriteStamps stamps;
 
     public NamespaceInterfaceSummary(String name, String description, Integer id) {
         this(name, description, id == null ? null : String.valueOf(id), null);
@@ -78,15 +82,42 @@ public class NamespaceInterfaceSummary implements CustomIdentifiable {
         this.customId = customId;
     }
 
+    // JSON-B has no unwrapping, so the stamp fields are getters of their own.
+    @JsonbTransient
+    @JsonIgnore
+    public WriteStamps getStamps() {
+        return stamps;
+    }
+
+    public String getCreationDateTime() {
+        return stamps == null ? null : stamps.creationDateTime();
+    }
+
+    public String getCreatedBy() {
+        return stamps == null ? null : stamps.createdBy();
+    }
+
+    public String getUpdateDateTime() {
+        return stamps == null ? null : stamps.updateDateTime();
+    }
+
+    public String getUpdatedBy() {
+        return stamps == null ? null : stamps.updatedBy();
+    }
+
+    public void setStamps(WriteStamps stamps) {
+        this.stamps = stamps;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         NamespaceInterfaceSummary that = (NamespaceInterfaceSummary) o;
-        return Objects.equals(name, that.name) && Objects.equals(description, that.description) && Objects.equals(id, that.id) && Objects.equals(customId, that.customId) && Objects.equals(tags, that.tags);
+        return Objects.equals(name, that.name) && Objects.equals(description, that.description) && Objects.equals(id, that.id) && Objects.equals(customId, that.customId) && Objects.equals(tags, that.tags) && Objects.equals(stamps, that.stamps);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, description, id, customId, tags);
+        return Objects.hash(name, description, id, customId, tags, stamps);
     }
 }

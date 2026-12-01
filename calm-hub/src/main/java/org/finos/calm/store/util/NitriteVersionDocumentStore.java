@@ -4,6 +4,7 @@ import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.collection.NitriteCollection;
 import org.dizitart.no2.exceptions.NitriteException;
 import org.dizitart.no2.filters.Filter;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
@@ -11,8 +12,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -433,6 +437,38 @@ public class NitriteVersionDocumentStore {
     }
 
     /**
+     * @return the stamps of one version, with {@code null} fields for a version stored before Hub recorded them, or
+     * {@code null} if that version (or the resource) doesn't exist.
+     */
+    public WriteStamps getVersionStamps(String namespace, int resourceId, String version) {
+        String canonicalVersion = versionScheme.canonicalise(version);
+        lock.readLock().lock();
+        try {
+            Document versionDocument = versionCollection.find(versionFilter(namespace, resourceId, canonicalVersion))
+                    .firstOrNull();
+            return versionDocument == null ? null : stampsOf(versionDocument);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /** @return the stamps of every version of one resource, keyed by version, in this store's version order. */
+    public Map<String, WriteStamps> listVersionStamps(String namespace, int resourceId) {
+        Map<String, WriteStamps> stamps = new HashMap<>();
+        lock.readLock().lock();
+        try {
+            for (Document versionDocument : versionCollection.find(headerFilter(namespace, resourceId))) {
+                stamps.put(versionDocument.get(VERSION_FIELD, String.class), stampsOf(versionDocument));
+            }
+        } finally {
+            lock.readLock().unlock();
+        }
+        Map<String, WriteStamps> ordered = new LinkedHashMap<>();
+        stamps.keySet().stream().sorted(versionScheme.order()).forEach(version -> ordered.put(version, stamps.get(version)));
+        return ordered;
+    }
+
+    /**
      * @return the stored content for one version, or {@code null} if that version
      * (or the resource) doesn't exist.
      *
@@ -574,11 +610,21 @@ public class NitriteVersionDocumentStore {
         String name = header.get(NAME_FIELD, String.class);
         String description = header.get(DESCRIPTION_FIELD, String.class);
         Integer versionCount = header.get(VERSION_COUNT_FIELD, Integer.class);
-        return new NamespaceResourceSummary(
+        NamespaceResourceSummary summary = new NamespaceResourceSummary(
                 name == null ? resourceLabel + " " + resourceId : name,
                 description == null ? "" : description,
                 resourceId,
                 versionCount == null ? 0 : versionCount);
+        WriteStamps stamps = stampsOf(header);
+        summary.setStamps(WriteStamps.NONE.equals(stamps) ? null : stamps);
+        return summary;
+    }
+
+    private static WriteStamps stampsOf(Document document) {
+        return new WriteStamps(document.get(WriteStamp.CREATION_DATE_TIME_FIELD, String.class),
+                document.get(WriteStamp.CREATED_BY_FIELD, String.class),
+                document.get(WriteStamp.UPDATE_DATE_TIME_FIELD, String.class),
+                document.get(WriteStamp.UPDATED_BY_FIELD, String.class));
     }
 
     /**

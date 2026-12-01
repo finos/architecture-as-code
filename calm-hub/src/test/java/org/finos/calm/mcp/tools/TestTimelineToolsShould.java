@@ -13,6 +13,7 @@ import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.TimelineStore;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,9 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TestTimelineToolsShould {
+
+    @Mock
+    WriteStampStore writeStamps;
 
     @Mock
     TimelineStore timelineStore;

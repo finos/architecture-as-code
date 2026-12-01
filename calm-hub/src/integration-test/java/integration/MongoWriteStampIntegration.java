@@ -17,7 +17,10 @@ import java.util.regex.Pattern;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 /** Hub stamps who wrote each header and version, and when (#3912). */
 @QuarkusTest
@@ -31,17 +34,29 @@ public class MongoWriteStampIntegration {
     MongoTestConnection mongoTestConnection;
 
     @Test
+    void return_the_stamps_in_the_list_the_detailed_versions_the_metadata_and_last_modified() {
+        int id = createArchitecture();
+        String base = "/api/calm/namespaces/" + NAMESPACE + "/architectures";
+
+        given().when().get(base).then().statusCode(200)
+                .body("values.find { it.id == '" + id + "' }.createdBy", is(NO_AUTH_PRINCIPAL))
+                .body("values.find { it.id == '" + id + "' }.stamps", is(nullValue()));
+        given().when().get(base + "/" + id + "/versions?detail=true").then().statusCode(200)
+                .body("values[0].version", is("1.0.0"))
+                .body("values[0].createdBy", is(NO_AUTH_PRINCIPAL));
+        given().when().get(base + "/" + id + "/versions").then().statusCode(200)
+                .body("values[0]", is("1.0.0"));
+        given().when().get(base + "/" + id + "/versions/1.0.0").then().statusCode(200)
+                .header("Last-Modified", notNullValue())
+                .body("$", not(hasKey("createdBy")));
+        given().when().get(base + "/" + id + "/versions/1.0.0/metadata").then().statusCode(200)
+                .body("calm.createdBy", is(NO_AUTH_PRINCIPAL))
+                .body("calm.updatedBy", is(NO_AUTH_PRINCIPAL));
+    }
+
+    @Test
     void stamp_a_created_architecture_and_only_the_update_stamp_on_an_overwrite() throws Exception {
-        NitriteSetup.namespaceSetup(NAMESPACE, "Write stamp integration test");
-        String location = given()
-                .body(request("{\"nodes\": []}"))
-                .header("Content-Type", "application/json")
-                .when().post("/api/calm/namespaces/" + NAMESPACE + "/architectures")
-                .then().statusCode(201)
-                .extract().header("Location");
-        Matcher idInLocation = Pattern.compile("/architectures/(\\d+)").matcher(location);
-        assertThat(idInLocation.find(), is(true));
-        int id = Integer.parseInt(idInLocation.group(1));
+        int id = createArchitecture();
 
         try (MongoClient client = MongoClients.create(mongoTestConnection.connectionString())) {
             MongoDatabase database = client.getDatabase(mongoTestConnection.database());
@@ -64,6 +79,19 @@ public class MongoWriteStampIntegration {
             assertThat(Instant.parse(overwritten.getString("updateDateTime"))
                     .isBefore(Instant.parse(version.getString("updateDateTime"))), is(false));
         }
+    }
+
+    private static int createArchitecture() {
+        NitriteSetup.namespaceSetup(NAMESPACE, "Write stamp integration test");
+        String location = given()
+                .body(request("{\"nodes\": []}"))
+                .header("Content-Type", "application/json")
+                .when().post("/api/calm/namespaces/" + NAMESPACE + "/architectures")
+                .then().statusCode(201)
+                .extract().header("Location");
+        Matcher idInLocation = Pattern.compile("/architectures/(\\d{1,9})").matcher(location);
+        assertThat(idInLocation.find(), is(true));
+        return Integer.parseInt(idInLocation.group(1));
     }
 
     private static String request(String architectureJson) {

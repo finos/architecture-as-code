@@ -19,6 +19,8 @@ import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.TimelineStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +36,9 @@ import java.util.Optional;
 public class TimelineTools {
 
     private static final Logger logger = LoggerFactory.getLogger(TimelineTools.class);
+
+    @Inject
+    WriteStampStore writeStamps;
 
     @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
@@ -61,7 +66,7 @@ public class TimelineTools {
         try {
             List<NamespaceTimelineSummary> timelines = timelineStore.getTimelinesForNamespace(namespace);
             List<McpResponseFormatter.ResourceSummary> summaries = timelines.stream()
-                    .map(t -> new McpResponseFormatter.ResourceSummary(t.getId(), t.getName(), t.getDescription(), t.getTags()))
+                    .map(t -> new McpResponseFormatter.ResourceSummary(t.getId(), t.getName(), t.getDescription(), t.getTags(), t.getStamps()))
                     .toList();
             return McpResponseFormatter.formatResourceList("timeline", namespace, summaries);
         } catch (NamespaceNotFoundException e) {
@@ -86,9 +91,10 @@ public class TimelineTools {
         if (err.isPresent()) return err.get();
 
         try {
-            List<String> versions = timelineStore.getTimelineVersions(namespace,
-                    resolve(timelineId, path, variant));
-            return McpResponseFormatter.formatVersionList("timeline", timelineId, namespace, versions);
+            ResourceId resourceId = resolve(timelineId, path, variant);
+            List<String> versions = timelineStore.getTimelineVersions(namespace, resourceId);
+            return McpResponseFormatter.formatVersionList("timeline", timelineId, "namespace", namespace, versions,
+                    writeStamps.getVersionStamps(StampedFamily.TIMELINE, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
             return ToolResponse.error("Error: " + e.getMessage());
