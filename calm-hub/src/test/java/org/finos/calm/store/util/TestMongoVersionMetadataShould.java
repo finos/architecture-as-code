@@ -9,6 +9,7 @@ import com.mongodb.client.result.UpdateResult;
 import org.bson.BsonDocument;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.finos.calm.domain.exception.MetadataConflictException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.metadata.ArchiveStatus;
 import org.finos.calm.domain.metadata.ItemMetadata;
@@ -268,11 +269,11 @@ class TestMongoVersionMetadataShould {
     }
 
     @Test
-    void fail_the_write_after_the_last_lost_race() {
+    void report_a_conflict_after_the_last_lost_race() {
         stubFind(headerCollection, List.of(withMetadata(new Document())));
         when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(matched(0));
 
-        assertThrows(StorageWriteException.class,
+        assertThrows(MetadataConflictException.class,
                 () -> store.patchHeaderMetadata(NAMESPACE, RESOURCE_ID, patch("status", "ARCHIVED")));
         verify(headerCollection, times(5)).updateOne(any(Bson.class), any(Bson.class));
     }

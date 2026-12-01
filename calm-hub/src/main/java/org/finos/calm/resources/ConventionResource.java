@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.finos.calm.resources.params.IdParam;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.WriteStamps;
 
 import io.quarkus.security.PermissionsAllowed;
 import jakarta.validation.constraints.Min;
@@ -15,6 +16,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -38,6 +40,7 @@ import org.finos.calm.domain.exception.ConventionVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ConventionService;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -67,6 +70,9 @@ public class ConventionResource {
 
     @Inject
     WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private static final Logger LOG = LoggerFactory.getLogger(ConventionResource.class);
 
@@ -219,8 +225,81 @@ public class ConventionResource {
             return versionResponse;
         }
         String typeName = ConventionType.fromName(conventionType).orElseThrow().getName();
-        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.CONVENTION, typeName,
-                namespace, idParam.toResourceId(resourceIdResolver), version))).build();
+        ResourceId resourceId = idParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.CONVENTION, typeName, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.CONVENTION, typeName, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/conventions/{conventionType}/{id}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of a convention", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getConventionDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("conventionType") String conventionType,
+            @Valid @BeanParam IdParam idParam
+    ) {
+        Response exists = getConventionVersions(namespace, conventionType, idParam, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        String typeName = ConventionType.fromName(conventionType).orElseThrow().getName();
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.CONVENTION, typeName, namespace,
+                idParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/conventions/{conventionType}/{id}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a convention", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchConventionDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("conventionType") String conventionType,
+            @Valid @BeanParam IdParam idParam,
+            String body
+    ) {
+        Response exists = getConventionVersions(namespace, conventionType, idParam, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        String typeName = ConventionType.fromName(conventionType).orElseThrow().getName();
+        ResourceId resourceId = idParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.CONVENTION, typeName, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.CONVENTION, typeName, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/conventions/{conventionType}/{id}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a convention version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchConventionMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("conventionType") String conventionType,
+            @Valid @BeanParam IdParam idParam,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getConventionForVersion(namespace, conventionType, idParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        String typeName = ConventionType.fromName(conventionType).orElseThrow().getName();
+        ResourceId resourceId = idParam.toResourceId(resourceIdResolver);
+        String versionKey = version;
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.CONVENTION, typeName, namespace, resourceId, versionKey, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.CONVENTION, typeName, namespace, resourceId, versionKey),
+                        writeStamps.getVersionStamps(StampedFamily.CONVENTION, typeName, namespace, resourceId, versionKey)));
     }
 
     @POST
