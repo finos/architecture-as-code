@@ -5,6 +5,24 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.9.0...calm-hub-v0.10.0) (2026-12-01)
+
+### 🚀 Features
+
+* add opt-in authenticated read for namespaces without groups ([#3785](https://github.com/finos/architecture-as-code/issues/3785)) ([8189b09](https://github.com/finos/architecture-as-code/commit/8189b09b94eb91a19234edc04406f9b6dd6fa0cf))
+* add unified resource id abstractions ([#3831](https://github.com/finos/architecture-as-code/issues/3831)) ([8956b25](https://github.com/finos/architecture-as-code/commit/8956b258b3effa394cde702030d2817b9a353f3d))
+* resolve github resource identity from file paths ([#3832](https://github.com/finos/architecture-as-code/issues/3832)) ([73f7d52](https://github.com/finos/architecture-as-code/commit/73f7d528eeb6c15dd80b85b2c78de7df6cc7dfac))
+* update clients and docs for string resource ids ([#3834](https://github.com/finos/architecture-as-code/issues/3834)) ([3de33e0](https://github.com/finos/architecture-as-code/commit/3de33e048698546aa13c7795fc286ca8839cf1f2))
+
+### 🐛 Bug Fixes
+
+* check DocumentStore in NamespaceContentService.hasContent ([#3887](https://github.com/finos/architecture-as-code/issues/3887)) ([f827aab](https://github.com/finos/architecture-as-code/commit/f827aab0a519a73dfb662750701978bb22cb292f)), closes [#3886](https://github.com/finos/architecture-as-code/issues/3886)
+* guard missing optional arrays in AdrRenderer ([#3902](https://github.com/finos/architecture-as-code/issues/3902)) ([d6b4158](https://github.com/finos/architecture-as-code/commit/d6b415860d8d6052b8d601eed394bd563959286f)), closes [#3901](https://github.com/finos/architecture-as-code/issues/3901)
+* prefer untagged GitHub resources and align remaining clients with string ids ([#3877](https://github.com/finos/architecture-as-code/issues/3877)) ([0b71489](https://github.com/finos/architecture-as-code/commit/0b7148976269749d845076ed6b8750868206a559))
+* return no namespaces from NamespaceAccessFilter outside a request ([#3806](https://github.com/finos/architecture-as-code/issues/3806)) ([69195d7](https://github.com/finos/architecture-as-code/commit/69195d7588f3acde49b07e82d4ea7527fea52b46)), closes [#3097](https://github.com/finos/architecture-as-code/issues/3097)
+* update dependency react-dropzone to v15 ([#3907](https://github.com/finos/architecture-as-code/issues/3907)) ([c47d7d3](https://github.com/finos/architecture-as-code/commit/c47d7d3e6a80e679a42b55ff23c3199aca8e2f48))
+* update dependency react-dropzone to v20 ([#3910](https://github.com/finos/architecture-as-code/issues/3910)) ([e9ec9e3](https://github.com/finos/architecture-as-code/commit/e9ec9e3496b5e7a9b7b0f139bfb8c9caee8dcd07))
+* update dependency shiki to v4 ([#3911](https://github.com/finos/architecture-as-code/issues/3911)) ([6980391](https://github.com/finos/architecture-as-code/commit/69803911d6af94f593b8c0c8bca46ed1bcf6a707))
 ## [0.9.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.8.0...calm-hub-v0.9.0) (2026-11-24)
 
 ### 🚀 Features
