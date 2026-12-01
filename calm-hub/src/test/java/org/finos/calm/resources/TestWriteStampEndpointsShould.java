@@ -155,17 +155,19 @@ class TestWriteStampEndpointsShould {
     @EnumSource(Family.class)
     void send_last_modified_with_a_version_that_has_an_update_time(Family family) throws Exception {
         stubFound(family);
-        when(writeStamps.getVersionStamps(eq(family.family), eq(family.subtype), eq(family.namespace), any(ResourceId.class),
-                eq(family.version))).thenReturn(STAMPS);
+        when(writeStamps.getCachedVersionStamps(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), eq(family.version))).thenReturn(STAMPS);
 
         given().when().get(family.versionPath()).then().statusCode(200).header("Last-Modified", HTTP_DATE);
+        verify(writeStamps, never()).getVersionStamps(any(), any(), any(), any(ResourceId.class), any());
     }
 
     @ParameterizedTest
     @EnumSource(Family.class)
     void send_no_last_modified_for_a_version_with_no_stamps(Family family) throws Exception {
         stubFound(family);
-        when(writeStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
+        when(writeStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
 
         Response response = given().when().get(family.versionPath()).then().statusCode(200).extract().response();
 
@@ -212,6 +214,8 @@ class TestWriteStampEndpointsShould {
     }
 
     private void stubFound(Family family) throws Exception {
+        when(writeStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
         List<String> versions = List.of(family.version);
         switch (family) {
             case ARCHITECTURE -> {

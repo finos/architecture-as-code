@@ -74,6 +74,7 @@ public class TestMappingControllerResourceShould {
         when(mockPermissionChecker.canWriteByDomain(any(), any())).thenReturn(true);
         // A real reader gives no stamps rather than null.
         when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
     }
 
     /** Builds a document whose {@code $id} matches the versioned canonical URL for the resource, including a title. */
@@ -2387,6 +2388,8 @@ public class TestMappingControllerResourceShould {
                 .thenReturn(Map.of("1.0.0", STAMPS));
         when(mockWriteStamps.getVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class),
                 eq("1.0.0"))).thenReturn(STAMPS);
+        when(mockWriteStamps.getCachedVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(STAMPS);
     }
 
     @Test

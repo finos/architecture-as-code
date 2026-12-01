@@ -210,7 +210,7 @@ public class ArchitectureResource {
         try {
             String content = store.getArchitectureForVersion(namespace, resourceId, version);
             return WriteStampResponses.withLastModified(Response.ok(content),
-                    writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting an architecture", architecture, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

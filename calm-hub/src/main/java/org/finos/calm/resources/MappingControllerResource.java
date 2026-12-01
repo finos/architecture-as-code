@@ -486,7 +486,7 @@ public class MappingControllerResource {
             ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
             String json = service.getResourceJson(namespace, resourceType, resourceId, version);
             String rewrittenJson = documentParser.rewriteId(json, namespace, resourceType, name, version);
-            return WriteStampResponses.withLastModified(Response.ok(rewrittenJson), writeStamps.getVersionStamps(
+            return WriteStampResponses.withLastModified(Response.ok(rewrittenJson), writeStamps.getCachedVersionStamps(
                     StampedFamily.of(resourceType), null, namespace, resourceId, version)).build();
         } catch (MappingNotFoundException e) {
             return Response.status(Response.Status.NOT_FOUND)

@@ -54,7 +54,29 @@ public class GitHubWriteStampStore implements WriteStampStore {
     @Override
     public WriteStamps getVersionStamps(StampedFamily family, String subtype, String namespace, ResourceId id,
                                         String version) {
-        Map<String, WriteStamps> stamps = getVersionStamps(family, subtype, namespace, id);
+        return ofVersion(getVersionStamps(family, subtype, namespace, id), version);
+    }
+
+    /** Reads only the cached history: a version GET must not wait on the GitHub API. */
+    @Override
+    public WriteStamps getCachedVersionStamps(StampedFamily family, String subtype, String namespace, ResourceId id,
+                                              String version) {
+        return ofVersion(stamps(family, subtype, namespace, id, historyClient::getCachedFileHistory), version);
+    }
+
+    @Override
+    public Map<String, WriteStamps> getVersionStamps(StampedFamily family, String subtype, String namespace,
+                                                     ResourceId id) {
+        return stamps(family, subtype, namespace, id,
+                (repo, branch, path) -> Optional.of(historyClient.getFileHistory(repo, branch, path)));
+    }
+
+    @FunctionalInterface
+    private interface HistoryReader {
+        Optional<List<FileCommit>> read(String repo, String branch, String filePath);
+    }
+
+    private static WriteStamps ofVersion(Map<String, WriteStamps> stamps, String version) {
         if (version == null) {
             return WriteStamps.NONE;
         }
@@ -65,9 +87,8 @@ public class GitHubWriteStampStore implements WriteStampStore {
                 .orElse(WriteStamps.NONE);
     }
 
-    @Override
-    public Map<String, WriteStamps> getVersionStamps(StampedFamily family, String subtype, String namespace,
-                                                     ResourceId id) {
+    private Map<String, WriteStamps> stamps(StampedFamily family, String subtype, String namespace, ResourceId id,
+                                            HistoryReader history) {
         if (!(id instanceof GitHubResourceId gitHubId)) {
             return Map.of();
         }
@@ -81,7 +102,7 @@ public class GitHubWriteStampStore implements WriteStampStore {
             return Map.of();
         }
         Map<String, WriteStamps> stamps = new LinkedHashMap<>();
-        for (FileCommit commit : historyClient.getFileHistory(repo, branch, located.get().entry().filePath().toString())) {
+        for (FileCommit commit : history.read(repo, branch, located.get().entry().filePath().toString()).orElse(List.of())) {
             stamps.put(commit.sha(), new WriteStamps(commit.dateTime(), commit.author(), commit.dateTime(), commit.author()));
         }
         return stamps;

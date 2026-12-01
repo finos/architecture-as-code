@@ -176,7 +176,7 @@ public class PatternResource {
 
         try {
             return WriteStampResponses.withLastModified(Response.ok(store.getPatternForVersion(namespace, resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting a pattern", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

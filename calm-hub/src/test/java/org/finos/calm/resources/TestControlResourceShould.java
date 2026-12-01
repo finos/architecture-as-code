@@ -47,6 +47,8 @@ public class TestControlResourceShould {
     void stubNoWriteStamps() {
         when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
                 .thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
     }
 
     private static final String INVALID_DOMAIN = "invalid-domain";

@@ -127,7 +127,7 @@ public class StandardResource {
         int standardId = resourceIdResolver.numericForWrite(resourceId);
         try {
             return WriteStampResponses.withLastModified(Response.ok(standardStore.getStandardForVersion(namespace, resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId, version)).build();
         } catch (StandardNotFoundException e) {
             logger.error("Invalid standard [{}] when retrieving standard versions", standardId, e);
             return invalidStandardResponse(standardId);

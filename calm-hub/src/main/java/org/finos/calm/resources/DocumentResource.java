@@ -209,7 +209,7 @@ public class DocumentResource {
             DocumentVersionResponse document = new DocumentVersionResponse(
                     documentService.getDocumentForVersion(namespace, type, id, version));
             return WriteStampResponses.withLastModified(Response.ok(document),
-                    writeStamps.getVersionStamps(StampedFamily.DOCUMENT, type, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.DOCUMENT, type, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             LOGGER.error(
                     "Namespace [{}] was not found while getting a document version",

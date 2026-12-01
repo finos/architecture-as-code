@@ -437,6 +437,14 @@ class TestGitHubFileHistoryClientShould {
     }
 
     @Test
+    void give_no_history_from_the_cache_when_it_holds_none() {
+        when(cache.getHistory(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(clientFor("http://localhost:1").getCachedFileHistory("org/repo", "main", "path/file.json"),
+                is(Optional.empty()));
+    }
+
+    @Test
     void give_the_versions_from_a_cached_history_when_the_version_list_is_not_cached() {
         when(cache.getVersions(any(), any(), any())).thenReturn(Optional.empty());
         when(cache.getHistory("org/repo", "main", "path/file.json"))

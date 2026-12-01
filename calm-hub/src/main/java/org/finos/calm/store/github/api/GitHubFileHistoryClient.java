@@ -102,11 +102,19 @@ public class GitHubFileHistoryClient {
      * @return empty if no history could be determined
      */
     public List<FileCommit> getFileHistory(String repoFullName, String branch, String filePath) {
-        Optional<List<FileCommit>> cached = cache.getHistory(repoFullName, branch, filePath);
+        Optional<List<FileCommit>> cached = getCachedFileHistory(repoFullName, branch, filePath);
         if (cached.isPresent()) {
             return cached.get();
         }
+        return fetchFileHistory(repoFullName, branch, filePath);
+    }
 
+    /** The commits of a file from the cache only, with no API call. */
+    public Optional<List<FileCommit>> getCachedFileHistory(String repoFullName, String branch, String filePath) {
+        return cache.getHistory(repoFullName, branch, filePath);
+    }
+
+    private List<FileCommit> fetchFileHistory(String repoFullName, String branch, String filePath) {
         try {
             List<FileCommit> allCommits = new ArrayList<>();
             String url = storeConfig.getApiUrl() + "/repos/" + repoFullName + "/commits?path="

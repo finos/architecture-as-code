@@ -68,6 +68,16 @@ class TestMongoWriteStampStoreShould {
     }
 
     @Test
+    void give_the_stored_stamps_for_last_modified() {
+        when(found.first()).thenReturn(STAMPED);
+
+        WriteStamps stamps = reader.getCachedVersionStamps(StampedFamily.ARCHITECTURE, null, "finos",
+                new NumericResourceId(1), "1-0-0");
+
+        assertThat(stamps, is(new WriteStamps("2026-11-30T10:15:30.123Z", "alice", "2026-11-30T11:15:30.123Z", "bob")));
+    }
+
+    @Test
     void read_the_stamps_of_each_version_in_version_order() {
         doAnswer(invocation -> {
             Consumer<Document> consumer = invocation.getArgument(0);

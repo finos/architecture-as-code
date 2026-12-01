@@ -46,6 +46,8 @@ public class TestAdrResourceShould {
     void stubNoWriteStamps() {
         when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
                 .thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
     }
 
     @InjectMock

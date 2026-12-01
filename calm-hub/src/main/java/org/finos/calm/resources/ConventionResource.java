@@ -189,7 +189,7 @@ public class ConventionResource {
         try {
             return WriteStampResponses.withLastModified(
                     Response.ok(conventionService.getConventionForVersion(namespace, type.get(), resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.CONVENTION, type.get().getName(), namespace, resourceId,
+                    writeStamps.getCachedVersionStamps(StampedFamily.CONVENTION, type.get().getName(), namespace, resourceId,
                             version)).build();
         } catch (NamespaceNotFoundException e) {
             LOG.error("Invalid namespace [{}] when reading a convention", STRICT_SANITIZATION_POLICY.sanitize(namespace), e);

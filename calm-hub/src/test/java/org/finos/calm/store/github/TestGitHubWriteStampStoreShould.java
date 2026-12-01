@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -27,6 +28,8 @@ import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestGitHubWriteStampStoreShould {
@@ -69,6 +72,26 @@ class TestGitHubWriteStampStoreShould {
 
         assertThat(List.copyOf(stamps.keySet()), is(List.of("aaaaaaa", "bbbbbbb")));
         assertThat(stamps.get("bbbbbbb"), is(SECOND));
+    }
+
+    @Test
+    void read_last_modified_from_the_cached_history_only() {
+        when(registry.find("finos", RegistryResourceType.ARCHITECTURE, "api", null, null)).thenReturn(List.of(entry));
+        when(historyClient.getCachedFileHistory("org/repo", "main", "architectures/api.json"))
+                .thenReturn(Optional.of(HISTORY));
+
+        assertThat(store.getCachedVersionStamps(StampedFamily.ARCHITECTURE, null, "finos", ID, "bbbbbbb"), is(SECOND));
+        verify(historyClient, never()).getFileHistory(any(), any(), any());
+    }
+
+    @Test
+    void give_no_last_modified_when_the_history_is_not_cached() {
+        when(registry.find("finos", RegistryResourceType.ARCHITECTURE, "api", null, null)).thenReturn(List.of(entry));
+        when(historyClient.getCachedFileHistory(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(store.getCachedVersionStamps(StampedFamily.ARCHITECTURE, null, "finos", ID, "bbbbbbb"),
+                is(WriteStamps.NONE));
+        verify(historyClient, never()).getFileHistory(any(), any(), any());
     }
 
     @Test

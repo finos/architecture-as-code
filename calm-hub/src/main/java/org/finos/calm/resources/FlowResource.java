@@ -216,7 +216,7 @@ public class FlowResource {
     private Response getFlowInternal(String namespace, ResourceId resourceId, String version, String rawId) {
         try {
             return WriteStampResponses.withLastModified(Response.ok(store.getFlowForVersion(namespace, resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.FLOW, null, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.FLOW, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting a flow", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

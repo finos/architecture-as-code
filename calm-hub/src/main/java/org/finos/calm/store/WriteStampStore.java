@@ -17,6 +17,15 @@ public interface WriteStampStore {
 
     WriteStamps getVersionStamps(StampedFamily family, String subtype, String namespace, ResourceId id, String version);
 
+    /**
+     * The stamps for {@code Last-Modified} on a version GET. A store that reads stamps from a remote service gives
+     * only what it already holds, so the GET never waits on that service.
+     */
+    default WriteStamps getCachedVersionStamps(StampedFamily family, String subtype, String namespace, ResourceId id,
+                                               String version) {
+        return getVersionStamps(family, subtype, namespace, id, version);
+    }
+
     /** The stamps of each version, keyed by version. A version with no stamps is not in the map. */
     Map<String, WriteStamps> getVersionStamps(StampedFamily family, String subtype, String namespace, ResourceId id);
 }
