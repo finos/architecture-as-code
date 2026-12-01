@@ -273,7 +273,7 @@ describe('DiagramLensView', () => {
                 fireEvent.pointerDown(pane, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
                 fireEvent.pointerMove(pane, { pointerId: 1, clientX: 140, clientY: 100 });
                 fireEvent.pointerUp(pane, { pointerId: 1 });
-                expect(pane.parentElement!.style.transform).toContain('translate(40px, 0px)');
+                expect(pane.parentElement!.style.transform).toContain('translate(40px)');
                 expect(screen.queryByRole('dialog')).toBeNull();
 
                 // The press above closes the details by itself. Fit view only pans back, with no press and no zoom.
@@ -281,7 +281,7 @@ describe('DiagramLensView', () => {
                 fireEvent.click(badge);
                 expect(screen.getByRole('dialog')).toHaveFocus();
                 fireEvent.click(screen.getByRole('button', { name: 'Fit view' }));
-                expect(pane.parentElement!.style.transform).toBe('translate(0px, 0px) scale(1)');
+                expect(pane.parentElement!.style.transform).toBe('translate(0px) scale(1)');
                 expect(screen.queryByRole('dialog')).toBeNull();
                 expect(badge).toHaveFocus();
             } finally {
