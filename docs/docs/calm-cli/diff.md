@@ -60,17 +60,20 @@ The `Key:` line gives the meaning of each symbol. The `Flows:` line shows only w
 
 ## Pattern Obligations
 
-A pattern declares each node and relationship at one of three obligations. See [Choices and optional elements](../core-concepts/patterns.md#choices-and-optional-elements).
+A pattern declares each node and relationship at one of four obligations. See [Choices and optional elements](../core-concepts/patterns.md#choices-and-optional-elements).
 
 | Obligation | Declared as | An architecture has the item |
 |---|---|---|
-| `required` | An entry in `prefixItems` | Once, at that position |
+| `required` | An entry in `prefixItems` that `minItems` counts | Once, at that position |
 | `alternative` | An option of a `oneOf` or `anyOf` entry in `prefixItems` | Only if chosen, then once, at that position |
+| `optional-beyond-minimum` | An entry in `prefixItems` that `minItems` does not count | Once, at that position, or not at all if each entry after it is also omitted |
 | `catalogue` | An option of `items` | Any number of times, or not at all |
+
+A `oneOf` or `anyOf` entry with one option is a plain entry.
 
 When both versions declare an item at a different obligation, the diff counts it as modified and shows the change, for example `cache (catalogue -> required)`. The JSON output lists the change under `obligationChanged`, with `from` and `to`.
 
-`minItems` sets how many items an architecture must have, so it decides whether the last `prefixItems` entries can be left out. The diff reports a change to it on its own line, for example `Nodes minItems: 1 -> 2`, and under `minItemsChanged` in the JSON output. A pattern without `minItems` counts as 0.
+`minItems` sets how many items an architecture must have. The diff reports a change to it on its own line, for example `Nodes minItems: 1 -> 2`, and under `minItemsChanged` in the JSON output. A pattern without `minItems` counts as 0. A change to `minItems` can also change the obligation of a plain entry, for example `cache (required -> optional-beyond-minimum)`.
 
 ## Using `diff` in CI
 
