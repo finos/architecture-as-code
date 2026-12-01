@@ -318,8 +318,8 @@ describe('ExploreRail edit scope', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(chip()).toBeInTheDocument();
         expect(visiblePaths()).toEqual(['a', 'a.c']);
-        expect(screen.getByRole('link', { name: 'a' })).toHaveStyle({ color: colors.redesign.faintAlt });
-        expect(screen.getByRole('link', { name: 'a.c' })).toHaveStyle({ color: colors.redesign.bodyAlt });
+        expect(screen.getByRole('link', { name: 'a' })).toHaveInlineStyle({ color: colors.redesign.faintAlt });
+        expect(screen.getByRole('link', { name: 'a.c' })).toHaveInlineStyle({ color: colors.redesign.bodyAlt });
     });
 
     it('counts an admin grant as editable', async () => {
@@ -332,7 +332,7 @@ describe('ExploreRail edit scope', () => {
         renderWithAccess([grant('a', 'write')]);
         await selectCanEdit();
         expect(visiblePaths()).toEqual(['a', 'a.b', 'a.c']);
-        expect(screen.getByRole('link', { name: 'a' })).toHaveStyle({ color: colors.redesign.bodyAlt });
+        expect(screen.getByRole('link', { name: 'a' })).toHaveInlineStyle({ color: colors.redesign.bodyAlt });
     });
 
     it('combines with the text filter', async () => {

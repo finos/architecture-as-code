@@ -553,9 +553,10 @@ Pass a `createMemoryStorage()` from `src/test-support/memory-storage.ts` in test
 
 ### Testing colour
 
-jsdom's inline-style resolver keeps `var(...)` and `color-mix(...)` verbatim but
-normalises hex to `rgb(...)`. So assert **by reference**
-(`toHaveStyle({ backgroundColor: colors.redesign.tintBg })`), never against a literal
+jsdom resolves `var(...)` in computed styles, and the tests do not load `theme.css`, so
+`toHaveStyle` with a token never matches. Use `toHaveInlineStyle` (`test-support/inline-style-matcher.ts`),
+which reads the inline style and keeps `var(...)` verbatim. Assert **by reference**
+(`toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg })`), never against a literal
 hex — a literal will break the moment the token becomes a var.
 
 Beware the `mockViewport`/`mockMobileViewport` helpers: they return `matches: <isMobile>`

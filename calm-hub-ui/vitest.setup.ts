@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { createMemoryStorage } from './src/test-support/memory-storage.js';
+import './src/test-support/inline-style-matcher.js';
 
 // Stub localStorage and sessionStorage for Node 26 compatibility
 vi.stubGlobal('localStorage', createMemoryStorage());

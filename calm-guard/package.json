@@ -82,7 +82,7 @@
     "eslint": "^9.18.0",
     "eslint-config-next": "^16.4.5",
     "husky": "^9.1.7",
-    "jsdom": "^28.1.0",
+    "jsdom": "^31.0.1",
     "lint-staged": "^16.2.7",
     "postcss": "^8.5.12",
     "tailwindcss": "^4.1.0",

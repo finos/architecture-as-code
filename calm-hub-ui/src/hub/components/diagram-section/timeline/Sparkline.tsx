@@ -3,6 +3,7 @@ import { IoChevronUpOutline } from 'react-icons/io5';
 import { colors } from '../../../../theme/colors.js';
 import { TimelineHeader } from './TimelineHeader.js';
 import type { TimelineMoment } from './TimelineBar.js';
+import { clampedLabelLeft, LABEL_WIDTH } from './labelPosition.js';
 
 interface SparklineProps {
     moments: TimelineMoment[];
@@ -23,9 +24,6 @@ interface ContextMenuState {
     x: number;
     y: number;
 }
-
-/** Label box width; labels are clamped to the track so this can never leave the card (#2728). */
-const LABEL_WIDTH = 120;
 
 /**
  * Collapsed timeline strip — a "Browse versions" header (with the current-version
@@ -191,7 +189,7 @@ export function Sparkline({
                             // narrow track). clamp() keeps the label's left edge within
                             // [0, trackWidth - LABEL_WIDTH] for every dot, regardless of dot
                             // count or track width, rather than special-casing just the ends.
-                            const labelLeft = `clamp(0px, calc(${dotPct}% - ${LABEL_WIDTH / 2}px), calc(100% - ${LABEL_WIDTH}px))`;
+                            const labelLeft = clampedLabelLeft(dotPct);
                             // i===0 and i===total-1 always hit the clamp's lower/upper bound
                             // respectively (0% - half-width is always negative; 100% - half-width
                             // always exceeds the upper bound) — so anchoring their text in the

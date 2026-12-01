@@ -23,8 +23,8 @@ describe('RailItem', () => {
     it('applies the active tint, accent and aria-current when active', () => {
         renderItem({ label: 'finos', count: 5, active: true, to: '/namespace/finos' });
         const link = screen.getByRole('link', { name: /finos/ });
-        expect(link).toHaveStyle({ backgroundColor: colors.redesign.tintBg });
-        expect(link).toHaveStyle({ boxShadow: redesignTokens.shadow.railAccent });
+        expect(link).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(link).toHaveInlineStyle({ boxShadow: redesignTokens.shadow.railAccent });
         expect(link).toHaveAttribute('aria-current', 'page');
     });
 
