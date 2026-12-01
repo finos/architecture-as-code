@@ -27,18 +27,10 @@
         "reveal.js": "^6.0.1",
         "webpack": "^5.99.5"
     },
-    "overrides": {
-        "serve-handler": {
-            "path-to-regexp": "8.4.2"
-        },
-        "cross-spawn": "^7.0.5",
-        "on-headers": "^1.1.0"
-    },
     "devDependencies": {
         "@docusaurus/module-type-aliases": "3.9.2",
         "@docusaurus/types": "3.9.2",
-        "express": "^5.2.1",
-        "webpack-dev-server": "^5.2.4"
+        "express": "^5.2.1"
     },
     "browserslist": {
         "production": [

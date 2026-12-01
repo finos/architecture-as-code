@@ -137,6 +137,11 @@ CALM Hub supports pluggable storage backends via CDI Producers:
 - Producers in `store/producer/` select the implementation at runtime from `DatabaseMode`. Every
   producer needs a `github` arm: the Mongo store is gated on the mode, so a missing arm fails
   every request in GitHub mode with an unsatisfied resolution.
+- `MongoVersionDocumentStore` and `NitriteVersionDocumentStore` stamp each header and version
+  with `creationDateTime`, `createdBy`, `updateDateTime` and `updatedBy` (#3912), next to
+  `content`, never inside it. `PrincipalWriteStamper` gives the caller's principal name. A write
+  with no request and no caller fails: run in-process writes (migrations, seeders) in
+  `SystemWrites.run(...)`, which stamps `system`
 
 Example Producer Pattern:
 ```java

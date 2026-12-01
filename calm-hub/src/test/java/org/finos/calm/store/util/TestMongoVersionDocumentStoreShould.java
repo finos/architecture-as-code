@@ -54,6 +54,7 @@ class TestMongoVersionDocumentStoreShould {
     private static final int RESOURCE_ID = 42;
     private static final String ID_FIELD = "architectureId";
     private static final String LABEL = "Architecture";
+    private static final WriteStamp STAMP = new WriteStamp("2026-11-30T10:15:30.123Z", "alice");
 
     private interface DocumentMongoCollection extends MongoCollection<Document> {
     }
@@ -69,7 +70,21 @@ class TestMongoVersionDocumentStoreShould {
     void setup() {
         headerCollection = mock(DocumentMongoCollection.class);
         versionCollection = mock(DocumentMongoCollection.class);
-        store = new MongoVersionDocumentStore(headerCollection, versionCollection, ID_FIELD, LABEL);
+        store = new MongoVersionDocumentStore(headerCollection, versionCollection, ID_FIELD, LABEL, () -> STAMP);
+    }
+
+    private static void assertCreatedStamp(Document document) {
+        assertThat(document.getString("creationDateTime"), is(STAMP.dateTime()));
+        assertThat(document.getString("createdBy"), is(STAMP.by()));
+        assertThat(document.getString("updateDateTime"), is(STAMP.dateTime()));
+        assertThat(document.getString("updatedBy"), is(STAMP.by()));
+    }
+
+    private static void assertUpdatedStampOnly(String updateJson) {
+        assertThat(updateJson, containsString("\"updateDateTime\": \"" + STAMP.dateTime() + "\""));
+        assertThat(updateJson, containsString("\"updatedBy\": \"" + STAMP.by() + "\""));
+        assertThat(updateJson, not(containsString("creationDateTime")));
+        assertThat(updateJson, not(containsString("createdBy")));
     }
 
     /** A find(...) chain that yields the given documents when iterated, and the first on first(). */
@@ -151,6 +166,15 @@ class TestMongoVersionDocumentStoreShould {
     }
 
     @Test
+    void stamp_a_new_header_as_created_and_updated_by_the_writer() {
+        store.createHeader(NAMESPACE, RESOURCE_ID, "My Architecture", "A description");
+
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(headerCollection).insertOne(captor.capture());
+        assertCreatedStamp(captor.getValue());
+    }
+
+    @Test
     void translate_a_write_failure_when_creating_a_header() {
         doAnswer(invocation -> {
             throw writeError(10334, "object to insert too large");
@@ -229,6 +253,22 @@ class TestMongoVersionDocumentStoreShould {
         assertThat(inserted.get("content", Document.class), is(new Document("nodes", List.of())));
         assertThat(inserted.get("metadata", Document.class), is(new Document()));
         verify(headerCollection).updateOne(any(Bson.class), any(Bson.class));
+    }
+
+    @Test
+    void stamp_a_new_version_and_its_header_in_the_same_update_as_the_count() {
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
+
+        store.createVersion(NAMESPACE, RESOURCE_ID, "1.0.0", new Document());
+
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(versionCollection).insertOne(captor.capture());
+        assertCreatedStamp(captor.getValue());
+        ArgumentCaptor<Bson> updateCaptor = ArgumentCaptor.forClass(Bson.class);
+        verify(headerCollection).updateOne(any(Bson.class), updateCaptor.capture());
+        String update = asJson(updateCaptor.getValue());
+        assertThat(update, containsString("\"versionCount\": 1"));
+        assertUpdatedStampOnly(update);
     }
 
     @Test
@@ -368,19 +408,45 @@ class TestMongoVersionDocumentStoreShould {
     }
 
     @Test
-    void not_increment_the_version_count_when_an_upsert_replaces_an_existing_version() {
+    void stamp_the_header_but_not_increment_the_count_when_an_upsert_replaces_an_existing_version() {
         when(versionCollection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class)))
                 .thenReturn(acknowledged(1, null));
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
 
         store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0", new Document());
 
-        verify(headerCollection, never()).updateOne(any(Bson.class), any(Bson.class));
+        ArgumentCaptor<Bson> updateCaptor = ArgumentCaptor.forClass(Bson.class);
+        verify(headerCollection).updateOne(any(Bson.class), updateCaptor.capture());
+        String update = asJson(updateCaptor.getValue());
+        assertThat(update, not(containsString("versionCount")));
+        assertUpdatedStampOnly(update);
+    }
+
+    @Test
+    void set_the_update_stamp_and_set_the_creation_stamp_only_on_insert_when_upserting() {
+        when(versionCollection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class)))
+                .thenReturn(acknowledged(1, null));
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
+
+        store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0", new Document());
+
+        ArgumentCaptor<Bson> updateCaptor = ArgumentCaptor.forClass(Bson.class);
+        verify(versionCollection).updateOne(any(Bson.class), updateCaptor.capture(), any(UpdateOptions.class));
+        Document update = Document.parse(asJson(updateCaptor.getValue()));
+        Document set = update.get("$set", Document.class);
+        Document setOnInsert = update.get("$setOnInsert", Document.class);
+        assertThat(set.getString("updateDateTime"), is(STAMP.dateTime()));
+        assertThat(set.getString("updatedBy"), is(STAMP.by()));
+        assertThat(set.containsKey("creationDateTime"), is(false));
+        assertThat(setOnInsert.getString("creationDateTime"), is(STAMP.dateTime()));
+        assertThat(setOnInsert.getString("createdBy"), is(STAMP.by()));
     }
 
     @Test
     void address_the_canonical_document_when_upserting_a_dash_spelled_version() {
         when(versionCollection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class)))
                 .thenReturn(acknowledged(1, null));
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
 
         store.upsertVersion(NAMESPACE, RESOURCE_ID, "1-0-0", new Document());
 
@@ -414,6 +480,7 @@ class TestMongoVersionDocumentStoreShould {
         String update = asJson(updateCaptor.getValue());
         assertThat(update, containsString("Renamed"));
         assertThat(update, containsString("A new description"));
+        assertUpdatedStampOnly(update);
     }
 
     @Test
@@ -466,6 +533,7 @@ class TestMongoVersionDocumentStoreShould {
         assertThat(update, containsString("Renamed"));
         // A blank description must not reach the document.
         assertThat(update, not(containsString("description")));
+        assertUpdatedStampOnly(update);
     }
 
     @Test
@@ -566,7 +634,7 @@ class TestMongoVersionDocumentStoreShould {
     @Test
     void store_a_numeric_revision_verbatim_rather_than_canonicalising_it() {
         MongoVersionDocumentStore numericStore = new MongoVersionDocumentStore(
-                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC);
+                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC, () -> STAMP);
         when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
 
         // VERSION_REGEX makes both separators optional, so "100" is one of the six accepted
@@ -585,7 +653,7 @@ class TestMongoVersionDocumentStoreShould {
     @Test
     void rank_a_numeric_revision_above_a_smaller_one_that_is_three_digits() {
         MongoVersionDocumentStore numericStore = new MongoVersionDocumentStore(
-                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC);
+                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC, () -> STAMP);
         stubFind(versionCollection, List.of(
                 new Document("version", "99"),
                 new Document("version", "100")));
@@ -596,7 +664,7 @@ class TestMongoVersionDocumentStoreShould {
     @Test
     void resolve_the_latest_version_numerically_when_told_to() {
         MongoVersionDocumentStore numericStore = new MongoVersionDocumentStore(
-                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC);
+                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC, () -> STAMP);
         stubFind(versionCollection, List.of(
                 new Document("version", "2"),
                 new Document("version", "10")));

@@ -26,6 +26,7 @@ import org.finos.calm.domain.exception.ControlRequirementVersionExistsException;
 import org.finos.calm.domain.exception.ControlRequirementVersionNotFoundException;
 import org.finos.calm.domain.exception.DomainNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -94,7 +95,7 @@ public class TestMongoControlStoreShould {
         when(mongoDatabase.getCollection("controlConfigurationVersions")).thenReturn(configVersions);
         when(domainStore.getDomains()).thenReturn(List.of(DOMAIN));
 
-        store = new MongoControlStore(mongoDatabase, counterStore, domainStore);
+        store = new MongoControlStore(mongoDatabase, counterStore, domainStore, FixedWriteStamper.STAMPER);
     }
 
     private FindIterable<Document> stubFind(MongoCollection<Document> collection, List<Document> documents) {

@@ -6,53 +6,6 @@
 # An ignored ID applies to every copy of the package, so check that the other copies are
 # outside the affected range before adding one.
 
-# ip-address 10.7.2 is bundled inside npm 11.21.1, which comes in only through
-# @semantic-release/npm for the CLI release job. npm overrides cannot change a bundled
-# dependency, and no npm release bundles the fix (10.7.4) yet: 12.2.1 also bundles 10.7.2.
-# The other copy in the lockfile is already 10.7.4. npm parses only registry and proxy
-# hosts from its own config.
-[[IgnoredVulns]]
-id = "GHSA-rxp7-6hxx-x8q5"
-ignoreUntil = 2027-03-31
-reason = "ip-address 10.7.2 is bundled in npm under @semantic-release/npm, used only by the CLI release job; it parses only registry and proxy hosts from CI config, never user input. Not shipped. Remove when an npm release bundles ip-address >= 10.7.4."
-
-# undici 6.29.0 is bundled inside npm 11.21.1, under node-gyp. npm comes in only through
-# @semantic-release/npm for the CLI release job, which runs npm version and npm publish but
-# never node-gyp. npm overrides cannot change a bundled dependency, and no npm release
-# bundles the fix (6.29.1) yet: 12.2.1 also bundles 6.29.0. The other undici copy in the
-# lockfile is 7.30.1, which has the fix.
-[[IgnoredVulns]]
-id = "GHSA-4qv8-2p9j-2685"
-ignoreUntil = 2027-03-31
-reason = "undici 6.29.0 is bundled in npm under node-gyp, pulled in by @semantic-release/npm for the CLI release job only, which never runs node-gyp. Not shipped. Remove when an npm release bundles undici >= 6.29.1."
-
-[[IgnoredVulns]]
-id = "GHSA-xjj6-f33q-929c"
-ignoreUntil = 2027-03-31
-reason = "undici 6.29.0 is bundled in npm under node-gyp, pulled in by @semantic-release/npm for the CLI release job only, which never runs node-gyp. Not shipped. Remove when an npm release bundles undici >= 6.29.1."
-
-[[IgnoredVulns]]
-id = "GHSA-2m5v-pch6-74hx"
-ignoreUntil = 2027-03-31
-reason = "undici 6.29.0 is bundled in npm under node-gyp, pulled in by @semantic-release/npm for the CLI release job only, which never runs node-gyp. Not shipped. Remove when an npm release bundles undici >= 6.29.1."
-
-[[IgnoredVulns]]
-id = "GHSA-9fm3-97px-rjf6"
-ignoreUntil = 2027-03-31
-reason = "undici 6.29.0 is bundled in npm under node-gyp, pulled in by @semantic-release/npm for the CLI release job only, which never runs node-gyp. Not shipped. Remove when an npm release bundles undici >= 6.29.1."
-
-[[IgnoredVulns]]
-id = "GHSA-qrxm-fqhp-jwvm"
-ignoreUntil = 2027-03-31
-reason = "undici 6.29.0 is bundled in npm under node-gyp, pulled in by @semantic-release/npm for the CLI release job only, which never runs node-gyp. Not shipped. Remove when an npm release bundles undici >= 6.29.1."
-
-# deepmerge 4.3.1 comes in through @svgr/plugin-svgo (Docusaurus preset-classic in docs), at
-# build time only. plugin-svgo declares it but never imports it. No patched release exists.
-[[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2027-03-31
-reason = "deepmerge 4.3.1 is a build-time dependency of @svgr/plugin-svgo, which never imports it. No untrusted object reaches mergeObject(). Remove when a patched release is available."
-
 # opentelemetry-api 1.62.0 comes in through the Quarkus BOM for CALM Hub. The quadratic
 # tracestate parsing runs only when the OpenTelemetry SDK is on. CALM Hub turns it off by
 # default (CALM_OTEL_DISABLED=true), and then Quarkus does not extract inbound trace context.
@@ -64,7 +17,7 @@ id = "GHSA-ccrj-gw8r-854m"
 ignoreUntil = 2027-02-28
 reason = "CALM Hub turns off the OpenTelemetry SDK by default, and Quarkus then does not parse inbound tracestate headers. Deployments that set CALM_OTEL_DISABLED=false are exposed until Quarkus manages OpenTelemetry >= 1.67.0. Remove when the Quarkus BOM moves to it."
 
-# glob 13.0.6 is bundled inside npm 11.21.1, which comes in only through
+# glob 13.0.6 is bundled inside npm 11.21.2, which comes in only through
 # @semantic-release/npm for the CLI release job. npm overrides cannot change a bundled
 # dependency, and no npm release bundles the fix (14.0.2): 12.2.1 also bundles 13.0.6.
 # The flaw is that an aborted walk keeps reading directories, and npm never passes a
@@ -74,11 +27,20 @@ id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = 2027-03-31
 reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. npm never passes an AbortSignal to glob, so the abort bypass cannot occur. Not shipped. Remove when an npm release bundles glob >= 14.0.2."
 
+# The same bundled glob 13.0.6. The flaw is that ignore patterns skip the braceExpandMax
+# limit. Only @npmcli/map-workspaces sets ignore, from negated workspaces patterns in the
+# root project's own package.json, so the input is trusted. npm 12.2.3 still bundles
+# glob ^13.0.6, and the fix is 14.0.6.
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-31
+reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. npm sets glob's ignore option only from negated workspaces patterns in the project's own package.json, so no untrusted input reaches it. Not shipped. Remove when an npm release bundles glob >= 14.0.6."
+
 # minimatch has no fix below 11.0.1. The root copy is overridden to 11.x. Two kinds of
 # copy remain. 3.1.5 (eslint and its plugins, @stoplight/spectral-core, serve-handler)
 # cannot take an override, because minimatch 11 has a different export shape, and it does
 # not contain the vulnerable code: the globParts amplification is in the optimizationLevel 2
-# preprocessing that minimatch 7 added. 10.2.5 is bundled inside npm 11.21.1 for the CLI
+# preprocessing that minimatch 7 added. 10.2.5 is bundled inside npm 11.21.2 for the CLI
 # release job (12.2.1 bundles it too), and npm never sets optimizationLevel, so it stays at
 # the default of 1. The latest eslint-plugin-import, eslint-plugin-jsx-a11y,
 # eslint-plugin-react, spectral-core and serve-handler still depend on minimatch 3.
@@ -86,15 +48,3 @@ reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only b
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-03-31
 reason = "minimatch 3.1.5 has no optimizationLevel preprocessing, so the vulnerable code is not present. minimatch 10.2.5 is bundled in npm for the CLI release job only, and npm never sets optimizationLevel 2. Remove when eslint, spectral-core and serve-handler move off minimatch 3 and an npm release bundles minimatch >= 11.0.1."
-
-# picomatch has no fixed release: the advisory covers every version through 4.0.7, the latest.
-# The lockfile holds 4.0.7 at the root and 4.0.4 bundled inside npm 11.21.2 (@semantic-release/npm,
-# the CLI release job). Both copies come in only through build, test, lint and release tooling
-# (vite, vitest, tinyglobby, lint-staged, npm-run-all2, @rollup/pluginutils, and micromatch,
-# chokidar and anymatch under Docusaurus and semantic-release). They take glob patterns from this
-# repository's own configuration. No published runtime package depends on picomatch, and none of
-# the CLI, CALM Server, VS Code extension or CALM Lab builds contains it.
-[[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-ignoreUntil = 2027-03-31
-reason = "picomatch is reached only through build, test, lint and release tooling, which reads glob patterns from this repository's own configuration. No attacker-controlled pattern reaches it, and no shipped runtime package or build output contains it. Remove when a picomatch release later than 4.0.7 has the fix."

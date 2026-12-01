@@ -114,7 +114,7 @@ describe('NamespaceRailItem', () => {
         );
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
         expect(screen.queryByTestId('count-badge')).not.toBeInTheDocument();
-        expect(screen.getByText('finos')).toHaveStyle({ color: colors.redesign.muted });
+        expect(screen.getByText('finos')).toHaveInlineStyle({ color: colors.redesign.muted });
         expect(screen.getByText('finos')).toHaveClass('italic');
 
         const chevron = screen.getByRole('button', { name: 'Collapse finos' });
@@ -207,24 +207,24 @@ describe('NamespaceRailItem', () => {
     it('marks the active row with the accent treatment and aria-current', () => {
         renderItem({ active: true });
         const link = screen.getByRole('link', { name: 'finos.calm' });
-        expect(link).toHaveStyle({ color: colors.redesign.activeText });
+        expect(link).toHaveInlineStyle({ color: colors.redesign.activeText });
         expect(link).toHaveAttribute('aria-current', 'page');
     });
 
     it('highlights the matched substring while filtering', () => {
         renderItem({ filtering: true, needle: 'calm' });
         const mark = screen.getByText('calm', { selector: 'mark' });
-        expect(mark).toHaveStyle({ backgroundColor: colors.redesign.tintBg, color: colors.redesign.primaryText });
+        expect(mark).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg, color: colors.redesign.primaryText });
     });
 
     it('mutes a row shown only as the parent of a match', () => {
         renderItem({ contextOnly: true, filtering: true });
-        expect(screen.getByRole('link', { name: 'finos.calm' })).toHaveStyle({ color: colors.redesign.faintAlt });
+        expect(screen.getByRole('link', { name: 'finos.calm' })).toHaveInlineStyle({ color: colors.redesign.faintAlt });
     });
 
     it('keeps the active treatment on a context row', () => {
         renderItem({ contextOnly: true, active: true });
-        expect(screen.getByRole('link', { name: 'finos.calm' })).toHaveStyle({ color: colors.redesign.activeText });
+        expect(screen.getByRole('link', { name: 'finos.calm' })).toHaveInlineStyle({ color: colors.redesign.activeText });
     });
 
     it('shows the segment, not the full path, while filtering with no filter text', () => {

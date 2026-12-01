@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.ArchitectureVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.store.PageRequest;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -79,7 +81,7 @@ public class TestNitriteArchitectureStoreShould {
         when(mockDb.getCollection("architectureVersions")).thenReturn(versionCollection);
         when(mockNamespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new NitriteArchitectureStore(mockDb, mockNamespaceStore, mockCounterStore);
+        store = new NitriteArchitectureStore(mockDb, mockNamespaceStore, mockCounterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {
@@ -431,8 +433,8 @@ public class TestNitriteArchitectureStoreShould {
         ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
         verify(versionCollection).update(any(Filter.class), captor.capture());
         assertThat(captor.getValue().get("content", String.class), is(VALID_JSON));
-        // Replacing doesn't move the count, so the only header write is the details update.
-        verify(headerCollection).update(any(Filter.class), any(Document.class));
+        // Two header writes: the update stamp of the version write, then the details update.
+        verify(headerCollection, times(2)).update(any(Filter.class), any(Document.class));
     }
 
     @Test

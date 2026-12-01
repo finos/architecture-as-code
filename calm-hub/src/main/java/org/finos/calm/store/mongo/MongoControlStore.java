@@ -23,6 +23,7 @@ import org.finos.calm.store.ControlStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.ControlConfigurationNamespace;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,15 +56,15 @@ public class MongoControlStore implements ControlStore {
     private final MongoVersionDocumentStore configurationStore;
 
     @Inject
-    public MongoControlStore(MongoDatabase database, MongoCounterStore counterStore, MongoDomainStore domainStore) {
+    public MongoControlStore(MongoDatabase database, MongoCounterStore counterStore, MongoDomainStore domainStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.domainStore = domainStore;
         this.requirementStore = new MongoVersionDocumentStore(
                 database.getCollection("controls"), database.getCollection("controlVersions"),
-                "controlId", "Control");
+                "controlId", "Control", stamper);
         this.configurationStore = new MongoVersionDocumentStore(
                 database.getCollection("controlConfigurations"), database.getCollection("controlConfigurationVersions"),
-                "configurationId", "Configuration");
+                "configurationId", "Configuration", stamper);
     }
 
     @Override
