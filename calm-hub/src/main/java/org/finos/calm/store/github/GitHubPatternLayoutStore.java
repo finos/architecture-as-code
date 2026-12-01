@@ -36,6 +36,11 @@ public class GitHubPatternLayoutStore implements PatternLayoutStore {
     }
 
     @Override
+    public void deleteLayout(String namespace, int patternId) throws NamespaceNotFoundException {
+        // no-op — layouts not persisted in GitHub mode
+    }
+
+    @Override
     public List<Integer> getPatternIdsWithLayoutForNamespace(String namespace) throws NamespaceNotFoundException {
         return List.of();
     }

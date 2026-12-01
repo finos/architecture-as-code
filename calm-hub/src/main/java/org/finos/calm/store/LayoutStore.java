@@ -50,6 +50,16 @@ public interface LayoutStore {
             throws NamespaceNotFoundException, ArchitectureNotFoundException;
 
     /**
+     * Delete the saved default layout for an architecture, if one exists. A no-op when no
+     * layout has been saved for the given architecture.
+     *
+     * @param namespace      the namespace the architecture belongs to
+     * @param architectureId the id of the architecture
+     * @throws NamespaceNotFoundException if the namespace does not exist
+     */
+    void deleteLayout(String namespace, int architectureId) throws NamespaceNotFoundException;
+
+    /**
      * Architecture ids in this namespace that currently have a saved default layout. Used
      * only by {@code NamespaceContentService} to guard namespace deletion.
      *

@@ -85,17 +85,15 @@ public class NamespaceContentService {
                 || isNotEmpty(() -> interfaceStore.getInterfacesForNamespace(namespace))
                 || isNotEmpty(() -> timelineStore.getTimelinesForNamespace(namespace))
                 || isNotEmpty(() -> decoratorStore.getDecoratorsForNamespace(namespace, null, null))
-                // A layout can only exist alongside its architecture — LayoutResource.saveLayout
-                // rejects a PUT for an architecture id that doesn't exist — so in practice this
-                // never fires while the architecture branch above would also be empty. Still not
-                // dead code: ArchitectureResource exposes no DELETE, so there is no live path to
-                // remove the architecture out from under an already-saved layout, and this check
-                // stays correct if that ever changes.
+                // Layouts are deleted alongside their architecture by ArchitectureResource.deleteArchitecture,
+                // and LayoutResource.saveLayout rejects a PUT for an architecture id that doesn't exist,
+                // so in practice this never fires while the architecture branch above is empty. Kept as a
+                // defense-in-depth guard in case a layout was orphaned by a failed best-effort cleanup or
+                // direct store write.
                 || isNotEmpty(() -> layoutStore.getArchitectureIdsWithLayoutForNamespace(namespace))
-                // Same reasoning as the architecture layout check above, mirrored for patterns:
-                // PatternLayoutResource.saveLayout rejects a PUT against a pattern id that
-                // doesn't exist, so this never fires while the pattern branch above would also
-                // be empty today, but PatternResource exposes no DELETE either.
+                // Same defense-in-depth reasoning as the architecture layout check above, mirrored for
+                // patterns: PatternResource.deletePattern cleans up saved layouts and
+                // PatternLayoutResource.saveLayout rejects a PUT against a missing pattern id.
                 || isNotEmpty(() -> patternLayoutStore.getPatternIdsWithLayoutForNamespace(namespace))
                 // A child namespace inherits this namespace's defaults, so they must go before it does.
                 || conventionStore.hasContent(namespace)
