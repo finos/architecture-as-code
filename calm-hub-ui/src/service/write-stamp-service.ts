@@ -1,6 +1,6 @@
 import axios, { AxiosInstance } from 'axios';
 import { getAuthHeaders } from '../authService.js';
-import type { WriteStamps } from '../model/calm.js';
+import { isSlug, type WriteStamps } from '../model/calm.js';
 
 const STAMP_FIELDS = ['creationDateTime', 'createdBy', 'updateDateTime', 'updatedBy'] as const;
 
@@ -15,11 +15,15 @@ export class WriteStampService {
         this.ax = axiosInstance ?? axios.create();
     }
 
-    /** The stamps of each version, keyed by version. A version with no stamps is not in the result. */
+    /**
+     * The stamps of each version, keyed by version. A version with no stamps is not in the result. A slug id goes
+     * to the name-based route: MongoDB and standalone modes refuse a non-numeric id on the numeric one.
+     */
     public async fetchVersionStamps(namespace: string, typeSegment: string, id: string): Promise<Record<string, WriteStamps>> {
         const headers = await getAuthHeaders();
+        const base = isSlug(id) ? '/calm/namespaces' : '/api/calm/namespaces';
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/${typeSegment}/${encodeURIComponent(id)}/versions`, {
+            .get(`${base}/${encodeURIComponent(namespace)}/${typeSegment}/${encodeURIComponent(id)}/versions`, {
                 headers,
                 params: { detail: true },
             })
