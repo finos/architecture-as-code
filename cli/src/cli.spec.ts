@@ -130,6 +130,20 @@ describe('CLI Commands', () => {
             expect(validateModule.runValidate).toHaveBeenCalledWith(expect.objectContaining({
                 patternPath: 'pattern.json',
                 architecturePath: 'arch.json',
+                schemaDirectory: undefined,
+            }));
+        });
+
+        it('should forward --schema-directory to runValidate', async () => {
+            await program.parseAsync([
+                'node', 'cli.js', 'validate',
+                '-a', 'arch.json',
+                '-s', 'custom-schemas',
+            ]);
+
+            expect(validateModule.runValidate).toHaveBeenCalledWith(expect.objectContaining({
+                architecturePath: 'arch.json',
+                schemaDirectory: 'custom-schemas',
             }));
         });
     });
