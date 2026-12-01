@@ -490,6 +490,57 @@ describe('CLI Integration Tests', () => {
         expect(parsedOutput).toEqual(expectedJson);
     });
 
+    test('validate command resolves custom schemas from --schema-directory', async () => {
+        const schemaDir = path.join(tempDir, 'custom-schemas');
+        fs.mkdirSync(schemaDir, { recursive: true });
+        const customSchemaId = 'https://example.org/calm/custom-pattern.json';
+        fs.writeFileSync(
+            path.join(schemaDir, 'custom-pattern.json'),
+            JSON.stringify({
+                $schema: 'https://calm.finos.org/release/1.2/meta/calm.json',
+                $id: customSchemaId,
+                type: 'object',
+            })
+        );
+        const archPath = path.join(tempDir, 'custom-arch.json');
+        fs.writeFileSync(
+            archPath,
+            JSON.stringify({
+                $schema: customSchemaId,
+                nodes: [
+                    {
+                        'unique-id': 'svc-a',
+                        'node-type': 'service',
+                        name: 'Service A',
+                        description: 'First service',
+                    },
+                    {
+                        'unique-id': 'svc-b',
+                        'node-type': 'service',
+                        name: 'Service B',
+                        description: 'Second service',
+                    },
+                ],
+                relationships: [
+                    {
+                        'unique-id': 'rel-ab',
+                        description: 'A calls B',
+                        'relationship-type': {
+                            interacts: {
+                                actor: 'svc-a',
+                                nodes: ['svc-b'],
+                            },
+                        },
+                    },
+                ],
+            })
+        );
+
+        const { exitCode, stdout } = await cli.run(['validate', '-a', archPath, '-s', schemaDir]);
+        expect(exitCode).toBe(0);
+        expect(JSON.parse(stdout).hasErrors).toBe(false);
+    });
+
     test('validate command outputs JUNIT to stdout', async () => {
         const apiGatewayPath = path.join(
             __dirname,
