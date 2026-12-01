@@ -48,3 +48,19 @@ reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only b
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-03-31
 reason = "minimatch 3.1.5 has no optimizationLevel preprocessing, so the vulnerable code is not present. minimatch 10.2.5 is bundled in npm for the CLI release job only, and npm never sets optimizationLevel 2. Remove when eslint, spectral-core and serve-handler move off minimatch 3 and an npm release bundles minimatch >= 11.0.1."
+
+# The bundled minimatch 10.2.5 (see above). The flaw is in minimatch.escape(), which npm
+# never calls. 11.x copies in the lockfile are patched, and minimatch 3.1.5 is outside the
+# affected range (>= 7.4.0). npm 12.2.3 still bundles minimatch ^10.2.5, and the fix is 11.0.8.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-31
+reason = "minimatch 10.2.5 is bundled in npm under @semantic-release/npm, used only by the CLI release job. The flaw is in minimatch.escape(), which npm does not call. Not shipped. Remove when an npm release bundles minimatch >= 11.0.8."
+
+# tar 7.5.22 is bundled inside npm 11.21.2. The flaw is in synchronous stream extraction
+# (UnpackSync). npm extracts with the async tar.x in pacote and tar.extract in node-gyp.
+# npm 12.2.3 still bundles tar ^7.5.22, and the fix is 8.0.0.
+[[IgnoredVulns]]
+id = "GHSA-25mm-r35j-6hgm"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm under @semantic-release/npm, used only by the CLI release job. The flaw is in synchronous stream extraction, and npm uses the async extractors. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
