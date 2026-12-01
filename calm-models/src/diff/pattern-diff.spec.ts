@@ -244,7 +244,7 @@ describe('obligation changes', () => {
 
     const required = pattern({ prefixItems: [node('webapp'), node('cache')] });
     const alternative = pattern({ prefixItems: [node('webapp'), { oneOf: [node('cache'), node('queue')] }] });
-    const anyOfSlot = pattern({ prefixItems: [node('webapp'), { anyOf: [node('cache')] }] });
+    const anyOfSlot = pattern({ prefixItems: [node('webapp'), { anyOf: [node('cache'), node('queue')] }] });
     const catalogue = pattern({ prefixItems: [node('webapp')], items: { anyOf: [node('cache')] } });
 
     it.each([
@@ -298,8 +298,39 @@ describe('obligation changes', () => {
         ]);
     });
 
+    it('reports an entry that minItems no longer counts', () => {
+        const fewer = pattern({ prefixItems: [node('webapp'), node('cache')], minItems: 1 });
+        const result = diffPatterns(required, fewer);
+        expect(result.obligationChanged?.nodes).toEqual([
+            { item: { 'unique-id': 'cache', 'node-type': 'service' }, from: 'required', to: 'optional-beyond-minimum' },
+        ]);
+        expect(result.minItemsChanged).toEqual({ nodes: { from: 2, to: 1 } });
+    });
+
+    it('reports an entry beyond minItems that moves into a catalogue', () => {
+        const beyond = pattern({ prefixItems: [node('webapp'), node('cache')], minItems: 1 });
+        const result = diffPatterns(beyond, { ...catalogue, properties: { ...catalogue.properties, nodes: { ...catalogue.properties.nodes, minItems: 1 } } });
+        expect(result.obligationChanged?.nodes.map((c) => [c.item['unique-id'], c.from, c.to]))
+            .toEqual([['cache', 'optional-beyond-minimum', 'catalogue']]);
+        expect(result.minItemsChanged).toBeUndefined();
+    });
+
+    it('treats each entry as beyond the minimum when the pattern has no minItems', () => {
+        const noMin = { properties: { nodes: { type: 'array', prefixItems: [node('webapp')] } } };
+        const inCatalogue = { properties: { nodes: { type: 'array', prefixItems: [], items: { anyOf: [node('webapp')] } } } };
+        expect(diffPatterns(noMin, inCatalogue).obligationChanged?.nodes.map((c) => [c.from, c.to]))
+            .toEqual([['optional-beyond-minimum', 'catalogue']]);
+    });
+
+    it.each(['oneOf', 'anyOf'])('treats a %s entry with one alternative as a plain entry', (keyword) => {
+        const wrapped = pattern({ prefixItems: [node('webapp'), { [keyword]: [node('cache')] }] });
+        const result = diffPatterns(wrapped, required);
+        expect(result.obligationChanged).toBeUndefined();
+        expect(result.nodesSame.map((n) => n['unique-id'])).toEqual(['webapp', 'cache']);
+    });
+
     it('does not report a node that stays at the same obligation', () => {
-        const oneOfSlot = pattern({ prefixItems: [node('webapp'), { oneOf: [node('cache')] }] });
+        const oneOfSlot = pattern({ prefixItems: [node('webapp'), { oneOf: [node('cache'), node('queue')] }] });
         expect(diffPatterns(anyOfSlot, oneOfSlot).obligationChanged).toBeUndefined();
         expect(diffPatterns(catalogue, catalogue).obligationChanged).toBeUndefined();
     });
@@ -317,8 +348,15 @@ describe('minItems changes', () => {
         },
     });
 
+    it('reports a minItems change on plain entries, and each entry it now counts', () => {
+        const nodes = { prefixItems: [node('webapp'), node('cache')] };
+        const result = diffPatterns(pattern({ ...nodes, minItems: 1 }), pattern({ ...nodes, minItems: 2 }));
+        expect(result.minItemsChanged).toEqual({ nodes: { from: 1, to: 2 } });
+        expect(result.obligationChanged?.nodes.map((c) => [c.item['unique-id'], c.from, c.to]))
+            .toEqual([['cache', 'optional-beyond-minimum', 'required']]);
+    });
+
     it.each([
-        ['plain entries', { prefixItems: [node('webapp'), node('cache')] }],
         ['an alternative entry', { prefixItems: [node('webapp'), { oneOf: [node('cache'), node('queue')] }] }],
         ['a catalogue', { prefixItems: [node('webapp')], items: { anyOf: [node('cache')] } }],
     ])('reports a minItems change on %s, and no item change', (_, nodes) => {

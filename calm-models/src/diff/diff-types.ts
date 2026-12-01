@@ -60,11 +60,14 @@ export interface UndiffableDiffItems {
 }
 
 /**
- * How a pattern declares an item: a plain `prefixItems` entry, one alternative
- * of a `oneOf`/`anyOf` entry, or a member of the `items` catalogue. `minItems`
- * decides how many entries an architecture must have.
+ * What a pattern asks of an architecture for one item, strongest first:
+ * - `required`: a `prefixItems` entry that `minItems` counts. The architecture must have it.
+ * - `alternative`: one option of a `oneOf`/`anyOf` entry. The architecture can use another option.
+ * - `optional-beyond-minimum`: a `prefixItems` entry that `minItems` does not count.
+ *   The architecture can omit it, but only together with each entry after it.
+ * - `catalogue`: one option of `items`. The architecture can omit it.
  */
-export type PatternObligation = 'required' | 'alternative' | 'catalogue';
+export type PatternObligation = 'required' | 'alternative' | 'optional-beyond-minimum' | 'catalogue';
 
 /** A pattern without `minItems` counts as 0. */
 export interface MinItemsChange {

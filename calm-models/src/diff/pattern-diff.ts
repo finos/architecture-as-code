@@ -4,6 +4,19 @@ import { canonicalKey, diffNodesAndRelationships } from './diff.js';
 
 type SchemaObject = Record<string, unknown>;
 
+/** A pattern can declare an id more than once. The strongest obligation counts. */
+const OBLIGATION_STRENGTH: Record<PatternObligation, number> = {
+    required: 3,
+    alternative: 2,
+    'optional-beyond-minimum': 1,
+    catalogue: 0,
+};
+
+interface Declaration {
+    schema: SchemaObject;
+    obligation: PatternObligation;
+}
+
 function isObject(value: unknown): value is SchemaObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -99,31 +112,27 @@ function getCatalogueMembers(pattern: SchemaObject, key: string): SchemaObject[]
     return field ? alternativesOf(field['items'])! : [];
 }
 
-/** A pattern can declare an id more than once. The strongest obligation counts. */
-const OBLIGATION_STRENGTH: Record<PatternObligation, number> = { required: 2, alternative: 1, catalogue: 0 };
-
-interface Declaration {
-    schema: SchemaObject;
-    obligation: PatternObligation;
-}
-
 /**
  * Lists each item the pattern declares, with `oneOf`/`anyOf` entries expanded
  * so each alternative is diffed by its own `unique-id`. The obligation keeps
- * what the expanded wrapper meant.
+ * what the expanded wrapper meant. A wrapper with one alternative validates
+ * like a plain entry, so it gets the obligation of a plain entry.
  */
 function declarationsFor(pattern: SchemaObject, key: string): Declaration[] {
     const declarations: Declaration[] = [];
-    for (const item of getPrefixItems(pattern, key)) {
+    const minItems = getMinItems(pattern, key);
+    getPrefixItems(pattern, key).forEach((item, index) => {
         const alternatives = alternativesOf(item);
-        if (alternatives) {
+        if (alternatives && alternatives.length > 1) {
             for (const alt of alternatives) {
                 if (isObject(alt)) declarations.push({ schema: alt, obligation: 'alternative' });
             }
-        } else {
-            declarations.push({ schema: item, obligation: 'required' });
+            return;
         }
-    }
+        const schema = alternatives ? alternatives[0] : item;
+        const obligation = index < minItems ? 'required' : 'optional-beyond-minimum';
+        if (isObject(schema)) declarations.push({ schema, obligation });
+    });
     for (const member of getCatalogueMembers(pattern, key)) {
         if (isObject(member)) declarations.push({ schema: member, obligation: 'catalogue' });
     }
