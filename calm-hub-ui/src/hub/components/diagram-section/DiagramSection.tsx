@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { createSearchParams, useNavigate, useSearchParams, useLocation, type SetURLSearchParams } from 'react-router-dom';
 import { IoChevronBackOutline, IoConstructOutline, IoGridOutline, IoTimeOutline, IoCloseOutline, IoCheckmarkOutline } from 'react-icons/io5';
 import { useIsMobile } from '../../../hooks/useMediaQuery.js';
+import { useVersionStamps } from '../../../hooks/useVersionStamps.js';
 import { useExtensions, useExtensionsStatus } from '../../../extensions/ExtensionsContext.js';
 import { BreadcrumbItem, Data } from '../../../model/calm.js';
 import { sortVersionsDescending } from '../../../model/version.js';
@@ -253,6 +254,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
 
     const urlType = isArchitecture ? 'architectures' : 'patterns';
     const typeLabel = isArchitecture ? 'Architecture' : 'Pattern';
+    const versionStamps = useVersionStamps(data.name, urlType, data.id, versions);
 
     const implementationService = useMemo(() => new PatternImplementationService(), []);
     const extensions = useExtensions();
@@ -960,6 +962,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
         <TimelineBar
             moments={moments}
             currentVersion={data.version}
+            versionStamps={versionStamps}
             displayName={displayName}
             timelineCurrentMomentId={timelineCurrentMomentId}
             timelineIsExplicit={timelineIsExplicit}
@@ -1046,6 +1049,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                     <MobileTimeline
                         moments={moments}
                         currentVersion={data.version}
+                        versionStamps={versionStamps}
                         displayName={displayName}
                         timelineCurrentMomentId={timelineCurrentMomentId}
                         timelineIsExplicit={timelineIsExplicit}

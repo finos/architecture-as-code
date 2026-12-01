@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { colors } from '../../../../theme/colors.js';
 import type { TimelineMoment } from './TimelineBar.js';
 import type { VersionChange } from './perVersionChanges.js';
+import type { WriteStamps } from '../../../../model/calm.js';
+import { WriteStampsText } from '../../../../components/write-stamps/WriteStampsText.js';
 
 interface VersionDetailProps {
     moment: TimelineMoment;
@@ -10,6 +12,8 @@ interface VersionDetailProps {
      * its predecessor. Returns [] for the very first moment (no predecessor).
      */
     loadChanges: () => Promise<VersionChange[]>;
+    /** Who created and updated this version (#3912). */
+    stamps?: WriteStamps;
 }
 
 const SIGN_PALETTE: Record<VersionChange['kind'], { bg: string; fg: string; sign: string }> = {
@@ -23,7 +27,7 @@ const SIGN_PALETTE: Record<VersionChange['kind'], { bg: string; fg: string; sign
  * title, valid-from date, summary (the moment's description) and a WHAT CHANGED
  * list derived from a diff against the predecessor version.
  */
-export function VersionDetail({ moment, loadChanges }: VersionDetailProps) {
+export function VersionDetail({ moment, loadChanges, stamps }: VersionDetailProps) {
     // Kept with the loader it came from, so a new moment shows the loading state at once.
     const [result, setResult] = useState<{
         loader: VersionDetailProps['loadChanges'];
@@ -72,6 +76,7 @@ export function VersionDetail({ moment, loadChanges }: VersionDetailProps) {
                     </div>
                 )}
             </div>
+            <WriteStampsText stamps={stamps} />
 
             {moment.description && (
                 <p

@@ -133,4 +133,11 @@ describe('ItemCard', () => {
         );
         expect(screen.getByTestId('thumb-icon')).toBeInTheDocument();
     });
+
+    it('shows who last updated the item', () => {
+        render(<ItemCard name="Settlement Service" type="Architectures" onActivate={vi.fn()}
+            stamps={{ createdBy: 'alice', updatedBy: 'bob' }} />);
+
+        expect(screen.getByTestId('write-stamps')).toHaveTextContent(/^Updated by bob$/);
+    });
 });

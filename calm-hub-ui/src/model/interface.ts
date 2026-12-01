@@ -1,7 +1,8 @@
+import type { WriteStamps } from './calm.js';
 /**
  * Represents an interface summary returned from the API.
  */
-export interface InterfaceDetail {
+export interface InterfaceDetail extends WriteStamps {
     id: string;
     name: string;
     description: string;

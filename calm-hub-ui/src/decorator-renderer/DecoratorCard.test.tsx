@@ -100,4 +100,22 @@ describe('DecoratorCard', () => {
         expect(screen.queryByText('Updated')).not.toBeInTheDocument();
         expect(screen.queryByRole('time')).not.toBeInTheDocument();
     });
+
+    it('shows who created and updated the decorator', () => {
+        render(<DecoratorCard decorator={{ ...decorator, creationDateTime: '2026-03-01T10:15:00Z', createdBy: 'alice',
+            updatedBy: 'bob' }} />);
+
+        const created = screen.getByText('Created').parentElement!;
+        expect(created).toHaveTextContent(/by alice$/);
+        expect(created.querySelector('time')?.getAttribute('datetime')).toBe('2026-03-01T10:15:00Z');
+        expect(screen.getByText('Updated').parentElement).toHaveTextContent(/^Updated by bob$/);
+    });
+
+    it('shows only the creation when the update is the same', () => {
+        render(<DecoratorCard decorator={{ ...decorator, creationDateTime: '2026-03-01T10:15:00Z', createdBy: 'alice',
+            updateDateTime: '2026-03-01T10:15:00Z', updatedBy: 'alice' }} />);
+
+        expect(screen.getByText('Created')).toBeInTheDocument();
+        expect(screen.queryByText('Updated')).not.toBeInTheDocument();
+    });
 });

@@ -4,6 +4,8 @@ import { colors } from '../../../theme/colors.js';
 import { redesignTokens } from '../../../theme/redesign-tokens.js';
 import { TypeBadge } from './TypeBadge.js';
 import { type CardResourceType, getResourceTypeColors } from './resource-type-meta.js';
+import type { WriteStamps } from '../../../model/calm.js';
+import { WriteStampsText } from '../../../components/write-stamps/WriteStampsText.js';
 
 interface ItemCardProps {
     name: string;
@@ -41,6 +43,8 @@ interface ItemCardProps {
     href?: string;
     /** Click handler for the button form; required when {@link href} is not set. */
     onActivate?: () => void;
+    /** Who created and last updated the item (#3912). The card shows the latest change under the footer. */
+    stamps?: WriteStamps;
 }
 
 /**
@@ -62,6 +66,7 @@ export function ItemCard({
     testId = 'item-card',
     href,
     onActivate,
+    stamps,
 }: ItemCardProps) {
     const { accent, tint } = getResourceTypeColors(type);
     // Striped header derived from the type's own tokens (tint + accent at low
@@ -137,6 +142,7 @@ export function ItemCard({
                         </span>
                     )}
                 </div>
+                <WriteStampsText stamps={stamps} latestOnly className="block mt-2 truncate" />
             </div>
         </article>
     );

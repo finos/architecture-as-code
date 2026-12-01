@@ -99,6 +99,7 @@ export function NamespacePage({ namespace, counts }: NamespacePageProps) {
                                 type={active}
                                 customId={item.customId}
                                 versionCount={item.versionCount}
+                                stamps={item.stamps}
                                 onActivate={() => openItem(active, item.id)}
                             />
                         ))}

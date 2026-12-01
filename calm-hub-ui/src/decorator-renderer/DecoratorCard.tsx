@@ -15,17 +15,31 @@ export interface RenderableDecorator {
     targetType?: string[];
     appliesTo?: string[];
     creationDateTime?: string;
+    createdBy?: string;
     updateDateTime?: string;
+    updatedBy?: string;
     data?: unknown;
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
-function Timestamp({ label, value }: { label: string; value: unknown }) {
-    if (!isText(value)) return null;
+function Timestamp({ label, value, by }: { label: string; value: unknown; by?: unknown }) {
+    if (!isText(value) && !isText(by)) return null;
     return (
         <span>
-            <span className="text-base-content/50">{label}</span> <DecoratorValue value={value} />
+            <span className="text-base-content/50">{label}</span>
+            {isText(value) && (
+                <>
+                    {' '}
+                    <DecoratorValue value={value} />
+                </>
+            )}
+            {isText(by) && (
+                <>
+                    {' '}
+                    <span className="text-base-content/50">by</span> {by}
+                </>
+            )}
         </span>
     );
 }
@@ -36,7 +50,10 @@ export function DecoratorCard({ decorator }: { decorator: RenderableDecorator })
     const type = decoratorTypeLabel(decorator.type);
     const uniqueId = isText(decorator.uniqueId) ? decorator.uniqueId : '';
     const schema = isText(decorator.schema) ? decorator.schema : '';
-    const hasTimestamps = [decorator.creationDateTime, decorator.updateDateTime].some(isText);
+    const hasTimestamps = [decorator.creationDateTime, decorator.createdBy, decorator.updateDateTime, decorator.updatedBy]
+        .some(isText);
+    // An update that is the same as the creation is not a change.
+    const updated = decorator.updateDateTime !== decorator.creationDateTime || decorator.updatedBy !== decorator.createdBy;
     const toggleClass = (active: boolean) => `join-item btn btn-xs ${active ? 'btn-active' : ''}`;
 
     return (
@@ -78,8 +95,8 @@ export function DecoratorCard({ decorator }: { decorator: RenderableDecorator })
                 )}
                 {hasTimestamps && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                        <Timestamp label="Created" value={decorator.creationDateTime} />
-                        <Timestamp label="Updated" value={decorator.updateDateTime} />
+                        <Timestamp label="Created" value={decorator.creationDateTime} by={decorator.createdBy} />
+                        {updated && <Timestamp label="Updated" value={decorator.updateDateTime} by={decorator.updatedBy} />}
                     </div>
                 )}
                 {view === 'data' ? (
