@@ -74,6 +74,15 @@ id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = 2027-03-31
 reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. npm never passes an AbortSignal to glob, so the abort bypass cannot occur. Not shipped. Remove when an npm release bundles glob >= 14.0.2."
 
+# The same bundled glob 13.0.6. The flaw is that ignore patterns skip the braceExpandMax
+# limit. Only @npmcli/map-workspaces sets ignore, from negated workspaces patterns in the
+# root project's own package.json, so the input is trusted. npm 12.2.3 still bundles
+# glob ^13.0.6, and the fix is 14.0.6.
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-31
+reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. npm sets glob's ignore option only from negated workspaces patterns in the project's own package.json, so no untrusted input reaches it. Not shipped. Remove when an npm release bundles glob >= 14.0.6."
+
 # minimatch has no fix below 11.0.1. The root copy is overridden to 11.x. Two kinds of
 # copy remain. 3.1.5 (eslint and its plugins, @stoplight/spectral-core, serve-handler)
 # cannot take an override, because minimatch 11 has a different export shape, and it does
