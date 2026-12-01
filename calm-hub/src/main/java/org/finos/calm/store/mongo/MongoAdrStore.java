@@ -18,6 +18,7 @@ import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,7 +77,7 @@ public class MongoAdrStore implements AdrStore {
     private final ObjectMapper objectMapper;
     private final Logger log = LoggerFactory.getLogger(getClass());
 
-    public MongoAdrStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoAdrStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
         this.documentStore = new MongoVersionDocumentStore(
@@ -84,7 +85,8 @@ public class MongoAdrStore implements AdrStore {
                 database.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
                 RESOURCE_LABEL,
-                VersionScheme.NUMERIC);
+                VersionScheme.NUMERIC,
+                stamper);
         this.objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
     }

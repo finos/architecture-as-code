@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.StandardVersionNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.standards.CreateStandardRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -76,7 +77,7 @@ public class TestNitriteStandardStoreShould {
         when(mockDb.getCollection("standardVersions")).thenReturn(versionCollection);
         when(mockNamespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new NitriteStandardStore(mockDb, mockNamespaceStore, mockCounterStore);
+        store = new NitriteStandardStore(mockDb, mockNamespaceStore, mockCounterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {

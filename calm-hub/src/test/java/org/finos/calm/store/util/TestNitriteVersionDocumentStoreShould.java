@@ -17,6 +17,7 @@ import org.mockito.quality.Strictness;
 
 import java.util.List;
 import org.finos.calm.domain.exception.StorageWriteException;
+import org.finos.calm.store.util.FixedWriteStamper;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -43,6 +44,7 @@ class TestNitriteVersionDocumentStoreShould {
     private static final String ID_FIELD = "architectureId";
     private static final String LABEL = "Architecture";
     private static final String CONTENT = "{\"title\":\"My Architecture\"}";
+    private static final WriteStamp STAMP = new WriteStamp("2026-11-30T10:15:30.123Z", "alice");
 
     private NitriteCollection headerCollection;
     private NitriteCollection versionCollection;
@@ -52,7 +54,7 @@ class TestNitriteVersionDocumentStoreShould {
     void setup() {
         headerCollection = mock(NitriteCollection.class);
         versionCollection = mock(NitriteCollection.class);
-        store = new NitriteVersionDocumentStore(headerCollection, versionCollection, ID_FIELD, LABEL);
+        store = new NitriteVersionDocumentStore(headerCollection, versionCollection, ID_FIELD, LABEL, () -> STAMP);
     }
 
     /** Stubs find(...) to return a cursor over the given documents. */
@@ -75,6 +77,18 @@ class TestNitriteVersionDocumentStoreShould {
 
     private static Document versionDocument(String version) {
         return Document.createDocument().put("version", version);
+    }
+
+    private static void assertCreatedStamp(Document document) {
+        assertThat(document.get("creationDateTime", String.class), is(STAMP.dateTime()));
+        assertThat(document.get("createdBy", String.class), is(STAMP.by()));
+        assertThat(document.get("updateDateTime", String.class), is(STAMP.dateTime()));
+        assertThat(document.get("updatedBy", String.class), is(STAMP.by()));
+    }
+
+    private static void assertUpdatedStamp(Document document) {
+        assertThat(document.get("updateDateTime", String.class), is(STAMP.dateTime()));
+        assertThat(document.get("updatedBy", String.class), is(STAMP.by()));
     }
 
     // --- headerExists ---
@@ -108,6 +122,7 @@ class TestNitriteVersionDocumentStoreShould {
         assertThat(inserted.get("description", String.class), is("A description"));
         assertThat(inserted.get("versionCount", Integer.class), is(0));
         assertThat(inserted.get("metadata", Document.class), is(Document.createDocument()));
+        assertCreatedStamp(inserted);
     }
 
     // --- deleteHeader ---
@@ -166,9 +181,12 @@ class TestNitriteVersionDocumentStoreShould {
         assertThat(captor.getValue().get("version", String.class), is("1.0.0"));
         assertThat(captor.getValue().get("content", String.class), is(CONTENT));
 
+        assertCreatedStamp(captor.getValue());
+
         ArgumentCaptor<Document> headerCaptor = ArgumentCaptor.forClass(Document.class);
         verify(headerCollection).update(any(Filter.class), headerCaptor.capture());
         assertThat(headerCaptor.getValue().get("versionCount", Integer.class), is(2));
+        assertUpdatedStamp(headerCaptor.getValue());
     }
 
     @Test
@@ -306,8 +324,13 @@ class TestNitriteVersionDocumentStoreShould {
 
         store.upsertVersion(NAMESPACE, RESOURCE_ID, "2.0.0", CONTENT);
 
-        verify(versionCollection).insert(any(Document.class));
-        verify(headerCollection).update(any(Filter.class), any(Document.class));
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(versionCollection).insert(captor.capture());
+        assertCreatedStamp(captor.getValue());
+        ArgumentCaptor<Document> headerCaptor = ArgumentCaptor.forClass(Document.class);
+        verify(headerCollection).update(any(Filter.class), headerCaptor.capture());
+        assertThat(headerCaptor.getValue().get("versionCount", Integer.class), is(2));
+        assertUpdatedStamp(headerCaptor.getValue());
     }
 
     @Test
@@ -329,6 +352,7 @@ class TestNitriteVersionDocumentStoreShould {
                 .put("content", "{\"old\":true}")
                 .put("metadata", Document.createDocument().put("status", "ARCHIVED"));
         stubFind(versionCollection, List.of(existing));
+        stubFind(headerCollection, List.of(header(RESOURCE_ID, "name", "description", 1)));
 
         store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0", CONTENT);
 
@@ -342,12 +366,33 @@ class TestNitriteVersionDocumentStoreShould {
     }
 
     @Test
-    void not_increment_the_version_count_when_an_upsert_replaces_an_existing_version() {
+    void stamp_the_header_but_not_increment_the_count_when_an_upsert_replaces_an_existing_version() {
         stubFind(versionCollection, List.of(versionDocument("1.0.0")));
+        stubFind(headerCollection, List.of(header(RESOURCE_ID, "name", "description", 1)));
 
         store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0", CONTENT);
 
-        verify(headerCollection, never()).update(any(Filter.class), any(Document.class));
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(headerCollection).update(any(Filter.class), captor.capture());
+        assertThat(captor.getValue().get("versionCount", Integer.class), is(1));
+        assertUpdatedStamp(captor.getValue());
+    }
+
+    @Test
+    void set_the_update_stamp_but_keep_the_creation_stamp_when_an_upsert_replaces_a_version() {
+        Document existing = versionDocument("1.0.0")
+                .put("creationDateTime", "2026-01-01T00:00:00.000Z")
+                .put("createdBy", "bob");
+        stubFind(versionCollection, List.of(existing));
+        stubFind(headerCollection, List.of(header(RESOURCE_ID, "name", "description", 1)));
+
+        store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0", CONTENT);
+
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(versionCollection).update(any(Filter.class), captor.capture());
+        assertThat(captor.getValue().get("creationDateTime", String.class), is("2026-01-01T00:00:00.000Z"));
+        assertThat(captor.getValue().get("createdBy", String.class), is("bob"));
+        assertUpdatedStamp(captor.getValue());
     }
 
     // --- updateHeaderDetails ---
@@ -364,6 +409,7 @@ class TestNitriteVersionDocumentStoreShould {
         assertThat(captor.getValue().get("description", String.class), is("A new description"));
         // The count must survive a rename — it lives on the same document.
         assertThat(captor.getValue().get("versionCount", Integer.class), is(2));
+        assertUpdatedStamp(captor.getValue());
     }
 
     @Test
@@ -401,6 +447,7 @@ class TestNitriteVersionDocumentStoreShould {
         assertThat(captor.getValue().get("name", String.class), is("Renamed"));
         // A blank description leaves the stored one alone.
         assertThat(captor.getValue().get("description", String.class), is("Old description"));
+        assertUpdatedStamp(captor.getValue());
     }
 
     @Test
@@ -476,7 +523,7 @@ class TestNitriteVersionDocumentStoreShould {
     @Test
     void store_a_numeric_revision_verbatim_rather_than_canonicalising_it() {
         NitriteVersionDocumentStore numericStore = new NitriteVersionDocumentStore(
-                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC);
+                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC, () -> STAMP);
         stubFind(versionCollection, List.of());
         stubFind(headerCollection, List.of(header(RESOURCE_ID, "name", "description", 0)));
 
@@ -492,7 +539,7 @@ class TestNitriteVersionDocumentStoreShould {
     @Test
     void resolve_the_latest_version_numerically_when_told_to() {
         NitriteVersionDocumentStore numericStore = new NitriteVersionDocumentStore(
-                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC);
+                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC, () -> STAMP);
         stubFind(versionCollection, List.of(versionDocument("2"), versionDocument("10")));
 
         assertThat(numericStore.getLatestVersion(NAMESPACE, RESOURCE_ID), is("10"));
@@ -501,7 +548,7 @@ class TestNitriteVersionDocumentStoreShould {
     @Test
     void rank_a_numeric_revision_above_a_smaller_one_that_is_three_digits() {
         NitriteVersionDocumentStore numericStore = new NitriteVersionDocumentStore(
-                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC);
+                headerCollection, versionCollection, ID_FIELD, LABEL, VersionScheme.NUMERIC, () -> STAMP);
         stubFind(versionCollection, List.of(versionDocument("99"), versionDocument("100")));
 
         // The 2-to-3 digit boundary specifically, not the 1-to-2 boundary the test above

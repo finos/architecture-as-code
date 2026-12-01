@@ -17,6 +17,7 @@ import org.finos.calm.domain.exception.ControlNotFoundException;
 import org.finos.calm.domain.exception.ControlRequirementVersionExistsException;
 import org.finos.calm.domain.exception.ControlRequirementVersionNotFoundException;
 import org.finos.calm.domain.exception.DomainNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,7 +85,7 @@ public class TestNitriteControlStoreShould {
         when(mockDb.getCollection("controlConfigurationVersions")).thenReturn(configVersions);
         when(domainStore.getDomains()).thenReturn(List.of(DOMAIN));
 
-        store = new NitriteControlStore(mockDb, domainStore, counterStore);
+        store = new NitriteControlStore(mockDb, domainStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {

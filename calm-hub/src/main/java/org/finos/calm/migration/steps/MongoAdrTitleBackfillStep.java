@@ -10,6 +10,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.finos.calm.migration.SchemaMigrationStep;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,10 +61,10 @@ public class MongoAdrTitleBackfillStep implements SchemaMigrationStep {
     @ConfigProperty(name = "calm.database.mode", defaultValue = "mongo")
     String databaseMode;
 
-    public MongoAdrTitleBackfillStep(MongoDatabase database) {
+    public MongoAdrTitleBackfillStep(MongoDatabase database, WriteStamper stamper) {
         this.headerCollection = database.getCollection("adrs");
         this.documentStore = new MongoVersionDocumentStore(
-                headerCollection, database.getCollection("adrVersions"), "adrId", "ADR", VersionScheme.NUMERIC);
+                headerCollection, database.getCollection("adrVersions"), "adrId", "ADR", VersionScheme.NUMERIC, stamper);
     }
 
     @Override

@@ -80,6 +80,7 @@ public class NitriteVersionDocumentStore {
     private final VersionScheme versionScheme;
     private final String discriminatorField;
     private final String discriminatorValue;
+    private final WriteStamper stamper;
     private final ReadWriteLock lock = new ReentrantReadWriteLock();
 
     /**
@@ -88,12 +89,14 @@ public class NitriteVersionDocumentStore {
      * @param idField           the type's numeric id field (e.g. {@code architectureId})
      * @param resourceLabel     human-readable type name, used only to synthesise a
      *                          display name when a header has none
+     * @param stamper           gives the writer and time that each write records (#3912)
      */
     public NitriteVersionDocumentStore(NitriteCollection headerCollection,
                                        NitriteCollection versionCollection,
                                        String idField,
-                                       String resourceLabel) {
-        this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC);
+                                       String resourceLabel,
+                                       WriteStamper stamper) {
+        this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC, stamper);
     }
 
     /**
@@ -103,9 +106,10 @@ public class NitriteVersionDocumentStore {
     public NitriteVersionDocumentStore(NitriteCollection headerCollection,
                                        NitriteCollection versionCollection,
                                        String idField,
-                                     String resourceLabel,
-                                     VersionScheme versionScheme) {
-        this(headerCollection, versionCollection, idField, resourceLabel, versionScheme, null, null);
+                                       String resourceLabel,
+                                       VersionScheme versionScheme,
+                                       WriteStamper stamper) {
+        this(headerCollection, versionCollection, idField, resourceLabel, versionScheme, null, null, stamper);
     }
 
     /** Creates a store whose records include a fixed discriminator. */
@@ -114,9 +118,10 @@ public class NitriteVersionDocumentStore {
                                        String idField,
                                        String resourceLabel,
                                        String discriminatorField,
-                                       String discriminatorValue) {
+                                       String discriminatorValue,
+                                       WriteStamper stamper) {
         this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC,
-                discriminatorField, discriminatorValue);
+                discriminatorField, discriminatorValue, stamper);
     }
 
     private NitriteVersionDocumentStore(NitriteCollection headerCollection,
@@ -125,7 +130,8 @@ public class NitriteVersionDocumentStore {
                                         String resourceLabel,
                                         VersionScheme versionScheme,
                                         String discriminatorField,
-                                        String discriminatorValue) {
+                                        String discriminatorValue,
+                                        WriteStamper stamper) {
         this.headerCollection = headerCollection;
         this.versionCollection = versionCollection;
         this.idField = idField;
@@ -133,6 +139,7 @@ public class NitriteVersionDocumentStore {
         this.versionScheme = versionScheme;
         this.discriminatorField = discriminatorField;
         this.discriminatorValue = discriminatorValue;
+        this.stamper = stamper;
     }
 
     /**
@@ -148,8 +155,9 @@ public class NitriteVersionDocumentStore {
         }
     }
 
-    /** Inserts the header that makes a resource exist, with a zero version count. */
+    /** Inserts the header that makes a resource exist, with a zero version count and the creation stamp. */
     public void createHeader(String namespace, int resourceId, String name, String description) {
+        WriteStamp stamp = stamper.stamp();
         lock.writeLock().lock();
         try {
             Document header = Document.createDocument()
@@ -159,6 +167,7 @@ public class NitriteVersionDocumentStore {
                     .put(DESCRIPTION_FIELD, description)
                     .put(VERSION_COUNT_FIELD, 0)
                     .put(METADATA_FIELD, Document.createDocument());
+            putCreatedFields(header, stamp);
             addDiscriminator(header);
             headerCollection.insert(header);
         } finally {
@@ -305,6 +314,7 @@ public class NitriteVersionDocumentStore {
 
     private boolean createVersionContent(String namespace, int resourceId, String version, Object content) {
         String canonicalVersion = versionScheme.canonicalise(version);
+        WriteStamp stamp = stamper.stamp();
         lock.writeLock().lock();
         try {
             if (versionCollection.find(versionFilter(namespace, resourceId, canonicalVersion)).firstOrNull() != null) {
@@ -316,9 +326,10 @@ public class NitriteVersionDocumentStore {
                     .put(VERSION_FIELD, canonicalVersion)
                     .put(CONTENT_FIELD, content)
                     .put(METADATA_FIELD, Document.createDocument());
+            putCreatedFields(versionDocument, stamp);
             addDiscriminator(versionDocument);
             versionCollection.insert(versionDocument);
-            incrementVersionCount(namespace, resourceId);
+            recordVersionWrite(namespace, resourceId, stamp, true);
             return true;
         } finally {
             lock.writeLock().unlock();
@@ -328,7 +339,7 @@ public class NitriteVersionDocumentStore {
     /**
      * Writes a version whether or not it already exists, for the update-in-place path.
      *
-     * <p>Replaces {@code content} on an existing version document while leaving its
+     * <p>Replaces {@code content} and the update stamp on an existing version document while leaving its
      * {@code metadata} intact — overwriting wholesale would silently discard
      * per-version metadata. When no such version exists this inserts one, and only
      * then increments the header's {@code versionCount}, since this path can create
@@ -336,6 +347,7 @@ public class NitriteVersionDocumentStore {
      */
     public void upsertVersion(String namespace, int resourceId, String version, String content) {
         String canonicalVersion = versionScheme.canonicalise(version);
+        WriteStamp stamp = stamper.stamp();
         lock.writeLock().lock();
         try {
             Filter filter = versionFilter(namespace, resourceId, canonicalVersion);
@@ -347,13 +359,16 @@ public class NitriteVersionDocumentStore {
                         .put(VERSION_FIELD, canonicalVersion)
                         .put(CONTENT_FIELD, content)
                         .put(METADATA_FIELD, Document.createDocument());
+                putCreatedFields(versionDocument, stamp);
                 addDiscriminator(versionDocument);
                 versionCollection.insert(versionDocument);
-                incrementVersionCount(namespace, resourceId);
+                recordVersionWrite(namespace, resourceId, stamp, true);
                 return;
             }
             existing.put(CONTENT_FIELD, content);
+            putUpdatedFields(existing, stamp);
             versionCollection.update(filter, existing);
+            recordVersionWrite(namespace, resourceId, stamp, false);
         } finally {
             lock.writeLock().unlock();
         }
@@ -376,6 +391,7 @@ public class NitriteVersionDocumentStore {
             }
             header.put(NAME_FIELD, name);
             header.put(DESCRIPTION_FIELD, description);
+            putUpdatedFields(header, stamper.stamp());
             headerCollection.update(filter, header);
         } finally {
             lock.writeLock().unlock();
@@ -405,6 +421,7 @@ public class NitriteVersionDocumentStore {
             if (isPresent(description)) {
                 header.put(DESCRIPTION_FIELD, description);
             }
+            putUpdatedFields(header, stamper.stamp());
             headerCollection.update(filter, header);
         } finally {
             lock.writeLock().unlock();
@@ -565,36 +582,51 @@ public class NitriteVersionDocumentStore {
     }
 
     /**
-     * Keeps the header's denormalised {@code versionCount} in step with the version
-     * collection. Always called with the write lock already held, and always
-     * <em>after</em> the version document is stored.
+     * Keeps the header in step with a version write: the update stamp always, and the
+     * denormalised {@code versionCount} when the write inserted a version. Always called
+     * with the write lock already held, and always <em>after</em> the version document is
+     * stored.
      *
      * <p>Best-effort by design, matching {@code MongoVersionDocumentStore}: neither a
-     * missing header nor a failure of the count write itself is worth failing an
+     * missing header nor a failure of the header write itself is worth failing an
      * otherwise-successful write over, since the version content is already stored.
-     * Both leave the count understated until corrected — the drift ADR 0001 accepts.</p>
+     * Both leave the header stale until corrected — the drift ADR 0001 accepts.</p>
      */
-    private void incrementVersionCount(String namespace, int resourceId) {
+    private void recordVersionWrite(String namespace, int resourceId, WriteStamp stamp, boolean inserted) {
         try {
             Filter filter = headerFilter(namespace, resourceId);
             Document header = headerCollection.find(filter).firstOrNull();
             if (header == null) {
-                LOG.warn("Wrote a version with no matching header to count it [namespace={}, {}={}] — "
-                        + "versionCount for this resource is now understated", namespace, idField, resourceId);
+                LOG.warn("Wrote a version with no matching header to record it on [namespace={}, {}={}] — "
+                        + "the header's versionCount and update stamp are now stale", namespace, idField, resourceId);
                 return;
             }
-            Integer current = header.get(VERSION_COUNT_FIELD, Integer.class);
-            header.put(VERSION_COUNT_FIELD, (current == null ? 0 : current) + 1);
+            if (inserted) {
+                Integer current = header.get(VERSION_COUNT_FIELD, Integer.class);
+                header.put(VERSION_COUNT_FIELD, (current == null ? 0 : current) + 1);
+            }
+            putUpdatedFields(header, stamp);
             headerCollection.update(filter, header);
         } catch (NitriteException e) {
-            LOG.warn("Failed to increment versionCount after writing a version [namespace={}, {}={}] — "
-                    + "versionCount for this resource is now understated", namespace, idField, resourceId, e);
+            LOG.warn("Failed to record a version write on its header [namespace={}, {}={}] — "
+                    + "the header's versionCount and update stamp are now stale", namespace, idField, resourceId, e);
         }
     }
 
+    private static void putCreatedFields(Document document, WriteStamp stamp) {
+        document.put(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime());
+        document.put(WriteStamp.CREATED_BY_FIELD, stamp.by());
+        putUpdatedFields(document, stamp);
+    }
+
+    private static void putUpdatedFields(Document document, WriteStamp stamp) {
+        document.put(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime());
+        document.put(WriteStamp.UPDATED_BY_FIELD, stamp.by());
+    }
+
     /**
-     * Undoes {@link #incrementVersionCount}, called only after a version document has
-     * actually been removed. Best-effort, matching {@link #incrementVersionCount}: a
+     * Undoes {@link #recordVersionWrite}, called only after a version document has
+     * actually been removed. Best-effort, matching {@link #recordVersionWrite}: a
      * derived counter must not fail a delete that already succeeded.
      */
     private void decrementVersionCount(String namespace, int resourceId) {
