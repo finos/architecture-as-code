@@ -167,7 +167,7 @@ public class TimelineResource {
 
         try {
             return WriteStampResponses.withLastModified(Response.ok(store.getTimelineForVersion(namespace, resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.TIMELINE, null, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.TIMELINE, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting a timeline", timeline, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

@@ -148,7 +148,7 @@ public class ControlResource {
         int controlId = resourceIdResolver.numericForWrite(resourceId);
         try {
             return WriteStampResponses.withLastModified(Response.ok(store.getRequirementForVersion(domain, resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.CONTROL_REQUIREMENT, null, domain, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.CONTROL_REQUIREMENT, null, domain, resourceId, version)).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving requirement version", domain, e);
             return invalidDomainResponse(domain);
@@ -331,7 +331,7 @@ public class ControlResource {
         try {
             return WriteStampResponses.withLastModified(
                     Response.ok(store.getConfigurationForVersion(domain, controlResourceId, configResourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.CONTROL_CONFIGURATION, null,
+                    writeStamps.getCachedVersionStamps(StampedFamily.CONTROL_CONFIGURATION, null,
                             configurationNamespace(domain, controlResourceId), configResourceId, version)).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving configuration version", domain, e);

@@ -133,7 +133,7 @@ public class InterfaceResource {
         int interfaceId = resourceIdResolver.numericForWrite(resourceId);
         try {
             return WriteStampResponses.withLastModified(Response.ok(interfaceStore.getInterfaceForVersion(namespace, resourceId, version)),
-                    writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId, version)).build();
+                    writeStamps.getCachedVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId, version)).build();
         } catch (InterfaceNotFoundException e) {
             logger.error("Invalid interface [{}] when retrieving interface versions", interfaceId, e);
             return invalidInterfaceResponse(interfaceId);

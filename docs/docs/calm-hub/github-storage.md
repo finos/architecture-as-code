@@ -82,6 +82,7 @@ In this mode, a version is a commit, not a number.
 - There is no semantic version. The unversioned `GET /calm/namespaces/{ns}/{type}/{name}` resolves "latest" to the clone's current HEAD SHA; if there is no local clone it returns `404`.
 - A request for a version that is not a commit SHA returns `404`.
 - CALM Hub reads the version that the clone holds from disk. It gets any other version from the GitHub contents API and caches the response.
+- Who created a version, and when, come from its commit: the GitHub login of the author (or the git author name when the commit has no GitHub account) and the author time. They show in `?detail=true`, `Last-Modified` and `…/metadata` (see [Who Wrote a Version](mcp-and-api.md#who-wrote-a-version)). They are not in the resource lists: each resource would need its own API request. A version that comes from the clone, because the API returned no history, has no such fields.
 
 ### Resource identity
 

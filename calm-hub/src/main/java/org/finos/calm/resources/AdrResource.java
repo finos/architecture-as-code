@@ -278,7 +278,7 @@ public class AdrResource {
 
         try {
             return WriteStampResponses.withLastModified(Response.ok(store.getAdrRevision(adrMeta)),
-                    writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace, resourceId, String.valueOf(revision)))
+                    writeStamps.getCachedVersionStamps(StampedFamily.ADR, null, namespace, resourceId, String.valueOf(revision)))
                     .build();
         } catch(Exception e) {
             return handleException(e, namespace, adrId, revision);

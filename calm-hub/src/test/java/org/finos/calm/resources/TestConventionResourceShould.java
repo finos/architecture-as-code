@@ -56,6 +56,8 @@ class TestConventionResourceShould {
     void stubNoWriteStamps() {
         when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
                 .thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
     }
 
     private static final String BASE = "/api/calm/namespaces/finos/conventions/c4-mapping";
