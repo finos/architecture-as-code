@@ -1,11 +1,15 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.Archivable;
+import org.finos.calm.domain.ValueWrapper;
+import org.finos.calm.domain.VersionStamps;
 import org.finos.calm.store.PageRequest;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -73,13 +77,27 @@ class TestArchivedItemsShould {
     }
 
     @Test
-    void say_which_versions_of_a_list_that_asked_for_them_are_archived() {
-        List<Integer> versions = ArchivedItems.visibleVersions(List.of(1, 2, 3), true, () -> Set.of("2"));
+    void flag_the_archived_versions_of_a_detailed_list_that_asked_for_them() {
+        ValueWrapper<?> listed = WriteStampResponses.versions(
+                ArchivedItems.visibleVersions(List.of(1, 2, 3), true, () -> Set.of("2")), true, Map::of);
 
-        ArchivedItems.Versions<Integer> listed = (ArchivedItems.Versions<Integer>) versions;
-        assertThat(listed, is(List.of(1, 2, 3)));
-        assertThat(listed.isArchived(2), is(true));
-        assertThat(listed.isArchived(1), is(false));
+        assertThat(archivedFlags(listed), is(Arrays.asList(null, true, null)));
+    }
+
+    @Test
+    void not_flag_the_versions_of_a_detailed_list_that_left_the_archived_ones_out() {
+        ValueWrapper<?> listed = WriteStampResponses.versions(
+                ArchivedItems.visibleVersions(List.of(1, 2, 3), false, () -> Set.of("2")), true, Map::of);
+
+        assertThat(archivedFlags(listed), is(Arrays.asList(null, null)));
+    }
+
+    private static List<Boolean> archivedFlags(ValueWrapper<?> versions) {
+        List<Boolean> flags = new ArrayList<>();
+        for (Object entry : versions.getValues()) {
+            flags.add(((VersionStamps) entry).getArchived());
+        }
+        return flags;
     }
 
     private static final class Entry implements Archivable {
