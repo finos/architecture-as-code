@@ -15,6 +15,7 @@ import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.domain.exception.MetadataConflictException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.metadata.ArchiveStatus;
 import org.finos.calm.domain.metadata.ItemMetadata;
@@ -747,7 +748,7 @@ public class MongoVersionDocumentStore {
 
     /**
      * Reads, merges in memory and writes back only if the revision is the one that was read, so a concurrent patch
-     * is never lost. After {@value #MAX_PATCH_ATTEMPTS} lost races the write fails, and the caller can retry.
+     * is never lost. After {@value #MAX_PATCH_ATTEMPTS} lost races it throws {@link MetadataConflictException}.
      */
     private boolean patchMetadata(MongoCollection<Document> collection, Bson filter, MetadataPatch patch) {
         for (int attempt = 0; attempt < MAX_PATCH_ATTEMPTS; attempt++) {
@@ -772,8 +773,7 @@ public class MongoVersionDocumentStore {
                 throw MongoWriteFailures.toStorageWriteException(e);
             }
         }
-        throw StorageWriteException.writeFailed(
-                new IllegalStateException("The metadata changed during each of " + MAX_PATCH_ATTEMPTS + " attempts"));
+        throw new MetadataConflictException(MAX_PATCH_ATTEMPTS);
     }
 
     private static Bson metadataUpdates(MetadataState state) {

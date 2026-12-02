@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.PatternIdParam;
 import org.finos.calm.services.ResourceIdResolver;
 
@@ -33,6 +34,7 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 
@@ -53,6 +55,9 @@ public class PatternResource {
 
     @Inject
     WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private final PatternStore store;
     private final CustomIdEnrichmentService customIds;
@@ -203,8 +208,74 @@ public class PatternResource {
         if (!WriteStampResponses.found(versionResponse)) {
             return versionResponse;
         }
-        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace,
-                patternIdParam.toResourceId(resourceIdResolver), version))).build();
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.PATTERN, null, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/patterns/{patternId}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of a pattern", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getPatternDocumentMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam
+    ) {
+        Response exists = getPatternVersions(namespace, patternIdParam, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.PATTERN, null, namespace,
+                patternIdParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/patterns/{patternId}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a pattern", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchPatternDocumentMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            String body
+    ) {
+        Response exists = getPatternVersions(namespace, patternIdParam, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.PATTERN, null, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.PATTERN, null, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/patterns/{patternId}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a pattern version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchPatternMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getPattern(namespace, patternIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.PATTERN, null, namespace, resourceId, version, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.PATTERN, null, namespace, resourceId, version),
+                        writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version)));
     }
 
     @POST

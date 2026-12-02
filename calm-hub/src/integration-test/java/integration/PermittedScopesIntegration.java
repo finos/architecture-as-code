@@ -211,4 +211,50 @@ public class PermittedScopesIntegration {
                 .then()
                 .statusCode(403);
     }
+
+    @Test
+    @Order(9)
+    void read_only_user_cannot_patch_the_metadata_of_a_document_or_a_version() {
+        String authServerUrl = ConfigProvider.getConfig().getValue("quarkus.oidc.auth-server-url", String.class);
+        String token = tokenForTestUser(authServerUrl);
+
+        for (String path : new String[]{
+                "/api/calm/namespaces/finos/patterns/1/metadata",
+                "/api/calm/namespaces/finos/patterns/1/versions/1.0.0/metadata",
+                "/calm/namespaces/finos/patterns/my-pattern/metadata"}) {
+            given()
+                    .auth().oauth2(token)
+                    .contentType("application/merge-patch+json")
+                    .body("{\"status\":\"ARCHIVED\"}")
+                    .when().patch(path)
+                    .then()
+                    .statusCode(403);
+        }
+    }
+
+    @Test
+    @Order(10)
+    void user_without_domain_access_cannot_patch_the_metadata_of_a_control() {
+        String authServerUrl = ConfigProvider.getConfig().getValue("quarkus.oidc.auth-server-url", String.class);
+        String token = tokenForTestUser(authServerUrl);
+
+        given()
+                .auth().oauth2(token)
+                .contentType("application/merge-patch+json")
+                .body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/api/calm/domains/security/controls/1/requirement/metadata")
+                .then()
+                .statusCode(403);
+    }
+
+    @Test
+    @Order(11)
+    void unauthenticated_caller_cannot_patch_metadata() {
+        given()
+                .contentType("application/merge-patch+json")
+                .body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/api/calm/namespaces/finos/patterns/1/metadata")
+                .then()
+                .statusCode(401);
+    }
 }

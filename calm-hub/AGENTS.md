@@ -154,6 +154,13 @@ CALM Hub supports pluggable storage backends via CDI Producers:
   the update stamp. Mongo patches compare the `revision` and retry. Nitrite merges nested documents on `update`, so
   it writes a removed value as `null` and clears `user` in its own update first. Test Nitrite changes against a real
   in-memory database: a mocked collection cannot show this
+- `ResourceMetadataStore` (Mongo, Nitrite, and a GitHub store that refuses a patch with 501) reads and patches
+  that metadata for each `StampedFamily`. A resource's metadata `PATCH` checks that the item exists through the
+  resource's own `GET` first, like the `…/metadata` `GET`. A new versioned type needs routes for both levels
+  (`…/{id}/metadata` and `…/versions/{version}/metadata`), an `AuditRequestFilter` case for a method that does not
+  follow the generic path rules, and a row in `TestWriteStampEndpointsShould`
+- `resteasy.patchfilter.disabled=true` is required: for a `PATCH` of `application/merge-patch+json`, RESTEasy
+  otherwise calls the `GET` of the same path and gives the patched result to the method, not the patch
 - REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and
   `@JsonInclude` have no effect there. Give a flat field its own getter (see `NamespaceResourceSummary`)
 

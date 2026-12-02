@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.ArchitectureIdParam;
 import org.finos.calm.services.ResourceIdResolver;
 
@@ -14,6 +15,7 @@ import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -39,6 +41,7 @@ import org.finos.calm.services.ArchitectureTimelineService;
 import org.finos.calm.services.CustomIdEnrichmentService;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.LayoutStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.ResourceMappingStore;
@@ -70,6 +73,9 @@ public class ArchitectureResource {
 
     @Inject
     WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private final ArchitectureStore store;
     private final ArchitectureTimelineService timelineService;
@@ -236,8 +242,74 @@ public class ArchitectureResource {
         if (!WriteStampResponses.found(versionResponse)) {
             return versionResponse;
         }
-        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null,
-                namespace, architectureIdParam.toResourceId(resourceIdResolver), version))).build();
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/architectures/{architectureId}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of an architecture", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getArchitectureDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam
+    ) {
+        Response exists = getArchitectureVersions(namespace, architectureIdParam, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.ARCHITECTURE, null, namespace,
+                architectureIdParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/architectures/{architectureId}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of an architecture", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchArchitectureDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            String body
+    ) {
+        Response exists = getArchitectureVersions(namespace, architectureIdParam, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/architectures/{architectureId}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of an architecture version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchArchitectureMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getArchitecture(namespace, architectureIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version),
+                        writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version)));
     }
 
     @POST

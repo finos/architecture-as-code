@@ -31,6 +31,7 @@ import jakarta.enterprise.inject.Instance;
 import java.util.Optional;
 import java.util.Set;
 import org.finos.calm.store.util.SemanticVersionOrder;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -85,6 +86,9 @@ public class MappingControllerResource {
 
     @Inject
     WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     @ConfigProperty(name = "allow.put.operations", defaultValue = "false")
     Boolean allowPutOperations;
@@ -537,10 +541,110 @@ public class MappingControllerResource {
         ResourceType resourceType = documentParser.parseTypePlural(type);
         try {
             ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
-            return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.of(resourceType),
-                    null, namespace, resourceId, version))).build();
+            StampedFamily family = StampedFamily.of(resourceType);
+            return MetadataResponses.metadata(
+                    resourceMetadata.getVersionMetadata(family, null, namespace, resourceId, version),
+                    writeStamps.getVersionStamps(family, null, namespace, resourceId, version));
         } catch (MappingNotFoundException | NamespaceNotFoundException e) {
             // Removed after the version read.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
+        }
+    }
+
+    @GET
+    @Path("namespaces/{namespace}/{type}/{name}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Get the Hub metadata of a named resource", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getResourceMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant
+    ) {
+        Response exists = listResourceVersions(namespace, type, name, path, variant, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            return MetadataResponses.metadata(
+                    resourceMetadata.getDocumentMetadata(StampedFamily.of(resourceType), null, namespace, resourceId),
+                    WriteStamps.NONE);
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the existence check.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
+        }
+    }
+
+    @PATCH
+    @Path("namespaces/{namespace}/{type}/{name}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the Hub metadata of a named resource", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchResourceMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant,
+            String body
+    ) {
+        Response exists = listResourceVersions(namespace, type, name, path, variant, false);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            StampedFamily family = StampedFamily.of(resourceType);
+            return MetadataResponses.patch(body,
+                    patch -> resourceMetadata.patchDocumentMetadata(family, null, namespace, resourceId, patch),
+                    () -> MetadataResponses.metadata(
+                            resourceMetadata.getDocumentMetadata(family, null, namespace, resourceId), WriteStamps.NONE));
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the existence check.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
+        }
+    }
+
+    @PATCH
+    @Path("namespaces/{namespace}/{type}/{name}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the Hub metadata of a version of a named resource",
+            description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchResourceVersionMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant,
+            String body
+    ) {
+        Response versionResponse = getResourceVersion(namespace, type, name, version, path, variant);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            StampedFamily family = StampedFamily.of(resourceType);
+            return MetadataResponses.patch(body,
+                    patch -> resourceMetadata.patchVersionMetadata(family, null, namespace, resourceId, version, patch),
+                    () -> MetadataResponses.metadata(
+                            resourceMetadata.getVersionMetadata(family, null, namespace, resourceId, version),
+                            writeStamps.getVersionStamps(family, null, namespace, resourceId, version)));
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the existence check.
             return Response.status(Response.Status.NOT_FOUND)
                     .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
         }

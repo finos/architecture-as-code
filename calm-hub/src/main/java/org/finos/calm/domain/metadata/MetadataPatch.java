@@ -161,6 +161,10 @@ public final class MetadataPatch {
             return value;
         }
         if (value instanceof Number number) {
+            // Only the types that every store can hold: a BigInteger has no MongoDB codec.
+            if (!(number instanceof Integer || number instanceof Long || number instanceof Double)) {
+                throw new InvalidMetadataPatchException("A number in the user data is too large");
+            }
             if (Double.isNaN(number.doubleValue()) || Double.isInfinite(number.doubleValue())) {
                 throw new InvalidMetadataPatchException("A number in the user data must be finite");
             }
