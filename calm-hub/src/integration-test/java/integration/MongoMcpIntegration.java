@@ -247,7 +247,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(7)
     void mcp_list_architectures_contains_created() {
-        ToolResponse result = architectureTools.listArchitectures("finos");
+        ToolResponse result = architectureTools.listArchitectures("finos", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Arch"));
     }
@@ -273,7 +273,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(10)
     void mcp_list_controls_for_domain() {
-        ToolResponse result = controlTools.listControls("security");
+        ToolResponse result = controlTools.listControls("security", null);
         assertThat(result.isError(), is(false));
     }
 
@@ -346,7 +346,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(18)
     void mcp_search_hub() {
-        ToolResponse result = searchTools.searchHub("mcp-test");
+        ToolResponse result = searchTools.searchHub("mcp-test", null);
         assertThat(result.isError(), is(false));
     }
 
@@ -355,7 +355,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(19)
     void mcp_validation_rejects_invalid_namespace() {
-        ToolResponse result = architectureTools.listArchitectures("invalid namespace!");
+        ToolResponse result = architectureTools.listArchitectures("invalid namespace!", null);
         assertThat(result.isError(), is(true));
     }
 
@@ -369,7 +369,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(21)
     void mcp_validation_rejects_blank_search_query() {
-        ToolResponse result = searchTools.searchHub("");
+        ToolResponse result = searchTools.searchHub("", null);
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("must not be blank"));
     }
@@ -377,7 +377,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(22)
     void mcp_architecture_not_found_for_nonexistent_namespace() {
-        ToolResponse result = architectureTools.listArchitectures("nonexistent");
+        ToolResponse result = architectureTools.listArchitectures("nonexistent", null);
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
     }
@@ -433,7 +433,7 @@ public class MongoMcpIntegration {
         // Regression guard: prior to this change updateArchitecture silently nulled the
         // architecture's name and description, so listArchitectures would fall back to
         // "Architecture <id>" instead of the original "MCP Test Arch".
-        ToolResponse result = architectureTools.listArchitectures("finos");
+        ToolResponse result = architectureTools.listArchitectures("finos", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Arch"));
         assertThat(text(result), containsString("Integration test architecture"));
@@ -467,7 +467,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(31)
     void mcp_list_controls_contains_created() {
-        ToolResponse result = controlTools.listControls("security");
+        ToolResponse result = controlTools.listControls("security", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Control"));
     }
@@ -532,7 +532,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(38)
     void mcp_list_patterns_contains_created() {
-        ToolResponse result = patternTools.listPatterns("finos");
+        ToolResponse result = patternTools.listPatterns("finos", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Pattern"));
     }
@@ -598,7 +598,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(46)
     void mcp_list_patterns_returns_error_for_nonexistent_namespace() {
-        ToolResponse result = patternTools.listPatterns("nonexistent");
+        ToolResponse result = patternTools.listPatterns("nonexistent", null);
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
     }
@@ -626,7 +626,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(49)
     void mcp_list_standards_contains_created() {
-        ToolResponse result = standardTools.listStandards("mcp-integration");
+        ToolResponse result = standardTools.listStandards("mcp-integration", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Standard"));
     }
@@ -659,7 +659,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(53)
     void mcp_standard_version_preserves_name() {
-        ToolResponse result = standardTools.listStandards("mcp-integration");
+        ToolResponse result = standardTools.listStandards("mcp-integration", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Standard"));
     }
@@ -683,7 +683,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(56)
     void mcp_list_standards_for_nonexistent_namespace_returns_error() {
-        ToolResponse result = standardTools.listStandards("nonexistent");
+        ToolResponse result = standardTools.listStandards("nonexistent", null);
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
     }
@@ -703,7 +703,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(58)
     void mcp_list_adrs_contains_created() {
-        ToolResponse result = adrTools.listAdrs("finos");
+        ToolResponse result = adrTools.listAdrs("finos", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("Use MongoDB for persistence"));
     }
@@ -719,7 +719,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(60)
     void mcp_list_adr_revisions() {
-        ToolResponse result = adrTools.listAdrRevisions("finos", createdAdrId);
+        ToolResponse result = adrTools.listAdrRevisions("finos", createdAdrId, null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("1"));
     }
@@ -743,7 +743,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(63)
     void mcp_list_adr_revisions_after_update() {
-        ToolResponse result = adrTools.listAdrRevisions("finos", createdAdrId);
+        ToolResponse result = adrTools.listAdrRevisions("finos", createdAdrId, null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("2"));
     }
@@ -759,7 +759,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(65)
     void mcp_list_adrs_for_nonexistent_namespace_returns_error() {
-        ToolResponse result = adrTools.listAdrs("nonexistent");
+        ToolResponse result = adrTools.listAdrs("nonexistent", null);
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
     }
@@ -812,7 +812,7 @@ public class MongoMcpIntegration {
     @Test
     @Order(70)
     void mcp_list_timelines_contains_created() {
-        ToolResponse result = timelineTools.listTimelines("mcp-integration");
+        ToolResponse result = timelineTools.listTimelines("mcp-integration", null);
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("MCP Test Timeline"));
     }
@@ -878,8 +878,31 @@ public class MongoMcpIntegration {
     @Test
     @Order(78)
     void mcp_list_timelines_returns_error_for_nonexistent_namespace() {
-        ToolResponse result = timelineTools.listTimelines("nonexistent");
+        ToolResponse result = timelineTools.listTimelines("nonexistent", null);
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
+    }
+
+    @Test
+    @Order(79)
+    void mcp_leave_an_archived_architecture_out_of_lists_unless_asked() {
+        ToolResponse created = architectureTools.createArchitecture("finos", "MCP Archived Arch",
+                "Archived through the REST route", ARCHITECTURE_JSON);
+        Matcher matcher = ID_PATTERN.matcher(text(created));
+        assertThat("Response should contain architecture ID", matcher.find());
+        String id = matcher.group(1);
+
+        io.restassured.RestAssured.given()
+                .contentType("application/merge-patch+json").body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/api/calm/namespaces/finos/architectures/" + id + "/metadata")
+                .then().statusCode(200);
+
+        assertThat(text(architectureTools.listArchitectures("finos", null)), not(containsString("MCP Archived Arch")));
+        assertThat(text(architectureTools.listArchitectures("finos", true)), containsString("MCP Archived Arch"));
+        assertThat(text(architectureTools.listArchitectureVersions("finos", id, null, null, null)),
+                not(containsString("1.0.0")));
+        assertThat(text(architectureTools.listArchitectureVersions("finos", id, null, null, true)),
+                containsString("1.0.0"));
+        assertThat(text(architectureTools.getArchitecture("finos", id, null, null, "1.0.0")), containsString("mcp-test-architecture"));
     }
 }

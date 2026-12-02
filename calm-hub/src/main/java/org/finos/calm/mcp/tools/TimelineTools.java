@@ -19,6 +19,8 @@ import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.TimelineStore;
+import org.finos.calm.resources.ArchivedItems;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -41,6 +43,9 @@ public class TimelineTools {
     WriteStampStore writeStamps;
 
     @Inject
+    ResourceMetadataStore resourceMetadata;
+
+    @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
     boolean mcpEnabled;
 
@@ -54,17 +59,19 @@ public class TimelineTools {
     @Inject
     ResourceIdResolver resourceIdResolver;
 
-    @Tool(description = "List all timelines in a CalmHub namespace. Returns timeline IDs, names, and descriptions.")
+    @Tool(description = "List all timelines in a CalmHub namespace. Returns timeline IDs, names, and descriptions. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listTimelines(
-            @ToolArg(description = "The namespace to list timelines from (e.g. 'workshop', 'finos')") String namespace) {
+            @ToolArg(description = "The namespace to list timelines from (e.g. 'workshop', 'finos')") String namespace,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace));
         if (err.isPresent()) return err.get();
 
         try {
-            List<NamespaceTimelineSummary> timelines = timelineStore.getTimelinesForNamespace(namespace);
+            List<NamespaceTimelineSummary> timelines = ArchivedItems.visible(timelineStore.getTimelinesForNamespace(namespace), NamespaceTimelineSummary::getId, Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.TIMELINE, null, namespace));
             List<McpResponseFormatter.ResourceSummary> summaries = timelines.stream()
                     .map(t -> new McpResponseFormatter.ResourceSummary(t.getId(), t.getName(), t.getDescription(), t.getTags(), t.getStamps()))
                     .toList();
@@ -75,13 +82,14 @@ public class TimelineTools {
         }
     }
 
-    @Tool(description = "List available versions of a timeline in a CalmHub namespace.")
+    @Tool(description = "List available versions of a timeline in a CalmHub namespace. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listTimelineVersions(
             @ToolArg(description = "The namespace containing the timeline") String namespace,
             @ToolArg(description = "The timeline ID (numeric in MongoDB/standalone, filename stem in GitHub mode)") String timelineId,
             @ToolArg(description = "Optional folder path for a GitHub id", required = false) String path,
-            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant) {
+            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -92,7 +100,8 @@ public class TimelineTools {
 
         try {
             ResourceId resourceId = resolve(timelineId, path, variant);
-            List<String> versions = timelineStore.getTimelineVersions(namespace, resourceId);
+            List<String> versions = ArchivedItems.visibleVersions(timelineStore.getTimelineVersions(namespace, resourceId), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.TIMELINE, null, namespace, resourceId));
             return McpResponseFormatter.formatVersionList("timeline", timelineId, "namespace", namespace, versions,
                     writeStamps.getVersionStamps(StampedFamily.TIMELINE, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
@@ -264,7 +273,7 @@ public class TimelineTools {
     // Numeric-id overloads kept for callers that still have an int (not exposed as MCP tools).
 
     public ToolResponse listTimelineVersions(String namespace, int timelineId) {
-        return listTimelineVersions(namespace, String.valueOf(timelineId), null, null);
+        return listTimelineVersions(namespace, String.valueOf(timelineId), null, null, null);
     }
 
     public ToolResponse getTimeline(String namespace, int timelineId, String version) {

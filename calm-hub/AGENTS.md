@@ -168,6 +168,9 @@ CALM Hub supports pluggable storage backends via CDI Producers:
 - Search (`SearchStore.search` with `includeArchived`) and the counts (`CountsService`, through the same two reads) leave out
   archived documents. `NamespaceContentService.hasContent` does not: a namespace with archived content cannot be deleted.
   `HubCapabilities` gives the `capabilities` section of `ui/config`, from the storage mode and `calm.readonly`
+- The MCP list and list-versions tools and `searchHub` take an optional `includeArchived` and filter as the resources do
+  (`ArchivedItems`, `ResourceMetadataStore`). A tool that lists for another purpose, such as one that looks a document
+  up by name, still sees archived items
 - `resteasy.patchfilter.disabled=true` is required: for a `PATCH` of `application/merge-patch+json`, RESTEasy
   otherwise calls the `GET` of the same path and gives the patched result to the method, not the patch
 - REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and

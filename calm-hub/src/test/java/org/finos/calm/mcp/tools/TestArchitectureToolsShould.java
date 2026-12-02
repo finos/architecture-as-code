@@ -13,6 +13,7 @@ import org.finos.calm.domain.exception.ArchitectureVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,9 @@ class TestArchitectureToolsShould {
 
     @Mock
     WriteStampStore writeStamps;
+
+    @Mock
+    ResourceMetadataStore resourceMetadata;
 
     @Mock
     ArchitectureStore architectureStore;
@@ -76,7 +80,7 @@ class TestArchitectureToolsShould {
                         new NamespaceResourceSummary("Conference Signup", "A conference signup architecture", 1, 0)
                 ));
 
-        ToolResponse result = architectureTools.listArchitectures("workshop");
+        ToolResponse result = architectureTools.listArchitectures("workshop", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("workshop"));
@@ -89,7 +93,7 @@ class TestArchitectureToolsShould {
         when(architectureStore.getArchitecturesForNamespace("empty"))
                 .thenReturn(List.of());
 
-        ToolResponse result = architectureTools.listArchitectures("empty");
+        ToolResponse result = architectureTools.listArchitectures("empty", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No architectures found"));
@@ -100,7 +104,7 @@ class TestArchitectureToolsShould {
         when(architectureStore.getArchitecturesForNamespace("missing"))
                 .thenThrow(new NamespaceNotFoundException());
 
-        ToolResponse result = architectureTools.listArchitectures("missing");
+        ToolResponse result = architectureTools.listArchitectures("missing", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
@@ -110,7 +114,7 @@ class TestArchitectureToolsShould {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "bad namespace", "bad/ns"})
     void reject_invalid_namespace_for_list_architectures(String namespace) {
-        ToolResponse result = architectureTools.listArchitectures(namespace);
+        ToolResponse result = architectureTools.listArchitectures(namespace, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(architectureStore);
@@ -118,7 +122,7 @@ class TestArchitectureToolsShould {
 
     @Test
     void return_an_error_for_an_id_that_cannot_be_resolved() {
-        ToolResponse result = architectureTools.listArchitectureVersions("workshop", "abc", null, null);
+        ToolResponse result = architectureTools.listArchitectureVersions("workshop", "abc", null, null, null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("Error:"));
@@ -126,14 +130,14 @@ class TestArchitectureToolsShould {
 
     @Test
     void pass_omitted_identity_parts_through_to_the_resolver() {
-        architectureTools.listArchitectureVersions("workshop", "1", null, null);
+        architectureTools.listArchitectureVersions("workshop", "1", null, null, null);
 
         verify(resourceIdResolver).forStorage("1", null, null);
     }
 
     @Test
     void keep_explicit_empty_identity_parts_for_the_resolver() {
-        architectureTools.listArchitectureVersions("workshop", "1", "", "");
+        architectureTools.listArchitectureVersions("workshop", "1", "", "", null);
 
         verify(resourceIdResolver).forStorage("1", "", "");
     }
@@ -641,7 +645,7 @@ class TestArchitectureToolsShould {
     void return_disabled_message_when_mcp_is_disabled() {
         architectureTools.mcpEnabled = false;
 
-        assertThat(text(architectureTools.listArchitectures("workshop")), containsString("disabled"));
+        assertThat(text(architectureTools.listArchitectures("workshop", null)), containsString("disabled"));
         assertThat(text(architectureTools.listArchitectureVersions("workshop", 1)), containsString("disabled"));
         assertThat(text(architectureTools.getArchitecture("workshop", 1, "1.0.0")), containsString("disabled"));
         assertThat(text(architectureTools.createArchitecture("workshop", "n", "d", "{}")), containsString("disabled"));
@@ -651,7 +655,7 @@ class TestArchitectureToolsShould {
 
     @Test
     void return_an_error_for_an_unresolvable_id_on_every_read() {
-        assertThat(architectureTools.listArchitectureVersions("workshop", "abc", null, null).isError(), is(true));
+        assertThat(architectureTools.listArchitectureVersions("workshop", "abc", null, null, null).isError(), is(true));
         assertThat(architectureTools.getArchitecture("workshop", "abc", null, null, "1.0.0").isError(), is(true));
         assertThat(architectureTools.createArchitectureVersion("workshop", "abc", null, null, "1.1.0", "{}").isError(), is(true));
         assertThat(architectureTools.updateArchitecture("workshop", "abc", null, null, "1.0.0", "{}", null, null).isError(), is(true));
@@ -662,8 +666,37 @@ class TestArchitectureToolsShould {
         when(architectureStore.getArchitecturesForNamespace("workshop")).thenReturn(List.of(
                 new org.finos.calm.domain.namespaces.NamespaceResourceSummary("API", "desc",
                         new org.finos.calm.domain.Tags("team", "calm"), "api", 0)));
-        String text = text(architectureTools.listArchitectures("workshop"));
+        String text = text(architectureTools.listArchitectures("workshop", null));
         assertThat(text, containsString("Path: team"));
         assertThat(text, containsString("Variant: calm"));
+    }
+
+    @Test
+    void leave_out_archived_architectures_unless_asked() throws Exception {
+        when(architectureStore.getArchitecturesForNamespace("workshop")).thenReturn(java.util.List.of(new org.finos.calm.domain.namespaces.NamespaceResourceSummary("Kept", "d", 1, 0), new org.finos.calm.domain.namespaces.NamespaceResourceSummary("Gone", "d", 2, 0)));
+        when(resourceMetadata.archivedDocumentIds(org.finos.calm.store.util.StampedFamily.ARCHITECTURE, null, "workshop"))
+                .thenReturn(java.util.Set.of("2"));
+
+        String hidden = text(architectureTools.listArchitectures("workshop", null));
+        String shown = text(architectureTools.listArchitectures("workshop", true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("Kept"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Gone")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("Gone"));
+    }
+
+    @Test
+    void leave_out_hidden_architectures_versions_unless_asked() throws Exception {
+        when(architectureStore.getArchitectureVersions(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class))).thenReturn(java.util.List.of("1.0.0", "2.0.0"));
+        when(resourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.ARCHITECTURE), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("workshop"), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        String hidden = text(architectureTools.listArchitectureVersions("workshop", "1", null, null, null));
+        String shown = text(architectureTools.listArchitectureVersions("workshop", "1", null, null, true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("1.0.0"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("2.0.0")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("2.0.0"));
     }
 }

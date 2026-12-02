@@ -19,6 +19,8 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.PatternStore;
+import org.finos.calm.resources.ArchivedItems;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -41,6 +43,9 @@ public class PatternTools {
     WriteStampStore writeStamps;
 
     @Inject
+    ResourceMetadataStore resourceMetadata;
+
+    @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
     boolean mcpEnabled;
 
@@ -54,17 +59,19 @@ public class PatternTools {
     @Inject
     ResourceIdResolver resourceIdResolver;
 
-    @Tool(description = "List all patterns in a CalmHub namespace. Returns pattern IDs, names, and descriptions.")
+    @Tool(description = "List all patterns in a CalmHub namespace. Returns pattern IDs, names, and descriptions. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listPatterns(
-            @ToolArg(description = "The namespace to list patterns from (e.g. 'workshop', 'finos')") String namespace) {
+            @ToolArg(description = "The namespace to list patterns from (e.g. 'workshop', 'finos')") String namespace,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace));
         if (err.isPresent()) return err.get();
 
         try {
-            List<NamespaceResourceSummary> patterns = patternStore.getPatternsForNamespace(namespace);
+            List<NamespaceResourceSummary> patterns = ArchivedItems.visible(patternStore.getPatternsForNamespace(namespace), NamespaceResourceSummary::getId, Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.PATTERN, null, namespace));
             List<McpResponseFormatter.ResourceSummary> summaries = patterns.stream()
                     .map(p -> new McpResponseFormatter.ResourceSummary(p.getId(), p.getName(), p.getDescription(), p.getTags(), p.getStamps()))
                     .toList();
@@ -75,13 +82,14 @@ public class PatternTools {
         }
     }
 
-    @Tool(description = "List available versions of a pattern in a CalmHub namespace.")
+    @Tool(description = "List available versions of a pattern in a CalmHub namespace. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listPatternVersions(
             @ToolArg(description = "The namespace containing the pattern") String namespace,
             @ToolArg(description = "The pattern ID (numeric in MongoDB/standalone, filename stem in GitHub mode)") String patternId,
             @ToolArg(description = "Optional folder path for a GitHub id", required = false) String path,
-            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant) {
+            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -92,7 +100,8 @@ public class PatternTools {
 
         try {
             ResourceId resourceId = resolve(patternId, path, variant);
-            List<String> versions = patternStore.getPatternVersions(namespace, resourceId);
+            List<String> versions = ArchivedItems.visibleVersions(patternStore.getPatternVersions(namespace, resourceId), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.PATTERN, null, namespace, resourceId));
             return McpResponseFormatter.formatVersionList("pattern", patternId, "namespace", namespace, versions,
                     writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
@@ -264,7 +273,7 @@ public class PatternTools {
     // Numeric-id overloads kept for callers that still have an int (not exposed as MCP tools).
 
     public ToolResponse listPatternVersions(String namespace, int patternId) {
-        return listPatternVersions(namespace, String.valueOf(patternId), null, null);
+        return listPatternVersions(namespace, String.valueOf(patternId), null, null, null);
     }
 
     public ToolResponse getPattern(String namespace, int patternId, String version) {

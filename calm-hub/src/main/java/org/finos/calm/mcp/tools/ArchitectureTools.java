@@ -18,6 +18,8 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.resources.ArchivedItems;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -41,6 +43,9 @@ public class ArchitectureTools {
     WriteStampStore writeStamps;
 
     @Inject
+    ResourceMetadataStore resourceMetadata;
+
+    @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
     boolean mcpEnabled;
 
@@ -54,17 +59,19 @@ public class ArchitectureTools {
     @Inject
     ResourceIdResolver resourceIdResolver;
 
-    @Tool(description = "List all architectures in a CalmHub namespace. Returns architecture IDs, names, and descriptions.")
+    @Tool(description = "List all architectures in a CalmHub namespace. Returns architecture IDs, names, and descriptions. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listArchitectures(
-            @ToolArg(description = "The namespace to list architectures from (e.g. 'workshop', 'finos')") String namespace) {
+            @ToolArg(description = "The namespace to list architectures from (e.g. 'workshop', 'finos')") String namespace,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace));
         if (err.isPresent()) return err.get();
 
         try {
-            List<NamespaceResourceSummary> architectures = architectureStore.getArchitecturesForNamespace(namespace);
+            List<NamespaceResourceSummary> architectures = ArchivedItems.visible(architectureStore.getArchitecturesForNamespace(namespace), NamespaceResourceSummary::getId, Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, namespace));
             List<McpResponseFormatter.ResourceSummary> summaries = architectures.stream()
                     .map(a -> new McpResponseFormatter.ResourceSummary(a.getId(), a.getName(), a.getDescription(), a.getTags(), a.getStamps()))
                     .toList();
@@ -75,13 +82,14 @@ public class ArchitectureTools {
         }
     }
 
-    @Tool(description = "List available versions of an architecture in a CalmHub namespace.")
+    @Tool(description = "List available versions of an architecture in a CalmHub namespace. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listArchitectureVersions(
             @ToolArg(description = "The namespace containing the architecture") String namespace,
             @ToolArg(description = "The architecture ID (numeric in MongoDB/standalone, filename stem in GitHub mode)") String architectureId,
             @ToolArg(description = "Optional folder path for a GitHub id", required = false) String path,
-            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant) {
+            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -92,7 +100,8 @@ public class ArchitectureTools {
 
         try {
             ResourceId resourceId = resolve(architectureId, path, variant);
-            List<String> versions = architectureStore.getArchitectureVersions(namespace, resourceId);
+            List<String> versions = ArchivedItems.visibleVersions(architectureStore.getArchitectureVersions(namespace, resourceId), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.ARCHITECTURE, null, namespace, resourceId));
             return McpResponseFormatter.formatVersionList("architecture", architectureId, "namespace", namespace, versions,
                     writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
@@ -308,7 +317,7 @@ public class ArchitectureTools {
     // Numeric-id overloads kept for callers that still have an int (not exposed as MCP tools).
 
     public ToolResponse listArchitectureVersions(String namespace, int architectureId) {
-        return listArchitectureVersions(namespace, String.valueOf(architectureId), null, null);
+        return listArchitectureVersions(namespace, String.valueOf(architectureId), null, null, null);
     }
 
     public ToolResponse getArchitecture(String namespace, int architectureId, String version) {

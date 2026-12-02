@@ -17,6 +17,8 @@ import org.finos.calm.domain.exception.*;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.store.AdrStore;
 import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.resources.ArchivedItems;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -43,6 +45,9 @@ public class AdrTools {
     WriteStampStore writeStamps;
 
     @Inject
+    ResourceMetadataStore resourceMetadata;
+
+    @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
     boolean mcpEnabled;
 
@@ -53,17 +58,19 @@ public class AdrTools {
     @Inject
     AdrStore adrStore;
 
-    @Tool(description = "List all ADRs in a CalmHub namespace. Returns ADR IDs, titles, and current status.")
+    @Tool(description = "List all ADRs in a CalmHub namespace. Returns ADR IDs, titles, and current status. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listAdrs(
-            @ToolArg(description = "The namespace to list ADRs from (e.g. 'workshop', 'finos')") String namespace) {
+            @ToolArg(description = "The namespace to list ADRs from (e.g. 'workshop', 'finos')") String namespace,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace));
         if (err.isPresent()) return err.get();
 
         try {
-            var adrs = adrStore.getAdrsForNamespace(namespace);
+            var adrs = ArchivedItems.visible(adrStore.getAdrsForNamespace(namespace), adr -> String.valueOf(adr.getId()), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.ADR, null, namespace));
             List<McpResponseFormatter.AdrSummary> summaries = adrs.stream()
                     .map(a -> new McpResponseFormatter.AdrSummary(a.getId(), a.getTitle(), a.getStatus(), a.getStamps()))
                     .collect(Collectors.toList());
@@ -111,11 +118,12 @@ public class AdrTools {
         }
     }
 
-    @Tool(description = "List all revision numbers for an ADR.")
+    @Tool(description = "List all revision numbers for an ADR. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listAdrRevisions(
             @ToolArg(description = "The namespace containing the ADR") String namespace,
-            @ToolArg(description = "The ADR ID (positive integer)") int adrId) {
+            @ToolArg(description = "The ADR ID (positive integer)") int adrId,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -128,7 +136,8 @@ public class AdrTools {
                 .build();
 
         try {
-            List<Integer> revisions = adrStore.getAdrRevisions(adrMeta);
+            List<Integer> revisions = ArchivedItems.visibleVersions(adrStore.getAdrRevisions(adrMeta), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.ADR, null, namespace, new NumericResourceId(adrId)));
             return McpResponseFormatter.formatRevisionList("ADR", adrId, namespace, revisions,
                     writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace, new NumericResourceId(adrId)));
         } catch (NamespaceNotFoundException e) {

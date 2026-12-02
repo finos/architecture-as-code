@@ -23,6 +23,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -73,9 +74,9 @@ class TestSearchToolsShould {
         GroupedSearchResults grouped = new GroupedSearchResults(
                 archResults, EMPTY, EMPTY, EMPTY, EMPTY, controlResults, EMPTY);
 
-        when(searchStore.search(eq("trade"), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq("trade"), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        String result = text(searchTools.searchHub("trade"));
+        String result = text(searchTools.searchHub("trade", null));
 
         assertThat(result, containsString("Search results for 'trade'"));
         assertThat(result, containsString("architectures:"));
@@ -90,16 +91,16 @@ class TestSearchToolsShould {
         GroupedSearchResults grouped = new GroupedSearchResults(
                 EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY);
 
-        when(searchStore.search(eq("nonexistent"), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq("nonexistent"), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        String result = text(searchTools.searchHub("nonexistent"));
+        String result = text(searchTools.searchHub("nonexistent", null));
 
         assertThat(result, containsString("No results found"));
     }
 
     @Test
     void return_error_for_null_query() {
-        ToolResponse response = searchTools.searchHub(null);
+        ToolResponse response = searchTools.searchHub(null, null);
 
         assertThat(response.isError(), org.hamcrest.Matchers.is(true));
         assertThat(text(response), containsString("blank"));
@@ -108,7 +109,7 @@ class TestSearchToolsShould {
 
     @Test
     void return_error_for_blank_query() {
-        ToolResponse response = searchTools.searchHub("   ");
+        ToolResponse response = searchTools.searchHub("   ", null);
 
         assertThat(response.isError(), org.hamcrest.Matchers.is(true));
         assertThat(text(response), containsString("blank"));
@@ -119,7 +120,7 @@ class TestSearchToolsShould {
     void return_error_for_query_exceeding_max_length() {
         String longQuery = "a".repeat(201);
 
-        ToolResponse response = searchTools.searchHub(longQuery);
+        ToolResponse response = searchTools.searchHub(longQuery, null);
 
         assertThat(response.isError(), org.hamcrest.Matchers.is(true));
         assertThat(text(response), containsString("200"));
@@ -132,9 +133,9 @@ class TestSearchToolsShould {
 
         GroupedSearchResults grouped = new GroupedSearchResults(
                 EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY);
-        when(searchStore.search(eq(maxQuery), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq(maxQuery), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        String result = text(searchTools.searchHub(maxQuery));
+        String result = text(searchTools.searchHub(maxQuery, null));
 
         assertThat(result, containsString("No results found"));
     }
@@ -148,9 +149,9 @@ class TestSearchToolsShould {
         GroupedSearchResults grouped = new GroupedSearchResults(
                 archResults, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY);
 
-        when(searchStore.search(eq("arch"), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq("arch"), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        String result = text(searchTools.searchHub("arch"));
+        String result = text(searchTools.searchHub("arch", null));
 
         assertThat(result, containsString("architectures:"));
         assertThat(result, not(containsString("controls:")));
@@ -162,11 +163,11 @@ class TestSearchToolsShould {
     @Test
     void pass_empty_optional_to_store_when_auth_disabled() {
         GroupedSearchResults grouped = new GroupedSearchResults(EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY);
-        when(searchStore.search(eq("trade"), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq("trade"), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        searchTools.searchHub("trade");
+        searchTools.searchHub("trade", null);
 
-        verify(searchStore).search(eq("trade"), eq(Optional.empty()), eq(Optional.empty()));
+        verify(searchStore).search(eq("trade"), eq(Optional.empty()), eq(Optional.empty()), eq(false));
     }
 
     @Test
@@ -180,11 +181,11 @@ class TestSearchToolsShould {
         when(mockValidator.getReadableNamespaces("alice")).thenReturn(Optional.of(Set.of("finos")));
 
         GroupedSearchResults grouped = new GroupedSearchResults(EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY);
-        when(searchStore.search(eq("trade"), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq("trade"), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        searchTools.searchHub("trade");
+        searchTools.searchHub("trade", null);
 
-        verify(searchStore).search(eq("trade"), eq(Optional.of(Set.of("finos"))), any());
+        verify(searchStore).search(eq("trade"), eq(Optional.of(Set.of("finos"))), any(), eq(false));
     }
 
     @Test
@@ -198,11 +199,11 @@ class TestSearchToolsShould {
         when(mockValidator.getReadableDomains("alice")).thenReturn(Optional.of(Set.of("api-threats")));
 
         GroupedSearchResults grouped = new GroupedSearchResults(EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY);
-        when(searchStore.search(eq("trade"), any(), any())).thenReturn(grouped);
+        when(searchStore.search(eq("trade"), any(), any(), anyBoolean())).thenReturn(grouped);
 
-        searchTools.searchHub("trade");
+        searchTools.searchHub("trade", null);
 
-        verify(searchStore).search(eq("trade"), any(), eq(Optional.of(Set.of("api-threats"))));
+        verify(searchStore).search(eq("trade"), any(), eq(Optional.of(Set.of("api-threats"))), eq(false));
     }
 
     // --- MCP disabled ---
@@ -211,9 +212,25 @@ class TestSearchToolsShould {
     void return_disabled_message_when_mcp_is_disabled() {
         searchTools.mcpEnabled = false;
 
-        ToolResponse response = searchTools.searchHub("trade");
+        ToolResponse response = searchTools.searchHub("trade", null);
         assertThat(response.isError(), org.hamcrest.Matchers.is(true));
         assertThat(text(response), containsString("disabled"));
         verifyNoInteractions(searchStore);
+    }
+
+    @Test
+    void pass_include_archived_to_the_store_only_when_asked() {
+        when(searchStore.search(org.mockito.ArgumentMatchers.eq("payments"), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(new org.finos.calm.domain.search.GroupedSearchResults(java.util.List.of(), java.util.List.of(),
+                        java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of()));
+
+        searchTools.searchHub("payments", null);
+        searchTools.searchHub("payments", true);
+
+        verify(searchStore).search(org.mockito.ArgumentMatchers.eq("payments"), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(false));
+        verify(searchStore).search(org.mockito.ArgumentMatchers.eq("payments"), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(true));
     }
 }
