@@ -37,21 +37,21 @@ public class NitriteArchivedSearchIntegration {
     @Test
     void leave_an_archived_document_out_of_the_search_unless_asked() {
         String namespace = "archived-search-nitrite-a";
-        int kept = createArchitecture(namespace, "Quokka kept");
-        int archived = createArchitecture(namespace, "Quokka archived");
+        String kept = createArchitecture(namespace, "Quokka kept");
+        String archived = createArchitecture(namespace, "Quokka archived");
         archive("/api/calm/namespaces/" + namespace + "/architectures/" + archived + "/metadata");
 
         given().queryParam("q", "quokka").when().get("/calm/search").then().statusCode(200)
-                .body("architectures.id", contains(String.valueOf(kept)));
+                .body("architectures.id", contains(kept));
         given().queryParam("q", "quokka").queryParam("includeArchived", true).when().get("/calm/search").then()
                 .statusCode(200)
-                .body("architectures.id", contains(String.valueOf(kept), String.valueOf(archived)));
+                .body("architectures.id", contains(kept, archived));
     }
 
     @Test
     void find_a_document_again_after_it_is_unarchived() {
         String namespace = "archived-search-nitrite-b";
-        int id = createArchitecture(namespace, "Wombat back");
+        String id = createArchitecture(namespace, "Wombat back");
         String metadata = "/api/calm/namespaces/" + namespace + "/architectures/" + id + "/metadata";
         archive(metadata);
         given().queryParam("q", "wombat").when().get("/calm/search").then().statusCode(200)
@@ -60,14 +60,14 @@ public class NitriteArchivedSearchIntegration {
         given().contentType(MERGE_PATCH).body("{\"status\":null}").when().patch(metadata).then().statusCode(200);
 
         given().queryParam("q", "wombat").when().get("/calm/search").then().statusCode(200)
-                .body("architectures.id", contains(String.valueOf(id)));
+                .body("architectures.id", contains(id));
     }
 
     @Test
     void leave_an_archived_document_out_of_the_counts_of_its_namespace() {
         String namespace = "archived-search-nitrite-c";
         createArchitecture(namespace, "Counted one");
-        int archived = createArchitecture(namespace, "Counted two");
+        String archived = createArchitecture(namespace, "Counted two");
         archive("/api/calm/namespaces/" + namespace + "/architectures/" + archived + "/metadata");
 
         given().when().get("/api/calm/namespaces/counts").then().statusCode(200)
@@ -86,7 +86,7 @@ public class NitriteArchivedSearchIntegration {
                 .when().patch(metadataPath).then().statusCode(200);
     }
 
-    private static int createArchitecture(String namespace, String name) {
+    private static String createArchitecture(String namespace, String name) {
         NitriteSetup.namespaceSetup(namespace, "Archived search integration test");
         String location = given()
                 .body("""
@@ -102,6 +102,6 @@ public class NitriteArchivedSearchIntegration {
                 .extract().header("Location");
         Matcher idInLocation = Pattern.compile("/architectures/(\\d{1,9})").matcher(location);
         assertThat(idInLocation.find(), is(true));
-        return Integer.parseInt(idInLocation.group(1));
+        return idInLocation.group(1);
     }
 }
