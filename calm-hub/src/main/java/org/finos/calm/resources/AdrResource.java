@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import org.finos.calm.resources.params.AdrIdParam;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.adr.NamespaceAdrSummary;
 import org.finos.calm.domain.WriteStamps;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -80,13 +81,15 @@ public class AdrResource {
     @Operation(
             summary = "Retrieve ADRs in a given namespace",
             description = "ADRs stored in a given namespace"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getAdrsForNamespace(
-            @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
-    ) {
+            @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived) {
         try {
-            return Response.ok(new ValueWrapper<>(store.getAdrsForNamespace(namespace))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visible(store.getAdrsForNamespace(namespace), summary -> String.valueOf(summary.getId()),
+                    includeArchived, () -> resourceMetadata.archivedDocumentIds(StampedFamily.ADR, null, namespace)))).build();
         } catch(Exception e) {
             return handleException(e, namespace);
         }
@@ -224,13 +227,14 @@ public class AdrResource {
     @Operation(
             summary = "Retrieve a list of revisions for a given ADR",
             description = "The most recent revision is the canonical ADR, with others available for audit or exploring changes."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getAdrRevisions(
             @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam AdrIdParam adrIdParam,
-            @QueryParam("detail") boolean detail
-    ) {
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
         int adrId = resourceIdResolver.numericForWrite(resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
@@ -239,7 +243,8 @@ public class AdrResource {
                 .build();
 
         try {
-            return Response.ok(WriteStampResponses.versions(store.getAdrRevisions(adrMeta), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(store.getAdrRevisions(adrMeta), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.ADR, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.ADR, null, namespace, resourceId))).build();
         } catch(NamespaceNotFoundException | AdrNotFoundException | AdrRevisionNotFoundException e) {
             return handleException(e, namespace, adrId);
@@ -320,7 +325,7 @@ public class AdrResource {
             @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam AdrIdParam adrIdParam
     ) {
-        Response exists = getAdrRevisions(namespace, adrIdParam, false);
+        Response exists = getAdrRevisions(namespace, adrIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -339,7 +344,7 @@ public class AdrResource {
             @Valid @BeanParam AdrIdParam adrIdParam,
             String body
     ) {
-        Response exists = getAdrRevisions(namespace, adrIdParam, false);
+        Response exists = getAdrRevisions(namespace, adrIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

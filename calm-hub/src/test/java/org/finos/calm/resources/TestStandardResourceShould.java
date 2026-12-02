@@ -28,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.stream.Stream;
 import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 
 import static io.restassured.RestAssured.given;
@@ -46,6 +47,8 @@ public class TestStandardResourceShould {
 
     @InjectMock
     WriteStampStore mockWriteStamps;
+    @InjectMock
+    ResourceMetadataStore mockResourceMetadata;
 
     // A real reader gives no stamps rather than null.
     @BeforeEach

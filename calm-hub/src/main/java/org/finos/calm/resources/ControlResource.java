@@ -4,6 +4,7 @@ import org.finos.calm.resources.params.ConfigIdParam;
 import org.finos.calm.resources.params.ControlIdParam;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.controls.ControlConfigDetail;
 import org.finos.calm.domain.WriteStamps;
 
 import io.quarkus.security.Authenticated;
@@ -68,14 +69,17 @@ public class ControlResource {
     @Operation(
             summary = "Retrieve controls for a given domain",
             description = "Controls stored in a given domain"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getControlsForDomain(
             @PathParam("domain")
             @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
-            String domain) {
+            String domain,
+            @QueryParam("includeArchived") boolean includeArchived) {
         try {
-            return Response.ok(new ValueWrapper<>(store.getControlsForDomain(domain))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visible(store.getControlsForDomain(domain), ControlDetail::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_REQUIREMENT, null, domain)))).build();
         } catch (DomainNotFoundException domainNotFoundException) {
             logger.error("Invalid domain [{}] when retrieving controls", domain, domainNotFoundException);
             return invalidDomainResponse(domain);
@@ -111,6 +115,7 @@ public class ControlResource {
     @Operation(
             summary = "Retrieve requirement versions for a control",
             description = "Returns the list of versions for a control requirement"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getRequirementVersions(
@@ -118,11 +123,14 @@ public class ControlResource {
             @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
             String domain,
             @Valid @BeanParam ControlIdParam controlIdParam,
-            @QueryParam("detail") boolean detail) {
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = controlIdParam.toResourceId(resourceIdResolver);
         int controlId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(WriteStampResponses.versions(store.getRequirementVersions(domain, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(store.getRequirementVersions(domain, resourceId),
+                    includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.CONTROL_REQUIREMENT, null, domain,
+                            resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.CONTROL_REQUIREMENT, null, domain, resourceId))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving requirement versions", domain, e);
@@ -198,7 +206,7 @@ public class ControlResource {
             @PathParam("domain") @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE) String domain,
             @Valid @BeanParam ControlIdParam controlIdParam
     ) {
-        Response exists = getRequirementVersions(domain, controlIdParam, false);
+        Response exists = getRequirementVersions(domain, controlIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -217,7 +225,7 @@ public class ControlResource {
             @Valid @BeanParam ControlIdParam controlIdParam,
             String body
     ) {
-        Response exists = getRequirementVersions(domain, controlIdParam, false);
+        Response exists = getRequirementVersions(domain, controlIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -298,16 +306,20 @@ public class ControlResource {
     @Operation(
             summary = "Retrieve configurations for a control",
             description = "Returns the list of configurations (id, name, title) for a given control"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getConfigurationsForControl(
             @PathParam("domain")
             @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
             String domain,
-            @Valid @BeanParam ControlIdParam controlIdParam) {
+            @Valid @BeanParam ControlIdParam controlIdParam,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = controlIdParam.toResourceId(resourceIdResolver);
         try {
-            return Response.ok(new ValueWrapper<>(store.getConfigurationDetailsForControl(domain, resourceId))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visible(store.getConfigurationDetailsForControl(domain, resourceId),
+                    ControlConfigDetail::getId, includeArchived, () -> resourceMetadata.archivedDocumentIds(
+                            StampedFamily.CONTROL_CONFIGURATION, null, configurationNamespace(domain, resourceId))))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Invalid domain [{}] when retrieving configurations", domain, e);
             return invalidDomainResponse(domain);
@@ -352,6 +364,7 @@ public class ControlResource {
     @Operation(
             summary = "Retrieve versions for a control configuration",
             description = "Returns the list of versions for a specific control configuration"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getConfigurationVersions(
@@ -360,12 +373,15 @@ public class ControlResource {
             String domain,
             @Valid @BeanParam ControlIdParam controlIdParam,
             @Valid @BeanParam ConfigIdParam configIdParam,
-            @QueryParam("detail") boolean detail) {
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId controlResourceId = controlIdParam.toResourceId(resourceIdResolver);
         ResourceId configResourceId = configIdParam.toResourceId(resourceIdResolver);
         try {
             return Response.ok(WriteStampResponses.versions(
-                    store.getConfigurationVersions(domain, controlResourceId, configResourceId), detail,
+                    ArchivedItems.visibleVersions(store.getConfigurationVersions(domain, controlResourceId, configResourceId),
+                            includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.CONTROL_CONFIGURATION, null,
+                                    configurationNamespace(domain, controlResourceId), configResourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.CONTROL_CONFIGURATION, null,
                             configurationNamespace(domain, controlResourceId), configResourceId))).build();
         } catch (DomainNotFoundException e) {
@@ -460,7 +476,7 @@ public class ControlResource {
             @Valid @BeanParam ControlIdParam controlIdParam,
             @Valid @BeanParam ConfigIdParam configIdParam
     ) {
-        Response exists = getConfigurationVersions(domain, controlIdParam, configIdParam, false);
+        Response exists = getConfigurationVersions(domain, controlIdParam, configIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -481,7 +497,7 @@ public class ControlResource {
             @Valid @BeanParam ConfigIdParam configIdParam,
             String body
     ) {
-        Response exists = getConfigurationVersions(domain, controlIdParam, configIdParam, false);
+        Response exists = getConfigurationVersions(domain, controlIdParam, configIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

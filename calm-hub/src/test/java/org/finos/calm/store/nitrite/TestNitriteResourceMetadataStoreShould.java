@@ -107,4 +107,24 @@ class TestNitriteResourceMetadataStoreShould {
         assertThrows(IllegalArgumentException.class,
                 () -> store.getDocumentMetadata(StampedFamily.DOCUMENT, null, "finos", ID));
     }
+
+    @Test
+    void list_the_archived_documents_and_hide_the_versions_that_a_list_leaves_out() {
+        NitriteVersionDocumentStore architectures = new NitriteVersionDocumentStore(
+                database.getCollection("architectures"), database.getCollection("architectureVersions"),
+                "architectureId", "Architecture", () -> STAMP);
+        architectures.createHeader("finos", 2, "other", "description");
+        architectures.createFirstVersion("finos", 2, "{}");
+        architectures.createVersion("finos", 2, "2.0.0", "{}");
+        store.patchDocumentMetadata(StampedFamily.ARCHITECTURE, null, "finos", ID, patch("status", "ARCHIVED"));
+        store.patchVersionMetadata(StampedFamily.ARCHITECTURE, null, "finos", new NumericResourceId(2), "2.0.0",
+                patch("status", "ARCHIVED"));
+
+        assertThat(store.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, "finos"), is(java.util.Set.of("1")));
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", ID), is(java.util.Set.of("1.0.0")));
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", new NumericResourceId(2)),
+                is(java.util.Set.of("2.0.0")));
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", new GitHubResourceId("api", null, null)),
+                is(java.util.Set.of()));
+    }
 }

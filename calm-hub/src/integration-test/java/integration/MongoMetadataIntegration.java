@@ -50,7 +50,7 @@ public class MongoMetadataIntegration {
                 .body("calm.archivedVia", is("document"))
                 .body("calm.archivedBy", is(NO_AUTH_PRINCIPAL))
                 .body("calm.createdBy", is(NO_AUTH_PRINCIPAL));
-        given().when().get(base + "/versions?detail=true").then().statusCode(200)
+        given().when().get(base + "/versions?detail=true&includeArchived=true").then().statusCode(200)
                 .body("values[0].updateDateTime", is(updatedBefore));
 
         given().contentType(MERGE_PATCH).body("{\"status\":null}")

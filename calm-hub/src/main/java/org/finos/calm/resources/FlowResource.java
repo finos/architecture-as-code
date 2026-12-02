@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.FlowIdParam;
 import org.finos.calm.services.ResourceIdResolver;
@@ -83,14 +84,17 @@ public class FlowResource {
     @Operation(
             summary = "Retrieve flows in a given namespace",
             description = "Flows stored in a given namespace"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getFlowsForNamespace(
-            @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.FLOW,
-                    store.getFlowsForNamespace(namespace)))).build();
+                    ArchivedItems.visible(store.getFlowsForNamespace(namespace), NamespaceResourceSummary::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.FLOW, null, namespace))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving flows", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -157,12 +161,14 @@ public class FlowResource {
     @Operation(
             summary = "Retrieve a list of versions for a given flow",
             description = "Flow versions are not opinionated, outside of the first version created"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getFlowVersions(
             @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam FlowIdParam flowIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = flowIdParam.toResourceId(resourceIdResolver);
         int flowId = resourceIdResolver.numericForWrite(resourceId);
@@ -172,7 +178,9 @@ public class FlowResource {
                 .build();
 
         try {
-            return Response.ok(WriteStampResponses.versions(store.getFlowVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    store.getFlowVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.FLOW, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.FLOW, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting versions of flow", flow, e);
@@ -229,7 +237,7 @@ public class FlowResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam FlowIdParam flowIdParam
     ) {
-        Response exists = getFlowVersions(namespace, flowIdParam, false);
+        Response exists = getFlowVersions(namespace, flowIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -248,7 +256,7 @@ public class FlowResource {
             @Valid @BeanParam FlowIdParam flowIdParam,
             String body
     ) {
-        Response exists = getFlowVersions(namespace, flowIdParam, false);
+        Response exists = getFlowVersions(namespace, flowIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.finos.calm.resources.params.IdParam;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.WriteStamps;
 
 import io.quarkus.security.PermissionsAllowed;
@@ -85,7 +86,8 @@ public class ConventionResource {
     @GET
     @Path("{namespace}/conventions/{conventionType}")
     @Produces(MediaType.APPLICATION_JSON)
-    @Operation(summary = "List the conventions of one type in a namespace")
+    @Operation(summary = "List the conventions of one type in a namespace"
+                    + ArchivedItems.DESCRIPTION)
     @APIResponses({
             @APIResponse(responseCode = "200", description = "Conventions returned"),
             @APIResponse(responseCode = "400", description = "Unknown convention type"),
@@ -94,13 +96,17 @@ public class ConventionResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getConventionsForNamespace(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("conventionType") String conventionType) {
+            @PathParam("conventionType") String conventionType,
+            @QueryParam("includeArchived") boolean includeArchived) {
         Optional<ConventionType> type = ConventionType.fromName(conventionType);
         if (type.isEmpty()) {
             return CalmResourceErrorResponses.unknownConventionTypeResponse();
         }
         try {
-            return Response.ok(new ValueWrapper<>(conventionService.getConventionsForNamespace(namespace, type.get()))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visible(
+                    conventionService.getConventionsForNamespace(namespace, type.get()),
+                    NamespaceResourceSummary::getId, includeArchived, () -> resourceMetadata.archivedDocumentIds(
+                            StampedFamily.CONVENTION, type.get().getName(), namespace)))).build();
         } catch (NamespaceNotFoundException e) {
             LOG.error("Invalid namespace [{}] when listing conventions", STRICT_SANITIZATION_POLICY.sanitize(namespace), e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -141,7 +147,8 @@ public class ConventionResource {
     @GET
     @Path("{namespace}/conventions/{conventionType}/{id}/versions")
     @Produces(MediaType.APPLICATION_JSON)
-    @Operation(summary = "List the versions of a convention")
+    @Operation(summary = "List the versions of a convention"
+                    + ArchivedItems.DESCRIPTION)
     @APIResponses({
             @APIResponse(responseCode = "200", description = "Versions returned"),
             @APIResponse(responseCode = "400", description = "Unknown convention type"),
@@ -152,7 +159,8 @@ public class ConventionResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @PathParam("conventionType") String conventionType,
             @Valid @BeanParam IdParam idParam,
-            @QueryParam("detail") boolean detail) {
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = idParam.toResourceId(resourceIdResolver);
         Optional<ConventionType> type = ConventionType.fromName(conventionType);
         if (type.isEmpty()) {
@@ -160,7 +168,9 @@ public class ConventionResource {
         }
         try {
             return Response.ok(WriteStampResponses.versions(
-                    conventionService.getConventionVersions(namespace, type.get(), resourceId), detail,
+                    ArchivedItems.visibleVersions(conventionService.getConventionVersions(namespace, type.get(), resourceId),
+                            includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.CONVENTION,
+                                    type.get().getName(), namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.CONVENTION, type.get().getName(), namespace, resourceId)))
                     .build();
         } catch (NamespaceNotFoundException e) {
@@ -241,7 +251,7 @@ public class ConventionResource {
             @PathParam("conventionType") String conventionType,
             @Valid @BeanParam IdParam idParam
     ) {
-        Response exists = getConventionVersions(namespace, conventionType, idParam, false);
+        Response exists = getConventionVersions(namespace, conventionType, idParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -262,7 +272,7 @@ public class ConventionResource {
             @Valid @BeanParam IdParam idParam,
             String body
     ) {
-        Response exists = getConventionVersions(namespace, conventionType, idParam, false);
+        Response exists = getConventionVersions(namespace, conventionType, idParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

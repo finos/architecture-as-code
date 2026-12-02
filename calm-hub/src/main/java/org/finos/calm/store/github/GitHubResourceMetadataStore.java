@@ -10,6 +10,8 @@ import org.finos.calm.domain.metadata.MetadataState;
 import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.util.StampedFamily;
 
+import java.util.Set;
+
 /**
  * GitHub mode is read-only and has no place to keep metadata, so every item is active with no user data. To remove
  * content, remove it from the repository.
@@ -29,6 +31,16 @@ public class GitHubResourceMetadataStore implements ResourceMetadataStore {
     public ItemMetadata getVersionMetadata(StampedFamily family, String subtype, String namespace, ResourceId id,
                                            String version) {
         return ACTIVE;
+    }
+
+    @Override
+    public Set<String> archivedDocumentIds(StampedFamily family, String subtype, String namespace) {
+        return Set.of();
+    }
+
+    @Override
+    public Set<String> hiddenVersions(StampedFamily family, String subtype, String namespace, ResourceId id) {
+        return Set.of();
     }
 
     @Override

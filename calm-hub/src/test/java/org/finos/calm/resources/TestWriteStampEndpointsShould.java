@@ -8,6 +8,12 @@ import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.conventions.ConventionType;
+import org.finos.calm.domain.adr.NamespaceAdrSummary;
+import org.finos.calm.domain.controls.ControlConfigDetail;
+import org.finos.calm.domain.controls.ControlDetail;
+import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.domain.exception.AdrRevisionNotFoundException;
 import org.finos.calm.domain.exception.ArchitectureVersionNotFoundException;
 import org.finos.calm.domain.exception.ControlConfigurationVersionNotFoundException;
@@ -31,6 +37,7 @@ import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
 import org.finos.calm.store.FlowStore;
 import org.finos.calm.store.InterfaceStore;
+import org.finos.calm.store.ResourceMappingStore;
 import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.StandardStore;
@@ -44,11 +51,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anEmptyMap;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
@@ -76,6 +86,9 @@ class TestWriteStampEndpointsShould {
     WriteStampStore writeStamps;
     @InjectMock
     ResourceMetadataStore resourceMetadata;
+    // A list route reads it to add custom ids: without a mock each request waits for MongoDB.
+    @InjectMock
+    ResourceMappingStore mockResourceMappingStore;
     @InjectMock
     ArchitectureStore architectureStore;
     @InjectMock
@@ -129,6 +142,14 @@ class TestWriteStampEndpointsShould {
 
         String listPath() {
             return base + "/" + versions;
+        }
+
+        /** The path that lists the documents of the family. */
+        String documentListPath() {
+            return switch (this) {
+                case CONTROL_REQUIREMENT -> "/api/calm/domains/security/controls";
+                default -> base.substring(0, base.lastIndexOf('/'));
+            };
         }
 
         String versionPath() {
@@ -222,6 +243,97 @@ class TestWriteStampEndpointsShould {
         assertThat(version.statusCode(), is(not(200)));
         assertThat(metadata.statusCode(), is(version.statusCode()));
         assertThat(metadata.asString(), is(version.asString()));
+    }
+
+    /** Two documents, 7 and 8, as the store of the family lists them. */
+    private void stubList(Family family) throws Exception {
+        stubFound(family);
+        switch (family) {
+            case ARCHITECTURE -> when(architectureStore.getArchitecturesForNamespace(anyString(), any()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case PATTERN -> when(patternStore.getPatternsForNamespace(anyString(), any()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case FLOW -> when(flowStore.getFlowsForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case STANDARD -> when(standardStore.getStandardsForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case INTERFACE -> when(interfaceStore.getInterfacesForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceInterfaceSummary("a", "d", 7), new NamespaceInterfaceSummary("b", "d", 8)));
+            case TIMELINE -> when(timelineStore.getTimelinesForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceTimelineSummary("a", "d", 7), new NamespaceTimelineSummary("b", "d", 8)));
+            case ADR -> when(adrStore.getAdrsForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceAdrSummary("a", "accepted", 7), new NamespaceAdrSummary("b", "accepted", 8)));
+            case DOCUMENT -> when(documentService.getDocumentsForNamespace(anyString(), anyString()))
+                    .thenReturn(List.of(7, 8));
+            case CONVENTION -> when(conventionService.getConventionsForNamespace(anyString(), any()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case CONTROL_REQUIREMENT -> when(controlStore.getControlsForDomain(anyString()))
+                    .thenReturn(List.of(new ControlDetail(7, "a", "d"), new ControlDetail(8, "b", "d")));
+            case CONTROL_CONFIGURATION -> when(controlStore.getConfigurationDetailsForControl(anyString(), any(ResourceId.class)))
+                    .thenReturn(List.of(new ControlConfigDetail(7, "a"), new ControlConfigDetail(8, "b")));
+            default -> throw new IllegalStateException(family.name());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void leave_out_the_archived_documents_of_a_list_unless_asked(Family family) throws Exception {
+        stubList(family);
+        when(resourceMetadata.archivedDocumentIds(eq(family.family), eq(family.subtype), eq(family.namespace)))
+                .thenReturn(Set.of("7"));
+
+        Response hidden = given().when().get(family.documentListPath()).then().statusCode(200).extract().response();
+        Response shown = given().when().get(family.documentListPath() + "?includeArchived=true").then().statusCode(200)
+                .extract().response();
+
+        assertThat(hidden.jsonPath().getList("values").size(), is(1));
+        assertThat(String.valueOf(shown.jsonPath().getList("values").size()), is("2"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void not_look_up_the_archived_documents_when_they_are_asked_for(Family family) throws Exception {
+        stubList(family);
+
+        given().when().get(family.documentListPath() + "?includeArchived=true").then().statusCode(200);
+
+        verify(resourceMetadata, never()).archivedDocumentIds(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void leave_out_the_archived_versions_of_a_list_unless_asked(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.hiddenVersions(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class))).thenReturn(Set.of(family.version));
+
+        given().when().get(family.listPath()).then().statusCode(200).body("values", empty());
+        // An ADR revision is a number, the version of every other type is text.
+        given().when().get(family.listPath() + "?includeArchived=true").then().statusCode(200)
+                .body("values", hasSize(1))
+                .body("values[0].toString()", is(family.version));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void keep_the_metadata_of_a_document_reachable_when_all_its_versions_are_archived(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.hiddenVersions(any(), any(), any(), any(ResourceId.class))).thenReturn(Set.of(family.version));
+        when(resourceMetadata.patchDocumentMetadata(any(), any(), any(), any(ResourceId.class), any(MetadataPatch.class)))
+                .thenReturn(true);
+
+        given().when().get(metadataPath(family)).then().statusCode(200);
+        patchWith("{\"status\":null}").when().patch(metadataPath(family)).then().statusCode(200);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void not_look_up_the_hidden_versions_when_archived_items_are_asked_for(Family family) throws Exception {
+        stubFound(family);
+
+        given().when().get(family.listPath() + "?includeArchived=true").then().statusCode(200);
+
+        verify(resourceMetadata, never()).hiddenVersions(any(), any(), any(), any());
     }
 
     private static String metadataPath(Family family) {

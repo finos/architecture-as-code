@@ -9,6 +9,7 @@ import org.finos.calm.domain.ResourceMapping;
 import org.finos.calm.domain.ResourceType;
 import org.finos.calm.domain.exception.MappingNotFoundException;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,8 @@ import static org.mockito.Mockito.when;
 class TestMappingControllerUnversionedGetShould {
 
     @InjectMock ResourceMappingStore mockMappingStore;
+    @InjectMock
+    ResourceMetadataStore mockResourceMetadata;
     @InjectMock ArchitectureStore mockArchitectureStore;
 
     private final NumericResourceId id = new NumericResourceId(7);

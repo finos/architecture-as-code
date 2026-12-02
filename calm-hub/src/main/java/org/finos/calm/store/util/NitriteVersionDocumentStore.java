@@ -18,10 +18,12 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -880,6 +882,23 @@ public class NitriteVersionDocumentStore {
             return converted;
         }
         return value;
+    }
+
+    /** @return the ids of the documents of a namespace that are archived themselves */
+    public Set<Integer> archivedHeaderIds(String namespace) {
+        lock.readLock().lock();
+        try {
+            Set<Integer> ids = new HashSet<>();
+            for (Document header : headerCollection.find(namespaceFilter(namespace))) {
+                Integer id = header.get(idField, Integer.class);
+                if (id != null && stateOf(header).status() == ArchiveStatus.ARCHIVED) {
+                    ids.add(id);
+                }
+            }
+            return ids;
+        } finally {
+            lock.readLock().unlock();
+        }
     }
 
     private Filter headerFilter(String namespace, int resourceId) {
