@@ -890,7 +890,7 @@ public class MongoMcpIntegration {
                 "Archived through the REST route", ARCHITECTURE_JSON);
         Matcher matcher = ID_PATTERN.matcher(text(created));
         assertThat("Response should contain architecture ID", matcher.find());
-        int id = Integer.parseInt(matcher.group(1));
+        String id = matcher.group(1);
 
         io.restassured.RestAssured.given()
                 .contentType("application/merge-patch+json").body("{\"status\":\"ARCHIVED\"}")
@@ -899,10 +899,10 @@ public class MongoMcpIntegration {
 
         assertThat(text(architectureTools.listArchitectures("finos", null)), not(containsString("MCP Archived Arch")));
         assertThat(text(architectureTools.listArchitectures("finos", true)), containsString("MCP Archived Arch"));
-        assertThat(text(architectureTools.listArchitectureVersions("finos", String.valueOf(id), null, null, null)),
+        assertThat(text(architectureTools.listArchitectureVersions("finos", id, null, null, null)),
                 not(containsString("1.0.0")));
-        assertThat(text(architectureTools.listArchitectureVersions("finos", String.valueOf(id), null, null, true)),
+        assertThat(text(architectureTools.listArchitectureVersions("finos", id, null, null, true)),
                 containsString("1.0.0"));
-        assertThat(text(architectureTools.getArchitecture("finos", id, "1.0.0")), containsString("mcp-test-architecture"));
+        assertThat(text(architectureTools.getArchitecture("finos", id, null, null, "1.0.0")), containsString("mcp-test-architecture"));
     }
 }
