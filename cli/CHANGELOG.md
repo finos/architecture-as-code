@@ -5,6 +5,15 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.74.4](https://github.com/finos/architecture-as-code/compare/cli-v1.74.3...cli-v1.74.4) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* forward --schema-directory to document loader in calm validate ([#3931](https://github.com/finos/architecture-as-code/issues/3931)) ([0b3c1ed](https://github.com/finos/architecture-as-code/commit/0b3c1edeee00c6ca20274952f60884d8e28c5b67)), closes [#3930](https://github.com/finos/architecture-as-code/issues/3930)
+* include timeline rules and ignore warnings in JUnit output ([#3925](https://github.com/finos/architecture-as-code/issues/3925)) ([31a10b1](https://github.com/finos/architecture-as-code/commit/31a10b17bf07de8868d46994c5116311e2eabb77)), closes [#3924](https://github.com/finos/architecture-as-code/issues/3924)
+* render click links when link-map is set without link-prefix ([#3923](https://github.com/finos/architecture-as-code/issues/3923)) ([7e22993](https://github.com/finos/architecture-as-code/commit/7e22993357cbb9c0ea923da71c08f277eb1b5b05)), closes [#3922](https://github.com/finos/architecture-as-code/issues/3922)
+* report a pattern item whose obligation changed ([#3788](https://github.com/finos/architecture-as-code/issues/3788)) ([44fce40](https://github.com/finos/architecture-as-code/commit/44fce40c52ba4025d254953a413d1bede88a744c)), closes [#3111](https://github.com/finos/architecture-as-code/issues/3111)
+
 ## [1.74.3](https://github.com/finos/architecture-as-code/compare/cli-v1.74.2...cli-v1.74.3) (2026-11-30)
 
 ### 🐛 Bug Fixes
