@@ -198,6 +198,16 @@ export function useSvgZoomPan() {
         [clampTransform]
     );
 
+    // Pointer capture does not stop the mousedown that follows from starting a text selection, so a pan
+    // would select the labels it passes over. Cancel only that mousedown: it still reaches the document,
+    // where menus listen for it to close. The cancel also stops the focus change, so blur as the press would.
+    const onMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+        if (!panOrigin.current) return;
+        e.preventDefault();
+        const active = document.activeElement;
+        if (active instanceof HTMLElement || active instanceof SVGElement) active.blur();
+    }, []);
+
     const endPan = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
         if (!panOrigin.current) return;
         panOrigin.current = null;
@@ -310,6 +320,7 @@ export function useSvgZoomPan() {
         viewport,
         panHandlers: {
             onPointerDown,
+            onMouseDown,
             onPointerMove,
             onPointerUp: endPan,
             onPointerCancel: endPan,
