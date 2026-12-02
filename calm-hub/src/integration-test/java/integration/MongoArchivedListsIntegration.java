@@ -25,14 +25,14 @@ public class MongoArchivedListsIntegration {
     void leave_out_an_archived_document_unless_asked_and_keep_it_readable_by_its_id() {
         String namespace = "archived-lists-a";
         String base = "/api/calm/namespaces/" + namespace + "/architectures";
-        int kept = createArchitecture(namespace, "Kept");
-        int archived = createArchitecture(namespace, "Archived");
+        String kept = createArchitecture(namespace, "Kept");
+        String archived = createArchitecture(namespace, "Archived");
         archive(base + "/" + archived + "/metadata");
 
         given().when().get(base).then().statusCode(200)
-                .body("values.id", contains(String.valueOf(kept)));
+                .body("values.id", contains(kept));
         given().when().get(base + "?includeArchived=true").then().statusCode(200)
-                .body("values.id", contains(String.valueOf(kept), String.valueOf(archived)));
+                .body("values.id", contains(kept, archived));
         given().when().get(base + "/" + archived + "/versions/1.0.0").then().statusCode(200);
         given().when().get(base + "/" + archived + "/metadata").then().statusCode(200).body("status", is("ARCHIVED"));
     }
@@ -41,24 +41,24 @@ public class MongoArchivedListsIntegration {
     void fill_each_page_with_visible_documents_when_one_in_the_middle_is_archived() {
         String namespace = "archived-lists-b";
         String base = "/api/calm/namespaces/" + namespace + "/architectures";
-        int first = createArchitecture(namespace, "One");
-        int second = createArchitecture(namespace, "Two");
-        int third = createArchitecture(namespace, "Three");
+        String first = createArchitecture(namespace, "One");
+        String second = createArchitecture(namespace, "Two");
+        String third = createArchitecture(namespace, "Three");
         archive(base + "/" + second + "/metadata");
 
         given().when().get(base + "?limit=2&offset=0").then().statusCode(200)
-                .body("values.id", contains(String.valueOf(first), String.valueOf(third)));
+                .body("values.id", contains(first, third));
         given().when().get(base + "?limit=1&offset=1").then().statusCode(200)
-                .body("values.id", contains(String.valueOf(third)));
+                .body("values.id", contains(third));
         given().when().get(base + "?limit=2&offset=0&includeArchived=true").then().statusCode(200)
-                .body("values.id", contains(String.valueOf(first), String.valueOf(second)));
+                .body("values.id", contains(first, second));
     }
 
     @Test
     void leave_out_an_archived_version_and_all_the_versions_of_an_archived_document_unless_asked() {
         String namespace = "archived-lists-c";
         String base = "/api/calm/namespaces/" + namespace + "/architectures";
-        int id = createArchitecture(namespace, "Versions");
+        String id = createArchitecture(namespace, "Versions");
         String versions = base + "/" + id + "/versions";
         given().body(versionRequest()).header("Content-Type", "application/json")
                 .when().post(versions + "/2.0.0").then().statusCode(201);
@@ -79,14 +79,14 @@ public class MongoArchivedListsIntegration {
     void show_the_document_again_after_it_is_unarchived() {
         String namespace = "archived-lists-d";
         String base = "/api/calm/namespaces/" + namespace + "/architectures";
-        int id = createArchitecture(namespace, "Back");
+        String id = createArchitecture(namespace, "Back");
         archive(base + "/" + id + "/metadata");
         given().when().get(base).then().statusCode(200).body("values.id", is(empty()));
 
         given().contentType(MERGE_PATCH).body("{\"status\":null}")
                 .when().patch(base + "/" + id + "/metadata").then().statusCode(200);
 
-        given().when().get(base).then().statusCode(200).body("values.id", contains(String.valueOf(id)));
+        given().when().get(base).then().statusCode(200).body("values.id", contains(id));
     }
 
     private static void archive(String metadataPath) {
@@ -104,7 +104,7 @@ public class MongoArchivedListsIntegration {
                 """;
     }
 
-    private static int createArchitecture(String namespace, String name) {
+    private static String createArchitecture(String namespace, String name) {
         NitriteSetup.namespaceSetup(namespace, "Archived lists integration test");
         String location = given()
                 .body("""
@@ -120,6 +120,6 @@ public class MongoArchivedListsIntegration {
                 .extract().header("Location");
         Matcher idInLocation = Pattern.compile("/architectures/(\\d{1,9})").matcher(location);
         assertThat(idInLocation.find(), is(true));
-        return Integer.parseInt(idInLocation.group(1));
+        return idInLocation.group(1);
     }
 }
