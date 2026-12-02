@@ -1,25 +1,19 @@
 import axios, { Axios } from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { DirectUrlDocumentLoader } from './direct-url-document-loader';
 import { DocumentLoadError } from './document-loader';
 import type { Logger } from '../logger';
+import { useMswServer } from '../test/mocks/msw-server';
 
 const ax = axios.create({});
-const mock = new AxiosMockAdapter(ax);
+const { server, requests } = useMswServer();
 
-mock.onGet('https://calm.finos.org/calm/schemas/2025-03/meta/core.json').reply(200, {
-    '$id': 'https://calm.finos.org/calm/schemas/2025-03/meta/core.json',
-    'value': 'test'
-});
-mock.onGet('/calm/schemas/2025-03/meta/core.json').reply(200, {
-    '$id': 'https://calm.finos.org/calm/schemas/2025-03/meta/core.json',
-    'value': 'test'
-});
+const coreUrl = 'https://calm.finos.org/calm/schemas/2025-03/meta/core.json';
 
 describe('direct-url-document-loader', () => {
     let directUrlDocumentLoader: DirectUrlDocumentLoader;
     beforeEach(() => {
-        mock.resetHistory();
+        server.use(http.get(coreUrl, () => HttpResponse.json({ '$id': coreUrl, 'value': 'test' })));
         directUrlDocumentLoader = new DirectUrlDocumentLoader(false, ax);
     });
 
@@ -34,14 +28,12 @@ describe('direct-url-document-loader', () => {
             '$id': 'https://calm.finos.org/calm/schemas/2025-03/meta/core.json',
             'value': 'test'
         });
-        // Assert the mock was called with the correct URL
-        const lastRequest = mock.history.get[mock.history.get.length - 1];
-        expect(lastRequest.url).toBe('/calm/schemas/2025-03/meta/core.json');
-        expect(lastRequest.baseURL).toBe('https://calm.finos.org');
+        expect(requests.map(r => r.url)).toEqual([url]);
     });
 
     it('throws an error when the document is not found', async () => {
         const url = 'https://calm.finos.org/calm/schemas/2025-03/meta/nonexistent.json';
+        server.use(http.get(url, () => new HttpResponse(null, { status: 404 })));
 
         await expect(directUrlDocumentLoader.loadMissingDocument(url, 'schema')).rejects.toThrow();
     });
@@ -154,7 +146,7 @@ describe('direct-url-document-loader', () => {
     it('allows loading from configured allowlisted host', async () => {
         const allowlistedHost = 'schemas.example.com';
         const url = `https://${allowlistedHost}/core.json`;
-        mock.onGet('/core.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost]);
 
         const document = await allowlistedLoader.loadMissingDocument(url, 'schema');
@@ -164,7 +156,7 @@ describe('direct-url-document-loader', () => {
 
     it('normalizes hostnames in allowlist checks', async () => {
         const url = 'https://SCHEMAS.EXAMPLE.COM/upper.json';
-        mock.onGet('/upper.json').reply(200, { '$id': url });
+        server.use(http.get('https://schemas.example.com/upper.json', () => HttpResponse.json({ '$id': url })));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, ['schemas.example.com']);
 
         const document = await allowlistedLoader.loadMissingDocument(url, 'schema');
@@ -181,16 +173,16 @@ describe('direct-url-document-loader', () => {
                 'X-Trace-Id': 'trace-123'
             })
         };
-        mock.onGet('/protected.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost], directUrlAuthPlugin, [allowlistedHost]);
 
         const document = await allowlistedLoader.loadMissingDocument(url, 'schema');
 
         expect(document).toEqual({ '$id': url, 'title': 'schema' });
         expect(directUrlAuthPlugin.getAuthHeaders).toHaveBeenCalledWith(url, undefined);
-        const lastRequest = mock.history.get[mock.history.get.length - 1];
-        expect(lastRequest.headers?.Authorization).toBe('Bearer test-token');
-        expect(lastRequest.headers?.['X-Trace-Id']).toBe('trace-123');
+        const lastRequest = requests[requests.length - 1];
+        expect(lastRequest.headers.get('Authorization')).toBe('Bearer test-token');
+        expect(lastRequest.headers.get('X-Trace-Id')).toBe('trace-123');
     });
 
     it('does not call the auth plugin for an allowlisted but unsupported repository', async () => {
@@ -200,7 +192,7 @@ describe('direct-url-document-loader', () => {
         const directUrlAuthPlugin = {
             getAuthHeaders: vi.fn().mockResolvedValue({ 'Authorization': 'Bearer test-token' })
         };
-        mock.onGet('/public.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
         const loader = new DirectUrlDocumentLoader(
             false,
             ax,
@@ -211,7 +203,7 @@ describe('direct-url-document-loader', () => {
 
         await expect(loader.loadMissingDocument(url, 'schema')).resolves.toEqual({ '$id': url, 'title': 'schema' });
         expect(directUrlAuthPlugin.getAuthHeaders).not.toHaveBeenCalled();
-        expect(mock.history.get[mock.history.get.length - 1].headers?.Authorization).toBeUndefined();
+        expect(requests[requests.length - 1].headers.get('Authorization')).toBeNull();
     });
 
     it('allows and authenticates a supported repository that is absent from allowedRemoteHosts', async () => {
@@ -220,12 +212,12 @@ describe('direct-url-document-loader', () => {
         const directUrlAuthPlugin = {
             getAuthHeaders: vi.fn().mockResolvedValue({ 'Authorization': 'Bearer test-token' })
         };
-        mock.onGet('/supported.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
         const loader = new DirectUrlDocumentLoader(false, ax, ['calm.finos.org'], directUrlAuthPlugin, [supportedRepo]);
 
         await expect(loader.loadMissingDocument(url, 'schema')).resolves.toEqual({ '$id': url, 'title': 'schema' });
         expect(directUrlAuthPlugin.getAuthHeaders).toHaveBeenCalledWith(url, undefined);
-        expect(mock.history.get[mock.history.get.length - 1].headers?.Authorization).toBe('Bearer test-token');
+        expect(requests[requests.length - 1].headers.get('Authorization')).toBe('Bearer test-token');
     });
 
     it('preserves the default allowlist when supported repositories are configured', async () => {
@@ -249,7 +241,7 @@ describe('direct-url-document-loader', () => {
     it('normalizes and deduplicates supported repositories in the allowlist', async () => {
         const url = 'https://SCHEMAS.EXAMPLE.COM/normalized-supported.json';
         const directUrlAuthPlugin = { getAuthHeaders: vi.fn().mockResolvedValue({}) };
-        mock.onGet('/normalized-supported.json').reply(200, { '$id': url });
+        server.use(http.get('https://schemas.example.com/normalized-supported.json', () => HttpResponse.json({ '$id': url })));
         const loader = new DirectUrlDocumentLoader(
             false,
             ax,
@@ -273,14 +265,14 @@ describe('direct-url-document-loader', () => {
                 'Authorization': 'Bearer test-token',
             }),
         };
-        mock.onGet('/tls-protected.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
+        const getSpy = vi.spyOn(ax, 'get');
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost], directUrlAuthPlugin);
 
         const document = await allowlistedLoader.loadMissingDocument(url, 'schema');
 
         expect(document).toEqual({ '$id': url, 'title': 'schema' });
-        const lastRequest = mock.history.get[mock.history.get.length - 1];
-        expect(lastRequest.httpsAgent).toBeUndefined();
+        expect(getSpy.mock.calls[0][1]?.httpsAgent).toBeUndefined();
         expect(directUrlAuthPlugin.getAuthHeaders).toHaveBeenCalledWith(url, undefined);
     });
 
@@ -304,7 +296,7 @@ describe('direct-url-document-loader', () => {
                 'X-Trace-Id': 'trace-123'
             })
         };
-        mock.onGet('/debug-protected.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
 
         const debugLoader = new DirectUrlDocumentLoader(true, ax, [allowlistedHost], directUrlAuthPlugin);
         await debugLoader.loadMissingDocument(url, 'schema');
@@ -351,7 +343,7 @@ describe('direct-url-document-loader', () => {
                 'X-Amz-Security-Token': 'aws-session-token'
             })
         };
-        mock.onGet('/custom-auth-headers.json').reply(200, { '$id': url, 'title': 'schema' });
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url, 'title': 'schema' })));
 
         const debugLoader = new DirectUrlDocumentLoader(true, ax, [allowlistedHost], directUrlAuthPlugin);
         await debugLoader.loadMissingDocument(url, 'schema');
@@ -392,7 +384,7 @@ describe('direct-url-document-loader', () => {
             .toBe(`Direct URL authentication failed for ${url}. Check direct URL auth configuration and remote credentials.`);
         expect((thrown as Error).message).not.toContain('super-secret-token');
         expect((thrown as DocumentLoadError).cause).toBe(authError);
-        expect(mock.history.get).toHaveLength(0);
+        expect(requests).toHaveLength(0);
     });
 
     it('sanitizes TLS certificate errors from a direct URL auth plugin', async () => {
@@ -421,13 +413,13 @@ describe('direct-url-document-loader', () => {
         expect((thrown as DocumentLoadError).cause?.message).not.toContain(certificateDetails);
         expect((thrown as DocumentLoadError).cause?.message).not.toContain('internal.example.com');
         expect((thrown as DocumentLoadError).cause?.message).not.toContain('10.0.0.1');
-        expect(mock.history.get).toHaveLength(0);
+        expect(requests).toHaveLength(0);
     });
 
     it('surfaces explicit auth errors for HTTP 401 responses', async () => {
         const allowlistedHost = 'schemas.example.com';
         const url = `https://${allowlistedHost}/protected-401.json`;
-        mock.onGet('/protected-401.json').reply(401, { message: 'unauthorized' });
+        server.use(http.get(url, () => HttpResponse.json({ message: 'unauthorized' }, { status: 401 })));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost]);
 
         const promise = allowlistedLoader.loadMissingDocument(url, 'schema');
@@ -440,7 +432,7 @@ describe('direct-url-document-loader', () => {
     it('surfaces explicit auth errors for HTTP 403 responses', async () => {
         const allowlistedHost = 'schemas.example.com';
         const url = `https://${allowlistedHost}/protected-403.json`;
-        mock.onGet('/protected-403.json').reply(403, { message: 'forbidden' });
+        server.use(http.get(url, () => HttpResponse.json({ message: 'forbidden' }, { status: 403 })));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost]);
 
         const promise = allowlistedLoader.loadMissingDocument(url, 'schema');
@@ -453,7 +445,7 @@ describe('direct-url-document-loader', () => {
     it('keeps 404 responses on the generic direct URL failure path', async () => {
         const allowlistedHost = 'schemas.example.com';
         const url = `https://${allowlistedHost}/missing.json`;
-        mock.onGet('/missing.json').reply(404, { message: 'not found' });
+        server.use(http.get(url, () => HttpResponse.json({ message: 'not found' }, { status: 404 })));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost]);
 
         const promise = allowlistedLoader.loadMissingDocument(url, 'schema');
@@ -466,7 +458,7 @@ describe('direct-url-document-loader', () => {
     it('keeps network failures on the generic direct URL failure path', async () => {
         const allowlistedHost = 'schemas.example.com';
         const url = `https://${allowlistedHost}/network-error.json`;
-        mock.onGet('/network-error.json').networkError();
+        server.use(http.get(url, () => HttpResponse.error()));
         const allowlistedLoader = new DirectUrlDocumentLoader(false, ax, [allowlistedHost]);
 
         const promise = allowlistedLoader.loadMissingDocument(url, 'schema');
@@ -516,21 +508,21 @@ describe('direct-url-document-loader', () => {
     });
 
     it('throws when response is a string instead of an object', async () => {
-        mock.onGet('/string-response.json').reply(200, 'just a string');
+        server.use(http.get('https://calm.finos.org/string-response.json', () => HttpResponse.text('just a string')));
         const promise = directUrlDocumentLoader.loadMissingDocument('https://calm.finos.org/string-response.json', 'schema');
         await expect(promise).rejects.toBeInstanceOf(DocumentLoadError);
         await expect(promise).rejects.toThrow('Expected a JSON object');
     });
 
     it('throws when response is null', async () => {
-        mock.onGet('/null-response.json').reply(200, null);
+        server.use(http.get('https://calm.finos.org/null-response.json', () => HttpResponse.json(null)));
         const promise = directUrlDocumentLoader.loadMissingDocument('https://calm.finos.org/null-response.json', 'schema');
         await expect(promise).rejects.toBeInstanceOf(DocumentLoadError);
         await expect(promise).rejects.toThrow('Expected a JSON object');
     });
 
     it('throws when response is an array', async () => {
-        mock.onGet('/array-response.json').reply(200, [{ '$id': 'foo' }]);
+        server.use(http.get('https://calm.finos.org/array-response.json', () => HttpResponse.json([{ '$id': 'foo' }])));
         const promise = directUrlDocumentLoader.loadMissingDocument('https://calm.finos.org/array-response.json', 'schema');
         await expect(promise).rejects.toBeInstanceOf(DocumentLoadError);
         await expect(promise).rejects.toThrow('Expected a JSON object');
@@ -552,7 +544,7 @@ describe('direct-url-document-loader', () => {
         const promise = directUrlDocumentLoader.loadMissingDocument(url, 'schema');
         await expect(promise).rejects.toThrow('directory traversal');
         await expect(promise).rejects.toMatchObject({ recoverable: false });
-        expect(mock.history.get).toHaveLength(0);
+        expect(requests).toHaveLength(0);
     });
 
     it('does not call the direct URL auth plugin for unsafe URLs', async () => {
