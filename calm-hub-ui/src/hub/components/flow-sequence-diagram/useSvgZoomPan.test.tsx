@@ -136,6 +136,41 @@ describe('useSvgZoomPan', () => {
         expect(pos()).toEqual({ x: 60, y: -25 });
     });
 
+    it('stops a drag-pan from selecting text, and leaves selection alone when no pan starts', () => {
+        render(<Harness />);
+        const outside = vi.fn();
+        document.addEventListener('mousedown', outside);
+        // fireEvent returns false when a handler cancelled the event's default action. A cancelled pointerdown
+        // would stop the mousedown that menus listen for on the document.
+        expect(fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 })).toBe(true);
+        expect(fireEvent.mouseDown(pane(), { button: 0 })).toBe(false);
+        expect(outside).toHaveBeenCalledTimes(1);
+        document.removeEventListener('mousedown', outside);
+        fireEvent.pointerUp(pane(), { pointerId: 1 });
+
+        fireEvent.pointerDown(pane(), { button: 2, pointerId: 1, clientX: 200, clientY: 200 });
+        expect(fireEvent.mouseDown(pane(), { button: 2 })).toBe(true);
+        fireEvent.pointerUp(pane(), { pointerId: 1 });
+
+        fireEvent.click(screen.getByText('lock'));
+        fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 });
+        expect(fireEvent.mouseDown(pane(), { button: 0 })).toBe(true);
+    });
+
+    it('moves focus off the element that had it when a pan starts, as a press on the canvas does', () => {
+        render(
+            <>
+                <input aria-label="search" />
+                <Harness />
+            </>
+        );
+        const search = screen.getByLabelText('search');
+        search.focus();
+        fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 });
+        fireEvent.mouseDown(pane(), { button: 0 });
+        expect(document.activeElement).not.toBe(search);
+    });
+
     it('ignores non-primary buttons so context menus still work', () => {
         render(<Harness />);
         fireEvent.pointerDown(pane(), { button: 2, pointerId: 1, clientX: 200, clientY: 200 });
