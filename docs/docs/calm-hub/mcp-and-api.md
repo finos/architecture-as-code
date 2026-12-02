@@ -156,7 +156,8 @@ Archive rules:
 
 - Archiving records who did it and when. Archiving an item that is already archived keeps the first date and user. Unarchiving removes both.
 - A document and each of its versions are archived on their own. Archiving a document does not write to its versions. A version is archived if it or its document is archived, and its `calm.archivedDateTime` and `calm.archivedBy` are the earlier of the two. `calm.archivedVia` (`document` or `version`) says which one. The `status` of a version is its own value.
-- An archived item can still be read by its id. A `PATCH` does not change `updateDateTime` or `updatedBy`, and it is recorded in the audit log. The `versionCount` of a document stays the total of its versions.
+- An archived item can still be read by its id. A `PATCH` does not change `updateDateTime` or `updatedBy`, and it is recorded in the audit log.
+- Lists leave out archived items unless you add `?includeArchived=true`: the list of the documents of a type (for example `GET .../architectures`, `GET /calm/namespaces/{namespace}/{type}` and the lists of controls and configurations) and the list of the versions of a document, with or without `detail=true`. A list of versions is empty for an archived document. A document stays in its list when all its versions are archived. The `versionCount` of a document stays the total of its versions, so it can be higher than the length of its list of versions. A paged list (`limit` and `offset`) pages the documents that it shows.
 - A `PATCH` returns `405` on a read-only Hub and `501` in GitHub mode. If other patches of the same item win every attempt, it returns `409` and you can send it again.
 
 ### Snapshot Versions

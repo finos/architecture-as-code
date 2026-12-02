@@ -116,4 +116,61 @@ class TestMongoResourceMetadataStoreShould {
         assertThat(store.patchDocumentMetadata(StampedFamily.ARCHITECTURE, null, "finos", named, patch()), is(false));
         assertThat(store.patchVersionMetadata(StampedFamily.ARCHITECTURE, null, "finos", named, "1.0.0", patch()), is(false));
     }
+
+    @Test
+    void give_the_ids_of_the_archived_documents_as_text() {
+        FindIterable<Document> found = mock(DocumentFindIterable.class);
+        when(headers.find(any(Bson.class))).thenReturn(found);
+        when(found.projection(any())).thenReturn(found);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.function.Consumer<Document> consumer = invocation.getArgument(0);
+            consumer.accept(new Document("architectureId", 3));
+            consumer.accept(new Document("architectureId", 5));
+            return null;
+        }).when(found).forEach(any());
+
+        assertThat(store.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, "finos"), is(java.util.Set.of("3", "5")));
+    }
+
+    @Test
+    void hide_every_version_of_an_archived_document() {
+        FindIterable<Document> all = mock(DocumentFindIterable.class);
+        when(versions.find(any(Bson.class))).thenReturn(all);
+        when(all.projection(any())).thenReturn(all);
+        feed(all, "1.0.0", "2.0.0");
+
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", ID),
+                is(java.util.Set.of("1.0.0", "2.0.0")));
+    }
+
+    @Test
+    void hide_the_versions_that_a_default_list_leaves_out() {
+        stubFind(headers, new Document("metadata", new Document()));
+        FindIterable<Document> all = mock(DocumentFindIterable.class);
+        FindIterable<Document> visible = mock(DocumentFindIterable.class);
+        when(versions.find(any(Bson.class))).thenReturn(all).thenReturn(visible);
+        when(all.projection(any())).thenReturn(all);
+        when(visible.projection(any())).thenReturn(visible);
+        feed(all, "1.0.0", "2.0.0", "3.0.0");
+        feed(visible, "1.0.0");
+
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", ID),
+                is(java.util.Set.of("2.0.0", "3.0.0")));
+    }
+
+    @Test
+    void hide_nothing_for_an_id_that_is_not_numeric() {
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", new GitHubResourceId("api", null, null)),
+                is(java.util.Set.of()));
+    }
+
+    private static void feed(FindIterable<Document> iterable, String... versionNames) {
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.function.Consumer<Document> consumer = invocation.getArgument(0);
+            for (String version : versionNames) {
+                consumer.accept(new Document("version", version));
+            }
+            return null;
+        }).when(iterable).forEach(any());
+    }
 }

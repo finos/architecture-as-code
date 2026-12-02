@@ -159,6 +159,12 @@ CALM Hub supports pluggable storage backends via CDI Producers:
   resource's own `GET` first, like the `…/metadata` `GET`. A new versioned type needs routes for both levels
   (`…/{id}/metadata` and `…/versions/{version}/metadata`), an `AuditRequestFilter` case for a method that does not
   follow the generic path rules, and a row in `TestWriteStampEndpointsShould`
+- A list of documents or versions leaves out archived items unless `?includeArchived=true`. The resource does this
+  with `ArchivedItems` and the two reads of `ResourceMetadataStore` (`archivedDocumentIds`, `hiddenVersions`), not the
+  store, so store methods and the services that call them still return everything. A new list route of a versioned
+  type takes the `includeArchived` parameter, and a paged list uses `ArchivedItems.visiblePage`, which pages in the
+  store only while no document is archived. A document-level metadata route asks for archived items too, so that an
+  archived document can be unarchived
 - `resteasy.patchfilter.disabled=true` is required: for a `PATCH` of `application/merge-patch+json`, RESTEasy
   otherwise calls the `GET` of the same path and gives the patched result to the method, not the patch
 - REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and

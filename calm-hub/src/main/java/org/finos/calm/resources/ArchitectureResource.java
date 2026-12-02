@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.ArchitectureIdParam;
 import org.finos.calm.services.ResourceIdResolver;
@@ -113,15 +114,19 @@ public class ArchitectureResource {
             description = "Architecture stored in a given namespace. Optional limit/offset query "
                     + "parameters page the result; when omitted the full list is returned. Offset "
                     + "is only applied alongside a limit."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitecturesForNamespace(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam PaginationQueryParams page
+            @Valid @BeanParam PaginationQueryParams page,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.ARCHITECTURE,
-                    store.getArchitecturesForNamespace(namespace, page.toPageRequest())))).build();
+                    ArchivedItems.visiblePage(page.toPageRequest(), includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, namespace),
+                    NamespaceResourceSummary::getId, request -> store.getArchitecturesForNamespace(namespace, request))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architectures", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -167,12 +172,14 @@ public class ArchitectureResource {
             summary = "Retrieve a list of versions for a given architecture",
             description = "Architecture versions are not opinionated, outside of the first version created. With "
                     + "detail=true, each entry is an object with the version and who created and updated it, and when"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitectureVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam ArchitectureIdParam architectureIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
         int architectureId = resourceIdResolver.numericForWrite(resourceId);
@@ -182,7 +189,9 @@ public class ArchitectureResource {
                 .build();
 
         try {
-            return Response.ok(WriteStampResponses.versions(store.getArchitectureVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    store.getArchitectureVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.ARCHITECTURE, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting versions of architecture", architecture, e);
@@ -257,7 +266,7 @@ public class ArchitectureResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam ArchitectureIdParam architectureIdParam
     ) {
-        Response exists = getArchitectureVersions(namespace, architectureIdParam, false);
+        Response exists = getArchitectureVersions(namespace, architectureIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -276,7 +285,7 @@ public class ArchitectureResource {
             @Valid @BeanParam ArchitectureIdParam architectureIdParam,
             String body
     ) {
-        Response exists = getArchitectureVersions(namespace, architectureIdParam, false);
+        Response exists = getArchitectureVersions(namespace, architectureIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

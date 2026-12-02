@@ -342,4 +342,14 @@ class TestMongoVersionMetadataShould {
         verify(headerCollection).find(listed.capture());
         assertThat(asJson(listed.getValue()), containsString("\"metadata.status\": {\"$ne\": \"ARCHIVED\"}"));
     }
+
+    @Test
+    void give_the_ids_of_the_archived_documents_of_a_namespace() {
+        stubFind(headerCollection, List.of(new Document(ID_FIELD, 3), new Document(ID_FIELD, 5), new Document("name", "no id")));
+
+        assertThat(store.archivedHeaderIds(NAMESPACE), is(java.util.Set.of(3, 5)));
+        ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
+        verify(headerCollection).find(filter.capture());
+        assertThat(asJson(filter.getValue()), containsString("\"metadata.status\": \"ARCHIVED\""));
+    }
 }

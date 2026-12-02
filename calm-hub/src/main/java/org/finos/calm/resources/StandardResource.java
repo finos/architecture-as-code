@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.StandardIdParam;
 import org.finos.calm.services.ResourceIdResolver;
@@ -65,13 +66,16 @@ public class StandardResource {
     @GET
     @Path("{namespace}/standards")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the standard documents of a namespace", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getStandardsForNamespace(
-            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.STANDARD,
-                    standardStore.getStandardsForNamespace(namespace)))).build();
+                    ArchivedItems.visible(standardStore.getStandardsForNamespace(namespace), NamespaceResourceSummary::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.STANDARD, null, namespace))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architectures", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -99,16 +103,20 @@ public class StandardResource {
     @GET
     @Path("{namespace}/standards/{standardId}/versions")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the versions of a standard", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getStandardVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam StandardIdParam standardIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
         int standardId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(WriteStampResponses.versions(standardStore.getStandardVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    standardStore.getStandardVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.STANDARD, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving standard versions", namespace, e);
@@ -174,7 +182,7 @@ public class StandardResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam StandardIdParam standardIdParam
     ) {
-        Response exists = getStandardVersions(namespace, standardIdParam, false);
+        Response exists = getStandardVersions(namespace, standardIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -193,7 +201,7 @@ public class StandardResource {
             @Valid @BeanParam StandardIdParam standardIdParam,
             String body
     ) {
-        Response exists = getStandardVersions(namespace, standardIdParam, false);
+        Response exists = getStandardVersions(namespace, standardIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

@@ -28,9 +28,11 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Shared MongoDB access for the header/version document shape: one <em>header</em>
@@ -810,6 +812,20 @@ public class MongoVersionDocumentStore {
         Document calm = metadata == null ? null : metadata.get("calm", Document.class);
         Object revision = calm == null ? null : calm.get("revision");
         return revision instanceof Number number ? number.longValue() : null;
+    }
+
+    /** @return the ids of the documents of a namespace that are archived themselves */
+    public Set<Integer> archivedHeaderIds(String namespace) {
+        Set<Integer> ids = new HashSet<>();
+        headerCollection.find(Filters.and(namespaceFilter(namespace), Filters.eq(STATUS_PATH, ArchiveStatus.ARCHIVED.name())))
+                .projection(Projections.include(idField))
+                .forEach(header -> {
+                    Integer id = header.getInteger(idField);
+                    if (id != null) {
+                        ids.add(id);
+                    }
+                });
+        return ids;
     }
 
     private Bson headersOf(String namespace, boolean includeArchived) {

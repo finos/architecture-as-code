@@ -8,6 +8,7 @@ import org.finos.calm.store.util.StampedFamily;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -35,5 +36,11 @@ class TestGitHubResourceMetadataStoreShould {
                 () -> store.patchDocumentMetadata(StampedFamily.ARCHITECTURE, null, "finos", ID, patch));
         assertThrows(GitHubWriteNotSupportedException.class,
                 () -> store.patchVersionMetadata(StampedFamily.ARCHITECTURE, null, "finos", ID, "abc1234", patch));
+    }
+
+    @Test
+    void archive_nothing() {
+        assertThat(store.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, "finos"), is(Set.of()));
+        assertThat(store.hiddenVersions(StampedFamily.ARCHITECTURE, null, "finos", ID), is(Set.of()));
     }
 }

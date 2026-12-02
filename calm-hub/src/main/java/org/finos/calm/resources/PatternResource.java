@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.PatternIdParam;
 import org.finos.calm.services.ResourceIdResolver;
@@ -86,15 +87,19 @@ public class PatternResource {
             description = "Patterns stored in a given namespace. Optional limit/offset query "
                     + "parameters page the result; when omitted the full list is returned. Offset "
                     + "is only applied alongside a limit."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getPatternsForNamespace(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam PaginationQueryParams page
+            @Valid @BeanParam PaginationQueryParams page,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.PATTERN,
-                    store.getPatternsForNamespace(namespace, page.toPageRequest())))).build();
+                    ArchivedItems.visiblePage(page.toPageRequest(), includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.PATTERN, null, namespace),
+                    NamespaceResourceSummary::getId, request -> store.getPatternsForNamespace(namespace, request))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving patterns", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -131,12 +136,14 @@ public class PatternResource {
     @Operation(
             summary = "Retrieve a list of versions for a given pattern",
             description = "Pattern versions are not opinionated, outside of the first version created"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getPatternVersions(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam PatternIdParam patternIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
         int patternId = resourceIdResolver.numericForWrite(resourceId);
@@ -146,7 +153,9 @@ public class PatternResource {
                 .build();
 
         try {
-            return Response.ok(WriteStampResponses.versions(store.getPatternVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    store.getPatternVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.PATTERN, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
 
@@ -223,7 +232,7 @@ public class PatternResource {
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam PatternIdParam patternIdParam
     ) {
-        Response exists = getPatternVersions(namespace, patternIdParam, false);
+        Response exists = getPatternVersions(namespace, patternIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -242,7 +251,7 @@ public class PatternResource {
             @Valid @BeanParam PatternIdParam patternIdParam,
             String body
     ) {
-        Response exists = getPatternVersions(namespace, patternIdParam, false);
+        Response exists = getPatternVersions(namespace, patternIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

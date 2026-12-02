@@ -89,21 +89,25 @@ public class DocumentResource {
             summary = "List documents for a namespace and narrative type",
             description =
                     "Returns all documents stored for the supplied namespace and narrative document"
-                            + " type.")
+                            + " type."
+                    + ArchivedItems.DESCRIPTION)
     @APIResponse(responseCode = "200", description = "Documents returned")
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response list(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE)
                     String namespace,
-            @PathParam("documentType") String type) {
+            @PathParam("documentType") String type,
+            @QueryParam("includeArchived") boolean includeArchived) {
         Response invalidResponse = validateDocumentType(type);
         if (invalidResponse != null) {
             return invalidResponse;
         }
         try {
             return Response.ok(
-                            new ValueWrapper<>(
-                                    documentService.getDocumentsForNamespace(namespace, type)))
+                            new ValueWrapper<>(ArchivedItems.visible(
+                                    documentService.getDocumentsForNamespace(namespace, type), String::valueOf,
+                                    includeArchived, () -> resourceMetadata.archivedDocumentIds(
+                                            StampedFamily.DOCUMENT, type, namespace))))
                     .build();
         } catch (NamespaceNotFoundException e) {
             LOGGER.error(
@@ -158,7 +162,8 @@ public class DocumentResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "List narrative document versions",
-            description = "Returns the immutable versions for a narrative document.")
+            description = "Returns the immutable versions for a narrative document."
+                    + ArchivedItems.DESCRIPTION)
     @APIResponse(responseCode = "200", description = "Versions returned")
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response versions(
@@ -166,7 +171,8 @@ public class DocumentResource {
                     String namespace,
             @PathParam("documentType") String type,
             @Valid @BeanParam IdParam idParam,
-            @QueryParam("detail") boolean detail) {
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = idParam.toResourceId(resourceIdResolver);
         int id = resourceIdResolver.numericForWrite(resourceId);
         Response invalidResponse = validateDocumentType(type);
@@ -174,7 +180,8 @@ public class DocumentResource {
             return invalidResponse;
         }
         try {
-            return Response.ok(WriteStampResponses.versions(documentService.getDocumentVersions(namespace, type, id),
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(documentService.getDocumentVersions(namespace, type, id),
+                    includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.DOCUMENT, type, namespace, resourceId)),
                     detail, () -> writeStamps.getVersionStamps(StampedFamily.DOCUMENT, type, namespace, resourceId)))
                     .build();
         } catch (NamespaceNotFoundException e) {
@@ -265,7 +272,7 @@ public class DocumentResource {
             @PathParam("documentType") String type,
             @Valid @BeanParam IdParam idParam
     ) {
-        Response exists = versions(namespace, type, idParam, false);
+        Response exists = versions(namespace, type, idParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -285,7 +292,7 @@ public class DocumentResource {
             @Valid @BeanParam IdParam idParam,
             String body
     ) {
-        Response exists = versions(namespace, type, idParam, false);
+        Response exists = versions(namespace, type, idParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

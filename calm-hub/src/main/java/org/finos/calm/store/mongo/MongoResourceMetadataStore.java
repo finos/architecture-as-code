@@ -14,6 +14,10 @@ import org.finos.calm.store.util.MongoVersionDocumentStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.WriteStamper;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 @LookupIfProperty(name = "calm.database.mode", stringValue = "mongo", lookupIfMissing = true)
 @ApplicationScoped
 @Typed(MongoResourceMetadataStore.class)
@@ -50,6 +54,23 @@ public class MongoResourceMetadataStore implements ResourceMetadataStore {
         return id instanceof NumericResourceId numeric
                 ? helpers.of(family, subtype).getVersionMetadata(namespace, numeric.value(), version)
                 : null;
+    }
+
+    @Override
+    public Set<String> archivedDocumentIds(StampedFamily family, String subtype, String namespace) {
+        return helpers.of(family, subtype).archivedHeaderIds(namespace).stream()
+                .map(String::valueOf).collect(Collectors.toSet());
+    }
+
+    @Override
+    public Set<String> hiddenVersions(StampedFamily family, String subtype, String namespace, ResourceId id) {
+        if (!(id instanceof NumericResourceId numeric)) {
+            return Set.of();
+        }
+        MongoVersionDocumentStore helper = helpers.of(family, subtype);
+        Set<String> hidden = new HashSet<>(helper.listVersions(namespace, numeric.value(), true));
+        hidden.removeAll(helper.listVersions(namespace, numeric.value(), false));
+        return hidden;
     }
 
     @Override

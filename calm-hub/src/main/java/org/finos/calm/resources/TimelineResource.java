@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.TimelineIdParam;
 import org.finos.calm.services.ResourceIdResolver;
@@ -78,14 +79,17 @@ public class TimelineResource {
     @Operation(
             summary = "Retrieve timelines in a given namespace",
             description = "Timelines stored in a given namespace"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getTimelinesForNamespace(
-            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.TIMELINE,
-                    store.getTimelinesForNamespace(namespace)))).build();
+                    ArchivedItems.visible(store.getTimelinesForNamespace(namespace), NamespaceTimelineSummary::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.TIMELINE, null, namespace))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving timelines", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -123,12 +127,14 @@ public class TimelineResource {
     @Operation(
             summary = "Retrieve a list of versions for a given timeline",
             description = "Timeline versions are not opinionated, outside of the first version created"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getTimelineVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam TimelineIdParam timelineIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = timelineIdParam.toResourceId(resourceIdResolver);
         int timelineId = resourceIdResolver.numericForWrite(resourceId);
@@ -138,7 +144,9 @@ public class TimelineResource {
                 .build();
 
         try {
-            return Response.ok(WriteStampResponses.versions(store.getTimelineVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    store.getTimelineVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.TIMELINE, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.TIMELINE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting versions of timeline", timeline, e);
@@ -214,7 +222,7 @@ public class TimelineResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam TimelineIdParam timelineIdParam
     ) {
-        Response exists = getTimelineVersions(namespace, timelineIdParam, false);
+        Response exists = getTimelineVersions(namespace, timelineIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -233,7 +241,7 @@ public class TimelineResource {
             @Valid @BeanParam TimelineIdParam timelineIdParam,
             String body
     ) {
-        Response exists = getTimelineVersions(namespace, timelineIdParam, false);
+        Response exists = getTimelineVersions(namespace, timelineIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }

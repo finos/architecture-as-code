@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.InterfaceIdParam;
 import org.finos.calm.services.ResourceIdResolver;
@@ -68,13 +69,16 @@ public class InterfaceResource {
     @GET
     @Path("{namespace}/interfaces")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the interface documents of a namespace", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getInterfacesForNamespace(
-            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.INTERFACE,
-                    interfaceStore.getInterfacesForNamespace(namespace)))).build();
+                    ArchivedItems.visible(interfaceStore.getInterfacesForNamespace(namespace), NamespaceInterfaceSummary::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.INTERFACE, null, namespace))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving interfaces", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -105,16 +109,20 @@ public class InterfaceResource {
     @GET
     @Path("{namespace}/interfaces/{interfaceId}/versions")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the versions of an interface", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getInterfaceVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam InterfaceIdParam interfaceIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
         int interfaceId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(WriteStampResponses.versions(interfaceStore.getInterfaceVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    interfaceStore.getInterfaceVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.INTERFACE, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving interface versions", namespace, e);
@@ -180,7 +188,7 @@ public class InterfaceResource {
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam InterfaceIdParam interfaceIdParam
     ) {
-        Response exists = getInterfaceVersions(namespace, interfaceIdParam, false);
+        Response exists = getInterfaceVersions(namespace, interfaceIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
@@ -199,7 +207,7 @@ public class InterfaceResource {
             @Valid @BeanParam InterfaceIdParam interfaceIdParam,
             String body
     ) {
-        Response exists = getInterfaceVersions(namespace, interfaceIdParam, false);
+        Response exists = getInterfaceVersions(namespace, interfaceIdParam, false, true);
         if (!WriteStampResponses.found(exists)) {
             return exists;
         }
