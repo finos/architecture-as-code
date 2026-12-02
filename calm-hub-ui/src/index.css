@@ -119,9 +119,27 @@ code {
 /* Motion paused (`data-motion` is set by useMotion): animated edges repaint the whole
  * diagram every frame, which can overload remote desktops. The edges stay dashed
  * because `stroke-dasharray` comes from the same `.animated` rule; only the
- * animation is dropped. Scoped under `.react-flow` — see the note below. */
-:root[data-motion='reduced'] .react-flow .react-flow__edge.animated path {
+ * animation is dropped. Scoped under `.react-flow` — see the note below. An architecture
+ * diagram sets `data-diagram-motion` from the same choice and can resume a large diagram on
+ * its own, so the global rule does not apply inside it. */
+[data-diagram-motion='paused'] .react-flow .react-flow__edge.animated path,
+:root[data-motion='reduced'] .react-flow:not(:where([data-diagram-motion] *)) .react-flow__edge.animated path {
     animation: none;
+}
+
+/* While the edges are still, a pan or zoom moves the drawn layer instead of drawing every edge again (#3953).
+ * Not while they move: the layer would then be drawn again in full on every frame. */
+[data-diagram-motion='paused'] .react-flow .react-flow__viewport,
+:root[data-motion='reduced'] .react-flow:not(:where([data-diagram-motion] *)) .react-flow__viewport {
+    will-change: transform;
+}
+
+/* During a drag-pan, the browser would hit-test each pointer move against every edge path. The pane keeps the
+ * pointer, so nothing in the diagram needs it. */
+.react-flow .react-flow__pane.dragging .react-flow__viewport,
+.react-flow .react-flow__pane.dragging .react-flow__viewport * {
+    /* stylelint-disable-next-line declaration-no-important -- edge labels set pointer-events inline */
+    pointer-events: none !important;
 }
 
 /* `@xyflow/react/dist/style.css` defines these same selectors and is bundled after this

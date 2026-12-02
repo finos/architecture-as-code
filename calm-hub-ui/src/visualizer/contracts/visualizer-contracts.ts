@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { Data } from '../../model/calm.js';
 import type { StoredNodePosition } from '../services/node-position-service.js';
 import type { PresentationModeStore } from '../../theme/usePresentationMode.js';
+import type { MotionStore } from '../../theme/useMotion.js';
 
 //These types and interfaces are used in the top-level visualizer components e.g. Drawer, Sidebar, ReactFlowVisualizer.
 
@@ -131,6 +132,8 @@ export interface ArchitectureGraphProps {
     fitToPane?: boolean;
     /** Injected for tests; defaults to the app-wide store. */
     presentationStore?: PresentationModeStore;
+    /** Injected for tests; defaults to the app-wide store. */
+    motionStore?: MotionStore;
     /** Where the decision overlay choice is kept for the session. Injected for tests; defaults to `sessionStorage`. */
     storage?: Storage;
 }
