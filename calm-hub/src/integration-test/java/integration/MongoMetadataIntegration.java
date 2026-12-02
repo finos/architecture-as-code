@@ -33,7 +33,7 @@ public class MongoMetadataIntegration {
 
     @Test
     void archive_a_document_show_it_on_its_versions_and_unarchive_it_without_changing_the_update_stamp() {
-        int id = createArchitecture();
+        String id = createArchitecture();
         String base = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + id;
         String updatedBefore = given().when().get(base + "/versions?detail=true").then().statusCode(200)
                 .extract().path("values[0].updateDateTime");
@@ -64,7 +64,7 @@ public class MongoMetadataIntegration {
 
     @Test
     void archive_one_version_and_merge_user_data_with_null_removing_a_key() {
-        int id = createArchitecture();
+        String id = createArchitecture();
         String base = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + id + "/versions/1.0.0/metadata";
 
         given().contentType(MERGE_PATCH).body("{\"user\":{\"owner\":\"team\",\"tags\":[\"a\"],\"nested\":{\"x\":1}}}")
@@ -82,7 +82,7 @@ public class MongoMetadataIntegration {
 
     @Test
     void refuse_a_patch_that_is_not_allowed_and_answer_404_for_an_item_that_does_not_exist() {
-        int id = createArchitecture();
+        String id = createArchitecture();
         String base = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + id;
 
         given().contentType("application/json").body("{\"status\":\"ARCHIVED\"}")
@@ -99,7 +99,7 @@ public class MongoMetadataIntegration {
 
     @Test
     void record_a_patch_in_the_audit_log_with_the_caller_and_leave_the_content_alone() {
-        int id = createArchitecture();
+        String id = createArchitecture();
         String base = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + id;
 
         given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
@@ -109,7 +109,7 @@ public class MongoMetadataIntegration {
             MongoDatabase database = client.getDatabase(mongoTestConnection.database());
             Document entry = database.getCollection("auditLogs")
                     .find(new Document("entityType", "ARCHITECTURE").append("action", "UPDATE")
-                            .append("entityId", String.valueOf(id)).append("version", "1.0.0")).first();
+                            .append("entityId", id).append("version", "1.0.0")).first();
             assertThat(entry, notNullValue());
             assertThat(entry.getString("outcome"), is("SUCCESS"));
             assertThat(entry.getString("actor"), is(NO_AUTH_PRINCIPAL));
@@ -121,7 +121,7 @@ public class MongoMetadataIntegration {
 
     @Test
     void keep_the_total_version_count_when_a_version_is_archived() {
-        int id = createArchitecture();
+        String id = createArchitecture();
         String base = "/api/calm/namespaces/" + NAMESPACE + "/architectures";
 
         given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
@@ -131,7 +131,7 @@ public class MongoMetadataIntegration {
                 .body("values.find { it.id == '" + id + "' }.versionCount", is(1));
     }
 
-    private static int createArchitecture() {
+    private static String createArchitecture() {
         NitriteSetup.namespaceSetup(NAMESPACE, "Metadata REST integration test");
         String location = given()
                 .body("""
@@ -147,6 +147,6 @@ public class MongoMetadataIntegration {
                 .extract().header("Location");
         Matcher idInLocation = Pattern.compile("/architectures/(\\d{1,9})").matcher(location);
         assertThat(idInLocation.find(), is(true));
-        return Integer.parseInt(idInLocation.group(1));
+        return idInLocation.group(1);
     }
 }
