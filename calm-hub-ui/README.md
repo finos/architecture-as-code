@@ -95,11 +95,14 @@ npm test
 
 # End-to-end tests (headed mode)
 npm run start-cypress
+
+# End-to-end tests (headless)
+npm run test:e2e
 ```
 
-E2E tests use [Cypress](https://docs.cypress.io/) with [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) queries. All tests are stubbed against the CALM Hub API.
+E2E tests use [Cypress](https://docs.cypress.io/) with [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) queries. All tests are stubbed against the CALM Hub API, so they need no backend.
 
-You need to set the environment variable `VITE_BASE_URL` to the address where the Vite dev server is running (see `.env.example` for defaults).
+Start the Vite dev server first. The tests use `http://localhost:5173`; to use a different address, set `VITE_BASE_URL` (see `.env.example`). Build `calm-models` before you start the server.
 
 ### 📦 Production Build
 
