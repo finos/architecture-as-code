@@ -131,6 +131,34 @@ public class MongoMetadataIntegration {
                 .body("values.find { it.id == '" + id + "' }.versionCount", is(1));
     }
 
+    @Test
+    void refuse_user_data_with_lists_nested_beyond_the_limit_as_a_bad_request() {
+        String metadata = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + createArchitecture() + "/metadata";
+        String deep = "{\"user\":{\"a\":" + "[".repeat(180) + "1" + "]".repeat(180) + "}}";
+
+        given().contentType(MERGE_PATCH).body(deep).when().patch(metadata).then().statusCode(400);
+
+        given().when().get(metadata).then().statusCode(200).body("user.size()", is(0));
+    }
+
+    @Test
+    void refuse_a_second_patch_that_takes_the_user_data_over_the_key_limit() {
+        String metadata = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + createArchitecture() + "/metadata";
+
+        given().contentType(MERGE_PATCH).body(userKeys("first", 30)).when().patch(metadata).then().statusCode(200);
+        given().contentType(MERGE_PATCH).body(userKeys("second", 30)).when().patch(metadata).then().statusCode(400);
+
+        given().when().get(metadata).then().statusCode(200).body("user.size()", is(30));
+    }
+
+    private static String userKeys(String prefix, int count) {
+        StringBuilder body = new StringBuilder("{\"user\":{");
+        for (int i = 0; i < count; i++) {
+            body.append(i == 0 ? "" : ",").append('"').append(prefix).append(i).append("\":1");
+        }
+        return body.append("}}").toString();
+    }
+
     private static String createArchitecture() {
         NitriteSetup.namespaceSetup(NAMESPACE, "Metadata REST integration test");
         String location = given()
