@@ -7,15 +7,21 @@ import { setupServer } from 'msw/node';
 export function useMswServer() {
     const server = setupServer();
     const requests: Request[] = [];
+    const unhandled: string[] = [];
 
     server.events.on('request:start', ({ request }) => {
         requests.push(request.clone());
     });
+    server.events.on('request:unhandled', ({ request }) => {
+        unhandled.push(`${request.method} ${request.url}`);
+    });
 
-    beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+    // A function, not 'error': with 'error', msw lets unhandled requests for assets such as *.json through.
+    beforeAll(() => server.listen({ onUnhandledFrame: () => { throw new Error('Request without an msw handler'); } }));
     afterEach(() => {
         server.resetHandlers();
         requests.length = 0;
+        expect(unhandled.splice(0), 'requests without an msw handler').toEqual([]);
     });
     afterAll(() => server.close());
 
