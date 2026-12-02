@@ -82,8 +82,8 @@ public final class MetadataPatch {
         if (user == null) {
             return Map.of();
         }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> merged = (Map<String, Object>) merge(current, user);
+        // The merge can leave more keys at one level than either side has, so it gets the checks of a patch.
+        Map<String, Object> merged = checkedObject((Map<?, ?>) merge(current, user), 1);
         if (jsonBytes(merged) > MAX_USER_BYTES) {
             throw new InvalidMetadataPatchException("The user data is over the size limit");
         }
@@ -170,12 +170,16 @@ public final class MetadataPatch {
             return checkedObject(map, depth + 1);
         }
         if (value instanceof List<?> list) {
+            // A list is a level, as an object is: a store refuses a document that is nested too deeply.
+            if (depth >= MAX_USER_DEPTH) {
+                throw new InvalidMetadataPatchException("The user data is nested too deeply");
+            }
             List<Object> checked = new ArrayList<>();
             for (Object element : list) {
                 if (element == null) {
                     throw new InvalidMetadataPatchException("A list in the user data cannot hold null");
                 }
-                checked.add(checkedValue(element, depth));
+                checked.add(checkedValue(element, depth + 1));
             }
             return checked;
         }

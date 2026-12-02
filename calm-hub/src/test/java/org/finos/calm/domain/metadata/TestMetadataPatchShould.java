@@ -181,4 +181,48 @@ class TestMetadataPatchShould {
 
         assertThrows(InvalidMetadataPatchException.class, () -> patch.mergeUser(current));
     }
+
+    private static Object nestedLists(int levels) {
+        Object value = "leaf";
+        for (int i = 0; i < levels; i++) {
+            value = List.of(value);
+        }
+        return value;
+    }
+
+    @Test
+    void count_a_list_as_a_level_of_depth() {
+        // The user object is level 1, so a list inside it is level 2.
+        MetadataPatch.parse(map("user", map("a", nestedLists(MetadataPatch.MAX_USER_DEPTH - 1))));
+
+        refused(map("user", map("a", nestedLists(MetadataPatch.MAX_USER_DEPTH))));
+        refused(map("user", map("a", nestedLists(180))));
+    }
+
+    @Test
+    void count_the_list_and_the_object_inside_it_as_separate_levels() {
+        MetadataPatch.parse(map("user", map("a", List.of(map("b", map("c", map("d", 1)))))));
+
+        refused(map("user", map("a", List.of(map("b", map("c", map("d", map("e", 1))))))));
+    }
+
+    @Test
+    void refuse_a_merge_that_leaves_too_many_keys_at_one_level() {
+        Map<String, Object> current = map();
+        Map<String, Object> added = map();
+        for (int i = 0; i < MetadataPatch.MAX_KEYS_PER_LEVEL / 2 + 5; i++) {
+            current.put("current" + i, i);
+            added.put("added" + i, i);
+        }
+        MetadataPatch patch = MetadataPatch.parse(map("user", added));
+
+        assertThrows(InvalidMetadataPatchException.class, () -> patch.mergeUser(current));
+    }
+
+    @Test
+    void accept_a_merge_that_stays_within_the_key_limit() {
+        MetadataPatch patch = MetadataPatch.parse(map("user", map("added", 1)));
+
+        assertThat(patch.mergeUser(map("current", 2)), is(map("current", 2, "added", 1)));
+    }
 }
