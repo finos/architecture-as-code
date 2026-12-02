@@ -1,7 +1,9 @@
 package org.finos.calm.resources;
 
+import org.finos.calm.domain.Archivable;
 import org.finos.calm.store.PageRequest;
 
+import java.util.AbstractList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -25,11 +27,14 @@ public final class ArchivedItems {
     private ArchivedItems() {
     }
 
-    /** @return {@code items} without the ones whose id is archived, or {@code items} itself if none is */
+    /**
+     * @return {@code items} without the ones whose id is archived, or {@code items} itself if none is. With
+     * {@code includeArchived}, an {@link Archivable} item whose id is archived says so.
+     */
     public static <T> List<T> visible(List<T> items, Function<T, String> idOf, boolean includeArchived,
                                       Supplier<Set<String>> archivedIds) {
         if (includeArchived) {
-            return items;
+            return flagged(items, idOf, archivedIds.get());
         }
         return without(items, idOf, archivedIds.get());
     }
@@ -41,16 +46,61 @@ public final class ArchivedItems {
     public static <T, E extends Exception> List<T> visiblePage(PageRequest page, boolean includeArchived,
                                                                Supplier<Set<String>> archivedIds,
                                                                Function<T, String> idOf, Fetch<T, E> fetch) throws E {
-        Set<String> archived = includeArchived ? Set.of() : archivedIds.get();
+        if (includeArchived) {
+            return flagged(fetch.apply(page), idOf, archivedIds.get());
+        }
+        Set<String> archived = archivedIds.get();
         if (archived.isEmpty()) {
             return fetch.apply(page);
         }
         return page.apply(without(fetch.apply(PageRequest.UNPAGED), idOf, archived));
     }
 
-    /** @return {@code versions} without the hidden ones, or {@code versions} itself if none is */
+    /**
+     * @return {@code versions} without the hidden ones, or {@code versions} itself if none is. With
+     * {@code includeArchived}, the list is a {@link Versions} that knows which versions are hidden, for a detailed list.
+     */
     public static <T> List<T> visibleVersions(List<T> versions, boolean includeArchived, Supplier<Set<String>> hidden) {
-        return visible(versions, String::valueOf, includeArchived, hidden);
+        if (includeArchived) {
+            return new Versions<>(versions, hidden.get());
+        }
+        return without(versions, String::valueOf, hidden.get());
+    }
+
+    /** All the versions of a list that asked for archived ones, and which of them are archived. */
+    public static final class Versions<T> extends AbstractList<T> {
+        private final List<T> versions;
+        private final Set<String> archived;
+
+        private Versions(List<T> versions, Set<String> archived) {
+            this.versions = versions;
+            this.archived = archived;
+        }
+
+        public boolean isArchived(Object version) {
+            return archived.contains(String.valueOf(version));
+        }
+
+        @Override
+        public T get(int index) {
+            return versions.get(index);
+        }
+
+        @Override
+        public int size() {
+            return versions.size();
+        }
+    }
+
+    private static <T> List<T> flagged(List<T> items, Function<T, String> idOf, Set<String> archived) {
+        if (!archived.isEmpty()) {
+            for (T item : items) {
+                if (item instanceof Archivable flaggable && archived.contains(idOf.apply(item))) {
+                    flaggable.markArchived();
+                }
+            }
+        }
+        return items;
     }
 
     private static <T> List<T> without(List<T> items, Function<T, String> idOf, Set<String> hidden) {

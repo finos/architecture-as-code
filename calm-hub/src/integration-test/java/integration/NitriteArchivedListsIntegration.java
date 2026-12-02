@@ -103,6 +103,33 @@ public class NitriteArchivedListsIntegration {
         given().when().get(base).then().statusCode(200).body("values.id", contains(id));
     }
 
+    @Test
+    void flag_archived_documents_and_versions_only_when_they_are_asked_for() {
+        String namespace = "archived-lists-e";
+        String base = "/api/calm/namespaces/" + namespace + "/architectures";
+        String kept = createArchitecture(namespace, "Flag kept");
+        String archived = createArchitecture(namespace, "Flag archived");
+        archive(base + "/" + archived + "/metadata");
+
+        given().when().get(base + "?includeArchived=true").then().statusCode(200)
+                .body("values.find { it.id == '" + archived + "' }.archived", is(true))
+                .body("values.find { it.id == '" + kept + "' }.containsKey('archived')", is(false));
+        given().when().get(base).then().statusCode(200)
+                .body("values.every { !it.containsKey('archived') }", is(true));
+
+        String versions = base + "/" + kept + "/versions";
+        given().body(versionRequest()).header("Content-Type", "application/json")
+                .when().post(versions + "/2.0.0").then().statusCode(201);
+        archive(versions + "/1.0.0/metadata");
+        given().when().get(versions + "?detail=true&includeArchived=true").then().statusCode(200)
+                .body("values.find { it.version == '1.0.0' }.archived", is(true))
+                .body("values.find { it.version == '2.0.0' }.containsKey('archived')", is(false));
+
+        archive(base + "/" + kept + "/metadata");
+        given().when().get(versions + "?detail=true&includeArchived=true").then().statusCode(200)
+                .body("values.every { it.archived == true }", is(true));
+    }
+
     private static void archive(String metadataPath) {
         given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
                 .when().patch(metadataPath).then().statusCode(200);

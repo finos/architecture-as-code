@@ -1,5 +1,6 @@
 package org.finos.calm.resources;
 
+import org.finos.calm.domain.Archivable;
 import org.finos.calm.store.PageRequest;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,7 @@ class TestArchivedItemsShould {
     }
 
     @Test
-    void not_read_the_archived_ids_when_they_are_asked_for() {
+    void read_the_archived_ids_once_when_they_are_asked_for_so_that_the_items_can_say_they_are_archived() {
         AtomicInteger reads = new AtomicInteger();
 
         ArchivedItems.visible(IDS, id -> id, true, () -> {
@@ -36,7 +37,71 @@ class TestArchivedItemsShould {
             return Set.of();
         });
 
-        assertThat(reads.get(), is(0));
+        assertThat(reads.get(), is(1));
+    }
+
+    @Test
+    void flag_the_archived_items_of_a_list_that_asked_for_them() {
+        List<Entry> entries = List.of(new Entry("1"), new Entry("2"), new Entry("3"));
+
+        List<Entry> listed = ArchivedItems.visible(entries, Entry::id, true, () -> Set.of("2"));
+
+        assertThat(listed.stream().filter(Entry::archived).map(Entry::id).toList(), is(List.of("2")));
+        assertThat(listed, sameInstance(entries));
+    }
+
+    @Test
+    void not_flag_the_items_of_a_list_that_left_the_archived_ones_out() {
+        List<Entry> listed = ArchivedItems.visible(List.of(new Entry("1"), new Entry("2")), Entry::id, false,
+                () -> Set.of("2"));
+
+        assertThat(listed.stream().filter(Entry::archived).count(), is(0L));
+    }
+
+    @Test
+    void flag_the_archived_items_of_a_page_without_reading_the_whole_list() {
+        List<PageRequest> requested = new ArrayList<>();
+
+        List<Entry> page = ArchivedItems.visiblePage(new PageRequest(2, 0), true, () -> Set.of("2"), Entry::id,
+                request -> {
+                    requested.add(request);
+                    return List.of(new Entry("1"), new Entry("2"));
+                });
+
+        assertThat(requested, is(List.of(new PageRequest(2, 0))));
+        assertThat(page.stream().filter(Entry::archived).map(Entry::id).toList(), is(List.of("2")));
+    }
+
+    @Test
+    void say_which_versions_of_a_list_that_asked_for_them_are_archived() {
+        List<Integer> versions = ArchivedItems.visibleVersions(List.of(1, 2, 3), true, () -> Set.of("2"));
+
+        ArchivedItems.Versions<Integer> listed = (ArchivedItems.Versions<Integer>) versions;
+        assertThat(listed, is(List.of(1, 2, 3)));
+        assertThat(listed.isArchived(2), is(true));
+        assertThat(listed.isArchived(1), is(false));
+    }
+
+    private static final class Entry implements Archivable {
+        private final String id;
+        private boolean archived;
+
+        private Entry(String id) {
+            this.id = id;
+        }
+
+        String id() {
+            return id;
+        }
+
+        boolean archived() {
+            return archived;
+        }
+
+        @Override
+        public void markArchived() {
+            archived = true;
+        }
     }
 
     @Test

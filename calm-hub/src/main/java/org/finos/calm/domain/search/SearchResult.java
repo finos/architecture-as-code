@@ -15,17 +15,23 @@ public class SearchResult {
     private final String name;
     private final String description;
     private final Tags tags;
+    private final boolean archived;
 
     public SearchResult(String namespace, String id, String name, String description) {
         this(namespace, id, name, description, null);
     }
 
     public SearchResult(String namespace, String id, String name, String description, Tags tags) {
+        this(namespace, id, name, description, tags, false);
+    }
+
+    public SearchResult(String namespace, String id, String name, String description, Tags tags, boolean archived) {
         this.namespace = namespace;
         this.id = id;
         this.name = name;
         this.description = description;
         this.tags = tags;
+        this.archived = archived;
     }
 
     public String getNamespace() {
@@ -49,6 +55,12 @@ public class SearchResult {
         return tags;
     }
 
+    /** {@code true} for an archived document in a search that asked for them, and absent otherwise. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Boolean getArchived() {
+        return archived ? Boolean.TRUE : null;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
@@ -57,11 +69,12 @@ public class SearchResult {
                 && Objects.equals(namespace, that.namespace)
                 && Objects.equals(name, that.name)
                 && Objects.equals(description, that.description)
-                && Objects.equals(tags, that.tags);
+                && Objects.equals(tags, that.tags)
+                && archived == that.archived;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(namespace, id, name, description, tags);
+        return Objects.hash(namespace, id, name, description, tags, archived);
     }
 }

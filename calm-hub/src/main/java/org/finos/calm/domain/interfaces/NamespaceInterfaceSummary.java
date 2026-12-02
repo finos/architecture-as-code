@@ -6,18 +6,20 @@ import jakarta.json.bind.annotation.JsonbTransient;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import org.finos.calm.domain.CustomIdentifiable;
 import org.finos.calm.domain.Tags;
+import org.finos.calm.domain.Archivable;
 import org.finos.calm.domain.WriteStamps;
 
 import java.util.Objects;
 
 @RegisterForReflection
-public class NamespaceInterfaceSummary implements CustomIdentifiable {
+public class NamespaceInterfaceSummary implements CustomIdentifiable, Archivable {
     private String name;
     private String description;
     private String id;
     private String customId;
     private Tags tags;
     private WriteStamps stamps;
+    private boolean archived;
 
     public NamespaceInterfaceSummary(String name, String description, Integer id) {
         this(name, description, id == null ? null : String.valueOf(id), null);
@@ -109,15 +111,26 @@ public class NamespaceInterfaceSummary implements CustomIdentifiable {
         this.stamps = stamps;
     }
 
+    /** {@code true} for an archived item in a list that asked for them, and absent otherwise. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Boolean getArchived() {
+        return archived ? Boolean.TRUE : null;
+    }
+
+    @Override
+    public void markArchived() {
+        this.archived = true;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         NamespaceInterfaceSummary that = (NamespaceInterfaceSummary) o;
-        return Objects.equals(name, that.name) && Objects.equals(description, that.description) && Objects.equals(id, that.id) && Objects.equals(customId, that.customId) && Objects.equals(tags, that.tags) && Objects.equals(stamps, that.stamps);
+        return Objects.equals(name, that.name) && Objects.equals(description, that.description) && Objects.equals(id, that.id) && Objects.equals(customId, that.customId) && Objects.equals(tags, that.tags) && Objects.equals(stamps, that.stamps) && archived == that.archived;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, description, id, customId, tags, stamps);
+        return Objects.hash(name, description, id, customId, tags, stamps, archived);
     }
 }
