@@ -56,24 +56,24 @@ class GitHubMcpIntegration {
     @Test
     @TestSecurity(user = "alice", roles = "group1")
     void list_architectures_then_read_versions_with_the_stem() {
-        ToolResponse listing = architectureTools.listArchitectures("finos");
+        ToolResponse listing = architectureTools.listArchitectures("finos", null);
         assertThat(text(listing), containsString("ID: api"));
 
-        ToolResponse versions = architectureTools.listArchitectureVersions("finos", "api", null, null);
+        ToolResponse versions = architectureTools.listArchitectureVersions("finos", "api", null, null, null);
         assertThat(text(versions), containsString(cloneManager.headSha("finos")));
     }
 
     @Test
     @TestSecurity(user = "alice", roles = "group1")
     void read_both_patterns_with_the_path_and_variant_from_the_listing() {
-        String listing = text(patternTools.listPatterns("finos"));
+        String listing = text(patternTools.listPatterns("finos", null));
         assertThat(listing, containsString("ID: foo"));
         // One file has a compound extension and the listing must expose its variant.
         assertThat(listing, containsString("Variant: dev"));
 
         String head = cloneManager.headSha("finos");
-        assertThat(text(patternTools.listPatternVersions("finos", "foo", null, "")), containsString(head));
-        assertThat(text(patternTools.listPatternVersions("finos", "foo", null, "dev")), containsString(head));
+        assertThat(text(patternTools.listPatternVersions("finos", "foo", null, "", null)), containsString(head));
+        assertThat(text(patternTools.listPatternVersions("finos", "foo", null, "dev", null)), containsString(head));
     }
 
     private static String text(ToolResponse response) {

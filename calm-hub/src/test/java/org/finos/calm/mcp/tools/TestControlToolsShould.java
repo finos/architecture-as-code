@@ -13,6 +13,7 @@ import org.finos.calm.domain.exception.ControlNotFoundException;
 import org.finos.calm.domain.exception.ControlRequirementVersionNotFoundException;
 import org.finos.calm.domain.exception.DomainNotFoundException;
 import org.finos.calm.store.ControlStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,9 @@ class TestControlToolsShould {
     WriteStampStore writeStamps;
 
     @Mock
+    ResourceMetadataStore resourceMetadata;
+
+    @Mock
     ControlStore controlStore;
 
     @Mock
@@ -63,7 +67,7 @@ class TestControlToolsShould {
 
     @Test
     void pass_omitted_identity_parts_through_to_the_resolver() {
-        controlTools.listControlVersions("security", "1", null, null);
+        controlTools.listControlVersions("security", "1", null, null, null);
 
         verify(resourceIdResolver).forStorage("1", null, null);
     }
@@ -82,7 +86,7 @@ class TestControlToolsShould {
                         new ControlDetail(2, "Broken Auth", "Broken Authentication")
                 ));
 
-        ToolResponse result = controlTools.listControls("security");
+        ToolResponse result = controlTools.listControls("security", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("BOLA"));
@@ -95,7 +99,7 @@ class TestControlToolsShould {
         when(controlStore.getControlsForDomain("empty-domain"))
                 .thenReturn(List.of());
 
-        ToolResponse result = controlTools.listControls("empty-domain");
+        ToolResponse result = controlTools.listControls("empty-domain", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No controls found"));
@@ -106,7 +110,7 @@ class TestControlToolsShould {
         when(controlStore.getControlsForDomain("missing"))
                 .thenThrow(new DomainNotFoundException("missing"));
 
-        ToolResponse result = controlTools.listControls("missing");
+        ToolResponse result = controlTools.listControls("missing", null);
 
         assertThat(result.isError(), is(true));
     }
@@ -115,7 +119,7 @@ class TestControlToolsShould {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "bad domain", "bad.domain"})
     void reject_invalid_domain_for_list_controls(String domain) {
-        ToolResponse result = controlTools.listControls(domain);
+        ToolResponse result = controlTools.listControls(domain, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(controlStore);
@@ -270,7 +274,7 @@ class TestControlToolsShould {
     void return_disabled_message_when_mcp_is_disabled() {
         controlTools.mcpEnabled = false;
 
-        assertThat(text(controlTools.listControls("security")), containsString("disabled"));
+        assertThat(text(controlTools.listControls("security", null)), containsString("disabled"));
         assertThat(text(controlTools.getControl("security", 1, "1.0.0")), containsString("disabled"));
         assertThat(text(controlTools.listControlVersions("security", 1)), containsString("disabled"));
         assertThat(text(controlTools.createControlRequirement("security", "n", "d", "{}")), containsString("disabled"));
@@ -469,8 +473,37 @@ class TestControlToolsShould {
 
     @Test
     void return_an_error_for_an_unresolvable_id_on_every_read() {
-        assertThat(controlTools.listControlVersions("security", "abc", null, null).isError(), is(true));
+        assertThat(controlTools.listControlVersions("security", "abc", null, null, null).isError(), is(true));
         assertThat(controlTools.getControl("security", "abc", null, null, "1.0.0").isError(), is(true));
         assertThat(controlTools.createControlConfiguration("security", "abc", null, null, "{}").isError(), is(true));
+    }
+
+    @Test
+    void leave_out_archived_controls_unless_asked() throws Exception {
+        when(controlStore.getControlsForDomain("security")).thenReturn(java.util.List.of(new org.finos.calm.domain.controls.ControlDetail(1, "Kept", "d"), new org.finos.calm.domain.controls.ControlDetail(2, "Gone", "d")));
+        when(resourceMetadata.archivedDocumentIds(org.finos.calm.store.util.StampedFamily.CONTROL_REQUIREMENT, null, "security"))
+                .thenReturn(java.util.Set.of("2"));
+
+        String hidden = text(controlTools.listControls("security", null));
+        String shown = text(controlTools.listControls("security", true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("Kept"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Gone")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("Gone"));
+    }
+
+    @Test
+    void leave_out_hidden_controls_versions_unless_asked() throws Exception {
+        when(controlStore.getRequirementVersions(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class))).thenReturn(java.util.List.of("1.0.0", "2.0.0"));
+        when(resourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.CONTROL_REQUIREMENT), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("security"), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        String hidden = text(controlTools.listControlVersions("security", "1", null, null, null));
+        String shown = text(controlTools.listControlVersions("security", "1", null, null, true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("1.0.0"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("2.0.0")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("2.0.0"));
     }
 }

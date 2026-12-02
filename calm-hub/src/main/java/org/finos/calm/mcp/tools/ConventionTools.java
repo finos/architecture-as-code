@@ -17,6 +17,9 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ConventionService;
 import org.finos.calm.services.ResourceIdResolver;
+import org.finos.calm.resources.ArchivedItems;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -43,6 +46,9 @@ public class ConventionTools {
     WriteStampStore writeStamps;
 
     @Inject
+    ResourceMetadataStore resourceMetadata;
+
+    @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
     boolean mcpEnabled;
 
@@ -52,11 +58,12 @@ public class ConventionTools {
     @Inject
     ResourceIdResolver resourceIdResolver;
 
-    @Tool(description = "List the conventions of one type in a CalmHub namespace. Convention types: c4-mapping.")
+    @Tool(description = "List the conventions of one type in a CalmHub namespace. Convention types: c4-mapping. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listConventions(
             @ToolArg(description = "The namespace to list conventions from (e.g. 'finos')") String namespace,
-            @ToolArg(description = "The convention type (e.g. 'c4-mapping')") String conventionType) {
+            @ToolArg(description = "The convention type (e.g. 'c4-mapping')") String conventionType,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -65,7 +72,8 @@ public class ConventionTools {
 
         try {
             return McpResponseFormatter.formatResourceList(conventionType + " convention", namespace,
-                    conventionService.getConventionsForNamespace(namespace, ConventionType.fromName(conventionType).orElseThrow()).stream()
+                    ArchivedItems.visible(conventionService.getConventionsForNamespace(namespace, ConventionType.fromName(conventionType).orElseThrow()), NamespaceResourceSummary::getId, Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.CONVENTION, ConventionType.fromName(conventionType).orElseThrow().getName(), namespace)).stream()
                             .map(s -> new McpResponseFormatter.ResourceSummary(s.getId(), s.getName(), s.getDescription(), s.getTags(), s.getStamps()))
                             .toList());
         } catch (NamespaceNotFoundException e) {
@@ -74,14 +82,15 @@ public class ConventionTools {
         }
     }
 
-    @Tool(description = "List the versions of a convention in a CalmHub namespace.")
+    @Tool(description = "List the versions of a convention in a CalmHub namespace. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listConventionVersions(
             @ToolArg(description = "The namespace containing the convention") String namespace,
             @ToolArg(description = "The convention type (e.g. 'c4-mapping')") String conventionType,
             @ToolArg(description = "The convention ID (numeric in MongoDB/standalone, filename stem in GitHub mode)") String conventionId,
             @ToolArg(description = "Optional folder path for a GitHub id", required = false) String path,
-            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant) {
+            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -95,7 +104,8 @@ public class ConventionTools {
             ConventionType type = ConventionType.fromName(conventionType).orElseThrow();
             ResourceId resourceId = resolve(conventionId, path, variant);
             return McpResponseFormatter.formatVersionList("convention", conventionId, "namespace", namespace,
-                    conventionService.getConventionVersions(namespace, type, resourceId),
+                    ArchivedItems.visibleVersions(conventionService.getConventionVersions(namespace, type, resourceId), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.CONVENTION, type.getName(), namespace, resourceId)),
                     writeStamps.getVersionStamps(StampedFamily.CONVENTION, type.getName(), namespace, resourceId));
         } catch (InvalidResourceIdException e) {
             logger.warn("Invalid resource id: {}", e.getMessage());
@@ -194,7 +204,7 @@ public class ConventionTools {
     // Numeric-id overloads kept for callers that still have an int (not exposed as MCP tools).
 
     public ToolResponse listConventionVersions(String namespace, String conventionType, int conventionId) {
-        return listConventionVersions(namespace, conventionType, String.valueOf(conventionId), null, null);
+        return listConventionVersions(namespace, conventionType, String.valueOf(conventionId), null, null, null);
     }
 
     public ToolResponse getConvention(String namespace, String conventionType, int conventionId, String version) {

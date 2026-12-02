@@ -13,6 +13,7 @@ import org.finos.calm.domain.exception.InterfaceVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
 import org.finos.calm.store.InterfaceStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,9 @@ class TestInterfaceToolsShould {
     WriteStampStore writeStamps;
 
     @Mock
+    ResourceMetadataStore resourceMetadata;
+
+    @Mock
     InterfaceStore interfaceStore;
 
     @Mock
@@ -64,7 +68,7 @@ class TestInterfaceToolsShould {
 
     @Test
     void pass_omitted_identity_parts_through_to_the_resolver() {
-        interfaceTools.listInterfaceVersions("finos", "1", null, null);
+        interfaceTools.listInterfaceVersions("finos", "1", null, null, null);
 
         verify(resourceIdResolver).forStorage("1", null, null);
     }
@@ -82,7 +86,7 @@ class TestInterfaceToolsShould {
                         new NamespaceInterfaceSummary("Trading API", "REST interface for trades", 1)
                 ));
 
-        ToolResponse result = interfaceTools.listInterfaces("finos");
+        ToolResponse result = interfaceTools.listInterfaces("finos", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("finos"));
@@ -95,7 +99,7 @@ class TestInterfaceToolsShould {
         when(interfaceStore.getInterfacesForNamespace("empty"))
                 .thenReturn(List.of());
 
-        ToolResponse result = interfaceTools.listInterfaces("empty");
+        ToolResponse result = interfaceTools.listInterfaces("empty", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No interfaces found"));
@@ -106,7 +110,7 @@ class TestInterfaceToolsShould {
         when(interfaceStore.getInterfacesForNamespace("missing"))
                 .thenThrow(new NamespaceNotFoundException());
 
-        ToolResponse result = interfaceTools.listInterfaces("missing");
+        ToolResponse result = interfaceTools.listInterfaces("missing", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
@@ -116,7 +120,7 @@ class TestInterfaceToolsShould {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "bad namespace", "bad/ns"})
     void reject_invalid_namespace_for_list_interfaces(String namespace) {
-        ToolResponse result = interfaceTools.listInterfaces(namespace);
+        ToolResponse result = interfaceTools.listInterfaces(namespace, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(interfaceStore);
@@ -420,7 +424,7 @@ class TestInterfaceToolsShould {
     void return_disabled_message_when_mcp_is_disabled() {
         interfaceTools.mcpEnabled = false;
 
-        assertThat(text(interfaceTools.listInterfaces("finos")), containsString("disabled"));
+        assertThat(text(interfaceTools.listInterfaces("finos", null)), containsString("disabled"));
         assertThat(text(interfaceTools.listInterfaceVersions("finos", 1)), containsString("disabled"));
         assertThat(text(interfaceTools.getInterface("finos", 1, "1.0.0")), containsString("disabled"));
         assertThat(text(interfaceTools.createInterface("finos", "n", "d", "{}")), containsString("disabled"));
@@ -430,9 +434,38 @@ class TestInterfaceToolsShould {
 
     @Test
     void return_an_error_for_an_unresolvable_id_on_every_read() {
-        assertThat(interfaceTools.listInterfaceVersions("workshop", "abc", null, null).isError(), is(true));
+        assertThat(interfaceTools.listInterfaceVersions("workshop", "abc", null, null, null).isError(), is(true));
         assertThat(interfaceTools.getInterface("workshop", "abc", null, null, "1.0.0").isError(), is(true));
         assertThat(interfaceTools.createInterfaceVersion("workshop", "abc", null, null, "1.1.0", "{}").isError(), is(true));
-        assertThat(interfaceTools.listInterfaceVersions("workshop", "abc", "team", "calm").isError(), is(true));
+        assertThat(interfaceTools.listInterfaceVersions("workshop", "abc", "team", "calm", null).isError(), is(true));
+    }
+
+    @Test
+    void leave_out_archived_interfaces_unless_asked() throws Exception {
+        when(interfaceStore.getInterfacesForNamespace("workshop")).thenReturn(java.util.List.of(new org.finos.calm.domain.interfaces.NamespaceInterfaceSummary("Kept", "d", 1), new org.finos.calm.domain.interfaces.NamespaceInterfaceSummary("Gone", "d", 2)));
+        when(resourceMetadata.archivedDocumentIds(org.finos.calm.store.util.StampedFamily.INTERFACE, null, "workshop"))
+                .thenReturn(java.util.Set.of("2"));
+
+        String hidden = text(interfaceTools.listInterfaces("workshop", null));
+        String shown = text(interfaceTools.listInterfaces("workshop", true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("Kept"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Gone")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("Gone"));
+    }
+
+    @Test
+    void leave_out_hidden_interfaces_versions_unless_asked() throws Exception {
+        when(interfaceStore.getInterfaceVersions(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class))).thenReturn(java.util.List.of("1.0.0", "2.0.0"));
+        when(resourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.INTERFACE), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("workshop"), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        String hidden = text(interfaceTools.listInterfaceVersions("workshop", "1", null, null, null));
+        String shown = text(interfaceTools.listInterfaceVersions("workshop", "1", null, null, true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("1.0.0"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("2.0.0")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("2.0.0"));
     }
 }

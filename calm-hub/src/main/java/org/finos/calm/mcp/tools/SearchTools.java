@@ -54,16 +54,18 @@ public class SearchTools {
     SecurityIdentity identity;
 
     @Authenticated
-    @Tool(description = "Search across all resource types in CalmHub. Performs a global search across architectures, patterns, flows, standards, interfaces, controls, and ADRs. Results are grouped by type.")
+    @Tool(description = "Search across all resource types in CalmHub. Performs a global search across architectures, patterns, flows, standards, interfaces, controls, and ADRs. Results are grouped by type. Archived items are left out unless includeArchived is true.")
     public ToolResponse searchHub(
-            @ToolArg(description = "The search query string (1-200 characters)") String query) {
+            @ToolArg(description = "The search query string (1-200 characters)") String query,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNotBlank(query, "Search query"),
                 () -> McpValidationHelper.validateMaxLength(query, MAX_QUERY_LENGTH, "Search query"));
         if (err.isPresent()) return err.get();
 
-        GroupedSearchResults groupedResults = searchStore.search(query, resolveReadableNamespaces(), resolveReadableDomains());
+        GroupedSearchResults groupedResults = searchStore.search(query, resolveReadableNamespaces(), resolveReadableDomains(),
+                Boolean.TRUE.equals(includeArchived));
         Map<String, List<SearchResult>> groups = toGroupMap(groupedResults);
 
         if (groups.values().stream().allMatch(List::isEmpty)) {

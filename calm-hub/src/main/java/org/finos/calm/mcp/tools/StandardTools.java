@@ -19,6 +19,8 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.StandardStore;
+import org.finos.calm.resources.ArchivedItems;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
@@ -42,6 +44,9 @@ public class StandardTools {
     WriteStampStore writeStamps;
 
     @Inject
+    ResourceMetadataStore resourceMetadata;
+
+    @Inject
     @ConfigProperty(name = "calm.mcp.enabled", defaultValue = "false")
     boolean mcpEnabled;
 
@@ -51,17 +56,19 @@ public class StandardTools {
     @Inject
     ResourceIdResolver resourceIdResolver;
 
-    @Tool(description = "List all standards in a CalmHub namespace. Returns standard IDs, names, and descriptions.")
+    @Tool(description = "List all standards in a CalmHub namespace. Returns standard IDs, names, and descriptions. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listStandards(
-            @ToolArg(description = "The namespace to list standards from (e.g. 'workshop', 'finos')") String namespace) {
+            @ToolArg(description = "The namespace to list standards from (e.g. 'workshop', 'finos')") String namespace,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace));
         if (err.isPresent()) return err.get();
 
         try {
-            List<NamespaceResourceSummary> standards = standardStore.getStandardsForNamespace(namespace);
+            List<NamespaceResourceSummary> standards = ArchivedItems.visible(standardStore.getStandardsForNamespace(namespace), NamespaceResourceSummary::getId, Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.STANDARD, null, namespace));
             List<McpResponseFormatter.ResourceSummary> summaries = standards.stream()
                     .map(s -> new McpResponseFormatter.ResourceSummary(s.getId(), s.getName(), s.getDescription(), s.getTags(), s.getStamps()))
                     .toList();
@@ -72,13 +79,14 @@ public class StandardTools {
         }
     }
 
-    @Tool(description = "List available versions of a standard in a CalmHub namespace.")
+    @Tool(description = "List available versions of a standard in a CalmHub namespace. Archived items are left out unless includeArchived is true.")
     @PermissionsAllowed(CalmHubScopes.READ)
     public ToolResponse listStandardVersions(
             @ToolArg(description = "The namespace containing the standard") String namespace,
             @ToolArg(description = "The standard ID (numeric in MongoDB/standalone, filename stem in GitHub mode)") String standardId,
             @ToolArg(description = "Optional folder path for a GitHub id", required = false) String path,
-            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant) {
+            @ToolArg(description = "Optional variant for a GitHub id", required = false) String variant,
+            @ToolArg(description = "Set to true to include archived items. Archived items are left out by default", required = false) Boolean includeArchived) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
                 () -> McpValidationHelper.validateNamespace(namespace),
@@ -89,7 +97,8 @@ public class StandardTools {
 
         try {
             ResourceId resourceId = resolve(standardId, path, variant);
-            List<String> versions = standardStore.getStandardVersions(namespace, resourceId);
+            List<String> versions = ArchivedItems.visibleVersions(standardStore.getStandardVersions(namespace, resourceId), Boolean.TRUE.equals(includeArchived),
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.STANDARD, null, namespace, resourceId));
             return McpResponseFormatter.formatVersionList("standard", standardId, "namespace", namespace, versions,
                     writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId));
         } catch (InvalidResourceIdException e) {
@@ -234,7 +243,7 @@ public class StandardTools {
     // Numeric-id overloads kept for callers that still have an int (not exposed as MCP tools).
 
     public ToolResponse listStandardVersions(String namespace, int standardId) {
-        return listStandardVersions(namespace, String.valueOf(standardId), null, null);
+        return listStandardVersions(namespace, String.valueOf(standardId), null, null, null);
     }
 
     public ToolResponse getStandard(String namespace, int standardId, String version) {
