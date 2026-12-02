@@ -10,7 +10,7 @@ import java.util.List;
  */
 @RegisterForReflection
 public record UiConfigResponse(Environment environment, Identity identity, List<Item> items,
-                               Branding branding, Navigation navigation) {
+                               Branding branding, Navigation navigation, Capabilities capabilities) {
 
     @RegisterForReflection
     public record Environment(String name, String colour) {}
@@ -27,6 +27,10 @@ public record UiConfigResponse(Environment environment, Identity identity, List<
 
     @RegisterForReflection
     public record Logo(String light, String dark) {}
+
+    /** What the Hub can do. Always present: the UI treats a missing section as "not supported". */
+    @RegisterForReflection
+    public record Capabilities(boolean writable, boolean archive) {}
 
     @RegisterForReflection
     public record Navigation(String layout, boolean showNamespaces, boolean showControlDomains,

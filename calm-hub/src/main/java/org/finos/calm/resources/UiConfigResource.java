@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.finos.calm.assets.BrandingLogos;
+import org.finos.calm.config.HubCapabilities;
 import org.finos.calm.config.UiConfig;
 import org.finos.calm.domain.ui.UiConfigResponse;
 
@@ -30,12 +31,15 @@ public class UiConfigResource {
     private final UiConfig config;
     private final SecurityIdentity identity;
     private final BrandingLogos logos;
+    private final HubCapabilities hubCapabilities;
 
     @Inject
-    public UiConfigResource(UiConfig config, SecurityIdentity identity, BrandingLogos logos) {
+    public UiConfigResource(UiConfig config, SecurityIdentity identity, BrandingLogos logos,
+                            HubCapabilities hubCapabilities) {
         this.config = config;
         this.identity = identity;
         this.logos = logos;
+        this.hubCapabilities = hubCapabilities;
     }
 
     @GET
@@ -46,10 +50,12 @@ public class UiConfigResource {
             summary = "Get operator-supplied UI configuration",
             description = "Returns the environment label, the caller's identity, the extra values and links, the "
                     + "branding and the navigation that the operator configured under calm.ui.*. A section that is "
-                    + "not configured or not enabled is left out of the response."
+                    + "not configured or not enabled is left out of the response. The capabilities section is always "
+                    + "present: it says whether the Hub accepts writes and can archive."
     )
     public Response getUiConfig() {
-        return Response.ok(new UiConfigResponse(environment(), identity(), items(), branding(), navigation())).build();
+        return Response.ok(new UiConfigResponse(environment(), identity(), items(), branding(), navigation(),
+                capabilities())).build();
     }
 
     @GET
@@ -64,6 +70,10 @@ public class UiConfigResource {
         return logos.logo(variant)
                 .map(asset -> asset.response(request, version))
                 .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
+    }
+
+    private UiConfigResponse.Capabilities capabilities() {
+        return new UiConfigResponse.Capabilities(hubCapabilities.writable(), hubCapabilities.archive());
     }
 
     private UiConfigResponse.Environment environment() {

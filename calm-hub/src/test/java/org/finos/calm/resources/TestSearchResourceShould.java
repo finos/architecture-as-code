@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -69,7 +70,7 @@ public class TestSearchResourceShould {
                 .statusCode(400)
                 .body(containsString(expectedMessage));
 
-        verify(mockSearchStore, never()).search(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(mockSearchStore, never()).search(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), anyBoolean());
     }
 
     @Test
@@ -84,7 +85,7 @@ public class TestSearchResourceShould {
                 List.of()
         );
 
-        when(mockSearchStore.search(eq("test"), any(), any())).thenReturn(results);
+        when(mockSearchStore.search(eq("test"), any(), any(), anyBoolean())).thenReturn(results);
 
         given()
                 .queryParam("q", "test")
@@ -103,7 +104,7 @@ public class TestSearchResourceShould {
                 .body("controls", hasSize(0))
                 .body("adrs", hasSize(0));
 
-        verify(mockSearchStore).search(eq("test"), eq(Optional.<Set<String>>empty()), eq(Optional.<Set<String>>empty()));
+        verify(mockSearchStore).search(eq("test"), eq(Optional.<Set<String>>empty()), eq(Optional.<Set<String>>empty()), eq(false));
     }
 
     @Test
@@ -112,7 +113,7 @@ public class TestSearchResourceShould {
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()
         );
 
-        when(mockSearchStore.search(eq("nonexistent"), any(), any())).thenReturn(results);
+        when(mockSearchStore.search(eq("nonexistent"), any(), any(), anyBoolean())).thenReturn(results);
 
         given()
                 .queryParam("q", "nonexistent")
@@ -128,7 +129,7 @@ public class TestSearchResourceShould {
                 .body("controls", hasSize(0))
                 .body("adrs", hasSize(0));
 
-        verify(mockSearchStore).search(eq("nonexistent"), any(), any());
+        verify(mockSearchStore).search(eq("nonexistent"), any(), any(), eq(false));
     }
 
     @Test
@@ -143,7 +144,7 @@ public class TestSearchResourceShould {
                 List.of()
         );
 
-        when(mockSearchStore.search(eq("demo"), any(), any())).thenReturn(results);
+        when(mockSearchStore.search(eq("demo"), any(), any(), anyBoolean())).thenReturn(results);
 
         given()
                 .queryParam("q", "demo")
@@ -156,7 +157,7 @@ public class TestSearchResourceShould {
                 .body("flows", hasSize(1))
                 .body("controls", hasSize(1));
 
-        verify(mockSearchStore).search(eq("demo"), any(), any());
+        verify(mockSearchStore).search(eq("demo"), any(), any(), eq(false));
     }
 
     @Test
@@ -167,7 +168,7 @@ public class TestSearchResourceShould {
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()
         );
 
-        when(mockSearchStore.search(eq(maxQuery), any(), any())).thenReturn(results);
+        when(mockSearchStore.search(eq(maxQuery), any(), any(), anyBoolean())).thenReturn(results);
 
         given()
                 .queryParam("q", maxQuery)
@@ -176,12 +177,12 @@ public class TestSearchResourceShould {
                 .then()
                 .statusCode(200);
 
-        verify(mockSearchStore).search(eq(maxQuery), any(), any());
+        verify(mockSearchStore).search(eq(maxQuery), any(), any(), eq(false));
     }
 
     @Test
     void return_500_when_search_store_throws_exception() {
-        when(mockSearchStore.search(eq("error"), any(), any())).thenThrow(new RuntimeException("Database connection failed"));
+        when(mockSearchStore.search(eq("error"), any(), any(), anyBoolean())).thenThrow(new RuntimeException("Database connection failed"));
 
         given()
                 .queryParam("q", "error")
@@ -191,6 +192,22 @@ public class TestSearchResourceShould {
                 .statusCode(500)
                 .body(containsString("An unexpected error occurred"));
 
-        verify(mockSearchStore).search(eq("error"), any(), any());
+        verify(mockSearchStore).search(eq("error"), any(), any(), eq(false));
+    }
+
+    @Test
+    void pass_include_archived_to_the_store_when_the_caller_asks_for_it() {
+        when(mockSearchStore.search(eq("test"), any(), any(), anyBoolean()))
+                .thenReturn(new GroupedSearchResults(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
+
+        given()
+                .queryParam("q", "test")
+                .queryParam("includeArchived", true)
+                .when()
+                .get("/calm/search")
+                .then()
+                .statusCode(200);
+
+        verify(mockSearchStore).search(eq("test"), any(), any(), eq(true));
     }
 }
