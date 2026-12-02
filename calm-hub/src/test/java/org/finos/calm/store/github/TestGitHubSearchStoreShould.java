@@ -46,6 +46,17 @@ class TestGitHubSearchStoreShould {
     }
 
     @Test
+    void ignore_the_archived_flag_because_github_mode_has_no_archive() {
+        for (boolean includeArchived : new boolean[]{true, false}) {
+            GroupedSearchResults result = store.search("test query", Optional.empty(), Optional.empty(), includeArchived);
+
+            assertThat(result, is(notNullValue()));
+            assertThat(result.getArchitectures(), is(empty()));
+            assertThat(result.getAdrs(), is(empty()));
+        }
+    }
+
+    @Test
     void return_empty_grouped_search_results() {
         GroupedSearchResults result = store.search("test query", Optional.empty(), Optional.empty());
 

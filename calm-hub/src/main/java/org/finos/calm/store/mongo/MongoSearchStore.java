@@ -7,6 +7,7 @@ import jakarta.enterprise.inject.Typed;
 import org.bson.Document;
 import org.finos.calm.domain.search.GroupedSearchResults;
 import org.finos.calm.domain.search.SearchResult;
+import org.finos.calm.domain.metadata.ArchiveStatus;
 import org.finos.calm.store.SearchStore;
 import org.finos.calm.store.util.SearchTextMatcher;
 import org.slf4j.Logger;
@@ -56,17 +57,23 @@ public class MongoSearchStore implements SearchStore {
     @Override
     public GroupedSearchResults search(String query, Optional<Set<String>> readableNamespaces,
                                        Optional<Set<String>> readableDomains) {
+        return search(query, readableNamespaces, readableDomains, true);
+    }
+
+    @Override
+    public GroupedSearchResults search(String query, Optional<Set<String>> readableNamespaces,
+                                       Optional<Set<String>> readableDomains, boolean includeArchived) {
         String lowerQuery = query.toLowerCase();
 
         return new GroupedSearchResults(
-                searchHeaderCollection(architectureCollection, "architectureId", lowerQuery, readableNamespaces),
-                searchHeaderCollection(patternCollection, "patternId", lowerQuery, readableNamespaces),
-                searchHeaderCollection(flowCollection, "flowId", lowerQuery, readableNamespaces),
-                searchHeaderCollection(standardCollection, "standardId", lowerQuery, readableNamespaces),
-                searchHeaderCollection(interfaceCollection, "interfaceId", lowerQuery, readableNamespaces),
+                searchHeaderCollection(architectureCollection, "architectureId", lowerQuery, readableNamespaces, includeArchived),
+                searchHeaderCollection(patternCollection, "patternId", lowerQuery, readableNamespaces, includeArchived),
+                searchHeaderCollection(flowCollection, "flowId", lowerQuery, readableNamespaces, includeArchived),
+                searchHeaderCollection(standardCollection, "standardId", lowerQuery, readableNamespaces, includeArchived),
+                searchHeaderCollection(interfaceCollection, "interfaceId", lowerQuery, readableNamespaces, includeArchived),
                 // A control header keeps its domain in the "namespace" field (ADR 0007).
-                searchHeaderCollection(controlCollection, "controlId", lowerQuery, readableDomains),
-                searchAdrCollection(lowerQuery, readableNamespaces)
+                searchHeaderCollection(controlCollection, "controlId", lowerQuery, readableDomains, includeArchived),
+                searchAdrCollection(lowerQuery, readableNamespaces, includeArchived)
         );
     }
 
@@ -84,7 +91,8 @@ public class MongoSearchStore implements SearchStore {
     private List<SearchResult> searchHeaderCollection(MongoCollection<Document> collection,
                                                       String idField,
                                                       String lowerQuery,
-                                                      Optional<Set<String>> readableNamespaces) {
+                                                      Optional<Set<String>> readableNamespaces,
+                                                      boolean includeArchived) {
         List<SearchResult> results = new ArrayList<>();
 
         for (Document header : collection.find()) {
@@ -93,6 +101,9 @@ public class MongoSearchStore implements SearchStore {
             }
             String namespace = header.getString("namespace");
             if (readableNamespaces.isPresent() && (namespace == null || !readableNamespaces.get().contains(namespace))) {
+                continue;
+            }
+            if (!includeArchived && isArchived(header)) {
                 continue;
             }
             Integer id = header.getInteger(idField);
@@ -136,7 +147,8 @@ public class MongoSearchStore implements SearchStore {
      * collection per header. The {@code "ADR " + adrId} fallback only fires for a header
      * that predates both the write-path change and its one-time migration backfill.
      */
-    private List<SearchResult> searchAdrCollection(String lowerQuery, Optional<Set<String>> readableNamespaces) {
+    private List<SearchResult> searchAdrCollection(String lowerQuery, Optional<Set<String>> readableNamespaces,
+                                                      boolean includeArchived) {
         List<SearchResult> results = new ArrayList<>();
 
         for (Document header : adrCollection.find()) {
@@ -145,6 +157,9 @@ public class MongoSearchStore implements SearchStore {
             }
             String namespace = header.getString("namespace");
             if (readableNamespaces.isPresent() && (namespace == null || !readableNamespaces.get().contains(namespace))) {
+                continue;
+            }
+            if (!includeArchived && isArchived(header)) {
                 continue;
             }
             Integer adrId = header.getInteger("adrId");
@@ -164,5 +179,11 @@ public class MongoSearchStore implements SearchStore {
         }
 
         return results;
+    }
+
+    /** A document that is archived itself. An archived version does not hide its document. */
+    private static boolean isArchived(Document header) {
+        Document metadata = header.get("metadata", Document.class);
+        return metadata != null && ArchiveStatus.ARCHIVED.name().equals(metadata.getString("status"));
     }
 }
