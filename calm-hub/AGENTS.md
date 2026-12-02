@@ -147,6 +147,13 @@ CALM Hub supports pluggable storage backends via CDI Producers:
   there. A version resource adds `?detail=true`, `Last-Modified` and `…/metadata` through
   `WriteStampResponses`; the `…/metadata` method calls the version `GET` first, so both give the
   same errors
+- Each header and version has a `metadata` object (#2856): `status` (`ARCHIVED`, or absent for active), `user`
+  (free data) and `calm`, which only Hub writes (`archivedDateTime`, `archivedBy`, a hidden `revision`, and the
+  ADR 0016 `hooks`). A user patch reaches only `status` and `user` (`MetadataPatch`). Archive state follows
+  `MetadataState.apply`; a version's effective archive is `ItemMetadata.ofVersion`. A metadata patch never changes
+  the update stamp. Mongo patches compare the `revision` and retry. Nitrite merges nested documents on `update`, so
+  it writes a removed value as `null` and clears `user` in its own update first. Test Nitrite changes against a real
+  in-memory database: a mocked collection cannot show this
 - REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and
   `@JsonInclude` have no effect there. Give a flat field its own getter (see `NamespaceResourceSummary`)
 

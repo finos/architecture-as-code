@@ -2,10 +2,15 @@ package org.finos.calm.store.util;
 
 import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.collection.NitriteCollection;
+import org.dizitart.no2.common.tuples.Pair;
 import org.dizitart.no2.exceptions.NitriteException;
 import org.dizitart.no2.filters.Filter;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.exception.StorageWriteException;
+import org.finos.calm.domain.metadata.ArchiveStatus;
+import org.finos.calm.domain.metadata.ItemMetadata;
+import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.domain.metadata.MetadataState;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.slf4j.Logger;
@@ -518,11 +523,27 @@ public class NitriteVersionDocumentStore {
      * {@link #headerExists} to tell those apart.
      */
     public List<String> listVersions(String namespace, int resourceId) {
+        return listVersions(namespace, resourceId, true);
+    }
+
+    /**
+     * As {@link #listVersions(String, int)}. Without {@code includeArchived} it leaves out each version that is
+     * archived itself, and every version of an archived document.
+     */
+    public List<String> listVersions(String namespace, int resourceId, boolean includeArchived) {
         lock.readLock().lock();
         try {
             List<String> versions = new ArrayList<>();
+            if (!includeArchived) {
+                Document header = headerCollection.find(headerFilter(namespace, resourceId)).firstOrNull();
+                if (header != null && stateOf(header).status() == ArchiveStatus.ARCHIVED) {
+                    return versions;
+                }
+            }
             for (Document versionDocument : versionCollection.find(headerFilter(namespace, resourceId))) {
-                versions.add(versionDocument.get(VERSION_FIELD, String.class));
+                if (includeArchived || stateOf(versionDocument).status() != ArchiveStatus.ARCHIVED) {
+                    versions.add(versionDocument.get(VERSION_FIELD, String.class));
+                }
             }
             versions.sort(versionScheme.order());
             return versions;
@@ -558,9 +579,23 @@ public class NitriteVersionDocumentStore {
      * and parse every ADR's latest revision content.</p>
      */
     public int countHeaders(String namespace) {
+        return countHeaders(namespace, true);
+    }
+
+    /** As {@link #countHeaders(String)}. Without {@code includeArchived} it leaves out the archived documents. */
+    public int countHeaders(String namespace, boolean includeArchived) {
         lock.readLock().lock();
         try {
-            return (int) headerCollection.find(namespaceFilter(namespace)).size();
+            if (includeArchived) {
+                return (int) headerCollection.find(namespaceFilter(namespace)).size();
+            }
+            int count = 0;
+            for (Document header : headerCollection.find(namespaceFilter(namespace))) {
+                if (stateOf(header).status() != ArchiveStatus.ARCHIVED) {
+                    count++;
+                }
+            }
+            return count;
         } finally {
             lock.readLock().unlock();
         }
@@ -575,11 +610,19 @@ public class NitriteVersionDocumentStore {
      * stable across calls.</p>
      */
     public List<NamespaceResourceSummary> listSummariesPaged(String namespace, PageRequest page) {
+        return listSummariesPaged(namespace, page, true);
+    }
+
+    /** As {@link #listSummariesPaged(String, PageRequest)}, leaving out archived documents unless asked. */
+    public List<NamespaceResourceSummary> listSummariesPaged(String namespace, PageRequest page,
+                                                             boolean includeArchived) {
         lock.readLock().lock();
         try {
             List<NamespaceResourceSummary> summaries = new ArrayList<>();
             for (Document header : headerCollection.find(namespaceFilter(namespace))) {
-                summaries.add(toSummary(header));
+                if (includeArchived || stateOf(header).status() != ArchiveStatus.ARCHIVED) {
+                    summaries.add(toSummary(header));
+                }
             }
             // Null-safe because the id is read straight off the stored header and a header
             // missing its id field yields a null one. Comparing with Integer.compare unboxes,
@@ -691,6 +734,152 @@ public class NitriteVersionDocumentStore {
             LOG.warn("Failed to decrement versionCount after deleting a version [namespace={}, {}={}] — "
                     + "versionCount for this resource is now overstated", namespace, idField, resourceId, e);
         }
+    }
+
+    /**
+     * @return the metadata of a document, or {@code null} if it does not exist. The archive date and user are the
+     * document's own.
+     */
+    public ItemMetadata getHeaderMetadata(String namespace, int resourceId) {
+        lock.readLock().lock();
+        try {
+            Document header = headerCollection.find(headerFilter(namespace, resourceId)).firstOrNull();
+            return header == null ? null : ItemMetadata.ofDocument(stateOf(header));
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * @return the metadata of a version, or {@code null} if it does not exist. The archive date and user are the
+     * earlier of the version's own and its document's.
+     */
+    public ItemMetadata getVersionMetadata(String namespace, int resourceId, String version) {
+        String canonicalVersion = versionScheme.canonicalise(version);
+        lock.readLock().lock();
+        try {
+            Document versionDocument = versionCollection.find(versionFilter(namespace, resourceId, canonicalVersion))
+                    .firstOrNull();
+            if (versionDocument == null) {
+                return null;
+            }
+            Document header = headerCollection.find(headerFilter(namespace, resourceId)).firstOrNull();
+            return ItemMetadata.ofVersion(stateOf(versionDocument),
+                    header == null ? MetadataState.EMPTY : stateOf(header));
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * Applies a patch to the metadata of a document. It leaves the update stamp alone: a metadata patch is not a
+     * content write (#3912).
+     *
+     * @return {@code false} if the document does not exist
+     */
+    public boolean patchHeaderMetadata(String namespace, int resourceId, MetadataPatch patch) {
+        return patchMetadata(headerCollection, headerFilter(namespace, resourceId), patch);
+    }
+
+    /** As {@link #patchHeaderMetadata}, for one version. */
+    public boolean patchVersionMetadata(String namespace, int resourceId, String version, MetadataPatch patch) {
+        return patchMetadata(versionCollection,
+                versionFilter(namespace, resourceId, versionScheme.canonicalise(version)), patch);
+    }
+
+    private boolean patchMetadata(NitriteCollection collection, Filter filter, MetadataPatch patch) {
+        lock.writeLock().lock();
+        try {
+            Document stored = collection.find(filter).firstOrNull();
+            if (stored == null) {
+                return false;
+            }
+            WriteStamp now = stamper.stamp();
+            MetadataState current = stateOf(stored);
+            MetadataState next = current.apply(patch, now.dateTime(), now.by());
+            Document metadata = stored.get(METADATA_FIELD, Document.class);
+            if (metadata == null) {
+                metadata = Document.createDocument();
+            }
+            // Nitrite merges the nested documents of an update into the stored ones, so a key that is left out of
+            // the update stays stored. A removed value is therefore written as null, which reads back as absent.
+            metadata.put("status", next.status() == ArchiveStatus.ARCHIVED ? ArchiveStatus.ARCHIVED.name() : null);
+            if (!next.user().equals(current.user())) {
+                // Clear it first, so that a key that the patch removed is not merged back in.
+                collection.update(filter, Document.createDocument()
+                        .put(METADATA_FIELD, Document.createDocument().put("user", null)));
+            }
+            metadata.put("user", next.user().isEmpty() ? null : toDocument(next.user()));
+            Document calm = metadata.get("calm", Document.class);
+            if (calm == null) {
+                calm = Document.createDocument();
+            }
+            calm.put("archivedDateTime", next.archivedDateTime());
+            calm.put("archivedBy", next.archivedBy());
+            metadata.put("calm", calm);
+            stored.put(METADATA_FIELD, metadata);
+            collection.update(filter, stored);
+            return true;
+        } catch (NitriteException e) {
+            LOG.error("Failed to patch metadata", e);
+            throw StorageWriteException.writeFailed(e);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private static MetadataState stateOf(Document document) {
+        Document metadata = document.get(METADATA_FIELD, Document.class);
+        if (metadata == null) {
+            return MetadataState.EMPTY;
+        }
+        Document user = metadata.get("user", Document.class);
+        Document calm = metadata.get("calm", Document.class);
+        return new MetadataState(ArchiveStatus.ofStored(metadata.get("status", String.class)),
+                user == null ? Map.of() : toMap(user),
+                calm == null ? null : calm.get("archivedDateTime", String.class),
+                calm == null ? null : calm.get("archivedBy", String.class));
+    }
+
+    /** A Nitrite document is not a {@link Map}, so nested documents are converted on the way out and in. */
+    private static Map<String, Object> toMap(Document document) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        // Iterating gives the top-level pairs. getFields() would flatten a nested document to dotted paths.
+        for (Pair<String, Object> field : document) {
+            map.put(field.getFirst(), fromStored(field.getSecond()));
+        }
+        return map;
+    }
+
+    private static Object fromStored(Object value) {
+        if (value instanceof Document nested) {
+            return toMap(nested);
+        }
+        if (value instanceof List<?> list) {
+            List<Object> converted = new ArrayList<>();
+            list.forEach(element -> converted.add(fromStored(element)));
+            return converted;
+        }
+        return value;
+    }
+
+    private static Document toDocument(Map<String, Object> map) {
+        Document document = Document.createDocument();
+        map.forEach((key, value) -> document.put(key, toStored(value)));
+        return document;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object toStored(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return toDocument((Map<String, Object>) map);
+        }
+        if (value instanceof List<?> list) {
+            List<Object> converted = new ArrayList<>();
+            list.forEach(element -> converted.add(toStored(element)));
+            return converted;
+        }
+        return value;
     }
 
     private Filter headerFilter(String namespace, int resourceId) {
