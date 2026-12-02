@@ -20,6 +20,10 @@ import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.store.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.finos.calm.domain.metadata.ArchiveStatus;
+import org.finos.calm.domain.metadata.ItemMetadata;
+import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.domain.metadata.MetadataState;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,6 +34,7 @@ import org.finos.calm.security.CalmHubPermissionChecker;
 import java.util.Collections;
 import java.util.List;
 import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import java.util.Map;
@@ -57,6 +62,7 @@ public class TestMappingControllerResourceShould {
 
     @InjectMock ResourceMappingStore mockMappingStore;
     @InjectMock WriteStampStore mockWriteStamps;
+    @InjectMock ResourceMetadataStore mockResourceMetadata;
     @InjectMock PatternStore mockPatternStore;
     @InjectMock ArchitectureStore mockArchitectureStore;
     @InjectMock FlowStore mockFlowStore;
@@ -2390,6 +2396,87 @@ public class TestMappingControllerResourceShould {
                 eq("1.0.0"))).thenReturn(STAMPS);
         when(mockWriteStamps.getCachedVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
                 any(ResourceId.class), eq("1.0.0"))).thenReturn(STAMPS);
+        when(mockResourceMetadata.getVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(ItemMetadata.ofDocument(MetadataState.EMPTY));
+        when(mockResourceMetadata.getDocumentMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class))).thenReturn(ItemMetadata.ofDocument(MetadataState.EMPTY));
+    }
+
+    private static final String MERGE_PATCH = "application/merge-patch+json";
+    private static final ItemMetadata ARCHIVED_ITEM = new ItemMetadata(ArchiveStatus.ARCHIVED, java.util.Map.of("owner", "team"),
+            "2026-12-01T10:00:00.000Z", "carol", ItemMetadata.VIA_VERSION);
+
+    @Test
+    void return_the_status_user_data_and_archive_fields_of_a_version_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+        when(mockResourceMetadata.getVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(ARCHIVED_ITEM);
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/1.0.0/metadata")
+                .then().statusCode(200)
+                .body("status", is("ARCHIVED"))
+                .body("user.owner", is("team"))
+                .body("calm.archivedBy", is("carol"))
+                .body("calm.archivedVia", is("version"))
+                .body("calm.createdBy", is("alice"));
+    }
+
+    @Test
+    void return_the_metadata_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/metadata")
+                .then().statusCode(200)
+                .body("status", is("ACTIVE"));
+    }
+
+    @Test
+    void patch_the_metadata_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+        when(mockResourceMetadata.patchDocumentMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), any(MetadataPatch.class))).thenReturn(true);
+
+        given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/metadata")
+                .then().statusCode(200);
+
+        ArgumentCaptor<MetadataPatch> patch = ArgumentCaptor.forClass(MetadataPatch.class);
+        verify(mockResourceMetadata).patchDocumentMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), patch.capture());
+        assertThat(patch.getValue().status(), is(ArchiveStatus.ARCHIVED));
+    }
+
+    @Test
+    void patch_the_metadata_of_a_version_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+        when(mockResourceMetadata.patchVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"), any(MetadataPatch.class))).thenReturn(true);
+        when(mockResourceMetadata.getVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(ARCHIVED_ITEM);
+
+        given().contentType(MERGE_PATCH).body("{\"user\":{\"owner\":\"team\"}}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/versions/1.0.0/metadata")
+                .then().statusCode(200)
+                .body("status", is("ARCHIVED"));
+    }
+
+    @Test
+    void refuse_a_patch_of_a_named_resource_that_is_not_a_merge_patch_or_sets_a_key_hub_owns() throws Exception {
+        givenAStampedPattern();
+
+        given().contentType("application/json").body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/metadata").then().statusCode(415);
+        given().contentType(MERGE_PATCH).body("{\"calm\":{}}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/metadata").then().statusCode(400);
+        verify(mockResourceMetadata, never()).patchDocumentMetadata(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void answer_404_to_a_metadata_patch_of_a_named_resource_that_does_not_exist() throws Exception {
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "missing")).thenThrow(new MappingNotFoundException());
+
+        given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/calm/namespaces/finos/patterns/missing/metadata").then().statusCode(404);
     }
 
     @Test
@@ -2488,5 +2575,99 @@ public class TestMappingControllerResourceShould {
                 .thenThrow(new AmbiguousResourceIdException("Two files match"));
 
         given().when().get("/calm/namespaces/finos/patterns/two-files/versions/1.0.0").then().statusCode(404);
+    }
+
+    // --- archived items on the name-based list routes ---
+
+    @Test
+    void leave_out_archived_named_resources_unless_asked() throws Exception {
+        ResourceMapping kept = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("api-gateway")
+                .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        ResourceMapping archived = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("event-bus")
+                .setResourceType(ResourceType.PATTERN).setNumericId(2).build();
+        when(mockMappingStore.listMappings("finos", ResourceType.PATTERN)).thenReturn(List.of(kept, archived));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.PATTERN, null, "finos")).thenReturn(java.util.Set.of("2"));
+
+        given().when().get("/calm/namespaces/finos/patterns").then().statusCode(200).body("values", hasSize(1));
+        given().when().get("/calm/namespaces/finos/patterns?includeArchived=true").then().statusCode(200)
+                .body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_versions_of_a_named_resource_unless_asked() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("api-gateway")
+                .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0", "1.1.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("1.1.0"));
+
+        given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0]", is("1.0.0"));
+        given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions?includeArchived=true").then()
+                .statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_controls_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(
+                new ControlDetail(1, "access-control", "Ensure access control"),
+                new ControlDetail(2, "encryption", "Encrypt data")));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_REQUIREMENT, null, "security"))
+                .thenReturn(java.util.Set.of("2"));
+
+        given().when().get("/calm/domains/security/controls").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0].name", equalTo("access-control"));
+        given().when().get("/calm/domains/security/controls?includeArchived=true").then().statusCode(200)
+                .body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_requirement_versions_of_a_named_control_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security"))
+                .thenReturn(List.of(new ControlDetail(5, "access-control", "Desc")));
+        when(mockControlStore.getRequirementVersions("security", new NumericResourceId(5)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.CONTROL_REQUIREMENT), isNull(), eq("security"),
+                any(ResourceId.class))).thenReturn(java.util.Set.of("2.0.0"));
+
+        given().when().get("/calm/domains/security/controls/access-control/requirement/versions").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0]", is("1.0.0"));
+        given().when().get("/calm/domains/security/controls/access-control/requirement/versions?includeArchived=true")
+                .then().statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_configurations_of_a_named_control_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security"))
+                .thenReturn(List.of(new ControlDetail(5, "access-control", "Desc")));
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5))).thenReturn(List.of(
+                new ControlConfigDetail(10, "encryption-config"), new ControlConfigDetail(20, "tls-config")));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_CONFIGURATION, null, "security::5"))
+                .thenReturn(java.util.Set.of("20"));
+
+        given().when().get("/calm/domains/security/controls/access-control/configurations").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0].name", equalTo("encryption-config"));
+        given().when().get("/calm/domains/security/controls/access-control/configurations?includeArchived=true").then()
+                .statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_versions_of_a_named_configuration_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security"))
+                .thenReturn(List.of(new ControlDetail(5, "access-control", "Desc")));
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
+                .thenReturn(List.of(new ControlConfigDetail(10, "encryption-config")));
+        when(mockControlStore.getConfigurationVersions("security", new NumericResourceId(5), new NumericResourceId(10)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.CONTROL_CONFIGURATION), isNull(), eq("security::5"),
+                any(ResourceId.class))).thenReturn(java.util.Set.of("2.0.0"));
+
+        String path = "/calm/domains/security/controls/access-control/configurations/encryption-config/versions";
+        given().when().get(path).then().statusCode(200).body("values", hasSize(1)).body("values[0]", is("1.0.0"));
+        given().when().get(path + "?includeArchived=true").then().statusCode(200).body("values", hasSize(2));
     }
 }

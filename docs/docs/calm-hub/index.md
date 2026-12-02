@@ -176,6 +176,7 @@ CALM_UI_ITEMS_1__VALUE=2026.10.1
 - CALM Hub does not start if a name, colour, logo, layout, start page or URL is not valid. URLs must be absolute `http` or `https` URLs.
 - Identity and roles are off by default. Turn on `show-roles` only if your role names are safe to show to users.
 - The UI gets these values from `GET /api/calm/ui/config`, which requires authentication.
+- The response also has a `capabilities` section that you do not configure: `{"writable": true, "archive": true}`. Both are `false` on a read-only Hub and in GitHub mode. The UI hides the archive actions when `archive` is `false` or the section is missing. It says what the Hub can do, not what a user may do: a user still needs write permission on the namespace.
 
 ---
 

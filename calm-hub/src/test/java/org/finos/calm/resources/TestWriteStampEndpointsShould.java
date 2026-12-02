@@ -8,6 +8,12 @@ import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.conventions.ConventionType;
+import org.finos.calm.domain.adr.NamespaceAdrSummary;
+import org.finos.calm.domain.controls.ControlConfigDetail;
+import org.finos.calm.domain.controls.ControlDetail;
+import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.domain.exception.AdrRevisionNotFoundException;
 import org.finos.calm.domain.exception.ArchitectureVersionNotFoundException;
 import org.finos.calm.domain.exception.ControlConfigurationVersionNotFoundException;
@@ -16,6 +22,11 @@ import org.finos.calm.domain.exception.ConventionVersionNotFoundException;
 import org.finos.calm.domain.exception.DocumentVersionNotFoundException;
 import org.finos.calm.domain.exception.FlowVersionNotFoundException;
 import org.finos.calm.domain.exception.InterfaceVersionNotFoundException;
+import org.finos.calm.domain.exception.MetadataConflictException;
+import org.finos.calm.domain.metadata.ArchiveStatus;
+import org.finos.calm.domain.metadata.ItemMetadata;
+import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.domain.metadata.MetadataState;
 import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.exception.StandardVersionNotFoundException;
 import org.finos.calm.domain.exception.TimelineVersionNotFoundException;
@@ -26,6 +37,8 @@ import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
 import org.finos.calm.store.FlowStore;
 import org.finos.calm.store.InterfaceStore;
+import org.finos.calm.store.ResourceMappingStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.StandardStore;
 import org.finos.calm.store.TimelineStore;
@@ -35,12 +48,17 @@ import org.finos.calm.store.util.StampedFamily;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import org.mockito.ArgumentCaptor;
+
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anEmptyMap;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
@@ -51,6 +69,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +84,11 @@ class TestWriteStampEndpointsShould {
 
     @InjectMock
     WriteStampStore writeStamps;
+    @InjectMock
+    ResourceMetadataStore resourceMetadata;
+    // A list route reads it to add custom ids: without a mock each request waits for MongoDB.
+    @InjectMock
+    ResourceMappingStore mockResourceMappingStore;
     @InjectMock
     ArchitectureStore architectureStore;
     @InjectMock
@@ -118,6 +142,14 @@ class TestWriteStampEndpointsShould {
 
         String listPath() {
             return base + "/" + versions;
+        }
+
+        /** The path that lists the documents of the family. */
+        String documentListPath() {
+            return switch (this) {
+                case CONTROL_REQUIREMENT -> "/api/calm/domains/security/controls";
+                default -> base.substring(0, base.lastIndexOf('/'));
+            };
         }
 
         String versionPath() {
@@ -213,9 +245,233 @@ class TestWriteStampEndpointsShould {
         assertThat(metadata.asString(), is(version.asString()));
     }
 
+    /** Two documents, 7 and 8, as the store of the family lists them. */
+    private void stubList(Family family) throws Exception {
+        stubFound(family);
+        switch (family) {
+            case ARCHITECTURE -> when(architectureStore.getArchitecturesForNamespace(anyString(), any()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case PATTERN -> when(patternStore.getPatternsForNamespace(anyString(), any()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case FLOW -> when(flowStore.getFlowsForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case STANDARD -> when(standardStore.getStandardsForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case INTERFACE -> when(interfaceStore.getInterfacesForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceInterfaceSummary("a", "d", 7), new NamespaceInterfaceSummary("b", "d", 8)));
+            case TIMELINE -> when(timelineStore.getTimelinesForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceTimelineSummary("a", "d", 7), new NamespaceTimelineSummary("b", "d", 8)));
+            case ADR -> when(adrStore.getAdrsForNamespace(anyString()))
+                    .thenReturn(List.of(new NamespaceAdrSummary("a", "accepted", 7), new NamespaceAdrSummary("b", "accepted", 8)));
+            case DOCUMENT -> when(documentService.getDocumentsForNamespace(anyString(), anyString()))
+                    .thenReturn(List.of(7, 8));
+            case CONVENTION -> when(conventionService.getConventionsForNamespace(anyString(), any()))
+                    .thenReturn(List.of(new NamespaceResourceSummary("a", "d", 7, 1), new NamespaceResourceSummary("b", "d", 8, 1)));
+            case CONTROL_REQUIREMENT -> when(controlStore.getControlsForDomain(anyString()))
+                    .thenReturn(List.of(new ControlDetail(7, "a", "d"), new ControlDetail(8, "b", "d")));
+            case CONTROL_CONFIGURATION -> when(controlStore.getConfigurationDetailsForControl(anyString(), any(ResourceId.class)))
+                    .thenReturn(List.of(new ControlConfigDetail(7, "a"), new ControlConfigDetail(8, "b")));
+            default -> throw new IllegalStateException(family.name());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void leave_out_the_archived_documents_of_a_list_unless_asked(Family family) throws Exception {
+        stubList(family);
+        when(resourceMetadata.archivedDocumentIds(eq(family.family), eq(family.subtype), eq(family.namespace)))
+                .thenReturn(Set.of("7"));
+
+        Response hidden = given().when().get(family.documentListPath()).then().statusCode(200).extract().response();
+        Response shown = given().when().get(family.documentListPath() + "?includeArchived=true").then().statusCode(200)
+                .extract().response();
+
+        assertThat(hidden.jsonPath().getList("values").size(), is(1));
+        assertThat(String.valueOf(shown.jsonPath().getList("values").size()), is("2"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void not_look_up_the_archived_documents_when_they_are_asked_for(Family family) throws Exception {
+        stubList(family);
+
+        given().when().get(family.documentListPath() + "?includeArchived=true").then().statusCode(200);
+
+        verify(resourceMetadata, never()).archivedDocumentIds(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void leave_out_the_archived_versions_of_a_list_unless_asked(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.hiddenVersions(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class))).thenReturn(Set.of(family.version));
+
+        given().when().get(family.listPath()).then().statusCode(200).body("values", empty());
+        // An ADR revision is a number, the version of every other type is text.
+        given().when().get(family.listPath() + "?includeArchived=true").then().statusCode(200)
+                .body("values", hasSize(1))
+                .body("values[0].toString()", is(family.version));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void keep_the_metadata_of_a_document_reachable_when_all_its_versions_are_archived(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.hiddenVersions(any(), any(), any(), any(ResourceId.class))).thenReturn(Set.of(family.version));
+        when(resourceMetadata.patchDocumentMetadata(any(), any(), any(), any(ResourceId.class), any(MetadataPatch.class)))
+                .thenReturn(true);
+
+        given().when().get(metadataPath(family)).then().statusCode(200);
+        patchWith("{\"status\":null}").when().patch(metadataPath(family)).then().statusCode(200);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void not_look_up_the_hidden_versions_when_archived_items_are_asked_for(Family family) throws Exception {
+        stubFound(family);
+
+        given().when().get(family.listPath() + "?includeArchived=true").then().statusCode(200);
+
+        verify(resourceMetadata, never()).hiddenVersions(any(), any(), any(), any());
+    }
+
+    private static String metadataPath(Family family) {
+        return family.base + "/metadata";
+    }
+
+    private static String versionMetadataPath(Family family) {
+        return family.versionPath() + "/metadata";
+    }
+
+    private static io.restassured.specification.RequestSpecification patchWith(String body) {
+        return given().contentType(MERGE_PATCH).body(body);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void return_the_status_user_data_and_archive_fields_with_the_version_metadata(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.getVersionMetadata(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), eq(family.version))).thenReturn(ARCHIVED);
+        when(writeStamps.getVersionStamps(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), eq(family.version))).thenReturn(STAMPS);
+
+        Response response = given().when().get(versionMetadataPath(family)).then().statusCode(200).extract().response();
+
+        assertThat(response.jsonPath().getString("status"), is("ARCHIVED"));
+        assertThat(response.jsonPath().getString("user.owner"), is("team"));
+        assertThat(response.jsonPath().getString("calm.archivedBy"), is("carol"));
+        assertThat(response.jsonPath().getString("calm.archivedVia"), is("version"));
+        assertThat(response.jsonPath().getString("calm.createdBy"), is("alice"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void return_the_metadata_of_a_document(Family family) throws Exception {
+        stubFound(family);
+
+        Response response = given().when().get(metadataPath(family)).then().statusCode(200).extract().response();
+
+        assertThat(response.jsonPath().getString("status"), is("ACTIVE"));
+        assertThat(response.jsonPath().getMap("user"), is(anEmptyMap()));
+        assertThat(response.jsonPath().getMap("calm"), is(anEmptyMap()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void patch_the_metadata_of_a_version_and_return_the_result(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.patchVersionMetadata(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), eq(family.version), any(MetadataPatch.class))).thenReturn(true);
+        when(resourceMetadata.getVersionMetadata(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), eq(family.version))).thenReturn(ARCHIVED);
+
+        Response response = patchWith("{\"status\":\"ARCHIVED\",\"user\":{\"owner\":\"team\"}}")
+                .when().patch(versionMetadataPath(family)).then().statusCode(200).extract().response();
+
+        assertThat(response.jsonPath().getString("status"), is("ARCHIVED"));
+        ArgumentCaptor<MetadataPatch> patch = ArgumentCaptor.forClass(MetadataPatch.class);
+        verify(resourceMetadata).patchVersionMetadata(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), eq(family.version), patch.capture());
+        assertThat(patch.getValue().status(), is(ArchiveStatus.ARCHIVED));
+        assertThat(patch.getValue().user(), is(Map.of("owner", "team")));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void patch_the_metadata_of_a_document_and_return_the_result(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.patchDocumentMetadata(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), any(MetadataPatch.class))).thenReturn(true);
+
+        Response response = patchWith("{\"status\":null}")
+                .when().patch(metadataPath(family)).then().statusCode(200).extract().response();
+
+        assertThat(response.jsonPath().getString("status"), is("ACTIVE"));
+        ArgumentCaptor<MetadataPatch> patch = ArgumentCaptor.forClass(MetadataPatch.class);
+        verify(resourceMetadata).patchDocumentMetadata(eq(family.family), eq(family.subtype), eq(family.namespace),
+                any(ResourceId.class), patch.capture());
+        assertThat(patch.getValue().statusPresent(), is(true));
+        assertThat(patch.getValue().status(), is(nullValue()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void refuse_a_patch_that_is_not_a_merge_patch(Family family) throws Exception {
+        stubFound(family);
+
+        given().contentType("application/json").body("{\"status\":\"ARCHIVED\"}")
+                .when().patch(versionMetadataPath(family)).then().statusCode(415);
+        given().contentType("application/json").body("{\"status\":\"ARCHIVED\"}")
+                .when().patch(metadataPath(family)).then().statusCode(415);
+        verify(resourceMetadata, never()).patchVersionMetadata(any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void refuse_a_patch_of_a_key_that_hub_owns_or_a_body_that_is_not_json(Family family) throws Exception {
+        stubFound(family);
+
+        patchWith("{\"calm\":{\"archivedBy\":\"me\"}}").when().patch(versionMetadataPath(family))
+                .then().statusCode(400);
+        patchWith("{\"status\":\"DELETED\"}").when().patch(metadataPath(family)).then().statusCode(400);
+        patchWith("{").when().patch(metadataPath(family)).then().statusCode(400);
+        patchWith("[]").when().patch(metadataPath(family)).then().statusCode(400);
+        verify(resourceMetadata, never()).patchDocumentMetadata(any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void answer_404_when_the_item_is_deleted_before_the_patch_is_written(Family family) throws Exception {
+        stubFound(family);
+        when(resourceMetadata.patchVersionMetadata(any(), any(), any(), any(ResourceId.class), any(), any(MetadataPatch.class)))
+                .thenReturn(false);
+
+        patchWith("{\"status\":\"ARCHIVED\"}").when().patch(versionMetadataPath(family)).then().statusCode(404);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Family.class)
+    void answer_409_when_the_patch_loses_every_race(Family family) throws Exception {
+        stubFound(family);
+        doThrow(new MetadataConflictException(5)).when(resourceMetadata)
+                .patchDocumentMetadata(any(), any(), any(), any(ResourceId.class), any(MetadataPatch.class));
+
+        patchWith("{\"status\":\"ARCHIVED\"}").when().patch(metadataPath(family)).then().statusCode(409);
+    }
+
+    private static final ItemMetadata ACTIVE = ItemMetadata.ofDocument(MetadataState.EMPTY);
+    private static final ItemMetadata ARCHIVED = new ItemMetadata(ArchiveStatus.ARCHIVED, Map.of("owner", "team"),
+            "2026-12-01T10:00:00.000Z", "carol", ItemMetadata.VIA_VERSION);
+    private static final String MERGE_PATCH = "application/merge-patch+json";
+
     private void stubFound(Family family) throws Exception {
         when(writeStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
                 .thenReturn(WriteStamps.NONE);
+        when(writeStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
+        when(resourceMetadata.getDocumentMetadata(any(), any(), any(), any(ResourceId.class))).thenReturn(ACTIVE);
+        when(resourceMetadata.getVersionMetadata(any(), any(), any(), any(ResourceId.class), any())).thenReturn(ACTIVE);
         List<String> versions = List.of(family.version);
         switch (family) {
             case ARCHITECTURE -> {

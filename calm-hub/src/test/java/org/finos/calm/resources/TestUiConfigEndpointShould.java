@@ -21,12 +21,12 @@ class TestUiConfigEndpointShould {
 
     @Test
     @TestSecurity(user = "alice")
-    void return_an_empty_object_when_nothing_is_configured() {
+    void return_only_the_capabilities_when_nothing_is_configured() {
         given()
                 .when()
                 .get("/api/calm/ui/config")
                 .then()
                 .statusCode(200)
-                .body(equalTo("{}"));
+                .body(equalTo("{\"capabilities\":{\"archive\":true,\"writable\":true}}"));
     }
 }

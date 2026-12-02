@@ -1,6 +1,8 @@
 package org.finos.calm.resources;
 
 import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.resources.params.InterfaceIdParam;
 import org.finos.calm.services.ResourceIdResolver;
 
@@ -32,6 +34,7 @@ import org.slf4j.LoggerFactory;
 import java.net.URI;
 import java.net.URISyntaxException;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 
@@ -46,6 +49,9 @@ public class InterfaceResource {
 
     @Inject
     WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private final InterfaceStore interfaceStore;
     private final CustomIdEnrichmentService customIds;
@@ -63,13 +69,16 @@ public class InterfaceResource {
     @GET
     @Path("{namespace}/interfaces")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the interface documents of a namespace", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getInterfacesForNamespace(
-            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.INTERFACE,
-                    interfaceStore.getInterfacesForNamespace(namespace)))).build();
+                    ArchivedItems.visible(interfaceStore.getInterfacesForNamespace(namespace), NamespaceInterfaceSummary::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.INTERFACE, null, namespace))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving interfaces", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -100,16 +109,20 @@ public class InterfaceResource {
     @GET
     @Path("{namespace}/interfaces/{interfaceId}/versions")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the versions of an interface", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getInterfaceVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam InterfaceIdParam interfaceIdParam,
-            @QueryParam("detail") boolean detail
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
         int interfaceId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(WriteStampResponses.versions(interfaceStore.getInterfaceVersions(namespace, resourceId), detail,
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    interfaceStore.getInterfaceVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.INTERFACE, null, namespace, resourceId)), detail,
                     () -> writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving interface versions", namespace, e);
@@ -160,8 +173,74 @@ public class InterfaceResource {
         if (!WriteStampResponses.found(versionResponse)) {
             return versionResponse;
         }
-        return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace,
-                interfaceIdParam.toResourceId(resourceIdResolver), version))).build();
+        ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.INTERFACE, null, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/interfaces/{interfaceId}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of an interface", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getInterfaceDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam InterfaceIdParam interfaceIdParam
+    ) {
+        Response exists = getInterfaceVersions(namespace, interfaceIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.INTERFACE, null, namespace,
+                interfaceIdParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/interfaces/{interfaceId}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of an interface", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchInterfaceDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam InterfaceIdParam interfaceIdParam,
+            String body
+    ) {
+        Response exists = getInterfaceVersions(namespace, interfaceIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.INTERFACE, null, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.INTERFACE, null, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/interfaces/{interfaceId}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of an interface version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchInterfaceMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam InterfaceIdParam interfaceIdParam,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getInterfaceForVersion(namespace, interfaceIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = interfaceIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.INTERFACE, null, namespace, resourceId, version, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.INTERFACE, null, namespace, resourceId, version),
+                        writeStamps.getVersionStamps(StampedFamily.INTERFACE, null, namespace, resourceId, version)));
     }
 
     @POST

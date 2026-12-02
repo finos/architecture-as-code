@@ -3,6 +3,7 @@ package org.finos.calm.resources;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.ws.rs.core.Response;
 import org.finos.calm.assets.BrandingLogos;
+import org.finos.calm.config.HubCapabilities;
 import org.finos.calm.config.UiConfig;
 import org.finos.calm.domain.ui.UiConfigResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,15 +63,32 @@ class TestUiConfigResourceShould {
         when(navigation.extensionsHeading()).thenReturn(Optional.empty());
         when(navigation.startPage()).thenReturn(Optional.empty());
         logos = new BrandingLogos(config);
-        resource = new UiConfigResource(config, identity, logos);
+        resource = new UiConfigResource(config, identity, logos, new HubCapabilities("mongo", false));
     }
 
     @Test
     void leave_out_every_section_when_nothing_is_configured() {
         UiConfigResponse body = getBody();
 
-        assertThat(body, equalTo(new UiConfigResponse(null, null, null, null, null)));
+        assertThat(body, equalTo(new UiConfigResponse(null, null, null, null, null,
+                new UiConfigResponse.Capabilities(true, true))));
         verifyNoInteractions(identity);
+    }
+
+    @Test
+    void report_that_a_read_only_hub_and_github_mode_cannot_archive() {
+        resource = new UiConfigResource(config, identity, logos, new HubCapabilities("standalone", true));
+        assertThat(getBody().capabilities(), equalTo(new UiConfigResponse.Capabilities(false, false)));
+
+        resource = new UiConfigResource(config, identity, logos, new HubCapabilities("github", false));
+        assertThat(getBody().capabilities(), equalTo(new UiConfigResponse.Capabilities(false, false)));
+    }
+
+    @Test
+    void report_that_a_writable_hub_can_archive() {
+        resource = new UiConfigResource(config, identity, logos, new HubCapabilities("standalone", false));
+
+        assertThat(getBody().capabilities(), equalTo(new UiConfigResponse.Capabilities(true, true)));
     }
 
     @Test
@@ -136,7 +154,7 @@ class TestUiConfigResourceShould {
     @Test
     void return_a_logo_url_that_changes_with_the_image() {
         when(logo.light()).thenReturn(Optional.of("src/test/resources/branding/logo.png"));
-        resource = new UiConfigResource(config, identity, new BrandingLogos(config));
+        resource = new UiConfigResource(config, identity, new BrandingLogos(config), new HubCapabilities("mongo", false));
 
         UiConfigResponse.Logo body = getBody().branding().logo();
 

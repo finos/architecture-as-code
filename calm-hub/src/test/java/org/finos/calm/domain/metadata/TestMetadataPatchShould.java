@@ -225,4 +225,18 @@ class TestMetadataPatchShould {
 
         assertThat(patch.mergeUser(map("current", 2)), is(map("current", 2, "added", 1)));
     }
+
+    @Test
+    void refuse_a_whole_number_that_does_not_fit_in_64_bits() {
+        java.math.BigInteger huge = new java.math.BigInteger("123456789012345678901234567890");
+
+        refused(map("user", map("n", huge)));
+        refused(map("user", map("a", List.of(huge))));
+        refused(map("user", map("a", map("n", huge))));
+    }
+
+    @Test
+    void accept_the_numbers_that_a_store_can_hold() {
+        MetadataPatch.parse(map("user", map("int", 1, "long", Long.MAX_VALUE, "negative", Long.MIN_VALUE, "decimal", 1.5)));
+    }
 }

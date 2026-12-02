@@ -276,4 +276,14 @@ class TestNitriteVersionMetadataShould {
         assertThat(store.listSummariesPaged(NAMESPACE, new PageRequest(null, null), false).size(), is(1));
         assertThat(store.listSummariesPaged(NAMESPACE, new PageRequest(null, null), true).size(), is(2));
     }
+
+    @Test
+    void give_the_ids_of_the_archived_documents_of_a_namespace() {
+        stubFind(headerCollection, List.of(
+                Document.createDocument().put(ID_FIELD, 1),
+                Document.createDocument().put(ID_FIELD, 2).put("metadata", archivedMetadata(EARLIER, "bob")),
+                Document.createDocument().put("name", "no id").put("metadata", archivedMetadata(EARLIER, "bob"))));
+
+        assertThat(store.archivedHeaderIds(NAMESPACE), is(java.util.Set.of(2)));
+    }
 }

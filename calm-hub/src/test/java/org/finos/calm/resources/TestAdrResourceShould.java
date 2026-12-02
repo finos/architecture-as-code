@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 
@@ -40,6 +41,8 @@ public class TestAdrResourceShould {
 
     @InjectMock
     WriteStampStore mockWriteStamps;
+    @InjectMock
+    ResourceMetadataStore mockResourceMetadata;
 
     // A real reader gives no stamps rather than null.
     @BeforeEach

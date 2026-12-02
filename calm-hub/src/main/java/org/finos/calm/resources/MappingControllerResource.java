@@ -31,7 +31,10 @@ import jakarta.enterprise.inject.Instance;
 import java.util.Optional;
 import java.util.Set;
 import org.finos.calm.store.util.SemanticVersionOrder;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.domain.controls.ControlDetail;
+import org.finos.calm.store.util.ControlConfigurationNamespace;
 import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +88,9 @@ public class MappingControllerResource {
 
     @Inject
     WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     @ConfigProperty(name = "allow.put.operations", defaultValue = "false")
     Boolean allowPutOperations;
@@ -399,6 +405,7 @@ public class MappingControllerResource {
     @Operation(
             summary = "List all versions of a named resource",
             description = "Returns all available semver versions for the named resource, sorted ascending."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response listResourceVersions(
@@ -408,7 +415,8 @@ public class MappingControllerResource {
             @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
             @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant,
             @QueryParam("detail") boolean detail
-    ) {
+    ,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceType resourceType = documentParser.parseTypePlural(type);
         if (resourceType == null) {
             return Response.status(Response.Status.BAD_REQUEST)
@@ -416,7 +424,9 @@ public class MappingControllerResource {
         }
         try {
             ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
-            List<String> versions = service.getVersions(namespace, resourceType, resourceId);
+            List<String> versions = ArchivedItems.visibleVersions(service.getVersions(namespace, resourceType, resourceId),
+                    includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.of(resourceType), null, namespace,
+                            resourceId));
             // VERSION_REGEX's optional separators make an all-digit string like "1234567"
             // valid semver *and* SHA-shaped. Only treat a version as a real git SHA - and so
             // skip semver sorting for the whole list - when it isn't also a valid semver on
@@ -537,10 +547,110 @@ public class MappingControllerResource {
         ResourceType resourceType = documentParser.parseTypePlural(type);
         try {
             ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
-            return Response.ok(WriteStampResponses.metadata(writeStamps.getVersionStamps(StampedFamily.of(resourceType),
-                    null, namespace, resourceId, version))).build();
+            StampedFamily family = StampedFamily.of(resourceType);
+            return MetadataResponses.metadata(
+                    resourceMetadata.getVersionMetadata(family, null, namespace, resourceId, version),
+                    writeStamps.getVersionStamps(family, null, namespace, resourceId, version));
         } catch (MappingNotFoundException | NamespaceNotFoundException e) {
             // Removed after the version read.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
+        }
+    }
+
+    @GET
+    @Path("namespaces/{namespace}/{type}/{name}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Get the Hub metadata of a named resource", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getResourceMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant
+    ) {
+        Response exists = listResourceVersions(namespace, type, name, path, variant, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            return MetadataResponses.metadata(
+                    resourceMetadata.getDocumentMetadata(StampedFamily.of(resourceType), null, namespace, resourceId),
+                    WriteStamps.NONE);
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the existence check.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
+        }
+    }
+
+    @PATCH
+    @Path("namespaces/{namespace}/{type}/{name}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the Hub metadata of a named resource", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchResourceMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant,
+            String body
+    ) {
+        Response exists = listResourceVersions(namespace, type, name, path, variant, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            StampedFamily family = StampedFamily.of(resourceType);
+            return MetadataResponses.patch(body,
+                    patch -> resourceMetadata.patchDocumentMetadata(family, null, namespace, resourceId, patch),
+                    () -> MetadataResponses.metadata(
+                            resourceMetadata.getDocumentMetadata(family, null, namespace, resourceId), WriteStamps.NONE));
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the existence check.
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
+        }
+    }
+
+    @PATCH
+    @Path("namespaces/{namespace}/{type}/{name}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the Hub metadata of a version of a named resource",
+            description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchResourceVersionMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @PathParam("type") String type,
+            @PathParam("name") @Pattern(regexp = RESOURCE_STEM_REGEX, message = RESOURCE_STEM_MESSAGE) String name,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            @QueryParam("path") @Pattern(regexp = PATH_QUERY_PARAM_REGEX, message = PATH_QUERY_PARAM_MESSAGE) String path,
+            @QueryParam("variant") @Pattern(regexp = VARIANT_QUERY_PARAM_REGEX, message = VARIANT_QUERY_PARAM_MESSAGE) String variant,
+            String body
+    ) {
+        Response versionResponse = getResourceVersion(namespace, type, name, version, path, variant);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceType resourceType = documentParser.parseTypePlural(type);
+        try {
+            ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
+            StampedFamily family = StampedFamily.of(resourceType);
+            return MetadataResponses.patch(body,
+                    patch -> resourceMetadata.patchVersionMetadata(family, null, namespace, resourceId, version, patch),
+                    () -> MetadataResponses.metadata(
+                            resourceMetadata.getVersionMetadata(family, null, namespace, resourceId, version),
+                            writeStamps.getVersionStamps(family, null, namespace, resourceId, version)));
+        } catch (MappingNotFoundException | NamespaceNotFoundException e) {
+            // Removed after the existence check.
             return Response.status(Response.Status.NOT_FOUND)
                     .entity("Resource not found: " + STRICT_SANITIZATION_POLICY.sanitize(name)).build();
         }
@@ -556,19 +666,23 @@ public class MappingControllerResource {
     @Operation(
             summary = "List all named resources of a given type in a namespace",
             description = "Returns the resource mappings (name → numeric ID) for all named resources of the given type."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response listNamedResources(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @PathParam("type") String type
-    ) {
+    ,
+            @QueryParam("includeArchived") boolean includeArchived) {
         ResourceType resourceType = documentParser.parseTypePlural(type);
         if (resourceType == null) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("Unsupported resource type: " + STRICT_SANITIZATION_POLICY.sanitize(type)).build();
         }
         try {
-            List<ResourceMapping> mappings = service.listMappings(namespace, resourceType);
+            List<ResourceMapping> mappings = ArchivedItems.visible(service.listMappings(namespace, resourceType),
+                    mapping -> String.valueOf(mapping.getNumericId()), includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.of(resourceType), null, namespace));
             List<ResourceMappingView> views = mappings.stream()
                     .map(m -> ResourceMappingView.from(m, resourceIdResolver.isGitHub()))
                     .toList();
@@ -685,14 +799,18 @@ public class MappingControllerResource {
     @Operation(
             summary = "List controls for a domain",
             description = "Returns all controls in the given domain"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getControlsForDomain(
             @PathParam("domain")
             @Pattern(regexp = DOMAIN_REGEX, message = DOMAIN_MESSAGE)
-            String domain) {
+            String domain,
+            @QueryParam("includeArchived") boolean includeArchived) {
         try {
-            return Response.ok(new ValueWrapper<>(service.getControlsForDomain(domain))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visible(service.getControlsForDomain(domain), ControlDetail::getId,
+                    includeArchived, () -> resourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_REQUIREMENT, null,
+                            domain)))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Domain [{}] not found when listing controls", domain, e);
             return CalmResourceErrorResponses.invalidDomainResponse(domain);
@@ -705,6 +823,7 @@ public class MappingControllerResource {
     @Operation(
             summary = "List requirement versions for a named control",
             description = "Returns the list of requirement versions for the control with the given name"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getRequirementVersionsByControlName(
@@ -713,10 +832,13 @@ public class MappingControllerResource {
             String domain,
             @PathParam("controlName")
             @Pattern(regexp = CUSTOM_ID_REGEX, message = CUSTOM_ID_MESSAGE)
-            String controlName) {
+            String controlName,
+            @QueryParam("includeArchived") boolean includeArchived) {
         try {
             ResourceId controlId = service.resolveControlResourceId(domain, controlName);
-            return Response.ok(new ValueWrapper<>(service.getRequirementVersions(domain, controlId))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visibleVersions(service.getRequirementVersions(domain, controlId),
+                    includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.CONTROL_REQUIREMENT, null, domain,
+                            controlId)))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Domain [{}] not found when retrieving requirement versions for control [{}]", domain, controlName, e);
             return CalmResourceErrorResponses.invalidDomainResponse(domain);
@@ -769,6 +891,7 @@ public class MappingControllerResource {
     @Operation(
             summary = "List configurations for a named control",
             description = "Returns the list of configurations (id + name) for the control with the given name"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getConfigurationsForControlByName(
@@ -777,10 +900,14 @@ public class MappingControllerResource {
             String domain,
             @PathParam("controlName")
             @Pattern(regexp = CUSTOM_ID_REGEX, message = CUSTOM_ID_MESSAGE)
-            String controlName) {
+            String controlName,
+            @QueryParam("includeArchived") boolean includeArchived) {
         try {
             ResourceId controlId = service.resolveControlResourceId(domain, controlName);
-            return Response.ok(new ValueWrapper<>(service.getConfigurationsForControl(domain, controlId))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visible(service.getConfigurationsForControl(domain, controlId),
+                    configuration -> String.valueOf(configuration.getId()), includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_CONFIGURATION, null,
+                            ControlConfigurationNamespace.of(domain, resourceIdResolver.numericForWrite(controlId)))))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Domain [{}] not found when retrieving configurations for control [{}]", domain, controlName, e);
             return CalmResourceErrorResponses.invalidDomainResponse(domain);
@@ -797,6 +924,7 @@ public class MappingControllerResource {
     @Operation(
             summary = "List versions for a named control's configuration",
             description = "Returns the list of versions for a specific configuration (identified by name) of the named control"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.DOMAIN_READ)
     public Response getConfigurationVersionsByControlName(
@@ -808,11 +936,14 @@ public class MappingControllerResource {
             String controlName,
             @PathParam("configName")
             @Pattern(regexp = CUSTOM_ID_REGEX, message = CUSTOM_ID_MESSAGE)
-            String configName) {
+            String configName,
+            @QueryParam("includeArchived") boolean includeArchived) {
         try {
             ResourceId controlId = service.resolveControlResourceId(domain, controlName);
             ResourceId configId = service.resolveConfigResourceId(domain, controlId, configName);
-            return Response.ok(new ValueWrapper<>(service.getConfigurationVersions(domain, controlId, configId))).build();
+            return Response.ok(new ValueWrapper<>(ArchivedItems.visibleVersions(service.getConfigurationVersions(domain, controlId, configId),
+                    includeArchived, () -> resourceMetadata.hiddenVersions(StampedFamily.CONTROL_CONFIGURATION, null,
+                            ControlConfigurationNamespace.of(domain, resourceIdResolver.numericForWrite(controlId)), configId)))).build();
         } catch (DomainNotFoundException e) {
             logger.error("Domain [{}] not found when retrieving configuration versions for control [{}]", domain, controlName, e);
             return CalmResourceErrorResponses.invalidDomainResponse(domain);

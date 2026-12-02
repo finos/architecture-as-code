@@ -15,6 +15,7 @@ import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.domain.exception.MetadataConflictException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.metadata.ArchiveStatus;
 import org.finos.calm.domain.metadata.ItemMetadata;
@@ -27,9 +28,11 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Shared MongoDB access for the header/version document shape: one <em>header</em>
@@ -747,7 +750,7 @@ public class MongoVersionDocumentStore {
 
     /**
      * Reads, merges in memory and writes back only if the revision is the one that was read, so a concurrent patch
-     * is never lost. After {@value #MAX_PATCH_ATTEMPTS} lost races the write fails, and the caller can retry.
+     * is never lost. After {@value #MAX_PATCH_ATTEMPTS} lost races it throws {@link MetadataConflictException}.
      */
     private boolean patchMetadata(MongoCollection<Document> collection, Bson filter, MetadataPatch patch) {
         for (int attempt = 0; attempt < MAX_PATCH_ATTEMPTS; attempt++) {
@@ -772,8 +775,7 @@ public class MongoVersionDocumentStore {
                 throw MongoWriteFailures.toStorageWriteException(e);
             }
         }
-        throw StorageWriteException.writeFailed(
-                new IllegalStateException("The metadata changed during each of " + MAX_PATCH_ATTEMPTS + " attempts"));
+        throw new MetadataConflictException(MAX_PATCH_ATTEMPTS);
     }
 
     private static Bson metadataUpdates(MetadataState state) {
@@ -810,6 +812,20 @@ public class MongoVersionDocumentStore {
         Document calm = metadata == null ? null : metadata.get("calm", Document.class);
         Object revision = calm == null ? null : calm.get("revision");
         return revision instanceof Number number ? number.longValue() : null;
+    }
+
+    /** @return the ids of the documents of a namespace that are archived themselves */
+    public Set<Integer> archivedHeaderIds(String namespace) {
+        Set<Integer> ids = new HashSet<>();
+        headerCollection.find(Filters.and(namespaceFilter(namespace), Filters.eq(STATUS_PATH, ArchiveStatus.ARCHIVED.name())))
+                .projection(Projections.include(idField))
+                .forEach(header -> {
+                    Integer id = header.getInteger(idField);
+                    if (id != null) {
+                        ids.add(id);
+                    }
+                });
+        return ids;
     }
 
     private Bson headersOf(String namespace, boolean includeArchived) {

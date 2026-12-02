@@ -438,4 +438,52 @@ class TestMongoSearchStoreShould {
             mockCollectionFind(collection, List.of());
         }
     }
+
+    private static Document archived(Document header) {
+        return header.append("metadata", new Document("status", "ARCHIVED"));
+    }
+
+    @Test
+    void leave_out_archived_documents_unless_asked() {
+        mockCollectionFind(architectureCollection, List.of(
+                architectureHeader(1, "Payment Architecture", "Visible"),
+                archived(architectureHeader(2, "Payment Archive", "Archived"))));
+        mockCollectionFind(controlCollection, List.of(
+                archived(new Document("namespace", "security").append("controlId", 3).append("name", "Payment control"))));
+        mockCollectionFind(adrCollection, List.of(
+                new Document("namespace", "finos").append("adrId", 4).append("name", "Payment ADR"),
+                archived(new Document("namespace", "finos").append("adrId", 5).append("name", "Payment old ADR"))));
+        mockEmptyCollections(patternCollection, flowCollection, standardCollection, interfaceCollection);
+
+        GroupedSearchResults hidden = searchStore.search("payment", Optional.empty(), Optional.empty(), false);
+
+        assertEquals(List.of("1"), hidden.getArchitectures().stream().map(SearchResult::getId).toList());
+        assertEquals(0, hidden.getControls().size());
+        assertEquals(List.of("4"), hidden.getAdrs().stream().map(SearchResult::getId).toList());
+    }
+
+    @Test
+    void return_archived_documents_when_asked_and_by_the_older_signature() {
+        mockCollectionFind(architectureCollection, List.of(
+                architectureHeader(1, "Payment Architecture", "Visible"),
+                archived(architectureHeader(2, "Payment Archive", "Archived"))));
+        mockEmptyCollections(patternCollection, flowCollection, standardCollection, interfaceCollection,
+                controlCollection, adrCollection);
+
+        assertEquals(2, searchStore.search("payment", Optional.empty(), Optional.empty(), true).getArchitectures().size());
+        mockCollectionFind(architectureCollection, List.of(
+                architectureHeader(1, "Payment Architecture", "Visible"),
+                archived(architectureHeader(2, "Payment Archive", "Archived"))));
+        assertEquals(2, searchStore.search("payment").getArchitectures().size());
+    }
+
+    @Test
+    void show_a_document_whose_metadata_has_no_status() {
+        mockCollectionFind(architectureCollection, List.of(
+                architectureHeader(1, "Payment Architecture", "Visible").append("metadata", new Document())));
+        mockEmptyCollections(patternCollection, flowCollection, standardCollection, interfaceCollection,
+                controlCollection, adrCollection);
+
+        assertEquals(1, searchStore.search("payment", Optional.empty(), Optional.empty(), false).getArchitectures().size());
+    }
 }

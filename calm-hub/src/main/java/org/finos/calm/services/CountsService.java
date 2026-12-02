@@ -10,6 +10,8 @@ import org.finos.calm.domain.namespaces.NamespaceInfo;
 import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.DomainStore;
 import org.finos.calm.store.FlowStore;
 import org.finos.calm.store.InterfaceStore;
@@ -57,6 +59,7 @@ public class CountsService {
     private final AdrStore adrStore;
     private final InterfaceStore interfaceStore;
     private final ControlStore controlStore;
+    private final ResourceMetadataStore resourceMetadata;
 
     @Inject
     @SuppressWarnings("java:S107") // store-per-resource aggregation legitimately needs all collaborators
@@ -68,7 +71,8 @@ public class CountsService {
                          StandardStore standardStore,
                          AdrStore adrStore,
                          InterfaceStore interfaceStore,
-                         ControlStore controlStore) {
+                         ControlStore controlStore,
+                         ResourceMetadataStore resourceMetadata) {
         this.namespaceStore = namespaceStore;
         this.domainStore = domainStore;
         this.architectureStore = architectureStore;
@@ -78,6 +82,7 @@ public class CountsService {
         this.adrStore = adrStore;
         this.interfaceStore = interfaceStore;
         this.controlStore = controlStore;
+        this.resourceMetadata = resourceMetadata;
     }
 
     /**
@@ -130,18 +135,32 @@ public class CountsService {
         return new NamespaceCounts(
                 namespace,
                 null,
-                sizeOrZero(() -> architectureStore.getArchitecturesForNamespace(namespace)),
-                sizeOrZero(() -> patternStore.getPatternsForNamespace(namespace)),
-                sizeOrZero(() -> flowStore.getFlowsForNamespace(namespace)),
-                sizeOrZero(() -> standardStore.getStandardsForNamespace(namespace)),
-                countOrZero(() -> adrStore.countAdrsForNamespace(namespace)),
-                sizeOrZero(() -> interfaceStore.getInterfacesForNamespace(namespace))
+                visible(StampedFamily.ARCHITECTURE, namespace,
+                        sizeOrZero(() -> architectureStore.getArchitecturesForNamespace(namespace))),
+                visible(StampedFamily.PATTERN, namespace,
+                        sizeOrZero(() -> patternStore.getPatternsForNamespace(namespace))),
+                visible(StampedFamily.FLOW, namespace, sizeOrZero(() -> flowStore.getFlowsForNamespace(namespace))),
+                visible(StampedFamily.STANDARD, namespace,
+                        sizeOrZero(() -> standardStore.getStandardsForNamespace(namespace))),
+                visible(StampedFamily.ADR, namespace, countOrZero(() -> adrStore.countAdrsForNamespace(namespace))),
+                visible(StampedFamily.INTERFACE, namespace,
+                        sizeOrZero(() -> interfaceStore.getInterfacesForNamespace(namespace)))
         );
+    }
+
+    /** The count of a type without its archived documents (#2856). A failure to look them up leaves the count as it is. */
+    private int visible(StampedFamily family, String namespace, int count) {
+        try {
+            return Math.max(0, count - resourceMetadata.archivedDocumentIds(family, null, namespace).size());
+        } catch (RuntimeException e) {
+            logger.warn("Failed to look up the archived {} of [{}]; counting them", family, namespace, e);
+            return count;
+        }
     }
 
     private int controlCount(String domain) {
         try {
-            return controlStore.getControlsForDomain(domain).size();
+            return visible(StampedFamily.CONTROL_REQUIREMENT, domain, controlStore.getControlsForDomain(domain).size());
         } catch (DomainNotFoundException e) {
             return 0;
         } catch (RuntimeException e) {

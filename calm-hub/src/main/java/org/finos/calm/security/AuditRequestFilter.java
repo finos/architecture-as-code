@@ -117,7 +117,7 @@ public class AuditRequestFilter implements ContainerResponseFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(AuditRequestFilter.class);
 
-    private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "DELETE");
+    private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Set<Integer> DENIED_STATUSES = Set.of(401, 403);
 
     /**
@@ -335,12 +335,16 @@ public class AuditRequestFilter implements ContainerResponseFilter {
         String namespace = uriInfo.getPathParameters().getFirst("namespace");
         String domain = uriInfo.getPathParameters().getFirst("domain");
         String version = uriInfo.getPathParameters().getFirst("version");
+        if (version == null) {
+            // An ADR names a version a revision.
+            version = uriInfo.getPathParameters().getFirst("revision");
+        }
         String idParam = ENTITY_TYPE_TO_ID_PARAM.get(entityType);
         String pathEntityId = idParam == null ? null : uriInfo.getPathParameters().getFirst(idParam);
         boolean isUserAccessPath = uriInfo.getPath().contains("/user-access");
 
         AuditAction action;
-        if ("PUT".equals(method)) {
+        if ("PUT".equals(method) || "PATCH".equals(method)) {
             action = AuditAction.UPDATE;
         } else if (isUserAccessPath) {
             action = "POST".equals(method) ? AuditAction.GRANT : AuditAction.REVOKE;
@@ -393,6 +397,14 @@ public class AuditRequestFilter implements ContainerResponseFilter {
                     AuditEntityType.CONTROL_CONFIGURATION, domain, outcome, responseContext);
             case "createConfigurationForVersion" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
                     AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("configId"), version);
+            case "patchRequirementDocumentMetadata" -> new AuditContext(AuditEntityType.CONTROL_REQUIREMENT,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("controlId"), null);
+            case "patchRequirementMetadata" -> new AuditContext(AuditEntityType.CONTROL_REQUIREMENT,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("controlId"), version);
+            case "patchConfigurationDocumentMetadata" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("configId"), null);
+            case "patchConfigurationMetadata" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("configId"), version);
             case "deleteControlRequirement" -> new AuditContext(AuditEntityType.CONTROL_REQUIREMENT,
                     AuditAction.DELETE, null, domain, uriInfo.getPathParameters().getFirst("controlId"), null);
             case "deleteControlConfiguration" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
@@ -413,6 +425,12 @@ public class AuditRequestFilter implements ContainerResponseFilter {
             // a defensive fallback), so there's nothing reliable to report.
             case "createResourceFromDocument", "updateResourceFromDocument" -> null;
             case "createResourceVersion" -> {
+                AuditEntityType entityType = resourceTypeToEntityType(
+                        uriInfo.getPathParameters().getFirst("type"));
+                yield entityType == null ? null : new AuditContext(entityType, AuditAction.UPDATE,
+                        namespace, null, uriInfo.getPathParameters().getFirst("name"), version);
+            }
+            case "patchResourceMetadata", "patchResourceVersionMetadata" -> {
                 AuditEntityType entityType = resourceTypeToEntityType(
                         uriInfo.getPathParameters().getFirst("type"));
                 yield entityType == null ? null : new AuditContext(entityType, AuditAction.UPDATE,

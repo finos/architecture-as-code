@@ -121,12 +121,44 @@ CALM Hub records who created and last updated each resource and each version, an
 | A resource list (`GET .../architectures` and the other types) | The fields of each resource, beside its name |
 | `GET .../versions?detail=true` (`.../revisions?detail=true` for an ADR) | One object for each version: `version` and the fields. Without `detail`, the list is unchanged |
 | `GET .../versions/{version}` | A `Last-Modified` header with the update time |
-| `GET .../versions/{version}/metadata` | `{"calm": {...}}` with the fields. A missing version gives the same error as the version `GET` |
+| `GET .../versions/{version}/metadata` | The metadata of the version (see [Metadata and Archive](#metadata-and-archive)). A missing version gives the same error as the version `GET` |
 | MCP list and list-versions tools | The fields after each entry |
 
 The update fields change only when the content changes: a new version, a snapshot that is posted again, a `PUT` overwrite, or a new name or description. A field is left out when CALM Hub has no value for it, for example for a version stored before it recorded these fields. In GitHub mode the fields come from git commits and are not in the resource lists (see [GitHub storage](github-storage.md#versions)).
 
 With OIDC, set `quarkus.oidc.token.principal-claim` (`CALM_OIDC_USERNAME_CLAIM`) to a claim that is unique and is not used again, such as `preferred_username`, the default. Do not change it later: the stored names and the user access grants would no longer match.
+
+### Metadata and Archive
+
+A document and each of its versions have metadata that CALM Hub keeps outside the CALM document. A user can set two keys. Hub writes the rest.
+
+| Key | Written by | Meaning |
+|:----|:-----------|:--------|
+| `status` | User | `ACTIVE` or `ARCHIVED`. `null` removes it, and a missing `status` is `ACTIVE` |
+| `user` | User | Free data. Keys of 1 to 64 letters, digits, `_` or `-`. At most 5 levels, 50 keys at one level and 16 KiB |
+| `calm` | CALM Hub | The fields of [Who Wrote a Version](#who-wrote-a-version) and, for an archived item, `archivedDateTime`, `archivedBy` and, for a version, `archivedVia` |
+
+| Request | Effect |
+|:--------|:-------|
+| `GET .../{id}/metadata` | The metadata of the document. The path of an ADR is `.../adrs/{id}/metadata`, of a control requirement `.../controls/{id}/requirement/metadata`, and of a control configuration `.../configurations/{id}/metadata`. A named resource uses `/calm/namespaces/{namespace}/{type}/{name}/metadata` |
+| `GET .../versions/{version}/metadata` | The metadata of a version (`.../revisions/{revision}/metadata` for an ADR) |
+| `PATCH` on either path | Changes the metadata and returns the result. The scope is `WRITE` on the namespace (`DOMAIN_WRITE` for a control) |
+
+A `PATCH` is a JSON merge patch ([RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396)) with `Content-Type: application/merge-patch+json`. Any other content type gets `415`. A key other than `status` and `user`, a bad value or a limit that is exceeded gets `400`. A `null` removes a key.
+
+```bash
+curl -X PATCH -H 'Content-Type: application/merge-patch+json' \
+  -d '{"status": "ARCHIVED", "user": {"owner": "payments"}}' \
+  https://hub.example.com/api/calm/namespaces/finos/architectures/7/metadata
+```
+
+Archive rules:
+
+- Archiving records who did it and when. Archiving an item that is already archived keeps the first date and user. Unarchiving removes both.
+- A document and each of its versions are archived on their own. Archiving a document does not write to its versions. A version is archived if it or its document is archived, and its `calm.archivedDateTime` and `calm.archivedBy` are the earlier of the two. `calm.archivedVia` (`document` or `version`) says which one. The `status` of a version is its own value.
+- An archived item can still be read by its id. A `PATCH` does not change `updateDateTime` or `updatedBy`, and it is recorded in the audit log.
+- Lists leave out archived items unless you add `?includeArchived=true`: the list of the documents of a type (for example `GET .../architectures`, `GET /calm/namespaces/{namespace}/{type}` and the lists of controls and configurations) and the list of the versions of a document, with or without `detail=true`. A list of versions is empty for an archived document. A document stays in its list when all its versions are archived. The `versionCount` of a document stays the total of its versions, so it can be higher than the length of its list of versions. A paged list (`limit` and `offset`) pages the documents that it shows. `GET /calm/search` and the counts (`GET .../namespaces/counts` and `GET .../domains/counts`) leave out archived documents too, and `GET /calm/search` takes `?includeArchived=true`. A namespace that holds only archived documents still counts as having content, so it cannot be deleted. MCP tools and the MCP search tool still return archived items.
+- A `PATCH` returns `405` on a read-only Hub and `501` in GitHub mode. If other patches of the same item win every attempt, it returns `409` and you can send it again.
 
 ### Snapshot Versions
 
