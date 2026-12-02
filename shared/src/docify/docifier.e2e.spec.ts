@@ -30,7 +30,7 @@ const SECURE_VERSION_DOC_WEBSITE = join(OUTPUT_DIR, 'secure');
 describe('Docifier E2E - Real Model and Template', () => {
     // The URL mapping does not have all the documents. Docify gets the others from calm.finos.org.
     const site = calmSite();
-    beforeAll(() => site.listen({ onUnhandledRequest: 'error' }));
+    beforeAll(() => site.listen({ onUnhandledFrame: 'error' }));
     afterAll(() => site.close());
 
     afterEach(() => {

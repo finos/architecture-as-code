@@ -1,7 +1,7 @@
 import { server } from './mocks/server';
 
 // Start the server before all tests
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 
 // Reset handlers after each test
 afterEach(() => server.resetHandlers());

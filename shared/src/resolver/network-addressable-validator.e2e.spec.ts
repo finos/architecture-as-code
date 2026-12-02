@@ -30,7 +30,7 @@ describe('NetworkAddressableValidator E2E', () => {
     let results: ValidationResult[];
 
     beforeAll(async () => {
-        site.listen({ onUnhandledRequest: 'error' });
+        site.listen({ onUnhandledFrame: 'error' });
         results = await validator.validate(entries);
     });
 
