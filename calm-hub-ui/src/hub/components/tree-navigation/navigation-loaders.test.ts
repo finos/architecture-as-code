@@ -24,6 +24,22 @@ describe('resolveResourceDetailPath', () => {
         expect(path).toBe('/traderx/architectures/1/2.0.0');
     });
 
+    it('encodes each segment of an interface path', async () => {
+        const path = await resolveResourceDetailPath('a/b#c', 'Interfaces', 'ns?x', {} as CalmService, {} as AdrService);
+
+        expect(path).toBe('/ns%3Fx/interfaces/a%2Fb%23c/detail');
+    });
+
+    it('encodes each segment of a versioned resource path', async () => {
+        const calmService = {
+            fetchVersionsByCustomId: vi.fn().mockResolvedValue(['1.0.0']),
+        } as unknown as CalmService;
+
+        const path = await resolveResourceDetailPath('a/b#c', 'Architectures', 'ns?x', calmService, {} as AdrService);
+
+        expect(path).toBe('/ns%3Fx/architectures/a%2Fb%23c/1.0.0');
+    });
+
     it('returns null when no versions are found', async () => {
         const calmService = {
             fetchArchitectureVersions: vi.fn().mockResolvedValue([]),

@@ -236,7 +236,7 @@ export class CalmService {
     public async fetchPatternVersions(namespace: string, patternID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/patterns/${patternID}/versions`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns/${encodeURIComponent(patternID)}/versions`, { headers })
             .then((res) => res.data.values)
             .catch((error) => {
                 const errorMessage = `Error fetching versions for pattern ID ${patternID}:`;
@@ -249,7 +249,7 @@ export class CalmService {
     public async fetchFlowVersions(namespace: string, flowID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/flows/${flowID}/versions`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows/${encodeURIComponent(flowID)}/versions`, { headers })
             .then((res) => res.data.values)
             .catch((error) => {
                 const errorMessage = `Error fetching versions for flow ID ${flowID}:`;
@@ -262,7 +262,7 @@ export class CalmService {
     public async fetchArchitectureVersions(namespace: string, architectureID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/architectures/${architectureID}/versions`, {
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(architectureID)}/versions`, {
                 headers,
             })
             .then((res) => res.data.values)
@@ -277,7 +277,7 @@ export class CalmService {
     public async fetchPattern(namespace: string, patternID: string, version: string): Promise<Data> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/patterns/${patternID}/versions/${version}`, {
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns/${encodeURIComponent(patternID)}/versions/${encodeURIComponent(version)}`, {
                 headers,
             })
             .then((res) => ({
@@ -298,7 +298,7 @@ export class CalmService {
     public async fetchFlow(namespace: string, flowID: string, version: string): Promise<Data> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/flows/${flowID}/versions/${version}`, {
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows/${encodeURIComponent(flowID)}/versions/${encodeURIComponent(version)}`, {
                 headers,
             })
             .then((res) => ({
@@ -324,7 +324,7 @@ export class CalmService {
         const headers = await getAuthHeaders();
         return this.ax
             .get(
-                `/api/calm/namespaces/${namespace}/architectures/${architectureID}/versions/${version}`,
+                `/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(architectureID)}/versions/${encodeURIComponent(version)}`,
                 { headers }
             )
             .then((res) => ({
@@ -360,7 +360,7 @@ export class CalmService {
     public async fetchStandardVersions(namespace: string, standardID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${standardID}/versions`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${encodeURIComponent(standardID)}/versions`, { headers })
             .then((res) => res.data.values)
             .catch((error) => {
                 const errorMessage = `Error fetching versions for standard ID ${standardID}:`;
@@ -374,7 +374,7 @@ export class CalmService {
         const headers = await getAuthHeaders();
         return this.ax
             .get(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${standardID}/versions/${version}`,
+                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${encodeURIComponent(standardID)}/versions/${encodeURIComponent(version)}`,
                 { headers }
             )
             .then((res) => ({

@@ -752,4 +752,26 @@ describe('CalmService', () => {
             consoleError.mockRestore();
         });
     });
+
+    describe('path encoding', () => {
+        const ns = 'ns/a';
+        const id = 'id#1';
+        const ver = '1.0?x';
+        const base = '/api/calm/namespaces/ns%2Fa';
+
+        it.each([
+            ['fetchPatternVersions', () => calmService.fetchPatternVersions(ns, id), `${base}/patterns/id%231/versions`],
+            ['fetchFlowVersions', () => calmService.fetchFlowVersions(ns, id), `${base}/flows/id%231/versions`],
+            ['fetchArchitectureVersions', () => calmService.fetchArchitectureVersions(ns, id), `${base}/architectures/id%231/versions`],
+            ['fetchStandardVersions', () => calmService.fetchStandardVersions(ns, id), `${base}/standards/id%231/versions`],
+            ['fetchPattern', () => calmService.fetchPattern(ns, id, ver), `${base}/patterns/id%231/versions/1.0%3Fx`],
+            ['fetchFlow', () => calmService.fetchFlow(ns, id, ver), `${base}/flows/id%231/versions/1.0%3Fx`],
+            ['fetchArchitecture', () => calmService.fetchArchitecture(ns, id, ver), `${base}/architectures/id%231/versions/1.0%3Fx`],
+            ['fetchStandard', () => calmService.fetchStandard(ns, id, ver), `${base}/standards/id%231/versions/1.0%3Fx`],
+        ])('%s encodes each path segment', async (_name, call, url) => {
+            mock.onGet(url).reply(200, { values: [] });
+            await expect(call()).resolves.toBeDefined();
+            expect(mock.history.get[0].url).toBe(url);
+        });
+    });
 });

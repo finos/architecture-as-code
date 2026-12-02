@@ -2,6 +2,7 @@ import { CalmService } from '../../../service/calm-service.js';
 import { AdrService } from '../../../service/adr-service/adr-service.js';
 import { Data, Adr, isSlug } from '../../../model/calm.js';
 import { pickLatestVersion } from '../../../model/version.js';
+import { resourcePath } from '../../routes.js';
 
 export type TypeInUrl = 'architectures' | 'patterns' | 'flows' | 'adrs' | 'standards' | 'interfaces' | 'controls';
 export type TypeInUI = 'Architectures' | 'Patterns' | 'Flows' | 'ADRs' | 'Standards' | 'Interfaces' | 'Controls';
@@ -95,7 +96,7 @@ export async function resolveResourceDetailPath(
     adrService: AdrService,
 ): Promise<string | null> {
     if (type === 'Interfaces') {
-        return `/${namespace}/interfaces/${resourceID}/detail`;
+        return resourcePath({ namespace, type: 'interfaces', id: resourceID, version: 'detail' });
     }
     const versions = await fetchVersionsForResource(resourceID, type, namespace, calmService, adrService);
     const latest = pickLatestVersion(versions);
@@ -104,7 +105,7 @@ export async function resolveResourceDetailPath(
         console.warn('No versions found for resource %s; nothing to navigate to', resourceID);
         return null;
     }
-    return `/${namespace}/${mapTypeInUIToTypeInUrl(type)}/${resourceID}/${latest}`;
+    return resourcePath({ namespace, type: mapTypeInUIToTypeInUrl(type), id: resourceID, version: latest });
 }
 
 export async function fetchVersionsForResource(
