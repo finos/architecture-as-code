@@ -1,6 +1,7 @@
 package org.finos.calm.domain.metadata;
 
 import org.finos.calm.domain.exception.InvalidMetadataPatchException;
+import org.finos.calm.testutil.TestMaps;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -16,11 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class TestMetadataPatchShould {
 
     private static Map<String, Object> map(Object... keysAndValues) {
-        Map<String, Object> map = new HashMap<>();
-        for (int i = 0; i < keysAndValues.length; i += 2) {
-            map.put((String) keysAndValues[i], keysAndValues[i + 1]);
-        }
-        return map;
+        return TestMaps.of(keysAndValues);
     }
 
     private static void refused(Object body) {

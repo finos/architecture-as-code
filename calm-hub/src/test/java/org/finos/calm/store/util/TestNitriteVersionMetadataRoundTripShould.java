@@ -5,6 +5,7 @@ import org.dizitart.no2.collection.NitriteCollection;
 import org.finos.calm.domain.metadata.ArchiveStatus;
 import org.finos.calm.domain.metadata.ItemMetadata;
 import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.testutil.TestMaps;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,11 +45,7 @@ class TestNitriteVersionMetadataRoundTripShould {
     }
 
     private static MetadataPatch patch(Object... keysAndValues) {
-        Map<String, Object> body = new HashMap<>();
-        for (int i = 0; i < keysAndValues.length; i += 2) {
-            body.put((String) keysAndValues[i], keysAndValues[i + 1]);
-        }
-        return MetadataPatch.parse(body);
+        return MetadataPatch.parse(TestMaps.of(keysAndValues));
     }
 
     @Test

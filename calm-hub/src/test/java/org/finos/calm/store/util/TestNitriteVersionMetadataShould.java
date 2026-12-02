@@ -10,6 +10,7 @@ import org.finos.calm.domain.metadata.ArchiveStatus;
 import org.finos.calm.domain.metadata.ItemMetadata;
 import org.finos.calm.domain.metadata.MetadataPatch;
 import org.finos.calm.store.PageRequest;
+import org.finos.calm.testutil.TestMaps;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +19,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -65,11 +65,7 @@ class TestNitriteVersionMetadataShould {
     }
 
     private static MetadataPatch patch(Object... keysAndValues) {
-        Map<String, Object> body = new HashMap<>();
-        for (int i = 0; i < keysAndValues.length; i += 2) {
-            body.put((String) keysAndValues[i], keysAndValues[i + 1]);
-        }
-        return MetadataPatch.parse(body);
+        return MetadataPatch.parse(TestMaps.of(keysAndValues));
     }
 
     private static Document archivedMetadata(String time, String by) {
