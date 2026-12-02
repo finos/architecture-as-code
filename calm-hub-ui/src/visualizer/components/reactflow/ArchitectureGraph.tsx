@@ -38,6 +38,7 @@ import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/s
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
 import { applyPositions, loadStoredNodePositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
 import { useIsMobile } from '../../../hooks/useMediaQuery.js';
+import { useMotion } from '../../../theme/useMotion.js';
 import { useNodeSearch } from './node-search-context.js';
 import type { ArchitectureGraphProps } from '../../contracts/contracts.js';
 
@@ -73,6 +74,12 @@ const NO_CALLOUTS: ReadonlyMap<string, CalloutSize> = new Map();
 /** Whether a move landed on a fit's viewport: within half a pixel, as the pane's size is measured in whole pixels. */
 const sameViewport = (a: Viewport, b: Viewport) =>
     Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom - b.zoom) < 0.001;
+
+/**
+ * Above this many edges, the diagram starts with its edge animation paused. A GPU draws 387 animated edges at
+ * 60 fps but 484 at 30 fps, and software raster, as on a remote desktop, slows from about 80 (#3953).
+ */
+const ANIMATED_EDGE_LIMIT = 200;
 
 /** The pane's zoom range, which also bounds a fit that sets no range of its own. */
 const MIN_ZOOM = 0.1;
@@ -130,6 +137,7 @@ export function ArchitectureGraph({
     fitToPane,
     presentationStore,
     storage = defaultSessionStorage(),
+    motionStore,
 }: ArchitectureGraphProps) {
     const isMobile = useIsMobile();
 
@@ -166,6 +174,17 @@ export function ArchitectureGraph({
 
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+    // A large diagram starts paused. Its button applies to this diagram only and does not change the motion store,
+    // so other diagrams keep the stored choice. A dropped file has no viewportKey, so its document is its key.
+    const { motion, toggleMotion } = useMotion(motionStore);
+    const [motionOverride, setMotionOverride] = useState<{ key: unknown; running: boolean }>();
+    const diagramKey: unknown = viewportKey ?? jsonData;
+    const largeDiagram = edges.length > ANIMATED_EDGE_LIMIT;
+    const motionPaused = largeDiagram && motionOverride?.key === diagramKey ? !motionOverride.running : motion === 'reduced' || largeDiagram;
+    const toggleDiagramMotion = largeDiagram
+        ? () => setMotionOverride({ key: diagramKey, running: motionPaused })
+        : toggleMotion;
     const { searchTerm, setSearchTerm, typeFilter, setTypeFilter, availableNodeTypes, setAvailableNodeTypes, external: externalSearch } =
         useNodeSearch();
 
@@ -435,7 +454,11 @@ export function ArchitectureGraph({
     }
 
     return (
-        <div ref={containerRef} style={{ height: '100%', width: '100%' }}>
+        <div
+            ref={containerRef}
+            style={{ height: '100%', width: '100%' }}
+            data-diagram-motion={motionPaused ? 'paused' : 'running'}
+        >
             <DecisionOverlayContext.Provider value={decisionOverlay}>
                 <ReactFlow
                     // Remount when the diagram (resource) changes so a new architecture fits
@@ -504,7 +527,7 @@ export function ArchitectureGraph({
                                     color={minimapHidden ? THEME.colors.muted : colors.redesign.primaryText}
                                 />
                             </ControlButton>
-                            <MotionToggleButton />
+                            <MotionToggleButton paused={motionPaused} onToggle={toggleDiagramMotion} />
                             <TextSizeButtons />
                             <ControlButton
                                 onClick={() => switchPresentation(!presenting)}
