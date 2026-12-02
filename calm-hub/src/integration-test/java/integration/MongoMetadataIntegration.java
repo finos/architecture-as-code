@@ -151,6 +151,16 @@ public class MongoMetadataIntegration {
         given().when().get(metadata).then().statusCode(200).body("user.size()", is(30));
     }
 
+    @Test
+    void refuse_a_number_that_does_not_fit_in_64_bits_as_a_bad_request() {
+        String metadata = "/api/calm/namespaces/" + NAMESPACE + "/architectures/" + createArchitecture() + "/metadata";
+
+        given().contentType(MERGE_PATCH).body("{\"user\":{\"n\":123456789012345678901234567890}}")
+                .when().patch(metadata).then().statusCode(400);
+
+        given().when().get(metadata).then().statusCode(200).body("user.size()", is(0));
+    }
+
     private static String userKeys(String prefix, int count) {
         StringBuilder body = new StringBuilder("{\"user\":{");
         for (int i = 0; i < count; i++) {
