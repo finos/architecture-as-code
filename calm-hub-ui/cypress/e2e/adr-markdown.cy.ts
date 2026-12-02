@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+import { stubHub, stubResource } from '../support/hub-stubs.js';
+
 const adrRoute = '#/finos/adrs/1/1';
 const longCell = 'evidence'.repeat(12);
 const markdown = `| Choice | Input | Evidence | Review | Cost | Outcome |
@@ -25,28 +27,20 @@ for (const [width, height] of [
         describe(`ADR Markdown at ${width}px in ${theme} mode`, () => {
             beforeEach(() => {
                 cy.viewport(width, height);
-                cy.intercept('GET', '/api/calm/**', { values: [] });
-                cy.intercept('GET', '/api/calm/auth/config', { oidc: { enabled: false }, databaseMode: 'mongo' });
-                cy.intercept('GET', '/api/calm/user-access/current', []);
-                cy.intercept('GET', '/api/calm/namespaces', { values: [{ name: 'finos', description: 'Test namespace' }] });
-                cy.intercept('GET', '/api/calm/namespaces/counts', {
-                    values: [
-                        { namespace: 'finos', architectures: 0, patterns: 0, flows: 0, standards: 0, adrs: 1, interfaces: 0, total: 1 },
-                    ],
-                });
+                stubHub({ counts: [{ namespace: 'finos', description: 'Test namespace', adrs: 1 }] });
                 cy.fixture('example-adr').then((data) => {
                     data.adr.contextAndProblemStatement = markdown;
                     data.adr.consideredOptions[0].description = markdown;
                     data.adr.decisionOutcome.chosenOption.description = markdown;
                     data.adr.decisionOutcome.rationale = markdown;
-                    cy.intercept('GET', '/api/calm/namespaces/finos/adrs/1/revisions/1', data).as('adr');
+                    stubResource({ namespace: 'finos', type: 'adrs', id: '1', name: 'Example ADR', versions: { '1': data } });
                 });
                 cy.visit(`/${adrRoute}`, {
                     onBeforeLoad(win) {
                         win.localStorage.setItem('calm-theme', theme);
                     },
                 });
-                cy.wait('@adr');
+                cy.wait('@adrs-1-1');
                 cy.contains('h1', 'Example ADR').should('be.visible');
             });
 

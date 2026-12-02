@@ -15,7 +15,8 @@
         "lint:css": "stylelint 'src/**/*.css'",
         "format": "prettier --write .",
         "copy-public": "copyfiles ../brand/**/* public/ -u 1",
-        "start-cypress": "npx cypress open"
+        "start-cypress": "npx cypress open",
+        "test:e2e": "cypress run"
     },
     "dependencies": {
         "@finos/calm-models": "file:../calm-models",

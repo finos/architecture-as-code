@@ -1,46 +1,63 @@
-import {namespaceInfos, namespaces, resourceTypes} from "../fixtures/constants.js";
+import { stubHub } from '../support/hub-stubs.js';
 
-describe('Home page tests', () => {
-  beforeEach(() => {
-    cy.intercept("/calm/namespaces", {"values": namespaceInfos})
-  })
+const counts = [
+    { namespace: 'finos', description: 'FINOS reference architectures', architectures: 2, patterns: 1 },
+    { namespace: 'workshop', description: 'Workshop namespace', flows: 1 },
+];
 
-  it('Loads initial screen successfully', () => {
-    cy.visit('/');
-    cy.findByText("Explore").should("exist");
-    cy.findByText("Namespaces").should("exist");
-    namespaces.forEach(namespace => cy.findByText(namespace).should("exist"));
-    cy.findByText(namespaces[0]).click();
-    resourceTypes.forEach(resourceType => { cy.findByText(resourceType).should("exist"); });
-  })
+describe('Home page', () => {
+    it('shows the search box and the namespace and domain cards', () => {
+        stubHub({ counts, domainCounts: [{ domain: 'security', controlCount: 3 }] });
+        cy.visit('/');
 
-  context("Sidebar collapse", () => {
-    it("Collapses and expands the sidebar", () => {
-      cy.visit('/');
-      cy.findByText("Explore").should("exist");
+        cy.findByAltText('CALM').should('be.visible');
+        cy.findByLabelText('Search the architecture catalogue').should('be.visible');
+        cy.findByText('Namespaces').should('exist');
+        cy.findByText('FINOS reference architectures').should('exist');
+        cy.findByText('workshop').should('exist');
+        cy.findByText('Control domains').should('exist');
 
-      cy.findByLabelText("Collapse sidebar").click();
-      cy.findByText("Explore").should("not.exist");
+        cy.findByText('finos').click();
+        cy.location('hash').should('eq', '#/namespace/finos');
+    });
 
-      cy.findByLabelText("Expand sidebar").click();
-      cy.findByText("Explore").should("exist");
-    })
-  })
+    it('opens a control domain from its card', () => {
+        stubHub({ counts, domainCounts: [{ domain: 'security', controlCount: 3 }] });
+        cy.visit('/');
 
-  context("Wide screen tests", () => {
-    it("Finds navigation items", () => {
-      cy.viewport('macbook-16')
-      cy.visit('/');
-      cy.findByRole("link", { name: "Home" })
-    })
-  })
+        cy.findByText('security').click();
+        cy.location('hash').should('eq', '#/domain/security');
+    });
 
-  context("Collapsed screen tests", () => {
-    it("Finds navigation items", () => {
-      cy.viewport(1000, 600)
-      cy.visit('/');
-      cy.findByRole("button", { name: "Open Menu" }).click();
-      cy.findByRole("link", { name: "Home" })
-    })
-  })
-})
+    it('shows no personal namespace card when the feature is off', () => {
+        stubHub({ counts });
+        cy.visit('/');
+
+        cy.findByText('finos').should('exist');
+        cy.findByTestId('my-namespace-card').should('not.exist');
+    });
+
+    it('creates the personal namespace', () => {
+        stubHub({ counts, personalNamespace: { name: 'users.jane', exists: false, owned: false } });
+        cy.intercept('PUT', '/api/calm/me/namespace', { name: 'users.jane', exists: true, owned: true }).as('create');
+        cy.visit('/');
+
+        cy.findByTestId('my-namespace-name').should('contain.text', 'users.jane');
+        cy.findByRole('button', { name: 'Create' }).click();
+        cy.wait('@create');
+        cy.findByRole('link', { name: 'Open' }).should('exist');
+    });
+
+    it('switches the theme', () => {
+        stubHub({ counts });
+        cy.visit('/', {
+            onBeforeLoad(win) {
+                win.localStorage.setItem('calm-theme', 'light');
+            },
+        });
+
+        cy.get('html').should('have.attr', 'data-theme', 'light');
+        cy.findByRole('button', { name: /^Switch to/ }).click();
+        cy.get('html').should('have.attr', 'data-theme', 'dark');
+    });
+});
