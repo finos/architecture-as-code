@@ -478,4 +478,29 @@ public class TestArchitectureTimelineServiceShould {
         assertThat(timeline.get("current-moment").asText(), is("go-live"));
         assertThat(timeline.get("moments").get(0).get("name").asText(), is("Risk go-live"));
     }
+
+    @Test
+    void leave_the_hidden_versions_out_of_an_implied_timeline_and_its_current_moment() throws Exception {
+        when(mockArchitectureStore.getArchitectureVersions(eq(NAMESPACE), any(ResourceId.class)))
+                .thenReturn(List.of("1.0.0", "2.0.0", "3.0.0"));
+
+        JsonNode timeline = objectMapper.readTree(service.getTimelineForArchitecture(NAMESPACE,
+                new NumericResourceId(ARCHITECTURE_ID), () -> java.util.Set.of("1.0.0", "3.0.0")));
+
+        assertThat(timeline.get("moments").size(), is(1));
+        assertThat(timeline.get("moments").get(0).get("name").asText(), is("2.0.0"));
+        assertThat(timeline.get("current-moment").asText(), is("2.0.0"));
+    }
+
+    @Test
+    void keep_every_version_in_the_timeline_when_none_would_be_left() throws Exception {
+        when(mockArchitectureStore.getArchitectureVersions(eq(NAMESPACE), any(ResourceId.class)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+
+        JsonNode timeline = objectMapper.readTree(service.getTimelineForArchitecture(NAMESPACE,
+                new NumericResourceId(ARCHITECTURE_ID), () -> java.util.Set.of("1.0.0", "2.0.0")));
+
+        assertThat(timeline.get("moments").size(), is(2));
+        assertThat(timeline.get("current-moment").asText(), is("2.0.0"));
+    }
 }
