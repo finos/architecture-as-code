@@ -174,3 +174,27 @@ export { buildBrowserDocumentLoader, type BrowserDocumentLoaderOptions } from '.
 export { generate, type GenerateOptions } from './commands/generate/generate-core.js';
 export { diffDocuments, diffTimeline, tryDetectDocumentType, type DiffDocumentsOptions } from './commands/diff/diff-core.js';
 export { BROWSER_COMMAND_SUPPORT, browserSupportFor, type BrowserCommandSupport, type BrowserOptionSupport } from './browser-capabilities.js';
+
+export {
+    runExportCommand,
+    runExportCommandSimple,
+    discoverDependencies,
+    extractMarkdownReferences,
+    extractJsonReferences,
+    computeCommonBaseDir,
+    computeZipEntryNames,
+    type ExportCommandOptions,
+    type ExportManifest,
+    type ManifestFileEntry,
+    type DiscoveryResult,
+    type SimpleZipArchive,
+} from './commands/export/export-core.js';
+export {
+    runImportCommand,
+    getImportDestination,
+    assertSafeEntryPath,
+    type ImportCommandOptions,
+    type ImportResult,
+    type ZipEntry,
+    type ZipReader,
+} from './commands/import/import-core.js';
