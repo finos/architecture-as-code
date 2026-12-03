@@ -84,6 +84,16 @@ describe('layoutWithElk', () => {
         }
     });
 
+    it('leaves room for a visible line between two rows, also in a nested container', async () => {
+        const { nodes } = await laidOut();
+        const boxes = absoluteBoxes(nodes);
+        // a1 → a2 is in a container; b2 → b3 is in a container in a container.
+        for (const [source, target] of [['a1', 'a2'], ['b2', 'b3']]) {
+            const above = boxes.get(source)!;
+            expect(boxes.get(target)!.y - (above.y + above.height), `${source} → ${target}`).toBeGreaterThanOrEqual(60);
+        }
+    });
+
     it('does not overlap two cards', async () => {
         const { nodes } = await laidOut();
         const boxes = absoluteBoxes(nodes);
