@@ -606,6 +606,18 @@ class TestNitriteVersionDocumentStoreShould {
     }
 
     @Test
+    void order_the_ids_as_numbers_so_that_ten_follows_nine() {
+        stubFind(headerCollection, List.of(
+                header(100, "Hundred", "d", 1),
+                header(10, "Ten", "d", 1),
+                header(9, "Nine", "d", 1),
+                header(8, "Eight", "d", 1)));
+
+        assertThat(store.listSummariesPaged(NAMESPACE, PageRequest.UNPAGED).stream()
+                .map(NamespaceResourceSummary::getId).toList(), is(List.of("8", "9", "10", "100")));
+    }
+
+    @Test
     void apply_the_paging_window_in_memory() {
         // Nitrite has no server-side skip/limit, so the window is applied after materialising.
         stubFind(headerCollection, List.of(
