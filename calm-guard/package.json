@@ -29,7 +29,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:run": "vitest run",
-    "license-check": "npx --yes license-checker-rseidelsohn@5.0.1 --failOn 'GPL-2.0;GPL-3.0;AGPL-3.0'",
+    "license-check": "license-checker-rseidelsohn --failOn 'GPL-2.0;GPL-3.0;AGPL-3.0'",
     "docs:dev": "npm run start --workspace=calmguard-docs",
     "docs:build": "npm run build --workspace=calmguard-docs",
     "docs:api": "tsx scripts/generate-api-docs.ts"

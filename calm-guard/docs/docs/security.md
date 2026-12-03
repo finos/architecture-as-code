@@ -148,10 +148,13 @@ npm audit
 
 Known issues will be tracked in GitHub Issues with the `security` label.
 
-License compliance is checked with:
+License compliance is checked with `license-checker-rseidelsohn`. Install it globally first, as CI does:
 
 ```bash
+npm install -g license-checker-rseidelsohn@5.0.1
 npm run license-check --workspace=calmguard
 ```
+
+The script does not use `npx`. In an npm script, `npx` is the npm that semantic-release installs in `node_modules`, and that npm bundles a vulnerable tar.
 
 This fails on GPL/AGPL dependencies to ensure no copyleft code enters the project.
