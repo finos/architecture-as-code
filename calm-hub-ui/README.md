@@ -9,7 +9,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ## ✨ Features
 
 ### 🎯 Interactive Architecture Visualization
-- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. Two or more top-level containers are laid out one by one and packed into a near-square
+- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. Two or more top-level containers are laid out one by one and packed into a near-square. **Fold** shows a container as one node, with the relationships of its nodes, and **Open** shows its nodes again. The browser remembers the folds of each diagram until **Reset to default layout**
 - **Smart Node Rendering**: Type-specific icons for Actors, Systems, Services, Databases, Networks, and more
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
 - **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.

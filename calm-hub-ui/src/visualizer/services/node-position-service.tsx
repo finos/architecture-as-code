@@ -6,6 +6,7 @@ import {
     sortContainersDeepestFirst,
 } from '../components/reactflow/utils/layoutUtils.js';
 import { GRAPH_LAYOUT } from '../components/reactflow/utils/constants.js';
+import { foldedOf } from '../components/reactflow/utils/fold.js';
 
 export interface StoredNodePosition {
     id: string;
@@ -74,6 +75,8 @@ export function toStoredPositions(nodes: Node[]): StoredNodePosition[] {
         const n = node as Node & { width?: number; height?: number; measured?: { width?: number; height?: number } };
         const w = n.width ?? n.measured?.width;
         const h = n.height ?? n.measured?.height;
+        // A folded container's size is not its size when open, so it stores its position only.
+        if (foldedOf(node)) return { id: node.id, position: { x: node.position.x, y: node.position.y } };
         return {
             id: node.id,
             position: { x: node.position.x, y: node.position.y },
@@ -84,8 +87,13 @@ export function toStoredPositions(nodes: Node[]): StoredNodePosition[] {
 
 /** Persist the current positions of every node for the given diagram key. */
 export function saveNodePositions(key: string, nodes: Node[], storage: Storage = localStorage) {
+    saveStoredPositions(key, toStoredPositions(nodes), storage);
+}
+
+/** Persist the given positions for the given diagram key. */
+export function saveStoredPositions(key: string, positions: StoredNodePosition[], storage: Storage = localStorage) {
     try {
-        storage.setItem(storageKeyFor(key), JSON.stringify(toStoredPositions(nodes)));
+        storage.setItem(storageKeyFor(key), JSON.stringify(positions));
     } catch (err) {
         console.error('Failed to save node positions:', err);
     }
@@ -97,6 +105,46 @@ export function clearStoredNodePositions(key: string, storage: Storage = localSt
         storage.removeItem(storageKeyFor(key));
     } catch (err) {
         console.error('Failed to clear node positions:', err);
+    }
+}
+
+const FOLDS_PREFIX = 'calm-hub:folded:';
+
+/** Reading the `localStorage` global itself throws when site data is blocked. */
+function defaultStorage(): Storage | undefined {
+    try {
+        return localStorage;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Remembers which containers the user folded, so that a refresh shows the diagram as they left it. */
+export function saveFolds(key: string, folded: ReadonlySet<string>, storage = defaultStorage()) {
+    try {
+        storage?.setItem(`${FOLDS_PREFIX}${key}`, JSON.stringify([...folded]));
+    } catch (err) {
+        console.error('Failed to save folded containers:', err);
+    }
+}
+
+/** The containers the user folded for a diagram key, or null when they have not folded or opened any. */
+export function loadFolds(key: string, storage = defaultStorage()): Set<string> | null {
+    try {
+        const parsed = JSON.parse(storage?.getItem(`${FOLDS_PREFIX}${key}`) ?? 'null');
+        return Array.isArray(parsed) ? new Set(parsed.filter((id): id is string => typeof id === 'string')) : null;
+    } catch (err) {
+        console.error('Failed to load folded containers:', err);
+        return null;
+    }
+}
+
+/** Forgets the folds for a diagram key, so that the diagram folds by its default rule again. */
+export function clearFolds(key: string, storage = defaultStorage()) {
+    try {
+        storage?.removeItem(`${FOLDS_PREFIX}${key}`);
+    } catch (err) {
+        console.error('Failed to clear folded containers:', err);
     }
 }
 
@@ -155,7 +203,8 @@ export function applyPositions(nodes: Node[], positions: StoredNodePosition[] | 
         // In React Flow 12, width and height are inputs. Cards size themselves to
         // their text, which the diagram text size and presentation mode change.
         // Fixing a card at the stored size would leave a stale, overflowing box.
-        if (stored.width != null && stored.height != null && node.type !== 'custom') {
+        // A folded container keeps its folded size.
+        if (stored.width != null && stored.height != null && node.type !== 'custom' && !foldedOf(node)) {
             updated.width = stored.width;
             updated.height = stored.height;
             updated.style = { ...updated.style, width: stored.width, height: stored.height };

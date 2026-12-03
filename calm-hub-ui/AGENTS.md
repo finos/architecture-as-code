@@ -185,6 +185,20 @@ each spare core, up to four, and spreads the joined routes with `spreadRoutes()`
 are curves until the routes arrive. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
 `parseCALMData()`.
 
+- A container folds and opens with its **Fold** and **Open** buttons. `foldGraph()` (`reactflow/utils/fold.ts`)
+  draws a folded container as one node of `FOLDED_SIZE`, hides the nodes in it, and gives their edges to it: the
+  edges between the same two nodes become one, labelled with the number of relationships (`relationshipIds`); the
+  backward edge of a two-way flow stays apart. `FlowArchitectureDiagram` passes `initialFolded={[]}`. The diagram starts with `initialFolded`,
+  else with `defaultFolded()`: a container below the top level with more than five children, when another container
+  stands beside it. A fold or an open lays the diagram out again. The nodes then move to their new places over `FOLD_MS`
+  (`foldFrame()`), with the edges hidden (`data-diagram-folding`) and no rerouting until they stand still; reduced motion
+  skips the move. In a saved or dragged layout, a container that opens
+  stays where it is, and `makeRoom()` pushes each node that it covers right or down and grows the containers around
+  them. A container that the stored positions hold without a size, as one saved while folded, makes room in the
+  same way when it is drawn open. The pushed positions are saved as a drag is. When the drawn container is not wholly in the pane, the view
+  centres it with `fitView`, at the current zoom or lower, in a slow eased move (`RECENTRE_MS`), or at once
+  with reduced motion. A folded container stores no size, and ignores a
+  stored size, so that it opens at the size of its nodes.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
   row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
@@ -192,7 +206,8 @@ are curves until the routes arrive. If ELK fails or runs more than 10 s, the dia
 - `useElkLayout` runs ELK again only when `layoutKey()` (the structure and what sets a card's size), presentation mode
   or the text size changes. A flow step changes only the styling, so it shows at once.
 - While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
-  decorator badges, lays the diagram out again with the measured size.
+  decorator badges, lays the diagram out again with the measured size. The measured sizes outlive a change of structure, such as a
+  fold, so that the layout after it does not run twice.
 - On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
 
 - ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
