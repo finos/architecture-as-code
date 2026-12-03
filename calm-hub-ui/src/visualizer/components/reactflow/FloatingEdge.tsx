@@ -1,10 +1,11 @@
 import { memo, useState, useCallback } from 'react';
 import { EdgeProps, getBezierPath, getSmoothStepPath, getStraightPath, EdgeLabelRenderer, useStore } from '@xyflow/react';
 import { getEdgeParams, sameNodeGeometry } from './utils/floatingEdges.js';
-import type { NodeGeometrySource } from './utils/nodeGeometry.js';
+import { nodeGeometry, type NodeGeometrySource } from './utils/nodeGeometry.js';
 import { THEME } from './theme.js';
 import { EdgeBadge, EdgeTooltip, getBadgeStyle } from './edge-components/index.js';
 import type { EdgeData } from '../../contracts/contracts.js';
+import type { EdgeRoute } from '../../contracts/edge-contracts.js';
 import { usePresentationMode, type PresentationModeStore } from '../../../theme/usePresentationMode.js';
 import { scalePx, useDiagramTextScale, type DiagramTextScaleStore } from '../../../theme/useDiagramTextScale.js';
 import { calloutRects, calloutShift, coveredNodeTop } from './utils/labelPlacement.js';
@@ -14,6 +15,13 @@ import { overlayOutline } from './overlay/overlayStyle.js';
 import { viewKey, worstStatus } from '../../overlay/overlayEngine.js';
 import { useDecisionOverlay } from '../../context/DecisionOverlayContext.js';
 import { useElementSize } from './hooks/useElementSize.js';
+
+/**
+ * The automatic layout leaves no room for edge labels, so a routed edge shows its label on hover, when selected, or
+ * from this zoom, the largest that a fit gives. A small diagram then shows its labels; a larger one shows them when the
+ * viewer zooms in past its fit.
+ */
+export const ROUTED_LABEL_ZOOM = 1.2;
 
 interface FloatingEdgeProps extends EdgeProps<EdgeData> {
     /** Injected for tests; defaults to the app-wide store. */
@@ -30,10 +38,12 @@ function FloatingEdgeComponent({
     markerEnd,
     markerStart,
     data,
+    selected,
     presentationStore,
     textScaleStore,
 }: FloatingEdgeProps) {
     const [isHovered, setIsHovered] = useState(false);
+    const [lineHovered, setLineHovered] = useState(false);
     const direction = data?.direction;
     const overlays = useElementOverlays(data?.['unique-id']);
     // Only views that need attention mark an edge: see OverlayEdgeBadge.
@@ -47,9 +57,12 @@ function FloatingEdgeComponent({
     const targetNode = useStore(useCallback((store) => store.nodeLookup.get(target), [target]), sameNodeGeometry);
     const { presenting } = usePresentationMode(presentationStore);
     const { scale } = useDiagramTextScale(textScaleStore);
+    const route = data?.route;
     const path = sourceNode && targetNode
-        ? getFloatingEdgePath(sourceNode, targetNode, direction, data?.metadata?.routing)
+        ? (route && getRoutedEdgePath(route, sourceNode, targetNode))
+            ?? getFloatingEdgePath(sourceNode, targetNode, direction, data?.metadata?.routing)
         : undefined;
+    const zoomedIn = useStore((store) => store.transform[2] >= ROUTED_LABEL_ZOOM);
 
     // The larger presentation label would hide a node it falls on, for example when the edge goes behind that node,
     // so the label moves to just above that node. The hit test is in the selector: it gives a number, which a hover
@@ -101,7 +114,8 @@ function FloatingEdgeComponent({
     const mitigations = aigf?.mitigations || [];
     const risks = aigf?.risks || [];
 
-    const edgeLabel = description || protocol || '';
+    const labelShown = !route || selected || lineHovered || isHovered || zoomedIn;
+    const edgeLabel = labelShown ? description || protocol || '' : '';
     const isFlowActive = !!data?.flowActive;
     const flowOpacity = style.opacity ?? 1;
 
@@ -162,6 +176,17 @@ function FloatingEdgeComponent({
                 markerEnd={pathMarkerEnd}
                 markerStart={pathMarkerStart}
             />
+            {route && (
+                <path
+                    d={edgePath}
+                    className="react-flow__edge-interaction"
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={16}
+                    onMouseEnter={() => setLineHovered(true)}
+                    onMouseLeave={() => setLineHovered(false)}
+                />
+            )}
             {isFlowActive && (
                 <path
                     d={edgePath}
@@ -293,6 +318,65 @@ function getFloatingEdgePath(
         getBezierPath(pathParams);
 
     return { edgePath, labelX, labelY };
+}
+
+/**
+ * The layout's route, moved with its ends when they moved together, as when their container is dragged. Undefined
+ * when one end moved on its own: the edge is then a floating curve again. Each end of the route goes to the measured
+ * border of its card, as the layout used an estimate of the card's size.
+ */
+export function getRoutedEdgePath(route: EdgeRoute, sourceNode: NodeGeometrySource, targetNode: NodeGeometrySource) {
+    const source = nodeGeometry(sourceNode)!;
+    const target = nodeGeometry(targetNode)!;
+    if (!source.positionAbsolute || !target.positionAbsolute || route.points.length < 2) return undefined;
+    const dx = source.positionAbsolute.x - route.source.x;
+    const dy = source.positionAbsolute.y - route.source.y;
+    if (Math.abs(target.positionAbsolute.x - route.target.x - dx) > 0.5 || Math.abs(target.positionAbsolute.y - route.target.y - dy) > 0.5) {
+        return undefined;
+    }
+    const points = route.points.map((point) => ({ x: point.x + dx, y: point.y + dy }));
+    const toBorder = (point: { x: number; y: number }, laidOut: EdgeRoute['source'], width = laidOut.width, height = laidOut.height) => {
+        if (Math.abs(point.y - dy - (laidOut.y + laidOut.height)) < 1) point.y = laidOut.y + dy + height;
+        else if (Math.abs(point.x - dx - (laidOut.x + laidOut.width)) < 1) point.x = laidOut.x + dx + width;
+    };
+    toBorder(points[0], route.source, source.width, source.height);
+    toBorder(points[points.length - 1], route.target, target.width, target.height);
+    const { x: labelX, y: labelY } = alongPath(points, 0.5);
+    return { edgePath: roundedPath(points), labelX, labelY };
+}
+
+const CORNER_RADIUS = 8;
+
+/** A line through the points, with each corner rounded. */
+function roundedPath(points: { x: number; y: number }[]): string {
+    let d = `M ${points[0].x},${points[0].y}`;
+    for (let i = 1; i < points.length - 1; i++) {
+        const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
+        const r = Math.min(CORNER_RADIUS, Math.hypot(b.x - a.x, b.y - a.y) / 2, Math.hypot(c.x - b.x, c.y - b.y) / 2);
+        const toward = (p: { x: number; y: number }) => {
+            const length = Math.hypot(p.x - b.x, p.y - b.y) || 1;
+            return { x: b.x + ((p.x - b.x) / length) * r, y: b.y + ((p.y - b.y) / length) * r };
+        };
+        const before = toward(a);
+        const after = toward(c);
+        d += ` L ${before.x},${before.y} Q ${b.x},${b.y} ${after.x},${after.y}`;
+    }
+    const last = points[points.length - 1];
+    return `${d} L ${last.x},${last.y}`;
+}
+
+/** The point at a fraction of the length of a polyline. */
+function alongPath(points: { x: number; y: number }[], fraction: number): { x: number; y: number } {
+    const lengths = points.slice(1).map((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y));
+    let rest = lengths.reduce((sum, length) => sum + length, 0) * fraction;
+    for (let i = 0; i < lengths.length; i++) {
+        if (rest <= lengths[i] && lengths[i] > 0) {
+            const t = rest / lengths[i];
+            return { x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t };
+        }
+        rest -= lengths[i];
+    }
+    return points[points.length - 1];
 }
 
 /**

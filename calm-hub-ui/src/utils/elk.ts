@@ -12,7 +12,7 @@ let shared: Promise<ELK> | undefined;
 
 /**
  * ELK in a web worker, so that a large layout does not block the page. Where there is no Worker, as in tests, ELK
- * runs on the main thread. Each import loads only when a lens opens.
+ * runs on the main thread. Each import loads only when a diagram or a lens first needs a layout.
  */
 export function sharedElk(): Promise<ELK> {
     shared ??= (typeof Worker === 'undefined'

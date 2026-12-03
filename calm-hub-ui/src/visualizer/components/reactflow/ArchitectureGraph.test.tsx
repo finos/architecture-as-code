@@ -10,6 +10,7 @@ import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 import { createMotionStore, MOTION_STORAGE_KEY } from '../../../theme/useMotion.js';
 import { useDecisionOverlay, type DecisionOverlay } from '../../context/DecisionOverlayContext.js';
 import { EvaluationOverlayProvider } from '../../../test-support/evaluation-overlay.js';
+import { layoutWithElk } from './utils/elkLayout.js';
 
 /**
  * Capture the props ReactFlow and MiniMap are rendered with, and render
@@ -81,6 +82,22 @@ vi.mock('@xyflow/react', async () => {
     };
 });
 
+// The automatic layout has tests of its own. Here it keeps the parsed positions and resolves at once.
+vi.mock('../../../utils/elk.js', () => ({ sharedElk: () => Promise.resolve({}), resetElk: vi.fn() }));
+vi.mock('./utils/elkLayout.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./utils/elkLayout.js')>()),
+    layoutWithElk: vi.fn(async (nodes: Node[], edges: unknown[]) => ({ nodes, edges })),
+}));
+
+/** Waits for the automatic layout, which resolves after the first render. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+async function renderGraph(ui: Parameters<typeof render>[0]) {
+    const result = render(ui);
+    await settle();
+    return result;
+}
+
 const mockCalmData: CalmArchitectureSchema = {
     nodes: [
         { 'unique-id': 'node-1', name: 'Service A', description: 'A service', 'node-type': 'service' },
@@ -122,8 +139,8 @@ describe('ArchitectureGraph', () => {
         vi.clearAllMocks();
     });
 
-    it('floors and caps fitView zoom so dense graphs stay legible (#6)', () => {
-        render(<ArchitectureGraph jsonData={mockCalmData} />);
+    it('floors and caps fitView zoom so dense graphs stay legible (#6)', async () => {
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
         // minZoom floor keeps a dense graph from shrinking below readability;
         // maxZoom caps fit-to-view so a sparse graph isn't oversized.
         expect(reactFlowProps()?.fitViewOptions).toEqual({
@@ -135,7 +152,7 @@ describe('ArchitectureGraph', () => {
         expect(reactFlowProps()?.minZoom).toBe(0.1);
     });
 
-    it('lowers the zoom floor to half the fit of a layout too large to fit at 0.1 (#3953)', () => {
+    it('lowers the zoom floor to half the fit of a layout too large to fit at 0.1 (#3953)', async () => {
         vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
         vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
         // jsdom does not size the cards, so the bounds are the positions: 16000 by 3000, which fits an 800 by 600
@@ -144,23 +161,23 @@ describe('ArchitectureGraph', () => {
             { id: 'node-1', position: { x: 0, y: 0 } },
             { id: 'node-2', position: { x: 16000, y: 3000 } },
         ];
-        render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/wide" defaultLayout={wide} fitToPane />);
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/wide" defaultLayout={wide} fitToPane />);
 
         expect(reactFlowProps()?.minZoom).toBeCloseTo(0.025, 6);
     });
 
-    it('lets a saved viewport below the zoom floor restore as saved', () => {
+    it('lets a saved viewport below the zoom floor restore as saved', async () => {
         sessionStorage.setItem(
             'calm-hub:diagram-viewport',
             JSON.stringify({ key: 'desktop:ns/id', viewport: { x: 30, y: 40, zoom: 0.03 } })
         );
-        render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
 
         expect(reactFlowProps()?.defaultViewport).toEqual({ x: 30, y: 40, zoom: 0.03 });
         expect(reactFlowProps()?.minZoom).toBe(0.03);
     });
 
-    it('keeps the zoom floor at 0.1 for a layout that fits at a larger zoom', () => {
+    it('keeps the zoom floor at 0.1 for a layout that fits at a larger zoom', async () => {
         vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
         vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
         // 2800 by 1000 fits at 800 / 2800 = 0.29, and half of that is above 0.1.
@@ -168,12 +185,12 @@ describe('ArchitectureGraph', () => {
             { id: 'node-1', position: { x: 0, y: 0 } },
             { id: 'node-2', position: { x: 2800, y: 1000 } },
         ];
-        render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/fits" defaultLayout={layout} />);
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/fits" defaultLayout={layout} />);
 
         expect(reactFlowProps()?.minZoom).toBe(0.1);
     });
 
-    it('restores a saved viewport (no fit) on desktop — unchanged by the mobile branch', () => {
+    it('restores a saved viewport (no fit) on desktop — unchanged by the mobile branch', async () => {
         // Desktop must keep restore-or-fit: with a saved viewport it restores and
         // does NOT fit. This guards the desktop path against the mobile #10 change.
         // The store key is device-namespaced, so seed the desktop entry.
@@ -181,7 +198,7 @@ describe('ArchitectureGraph', () => {
             'calm-hub:diagram-viewport',
             JSON.stringify({ key: 'desktop:ns/id', viewport: { x: 5, y: 6, zoom: 0.8 } })
         );
-        render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
         expect(reactFlowProps()?.fitView).toBe(false);
         expect(reactFlowProps()?.defaultViewport).toEqual({ x: 5, y: 6, zoom: 0.8 });
         expect(reactFlowProps()?.fitViewOptions).toEqual({
@@ -191,13 +208,13 @@ describe('ArchitectureGraph', () => {
         });
     });
 
-    it('wires onInit on desktop too, so a later desktop→mobile crossing can re-fit', () => {
-        render(<ArchitectureGraph jsonData={mockCalmData} />);
+    it('wires onInit on desktop too, so a later desktop→mobile crossing can re-fit', async () => {
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
         expect(typeof reactFlowProps()?.onInit).toBe('function');
     });
 
-    it('shows the overlay legend only when a decorator view draws on the diagram', () => {
-        const { unmount } = render(<ArchitectureGraph jsonData={mockCalmData} />);
+    it('shows the overlay legend only when a decorator view draws on the diagram', async () => {
+        const { unmount } = await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
         expect(screen.queryByTestId('overlay-legend')).not.toBeInTheDocument();
         unmount();
 
@@ -205,7 +222,7 @@ describe('ArchitectureGraph', () => {
             uniqueId: 'e1', type: 'control-evaluation', target: [], appliesTo: ['node-1'],
             data: { control: { 'unique-id': 'c1', 'requirement-url': 'https://example.org/r' }, status: 'met' as const, 'evaluated-at': '2026-11-04T15:00:00Z' },
         }];
-        render(
+        await renderGraph(
             <EvaluationOverlayProvider value={new Map([['node-1', { status: 'met', latest }]])}>
                 <ArchitectureGraph jsonData={mockCalmData} />
             </EvaluationOverlayProvider>
@@ -213,7 +230,7 @@ describe('ArchitectureGraph', () => {
         expect(screen.getByTestId('overlay-legend')).toHaveTextContent('Control evaluations');
     });
 
-    it('tells the viewer when each node is drawn in one container only', () => {
+    it('tells the viewer when each node is drawn in one container only', async () => {
         const containers = Array.from({ length: 40 }, (_, k) => `c${k}`);
         const clients = Array.from({ length: 30 }, (_, k) => `client${k}`);
         const limited = {
@@ -223,24 +240,24 @@ describe('ArchitectureGraph', () => {
                 ...clients.map((c) => ({ 'unique-id': `${c}-svc`, 'relationship-type': { connects: { source: { node: c }, destination: { node: 'svc' } } } })),
             ],
         } as CalmArchitectureSchema;
-        render(<ArchitectureGraph jsonData={limited} />);
+        await renderGraph(<ArchitectureGraph jsonData={limited} />);
         expect(screen.getByRole('status')).toHaveTextContent('one container');
     });
 
-    it('shows the details of the original node when a copy is clicked', () => {
+    it('shows the details of the original node when a copy is clicked', async () => {
         const shared = {
             nodes: ['cluster-a', 'cluster-b', 'svc'].map((id) => ({ 'unique-id': id, name: id, description: `${id} description`, 'node-type': 'service' })),
             relationships: ['cluster-a', 'cluster-b'].map((c) => ({ 'unique-id': `in-${c}`, 'relationship-type': { 'deployed-in': { container: c, nodes: ['svc'] } } })),
         } as CalmArchitectureSchema;
         const onNodeClick = vi.fn();
-        render(<ArchitectureGraph jsonData={shared} onNodeClick={onNodeClick} />);
+        await renderGraph(<ArchitectureGraph jsonData={shared} onNodeClick={onNodeClick} />);
         const copy = (reactFlowProps()?.nodes as Node[]).find((n) => n.id === 'svc__in__cluster-a')!;
         act(() => (reactFlowProps()?.onNodeClick as (e: unknown, n: Node) => void)({}, copy));
         expect(onNodeClick).toHaveBeenCalledWith(expect.objectContaining({ 'unique-id': 'svc', description: 'svc description' }));
     });
 
-    it('shows no notice when every node is drawn in each of its containers', () => {
-        render(<ArchitectureGraph jsonData={mockCalmData} />);
+    it('shows no notice when every node is drawn in each of its containers', async () => {
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
         expect(screen.queryByRole('status')).toBeNull();
     });
 
@@ -292,8 +309,8 @@ describe('ArchitectureGraph', () => {
             return fitView;
         }
 
-        it('drops the zoom floor so a narrow pane contains the graph instead of clipping it', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} fitToPane />);
+        it('drops the zoom floor so a narrow pane contains the graph instead of clipping it', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} fitToPane />);
             // The 0.6 desktop floor cannot fit this graph into a pane narrowed by
             // the commentary panel, so it overflows left/right at exactly scale 0.6.
             expect(reactFlowProps()?.fitViewOptions).toEqual({ padding: 0.1, maxZoom: 1.2 });
@@ -302,8 +319,8 @@ describe('ArchitectureGraph', () => {
             expect(reactFlowProps()?.defaultViewport).toBeUndefined();
         });
 
-        it('re-fits the pane on resize when enabled', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} fitToPane />);
+        it('re-fits the pane on resize when enabled', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} fitToPane />);
             const fitView = initFlow();
 
             triggerResize?.();
@@ -313,8 +330,8 @@ describe('ArchitectureGraph', () => {
             expect(fitView).toHaveBeenCalledWith({ padding: 0.1, minZoom: 0.1, maxZoom: 1.2 });
         });
 
-        it('takes in the decision callouts when it re-fits the pane', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} fitToPane />);
+        it('takes in the decision callouts when it re-fits the pane', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} fitToPane />);
             const instance = initMeasuredFlow();
             reportCallout();
 
@@ -324,22 +341,22 @@ describe('ArchitectureGraph', () => {
             expect(instance.setViewport).toHaveBeenCalledWith(getViewportForBounds(contentWithCallout, 800, 600, 0.1, 1.2, 0.1));
         });
 
-        it('does not re-fit on resize when disabled, so a saved viewport survives a resize', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('does not re-fit on resize when disabled, so a saved viewport survives a resize', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const fitView = initFlow();
 
             act(() => triggerResize?.());
             expect(fitView).not.toHaveBeenCalled();
         });
 
-        it('lowers the zoom floor when the pane narrows, and fits to it (#3953)', () => {
+        it('lowers the zoom floor when the pane narrows, and fits to it (#3953)', async () => {
             const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
             vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
             const wide = [
                 { id: 'node-1', position: { x: 0, y: 0 } },
                 { id: 'node-2', position: { x: 16000, y: 3000 } },
             ];
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/wide" defaultLayout={wide} fitToPane />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/wide" defaultLayout={wide} fitToPane />);
             const fitView = initFlow();
             expect(reactFlowProps()?.minZoom).toBeCloseTo(0.025, 6);
 
@@ -356,8 +373,8 @@ describe('ArchitectureGraph', () => {
             vi.restoreAllMocks();
         });
 
-        it('takes in the decision callouts, after React Flow\'s own fit of the nodes', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('takes in the decision callouts, after React Flow\'s own fit of the nodes', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const instance = initMeasuredFlow();
             reportCallout();
 
@@ -367,8 +384,8 @@ describe('ArchitectureGraph', () => {
             expect(instance.setViewport).toHaveBeenCalledWith(getViewportForBounds(contentWithCallout, 800, 600, 0.1, 2, 0.1));
         });
 
-        it('leaves the fit to React Flow while no callout is drawn', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('leaves the fit to React Flow while no callout is drawn', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const instance = initMeasuredFlow();
 
             (controlsProps()?.onFitView as () => void)();
@@ -391,8 +408,8 @@ describe('ArchitectureGraph', () => {
         // Anywhere else: a drag or wheel, or a move the zoom buttons, the minimap or auto-pan make from code.
         const viewersMove = { x: 12, y: 34, zoom: 0.9 };
 
-        it('takes in the callouts drawn before React Flow hands over its instance', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('takes in the callouts drawn before React Flow hands over its instance', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             reportCallout();
 
             const instance = initMeasuredFlow();
@@ -400,8 +417,8 @@ describe('ArchitectureGraph', () => {
             expect(instance.setViewport).toHaveBeenCalledWith(calloutFit);
         });
 
-        it('keeps following through React Flow\'s own fit and its callout fits landing', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('keeps following through React Flow\'s own fit and its callout fits landing', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const instance = initMeasuredFlow();
             move(nodesFit);
             reportCallout();
@@ -414,8 +431,8 @@ describe('ArchitectureGraph', () => {
             );
         });
 
-        it('zooms out past the desktop floor when the callouts would not otherwise fit, as on a small screen', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('zooms out past the desktop floor when the callouts would not otherwise fit, as on a small screen', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const instance = initMeasuredFlow();
 
             // A callout reaching 2000 below node-1 takes the content down to y 2100, more than 600 / 0.6.
@@ -426,8 +443,8 @@ describe('ArchitectureGraph', () => {
             expect(viewport.zoom).toBeLessThan(0.6);
         });
 
-        it('stops following after any move a fit did not make', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('stops following after any move a fit did not make', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const instance = initMeasuredFlow();
             move(viewersMove);
 
@@ -436,8 +453,8 @@ describe('ArchitectureGraph', () => {
             expect(instance.setViewport).not.toHaveBeenCalled();
         });
 
-        it('saves only the viewer\'s view, so a refresh fits again until they move the diagram', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
+        it('saves only the viewer\'s view, so a refresh fits again until they move the diagram', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
             initMeasuredFlow();
             move(nodesFit);
             reportCallout();
@@ -449,12 +466,12 @@ describe('ArchitectureGraph', () => {
             expect(JSON.parse(sessionStorage.getItem('calm-hub:diagram-viewport')!)).toEqual({ key: 'desktop:ns/id', viewport: viewersMove });
         });
 
-        it('leaves a restored viewport alone', () => {
+        it('leaves a restored viewport alone', async () => {
             sessionStorage.setItem(
                 'calm-hub:diagram-viewport',
                 JSON.stringify({ key: 'desktop:ns/id', viewport: { x: 5, y: 6, zoom: 0.8 } })
             );
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
             const instance = initMeasuredFlow();
 
             reportCallout();
@@ -477,21 +494,21 @@ describe('ArchitectureGraph', () => {
         });
         const diagramMotion = () => document.querySelector('[data-diagram-motion]')?.getAttribute('data-diagram-motion');
 
-        it('animates a diagram with 200 edges and starts one with 201 paused', () => {
+        it('animates a diagram with 200 edges and starts one with 201 paused', async () => {
             const storage = createMemoryStorage();
-            const { unmount } = render(<ArchitectureGraph jsonData={chain(200)} motionStore={createMotionStore(storage, undefined)} />);
+            const { unmount } = await renderGraph(<ArchitectureGraph jsonData={chain(200)} motionStore={createMotionStore(storage, undefined)} />);
             expect(reactFlowProps()?.edges).toHaveLength(200);
             expect(diagramMotion()).toBe('running');
             unmount();
 
-            render(<ArchitectureGraph jsonData={chain(201)} motionStore={createMotionStore(storage, undefined)} />);
+            await renderGraph(<ArchitectureGraph jsonData={chain(201)} motionStore={createMotionStore(storage, undefined)} />);
             expect(diagramMotion()).toBe('paused');
             expect(screen.getByRole('button', { name: 'Resume animation' })).toHaveAttribute('aria-pressed', 'true');
         });
 
-        it('resumes and pauses a large diagram without changing the choice for other diagrams', () => {
+        it('resumes and pauses a large diagram without changing the choice for other diagrams', async () => {
             const storage = createMemoryStorage();
-            render(<ArchitectureGraph jsonData={chain(201)} motionStore={createMotionStore(storage, undefined)} />);
+            await renderGraph(<ArchitectureGraph jsonData={chain(201)} motionStore={createMotionStore(storage, undefined)} />);
 
             fireEvent.click(screen.getByRole('button', { name: 'Resume animation' }));
             expect(diagramMotion()).toBe('running');
@@ -500,11 +517,11 @@ describe('ArchitectureGraph', () => {
             expect(storage.getItem(MOTION_STORAGE_KEY)).toBeNull();
         });
 
-        it('resumes a large diagram that the stored choice paused, and keeps that choice', () => {
+        it('resumes a large diagram that the stored choice paused, and keeps that choice', async () => {
             const storage = createMemoryStorage();
             storage.setItem(MOTION_STORAGE_KEY, 'reduced');
             const store = createMotionStore(storage, undefined);
-            render(<ArchitectureGraph jsonData={chain(201)} motionStore={store} />);
+            await renderGraph(<ArchitectureGraph jsonData={chain(201)} motionStore={store} />);
 
             fireEvent.click(screen.getByRole('button', { name: 'Resume animation' }));
             expect(diagramMotion()).toBe('running');
@@ -512,20 +529,21 @@ describe('ArchitectureGraph', () => {
             expect(storage.getItem(MOTION_STORAGE_KEY)).toBe('reduced');
         });
 
-        it('starts the next dropped large diagram paused after a resume', () => {
+        it('starts the next dropped large diagram paused after a resume', async () => {
             const storage = createMemoryStorage();
             const store = createMotionStore(storage, undefined);
-            const { rerender } = render(<ArchitectureGraph jsonData={chain(201)} motionStore={store} />);
+            const { rerender } = await renderGraph(<ArchitectureGraph jsonData={chain(201)} motionStore={store} />);
             fireEvent.click(screen.getByRole('button', { name: 'Resume animation' }));
             expect(diagramMotion()).toBe('running');
 
             rerender(<ArchitectureGraph jsonData={chain(202)} motionStore={store} />);
+            await settle();
             expect(diagramMotion()).toBe('paused');
         });
 
-        it('pauses every diagram from a small one, as before', () => {
+        it('pauses every diagram from a small one, as before', async () => {
             const storage = createMemoryStorage();
-            render(<ArchitectureGraph jsonData={mockCalmData} motionStore={createMotionStore(storage, undefined)} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} motionStore={createMotionStore(storage, undefined)} />);
 
             fireEvent.click(screen.getByRole('button', { name: 'Pause animation' }));
             expect(diagramMotion()).toBe('paused');
@@ -534,8 +552,8 @@ describe('ArchitectureGraph', () => {
     });
 
     describe('minimap (#5)', () => {
-        it('renders the minimap at a fixed compact size on desktop', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('renders the minimap at a fixed compact size on desktop', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.getByTestId('diagram-minimap')).toBeInTheDocument();
             const style = miniMapProps()?.style as Record<string, unknown>;
             expect(style.width).toBe(132);
@@ -543,8 +561,8 @@ describe('ArchitectureGraph', () => {
             expect(style.overflow).toBe('hidden');
         });
 
-        it('gives the minimap a primary-blue viewport rect and a themed mask', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('gives the minimap a primary-blue viewport rect and a themed mask', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(miniMapProps()?.maskStrokeColor).toBe('var(--color-interaction)');
             expect(miniMapProps()?.maskStrokeWidth).toBe(1.5);
             // The mask is no longer a prop: ReactFlow writes `maskColor` into an SVG
@@ -554,25 +572,25 @@ describe('ArchitectureGraph', () => {
             expect(miniMapProps()?.className).toBe('calm-minimap-mask-surface');
         });
 
-        it('hides the minimap when toggled off and persists the choice', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('hides the minimap when toggled off and persists the choice', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.getByTestId('diagram-minimap')).toBeInTheDocument();
             fireEvent.click(screen.getByRole('button', { name: /hide minimap/i }));
             expect(screen.queryByTestId('diagram-minimap')).not.toBeInTheDocument();
             expect(sessionStorage.getItem('calmHub.diagramMinimapHidden')).toBe('1');
         });
 
-        it('restores the hidden minimap when toggled back on', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('restores the hidden minimap when toggled back on', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             fireEvent.click(screen.getByRole('button', { name: /hide minimap/i }));
             fireEvent.click(screen.getByRole('button', { name: /show minimap/i }));
             expect(screen.getByTestId('diagram-minimap')).toBeInTheDocument();
             expect(sessionStorage.getItem('calmHub.diagramMinimapHidden')).toBe('0');
         });
 
-        it('starts hidden when the persisted preference says so', () => {
+        it('starts hidden when the persisted preference says so', async () => {
             sessionStorage.setItem('calmHub.diagramMinimapHidden', '1');
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.queryByTestId('diagram-minimap')).not.toBeInTheDocument();
             expect(screen.getByRole('button', { name: /show minimap/i })).toBeInTheDocument();
         });
@@ -591,25 +609,25 @@ describe('ArchitectureGraph', () => {
             window.location.hash = '';
         });
 
-        const renderGraph = () => render(<ArchitectureGraph jsonData={mockCalmData} presentationStore={store} />);
+        const renderPresenting = () => renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={store} />);
         const presentation = () => screen.getByRole('button', { name: 'Presentation mode' });
 
-        it('starts off, with the minimap shown', () => {
-            renderGraph();
+        it('starts off, with the minimap shown', async () => {
+            await renderPresenting();
             expect(presentation()).toHaveAttribute('aria-pressed', 'false');
             expect(screen.getByTestId('diagram-minimap')).toBeInTheDocument();
         });
 
-        it('turns on, hides the minimap and is kept for the session', () => {
-            renderGraph();
+        it('turns on, hides the minimap and is kept for the session', async () => {
+            await renderPresenting();
             fireEvent.click(presentation());
             expect(presentation()).toHaveAttribute('aria-pressed', 'true');
             expect(screen.queryByTestId('diagram-minimap')).not.toBeInTheDocument();
             expect(storage.getItem(PRESENTATION_MODE_KEY)).toBe('1');
         });
 
-        it('turns off again and brings the minimap back', () => {
-            renderGraph();
+        it('turns off again and brings the minimap back', async () => {
+            await renderPresenting();
             fireEvent.click(presentation());
             fireEvent.click(presentation());
             expect(presentation()).toHaveAttribute('aria-pressed', 'false');
@@ -617,27 +635,27 @@ describe('ArchitectureGraph', () => {
             expect(storage.getItem(PRESENTATION_MODE_KEY)).toBe('0');
         });
 
-        it('restores the mode kept for the session', () => {
+        it('restores the mode kept for the session', async () => {
             storage.setItem(PRESENTATION_MODE_KEY, '1');
             store = createPresentationModeStore(storage);
-            renderGraph();
+            await renderPresenting();
             expect(presentation()).toHaveAttribute('aria-pressed', 'true');
         });
 
-        it('turns on from present=1 in the hash route, and keeps it when the query is dropped', () => {
+        it('turns on from present=1 in the hash route, and keeps it when the query is dropped', async () => {
             window.location.hash = '#/finos/architectures/33/1.1.0?present=1';
-            const { unmount } = renderGraph();
+            const { unmount } = await renderPresenting();
             expect(presentation()).toHaveAttribute('aria-pressed', 'true');
             unmount();
             window.location.hash = '#/finos/architectures/33/1.1.0?tab=diagram';
-            renderGraph();
+            await renderPresenting();
             expect(presentation()).toHaveAttribute('aria-pressed', 'true');
         });
 
-        it('turns a kept mode off from present=0', () => {
+        it('turns a kept mode off from present=0', async () => {
             store.set(true);
             window.location.hash = '#/finos/architectures/33/1.1.0?tab=diagram&present=0';
-            renderGraph();
+            await renderPresenting();
             expect(presentation()).toHaveAttribute('aria-pressed', 'false');
         });
     });
@@ -655,20 +673,20 @@ describe('ArchitectureGraph', () => {
             window.location.hash = '';
         });
 
-        const renderGraph = () =>
-            render(<ArchitectureGraph jsonData={mockCalmData} presentationStore={store} storage={storage} />);
+        const renderPresenting = () =>
+            renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={store} storage={storage} />);
         const presentation = () => screen.getByRole('button', { name: 'Presentation mode' });
         const decisions = () => screen.getByRole('button', { name: 'Show decisions' });
         const shown = () => screen.getByTestId('react-flow').getAttribute('data-show-decisions');
 
-        it('starts off', () => {
-            renderGraph();
+        it('starts off', async () => {
+            await renderPresenting();
             expect(decisions()).toHaveAttribute('aria-pressed', 'false');
             expect(shown()).toBe('false');
         });
 
-        it('switches on and off with presentation mode', () => {
-            renderGraph();
+        it('switches on and off with presentation mode', async () => {
+            await renderPresenting();
             fireEvent.click(presentation());
             expect(decisions()).toHaveAttribute('aria-pressed', 'true');
             expect(shown()).toBe('true');
@@ -677,8 +695,8 @@ describe('ArchitectureGraph', () => {
             expect(shown()).toBe('false');
         });
 
-        it('switches on its own, leaving presentation mode and the minimap alone, and is kept for the session', () => {
-            renderGraph();
+        it('switches on its own, leaving presentation mode and the minimap alone, and is kept for the session', async () => {
+            await renderPresenting();
             fireEvent.click(decisions());
             expect(shown()).toBe('true');
             expect(presentation()).toHaveAttribute('aria-pressed', 'false');
@@ -686,9 +704,9 @@ describe('ArchitectureGraph', () => {
             expect(storage.getItem('calmHub.diagramDecisionsShown')).toBe('1');
         });
 
-        it('can be switched off while presenting, and follows presentation mode again when that is switched', () => {
+        it('can be switched off while presenting, and follows presentation mode again when that is switched', async () => {
             store.set(true);
-            renderGraph();
+            await renderPresenting();
             fireEvent.click(decisions());
             expect(shown()).toBe('false');
             expect(presentation()).toHaveAttribute('aria-pressed', 'true');
@@ -698,36 +716,36 @@ describe('ArchitectureGraph', () => {
             expect(storage.getItem('calmHub.diagramDecisionsShown')).toBeNull();
         });
 
-        it('restores the choice kept for the session', () => {
+        it('restores the choice kept for the session', async () => {
             storage.setItem('calmHub.diagramDecisionsShown', '1');
-            renderGraph();
+            await renderPresenting();
             expect(shown()).toBe('true');
             expect(presentation()).toHaveAttribute('aria-pressed', 'false');
         });
 
-        it('turns on with present=1, over a choice kept for the session', () => {
+        it('turns on with present=1, over a choice kept for the session', async () => {
             storage.setItem('calmHub.diagramDecisionsShown', '0');
             window.location.hash = '#/finos/architectures/33/1.1.0?present=1';
-            renderGraph();
+            await renderPresenting();
             expect(shown()).toBe('true');
             expect(storage.getItem('calmHub.diagramDecisionsShown')).toBeNull();
         });
 
-        it('gives the diagram the elements\' display names, a relationship by its nodes', () => {
-            renderGraph();
+        it('gives the diagram the elements\' display names, a relationship by its nodes', async () => {
+            await renderPresenting();
             expect(screen.getByTestId('react-flow')).toHaveAttribute('data-relationship-label', 'Service A → Database B');
         });
     });
 
     describe('animation toggle', () => {
-        it('offers a pause-animation control on desktop', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('offers a pause-animation control on desktop', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.getByRole('button', { name: /pause animation/i })).toBeInTheDocument();
         });
     });
 
-    it('offers an image export on desktop', () => {
-        render(<ArchitectureGraph jsonData={mockCalmData} />);
+    it('offers an image export on desktop', async () => {
+        await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
         expect(screen.getByRole('button', { name: 'Export image' })).toBeInTheDocument();
     });
 
@@ -752,44 +770,44 @@ describe('ArchitectureGraph', () => {
             vi.restoreAllMocks();
         });
 
-        it('omits the minimap on mobile (Frame F shows no minimap)', () => {
+        it('omits the minimap on mobile (Frame F shows no minimap)', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.queryByTestId('diagram-minimap')).not.toBeInTheDocument();
         });
 
-        it('offers text size controls on desktop', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+        it('offers text size controls on desktop', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.getByRole('button', { name: 'Smaller diagram text' })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Larger diagram text' })).toBeInTheDocument();
         });
 
-        it('has no text size controls on mobile', () => {
+        it('has no text size controls on mobile', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.queryByRole('button', { name: 'Larger diagram text' })).not.toBeInTheDocument();
         });
 
-        it('has no pause-animation control on mobile, where the OS setting applies', () => {
+        it('has no pause-animation control on mobile, where the OS setting applies', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.queryByRole('button', { name: /pause animation/i })).not.toBeInTheDocument();
         });
 
-        it('has no image export on mobile', () => {
+        it('has no image export on mobile', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             expect(screen.queryByRole('button', { name: 'Export image' })).not.toBeInTheDocument();
         });
 
-        it('renders visible zoom controls on mobile (#11)', () => {
+        it('renders visible zoom controls on mobile (#11)', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             // Controls now render on mobile too (they were desktop-only before).
             expect(screen.getByTestId('rf-controls')).toBeInTheDocument();
         });
 
-        it('always fits the view on load on mobile, ignoring any saved viewport (#10)', () => {
+        it('always fits the view on load on mobile, ignoring any saved viewport (#10)', async () => {
             // Seed a saved viewport under the mobile-namespaced key; mobile must still
             // fit (not restore) so a dense graph fits 390px rather than overflow.
             sessionStorage.setItem(
@@ -797,7 +815,7 @@ describe('ArchitectureGraph', () => {
                 JSON.stringify({ key: 'mobile:ns/id', viewport: { x: 0, y: 0, zoom: 1 } })
             );
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/id" defaultLayout={null} />);
             expect(reactFlowProps()?.fitView).toBe(true);
             expect(reactFlowProps()?.defaultViewport).toBeUndefined();
             // Floor drops to the pane minZoom (0.1) + tighter padding so even a wide
@@ -805,7 +823,7 @@ describe('ArchitectureGraph', () => {
             expect(reactFlowProps()?.fitViewOptions).toEqual({ padding: 0.1, maxZoom: 1.2 });
         });
 
-        it('does not re-fit when a node drag changes the zoom floor (#3953)', () => {
+        it('does not re-fit when a node drag changes the zoom floor (#3953)', async () => {
             mockMobileViewport();
             vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
             vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
@@ -813,7 +831,7 @@ describe('ArchitectureGraph', () => {
                 { id: 'node-1', position: { x: 0, y: 0 } },
                 { id: 'node-2', position: { x: 16000, y: 3000 } },
             ];
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/wide" defaultLayout={wide} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey="ns/wide" defaultLayout={wide} />);
             const fitView = vi.fn();
             act(() => (reactFlowProps()?.onInit as (i: unknown) => void)({ fitView }));
             fitView.mockClear();
@@ -827,9 +845,9 @@ describe('ArchitectureGraph', () => {
             expect(fitView).not.toHaveBeenCalled();
         });
 
-        it('captures the instance via onInit on mobile and re-fits on viewport resize (#10)', () => {
+        it('captures the instance via onInit on mobile and re-fits on viewport resize (#10)', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
 
             // onInit is wired on both devices (captured here on mobile) so a resize can re-fit.
             const onInit = reactFlowProps()?.onInit as
@@ -846,9 +864,9 @@ describe('ArchitectureGraph', () => {
             expect(fitView).toHaveBeenCalledWith({ padding: 0.1, minZoom: 0.1, maxZoom: 1.2 });
         });
 
-        it('takes in the decision callouts when it re-fits on a resize, and with its fit button', () => {
+        it('takes in the decision callouts when it re-fits on a resize, and with its fit button', async () => {
             mockMobileViewport();
-            render(<ArchitectureGraph jsonData={mockCalmData} />);
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
             const instance = initMeasuredFlow();
             reportCallout();
             const fit = getViewportForBounds(contentWithCallout, 800, 600, 0.1, 1.2, 0.1);
@@ -871,10 +889,10 @@ describe('ArchitectureGraph', () => {
             return nodes?.find((n) => n.id === id)?.position;
         }
 
-        it('applies local scratch over the default layout when both exist', () => {
+        it('applies local scratch over the default layout when both exist', async () => {
             saveNodePositions(key, [{ id: 'node-1', position: { x: 111, y: 222 }, data: {} }] as Node[]);
 
-            render(
+            await renderGraph(
                 <ArchitectureGraph
                     jsonData={mockCalmData}
                     viewportKey={key}
@@ -885,8 +903,8 @@ describe('ArchitectureGraph', () => {
             expect(nodePosition('node-1')).toEqual({ x: 111, y: 222 });
         });
 
-        it('applies the server default when no local scratch is stored', () => {
-            render(
+        it('applies the server default when no local scratch is stored', async () => {
+            await renderGraph(
                 <ArchitectureGraph
                     jsonData={mockCalmData}
                     viewportKey={key}
@@ -897,31 +915,65 @@ describe('ArchitectureGraph', () => {
             expect(nodePosition('node-1')).toEqual({ x: 333, y: 444 });
         });
 
-        it('falls back to the auto-layout when neither scratch nor a server default exist', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={null} />);
+        it('falls back to the auto-layout when neither scratch nor a server default exist', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={null} />);
 
             // No loading gate, no forced position — the graph renders with dagre's own layout.
             expect(screen.getByTestId('react-flow')).toBeInTheDocument();
             expect(nodePosition('node-1')).toBeDefined();
         });
 
-        it('shows a loading placeholder and withholds the graph while the server default is still loading', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={undefined} />);
+        it('applies the automatic layout, with the route of each edge, when nothing is saved', async () => {
+            const route = { points: [{ x: 1, y: 2 }, { x: 3, y: 4 }], source: { x: 0, y: 0, width: 1, height: 1 }, target: { x: 0, y: 0, width: 1, height: 1 } };
+            vi.mocked(layoutWithElk).mockImplementationOnce(async (nodes, edges) => ({
+                nodes: nodes.map((node) => ({ ...node, position: { x: 7, y: 9 } })),
+                edges: edges.map((edge) => ({ ...edge, data: { ...edge.data, route } })),
+            }));
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={null} />);
+
+            expect(nodePosition('node-1')).toEqual({ x: 7, y: 9 });
+            expect((reactFlowProps()?.edges as { data: { route?: unknown } }[])[0].data.route).toEqual(route);
+        });
+
+        it('keeps a saved layout over the automatic layout', async () => {
+            vi.mocked(layoutWithElk).mockImplementationOnce(async (nodes, edges) => ({
+                nodes: nodes.map((node) => ({ ...node, position: { x: 7, y: 9 } })),
+                edges,
+            }));
+            await renderGraph(
+                <ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={[{ id: 'node-1', position: { x: 333, y: 444 } }]} />
+            );
+
+            expect(nodePosition('node-1')).toEqual({ x: 333, y: 444 });
+        });
+
+        it('uses the basic layout when the automatic layout fails', async () => {
+            const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            vi.mocked(layoutWithElk).mockRejectedValueOnce(new Error('no layout'));
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={null} />);
+
+            expect(nodePosition('node-1')).toBeDefined();
+            expect((reactFlowProps()?.edges as { data: { route?: unknown } }[])[0].data.route).toBeUndefined();
+            quiet.mockRestore();
+        });
+
+        it('shows a loading placeholder and withholds the graph while the server default is still loading', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={undefined} />);
 
             expect(screen.getByText('Loading saved layout…')).toBeInTheDocument();
             expect(screen.queryByTestId('react-flow')).not.toBeInTheDocument();
         });
 
-        it('does not gate on a missing viewportKey (e.g. a dropped file) even with defaultLayout undefined', () => {
-            render(<ArchitectureGraph jsonData={mockCalmData} defaultLayout={undefined} />);
+        it('does not gate on a missing viewportKey (e.g. a dropped file) even with defaultLayout undefined', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} defaultLayout={undefined} />);
 
             expect(screen.getByTestId('react-flow')).toBeInTheDocument();
         });
 
-        it('falls back to scratch when no default layout is provided, then applies default on epoch bump after scratch is cleared', () => {
+        it('falls back to scratch when no default layout is provided, then applies default on epoch bump after scratch is cleared', async () => {
             saveNodePositions(key, [{ id: 'node-1', position: { x: 111, y: 222 }, data: {} }] as Node[]);
 
-            const { rerender } = render(
+            const { rerender } = await renderGraph(
                 <ArchitectureGraph
                     jsonData={mockCalmData}
                     viewportKey={key}
@@ -941,11 +993,12 @@ describe('ArchitectureGraph', () => {
                     layoutEpoch={1}
                 />
             );
+            await settle();
 
             expect(nodePosition('node-1')).toEqual({ x: 333, y: 444 });
         });
 
-        it('does not remount ReactFlow on a layoutEpoch bump, so the current viewport survives a save/reset', () => {
+        it('does not remount ReactFlow on a layoutEpoch bump, so the current viewport survives a save/reset', async () => {
             // The ReactFlow `key` used to fold in layoutEpoch, forcing a remount on
             // every reset. But savedViewport is memoised on storageKey alone (never
             // recomputed by an epoch bump), so a remount restored defaultViewport
@@ -953,7 +1006,7 @@ describe('ArchitectureGraph', () => {
             // zoom — the canvas would snap back on every save. The remount was never
             // needed for positions: the parse effect already has layoutEpoch in its
             // own deps and re-applies on its own (proved by the test above).
-            const { rerender } = render(
+            const { rerender } = await renderGraph(
                 <ArchitectureGraph
                     jsonData={mockCalmData}
                     viewportKey={key}
@@ -971,14 +1024,15 @@ describe('ArchitectureGraph', () => {
                     layoutEpoch={1}
                 />
             );
+            await settle();
 
             expect(screen.getByTestId('react-flow').getAttribute('data-instance')).toBe(instanceBefore);
             expect(nodePosition('node-1')).toEqual({ x: 333, y: 444 });
         });
 
-        it('reports applied positions upward via onPositionsChange', () => {
+        it('reports applied positions upward via onPositionsChange', async () => {
             const onPositionsChange = vi.fn();
-            render(
+            await renderGraph(
                 <ArchitectureGraph
                     jsonData={mockCalmData}
                     viewportKey={key}
@@ -992,14 +1046,14 @@ describe('ArchitectureGraph', () => {
             expect(reported.find((p: { id: string }) => p.id === 'node-1')?.position).toEqual({ x: 5, y: 6 });
         });
 
-        it('does not re-run the parse effect when onPositionsChange gets a new identity', () => {
+        it('does not re-run the parse effect when onPositionsChange gets a new identity', async () => {
             // Held stable across rerenders — a fresh array literal per render would
             // itself be a real dependency change (defaultLayout) and confound the
             // thing under test.
             const stableDefaultLayout = [{ id: 'node-1', position: { x: 5, y: 6 } }];
 
             const firstCallback = vi.fn();
-            const { rerender } = render(
+            const { rerender } = await renderGraph(
                 <ArchitectureGraph
                     jsonData={mockCalmData}
                     viewportKey={key}
@@ -1022,6 +1076,7 @@ describe('ArchitectureGraph', () => {
                     onPositionsChange={secondCallback}
                 />
             );
+            await settle();
 
             expect(firstCallback).toHaveBeenCalledTimes(1);
             expect(secondCallback).not.toHaveBeenCalled();
@@ -1037,6 +1092,7 @@ describe('ArchitectureGraph', () => {
                     layoutEpoch={1}
                 />
             );
+            await settle();
             expect(secondCallback).toHaveBeenCalledTimes(1);
             expect(firstCallback).toHaveBeenCalledTimes(1);
         });

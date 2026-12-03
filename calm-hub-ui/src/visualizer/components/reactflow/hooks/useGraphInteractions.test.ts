@@ -115,7 +115,7 @@ describe('useGraphInteractions persistence', () => {
             viewSettings.scale = 2;
             const measured = [
                 { id: 'sys', type: 'group', position: { x: 0, y: 0 }, data: {}, width: 600, height: 500 },
-                { id: 'a', type: 'custom', position: { x: 80, y: 80 }, data: {}, parentId: 'sys', measured: { width: 220, height: 300 } },
+                { id: 'a', type: 'custom', position: { x: 24, y: 80 }, data: {}, parentId: 'sys', measured: { width: 220, height: 300 } },
                 { id: 'empty', type: 'group', position: { x: 700, y: 0 }, data: {}, width: 600, height: 400 },
             ] as Node[];
             const setNodes = vi.fn((updater: (nodes: Node[]) => Node[]) => updater(measured));
@@ -133,8 +133,8 @@ describe('useGraphInteractions persistence', () => {
 
             const saved = toStoredPositions(vi.mocked(saveNodePositions).mock.calls[0][1]);
             expect(saved).toEqual([
-                { id: 'sys', position: { x: 0, y: 0 }, width: 410, height: 260 },
-                { id: 'a', position: { x: 80, y: 80 } },
+                { id: 'sys', position: { x: 0, y: 0 }, width: 298, height: 204 },
+                { id: 'a', position: { x: 24, y: 80 } },
                 // A container with no children has no reflow to size it, so it keeps its size.
                 { id: 'empty', position: { x: 700, y: 0 }, width: 600, height: 400 },
             ]);

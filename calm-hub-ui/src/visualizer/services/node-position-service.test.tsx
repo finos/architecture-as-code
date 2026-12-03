@@ -309,7 +309,7 @@ describe('node-position-service', () => {
     });
 
     describe('applyPositions with a new copy below a tall stored card', () => {
-        const padding = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+        const side = GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING;
         const parsed: Node[] = [
             { id: 'group', type: 'group', position: { x: 0, y: 0 }, data: {} },
             { id: 'child', type: 'custom', position: { x: 0, y: 0 }, data: {}, parentId: 'group' } as Node,
@@ -323,13 +323,13 @@ describe('node-position-service', () => {
         const byId = (id: string) => result.find((n) => n.id === id)!;
 
         it('places the new copy below the tall stored card, not inside it', () => {
-            // Stored card at y=80 with height 300; padding is 80, so the copy goes to y=460.
-            expect(byId('copy').position).toEqual({ x: padding, y: 80 + 300 + padding });
+            // Stored card at y=80 with height 300; the gap below a sibling is the side padding, 24, so the copy goes to y=404.
+            expect(byId('copy').position).toEqual({ x: side, y: 80 + 300 + side });
         });
 
         it('grows the container to hold the copy', () => {
             expect(byId('group').height).toBeGreaterThanOrEqual(
-                byId('copy').position.y + GRAPH_LAYOUT.NODE_HEIGHT + padding
+                byId('copy').position.y + GRAPH_LAYOUT.NODE_HEIGHT + side
             );
         });
     });

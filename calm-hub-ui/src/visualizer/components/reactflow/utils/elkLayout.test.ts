@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Edge, Node } from '@xyflow/react';
+import type { ELK } from 'elkjs/lib/elk-api.js';
+import type { CalmArchitectureSchema } from '@finos/calm-models/types';
+import { parseCALMData } from './calmTransformer.js';
+import { cardSize, ElkLayoutTimeout, ELK_LAYOUT_TIME_LIMIT_MS, layoutWithElk } from './elkLayout.js';
+import { GRAPH_LAYOUT } from './constants.js';
+import { sharedElk } from '../../../../utils/elk.js';
+import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
+
+const node = (id: string, name = id) => ({ 'unique-id': id, name, description: id, 'node-type': 'service' });
+const connects = (id: string, source: string, destination: string) => ({
+    'unique-id': id,
+    'relationship-type': { connects: { source: { node: source }, destination: { node: destination } } },
+});
+const composed = (id: string, container: string, nodes: string[]) => ({
+    'unique-id': id,
+    'relationship-type': { 'composed-of': { container, nodes } },
+});
+
+// Two systems, one with a nested system, edges inside and between them, and an edge from a system to its own member.
+const architecture = {
+    nodes: [
+        node('user'), node('sys-a'), node('a1'), node('a2', 'A service with a name long enough to wrap'), node('a3'),
+        node('sys-b'), node('b1'), node('b-inner'), node('b2'), node('b3'),
+    ],
+    relationships: [
+        composed('c-a', 'sys-a', ['a1', 'a2', 'a3']),
+        composed('c-b', 'sys-b', ['b1', 'b-inner']),
+        composed('c-inner', 'b-inner', ['b2', 'b3']),
+        connects('r1', 'user', 'a1'),
+        connects('r2', 'a1', 'a2'),
+        connects('r3', 'a2', 'a3'),
+        connects('r4', 'a1', 'b1'),
+        connects('r5', 'a3', 'b2'),
+        connects('r6', 'b2', 'b3'),
+        connects('r7', 'b1', 'b3'),
+        connects('r8', 'user', 'sys-b'),
+        connects('r9', 'sys-a', 'a1'),
+    ],
+} as unknown as CalmArchitectureSchema;
+
+const sizing = { presenting: false, scale: 1 };
+
+interface Box { x: number; y: number; width: number; height: number }
+
+/** Absolute boxes, as React Flow draws them: each position is relative to the parent. */
+function absoluteBoxes(nodes: Node[]): Map<string, Box> {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const boxes = new Map<string, Box>();
+    const absolute = (n: Node): { x: number; y: number } => {
+        const parent = n.parentId ? absolute(byId.get(n.parentId)!) : { x: 0, y: 0 };
+        return { x: parent.x + n.position.x, y: parent.y + n.position.y };
+    };
+    for (const n of nodes) {
+        const size = n.type === 'group' ? { width: n.width!, height: n.height! } : cardSize(n, sizing);
+        boxes.set(n.id, { ...absolute(n), ...size });
+    }
+    return boxes;
+}
+
+async function laidOut() {
+    const parsed = parseCALMData(architecture);
+    return layoutWithElk(parsed.nodes, parsed.edges, sizing, await sharedElk());
+}
+
+const routeOf = (edge: Edge) => (edge.data as { route?: EdgeRoute }).route;
+
+describe('layoutWithElk', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('puts each node inside its container, below the container label', async () => {
+        const { nodes } = await laidOut();
+        const boxes = absoluteBoxes(nodes);
+        for (const n of nodes.filter((n) => n.parentId)) {
+            const child = boxes.get(n.id)!;
+            const parent = boxes.get(n.parentId!)!;
+            expect(child.x - parent.x, n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
+            expect(child.y - parent.y, n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_PADDING);
+            expect(parent.x + parent.width - (child.x + child.width), n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
+            expect(parent.y + parent.height - (child.y + child.height), n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
+        }
+    });
+
+    it('does not overlap two cards', async () => {
+        const { nodes } = await laidOut();
+        const boxes = absoluteBoxes(nodes);
+        const cards = nodes.filter((n) => n.type !== 'group').map((n) => [n.id, boxes.get(n.id)!] as const);
+        for (const [i, [a, p]] of cards.entries()) {
+            for (const [b, q] of cards.slice(i + 1)) {
+                const apart = p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y;
+                expect(apart, `${a} and ${b}`).toBe(true);
+            }
+        }
+    });
+
+    it('routes each edge in right angles from the border of its source to the border of its target, around every other card', async () => {
+        const { nodes, edges } = await laidOut();
+        const boxes = absoluteBoxes(nodes);
+        const cards = nodes.filter((n) => n.type !== 'group');
+        const onBorder = (p: { x: number; y: number }, b: Box) =>
+            (Math.abs(p.x - b.x) < 1 || Math.abs(p.x - b.x - b.width) < 1) && p.y >= b.y - 1 && p.y <= b.y + b.height + 1
+            || (Math.abs(p.y - b.y) < 1 || Math.abs(p.y - b.y - b.height) < 1) && p.x >= b.x - 1 && p.x <= b.x + b.width + 1;
+        const routed = edges.filter((e) => routeOf(e));
+        expect(routed.length).toBe(edges.length - 1);
+        for (const edge of routed) {
+            const { points } = routeOf(edge)!;
+            expect(onBorder(points[0], boxes.get(edge.source)!), `${edge.id} start`).toBe(true);
+            expect(onBorder(points[points.length - 1], boxes.get(edge.target)!), `${edge.id} end`).toBe(true);
+            for (const [i, a] of points.slice(0, -1).entries()) {
+                const b = points[i + 1];
+                expect(a.x === b.x || a.y === b.y, `${edge.id} segment ${i}`).toBe(true);
+                for (const card of cards.filter((c) => c.id !== edge.source && c.id !== edge.target)) {
+                    const box = boxes.get(card.id)!;
+                    const crosses = Math.max(a.x, b.x) > box.x + 1 && Math.min(a.x, b.x) < box.x + box.width - 1
+                        && Math.max(a.y, b.y) > box.y + 1 && Math.min(a.y, b.y) < box.y + box.height - 1;
+                    expect(crosses, `${edge.id} through ${card.id}`).toBe(false);
+                }
+            }
+        }
+    });
+
+    it('gives the route the boxes its ends were laid out at', async () => {
+        const { nodes, edges } = await laidOut();
+        const boxes = absoluteBoxes(nodes);
+        const edge = edges.find((e) => routeOf(e) && e.source === 'a3' && e.target === 'b2')!;
+        expect(routeOf(edge)!.source).toEqual(boxes.get('a3'));
+        expect(routeOf(edge)!.target).toEqual(boxes.get('b2'));
+    });
+
+    it('leaves an edge between a container and its own member without a route', async () => {
+        const { edges } = await laidOut();
+        const edge = edges.find((e) => e.source === 'sys-a' && e.target === 'a1')!;
+        expect(routeOf(edge)).toBeUndefined();
+    });
+
+    it('gives the same layout for the same model', async () => {
+        const first = await laidOut();
+        const second = await laidOut();
+        expect(second.nodes.map((n) => n.position)).toEqual(first.nodes.map((n) => n.position));
+    });
+
+    it('stops a layout that runs too long', async () => {
+        vi.useFakeTimers();
+        const stuck = { layout: () => new Promise(() => undefined) } as unknown as ELK;
+        const parsed = parseCALMData(architecture);
+        const result = layoutWithElk(parsed.nodes, parsed.edges, sizing, stuck);
+        const rejected = expect(result).rejects.toBeInstanceOf(ElkLayoutTimeout);
+        await vi.advanceTimersByTimeAsync(ELK_LAYOUT_TIME_LIMIT_MS);
+        await rejected;
+    });
+});
+
+describe('cardSize', () => {
+    const card = (label: string, data: Record<string, unknown> = {}) => ({ id: 'n', position: { x: 0, y: 0 }, data: { label, ...data } }) as Node;
+
+    it('gives the size CustomNode draws: 220 wide, and 21px for each line of the label', () => {
+        expect(cardSize(card('Payments'), sizing)).toEqual({ width: 220, height: 61 });
+        expect(cardSize(card('Payments Gateway Service'), sizing)).toEqual({ width: 220, height: 82 });
+    });
+
+    it('makes room for the badges beside the label', () => {
+        const label = 'Payments Gateway';
+        expect(cardSize(card(label), sizing).height).toBe(61);
+        expect(cardSize(card(label, { controls: { a: {}, b: {} } }), sizing).height).toBe(82);
+    });
+
+    it('follows presentation mode', () => {
+        expect(cardSize(card('Payments'), { presenting: true, scale: 1 }).width).toBe(320);
+    });
+});
