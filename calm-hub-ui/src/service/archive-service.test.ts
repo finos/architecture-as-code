@@ -107,5 +107,21 @@ describe('ArchiveService', () => {
 
         expect(mock.history.get).toHaveLength(1);
     });
+
+    it('lists all the versions of a document, archived ones included', async () => {
+        mock.onGet('/api/calm/namespaces/finos/architectures/42/versions', { params: { includeArchived: true } })
+            .reply(200, { values: ['1.0.0'] });
+        mock.onGet('/api/calm/namespaces/finos/adrs/3/revisions', { params: { includeArchived: true } })
+            .reply(200, { values: [1, 2] });
+
+        expect(await service.fetchAllVersions('finos', 'architectures', '42')).toEqual(['1.0.0']);
+        expect(await service.fetchAllVersions('finos', 'adrs', '3')).toEqual(['1', '2']);
+    });
+
+    it('rejects when all the versions cannot be read', async () => {
+        mock.onGet('/api/calm/namespaces/finos/flows/1/versions').reply(500);
+
+        await expect(service.fetchAllVersions('finos', 'flows', '1')).rejects.toThrow('Error fetching all versions of flows 1:');
+    });
 });
 
