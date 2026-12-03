@@ -468,8 +468,10 @@ the actions also need `canWriteNamespace(namespace)`.
 - `useShowArchived()` keeps the "Show archived" choice (`calmHub.showArchived`) with injected storage. The toggle is on
   the namespace page and the search results only. A list or search entry has `archived: true` only when the request
   had `includeArchived=true`: do not read it for another purpose.
-- The timeline and version lists do not ask for archived versions yet, so an archived version is not in them. The
-  page still opens an archived version by its id.
+- The version lists and the timeline leave archived versions out, and the UI does not yet ask to show them there
+  (#3960). The page still opens an archived version by its id.
+- An archived document has an empty default version list. A link from a list or a search result then asks for all
+  its versions (`ArchiveService.fetchAllVersions`), so that it can still be opened.
 
 ### Operator UI config
 

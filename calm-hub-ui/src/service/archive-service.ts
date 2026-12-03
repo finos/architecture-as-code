@@ -28,6 +28,25 @@ export class ArchiveService {
             });
     }
 
+    /**
+     * All the versions of a document, archived ones included. The default list of an archived document is empty, so a
+     * link to the document needs this to find a version to open.
+     */
+    public async fetchAllVersions(namespace: string, typeSegment: string, id: string): Promise<string[]> {
+        const headers = await getAuthHeaders();
+        return this.ax
+            .get(`${itemPath(namespace, typeSegment, id)}/${levelsOf(typeSegment)}`, {
+                headers,
+                params: { includeArchived: true },
+            })
+            .then((res) => (Array.isArray(res.data?.values) ? res.data.values.map(String) : []))
+            .catch((error) => {
+                const errorMessage = `Error fetching all versions of ${typeSegment} ${id}:`;
+                console.error('%s', errorMessage, error);
+                return Promise.reject(new Error(errorMessage));
+            });
+    }
+
     public archive(target: ArchiveTarget): Promise<ItemMetadata> {
         return this.patchStatus(target, 'ARCHIVED', 'archiving');
     }
@@ -51,12 +70,19 @@ export class ArchiveService {
 }
 
 /** A slug id goes to the name-based route: MongoDB and standalone modes refuse a non-numeric id on the numeric one. */
-function metadataPath({ namespace, typeSegment, id, version }: ArchiveTarget): string {
+function itemPath(namespace: string, typeSegment: string, id: string): string {
     const base = isSlug(id) ? '/calm/namespaces' : '/api/calm/namespaces';
-    const item = `${base}/${encodeURIComponent(namespace)}/${typeSegment}/${encodeURIComponent(id)}`;
-    // An ADR has revisions, not versions.
-    const levels = typeSegment === 'adrs' ? 'revisions' : 'versions';
-    return version === undefined ? `${item}/metadata` : `${item}/${levels}/${encodeURIComponent(version)}/metadata`;
+    return `${base}/${encodeURIComponent(namespace)}/${typeSegment}/${encodeURIComponent(id)}`;
+}
+
+/** An ADR has revisions, not versions. */
+function levelsOf(typeSegment: string): string {
+    return typeSegment === 'adrs' ? 'revisions' : 'versions';
+}
+
+function metadataPath({ namespace, typeSegment, id, version }: ArchiveTarget): string {
+    const item = itemPath(namespace, typeSegment, id);
+    return version === undefined ? `${item}/metadata` : `${item}/${levelsOf(typeSegment)}/${encodeURIComponent(version)}/metadata`;
 }
 
 function describe({ typeSegment, id, version }: ArchiveTarget): string {
