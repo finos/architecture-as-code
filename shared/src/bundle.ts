@@ -1,6 +1,5 @@
-// Node-only entry for bundle export/import and the network path check. Keeps consumers such as the
-// VSCode extension from pulling in the full barrel (docify, playwright, spectral).
-export { refuseNetworkPath } from './document-loader/request-guards.js';
+// Node-only entry for bundle export/import. Keeps consumers such as the VSCode extension
+// from pulling in the full barrel (docify, playwright, spectral).
 export {
     runExportCommand,
     runExportCommandSimple,
