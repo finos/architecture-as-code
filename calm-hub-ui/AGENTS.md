@@ -174,10 +174,13 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 layered pass over the whole hierarchy, in the shared web worker (`src/utils/elk.ts`). Each routed edge gets its route
 in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
 stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
-A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again; an edge keeps its route
-only while both ends have the same offset from their ELK positions. If ELK fails or runs more than 10 s, the diagram
-uses the dagre layout from `parseCALMData()`.
+A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
+dragged, `rerouteJob()` (`reactflow/utils/reroute.ts`) finds the edges whose ends moved apart and routes them again
+with `orthogonal-router`, in a worker of its own (`reroute.worker.ts`); a newer job stops the one before. The edges
+are curves until the routes arrive. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
+`parseCALMData()`.
 
+- ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - `useElkLayout` runs ELK again only when `layoutKey()` (the structure and what sets a card's size), presentation mode
   or the text size changes. A flow step changes only the styling, so it shows at once.
 - While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
