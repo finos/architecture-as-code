@@ -18,19 +18,30 @@ export interface CliInstall {
 export function installPackedCli(repoRoot: string, prefix: string): CliInstall {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
+    // `npm run` puts node_modules/.bin first on PATH, and the npm there is the one semantic-release
+    // installs. Its bundled tar has open advisories, so pack and install with the toolchain npm.
+    const pathKey = Object.keys(process.env).find(key => key.toUpperCase() === 'PATH') ?? 'PATH';
+    const npmEnv = {
+        ...process.env,
+        [pathKey]: (process.env[pathKey] ?? '')
+            .split(path.delimiter)
+            .filter(dir => !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir))
+            .join(path.delimiter),
+    };
+
     // A failure partway through (e.g. a flaky npm install) would otherwise strand the temp dir and
     // a stray .tgz inside repoRoot, since the caller never receives a CliInstall to clean up.
     let sourceTarball: string | undefined;
     try {
-        const tgzName = execSync('npm pack', { cwd: repoRoot }).toString().trim();
+        const tgzName = execSync('npm pack', { cwd: repoRoot, env: npmEnv }).toString().trim();
         sourceTarball = path.join(repoRoot, tgzName);
         const targetTarball = path.join(tempDir, tgzName);
         fs.copyFileSync(sourceTarball, targetTarball);
         fs.unlinkSync(sourceTarball);
         sourceTarball = undefined;
 
-        execSync('npm init -y', { cwd: tempDir, stdio: 'inherit' });
-        execSync(`npm install ${targetTarball}`, { cwd: tempDir, stdio: 'inherit' });
+        execSync('npm init -y', { cwd: tempDir, stdio: 'inherit', env: npmEnv });
+        execSync(`npm install ${targetTarball}`, { cwd: tempDir, stdio: 'inherit', env: npmEnv });
     } catch (err) {
         if (sourceTarball && fs.existsSync(sourceTarball)) {
             fs.rmSync(sourceTarball, { force: true });
