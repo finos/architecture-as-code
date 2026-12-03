@@ -43,7 +43,8 @@ public final class WriteStampResponses {
         Map<String, WriteStamps> byVersion = stamps.get();
         return new ValueWrapper<>(versions.stream()
                 .map(version -> new VersionStamps(version,
-                        byVersion.getOrDefault(String.valueOf(version), WriteStamps.NONE)))
+                        byVersion.getOrDefault(String.valueOf(version), WriteStamps.NONE),
+                        versions instanceof ArchivedItems.Versions<?> listed && listed.isArchived(version)))
                 .toList());
     }
 

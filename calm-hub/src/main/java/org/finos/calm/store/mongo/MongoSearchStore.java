@@ -130,7 +130,9 @@ public class MongoSearchStore implements SearchStore {
                         namespace,
                         String.valueOf(id),
                         SearchTextMatcher.nullToEmpty(name),
-                        SearchTextMatcher.nullToEmpty(description)
+                        SearchTextMatcher.nullToEmpty(description),
+                        null,
+                        includeArchived && isArchived(header)
                 ));
             }
         }
@@ -174,7 +176,8 @@ public class MongoSearchStore implements SearchStore {
             }
 
             if (SearchTextMatcher.containsIgnoreCase(title, lowerQuery)) {
-                results.add(new SearchResult(namespace, String.valueOf(adrId), title, ""));
+                results.add(new SearchResult(namespace, String.valueOf(adrId), title, "", null,
+                        includeArchived && isArchived(header)));
             }
         }
 

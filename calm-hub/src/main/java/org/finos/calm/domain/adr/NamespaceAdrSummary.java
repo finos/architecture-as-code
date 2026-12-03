@@ -1,18 +1,21 @@
 package org.finos.calm.domain.adr;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.json.bind.annotation.JsonbTransient;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
+import org.finos.calm.domain.Archivable;
 import org.finos.calm.domain.WriteStamps;
 import java.util.Objects;
 
 @RegisterForReflection
-public class NamespaceAdrSummary {
+public class NamespaceAdrSummary implements Archivable {
     private String title;
     private String status;
     private Integer id;
     private WriteStamps stamps;
+    private boolean archived;
 
     public NamespaceAdrSummary(String title, String status, Integer id) {
         this.title = title;
@@ -71,15 +74,26 @@ public class NamespaceAdrSummary {
         this.stamps = stamps;
     }
 
+    /** {@code true} for an archived item in a list that asked for them, and absent otherwise. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Boolean getArchived() {
+        return archived ? Boolean.TRUE : null;
+    }
+
+    @Override
+    public void markArchived() {
+        this.archived = true;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         NamespaceAdrSummary that = (NamespaceAdrSummary) o;
-        return Objects.equals(title, that.title) && Objects.equals(status, that.status) && Objects.equals(id, that.id) && Objects.equals(stamps, that.stamps);
+        return Objects.equals(title, that.title) && Objects.equals(status, that.status) && Objects.equals(id, that.id) && Objects.equals(stamps, that.stamps) && archived == that.archived;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(title, status, id, stamps);
+        return Objects.hash(title, status, id, stamps, archived);
     }
 }

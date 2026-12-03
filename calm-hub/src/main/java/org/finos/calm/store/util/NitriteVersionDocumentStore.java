@@ -620,10 +620,10 @@ public class NitriteVersionDocumentStore {
                                                              boolean includeArchived) {
         lock.readLock().lock();
         try {
-            List<NamespaceResourceSummary> summaries = new ArrayList<>();
+            List<Document> headers = new ArrayList<>();
             for (Document header : headerCollection.find(namespaceFilter(namespace))) {
                 if (includeArchived || stateOf(header).status() != ArchiveStatus.ARCHIVED) {
-                    summaries.add(toSummary(header));
+                    headers.add(header);
                 }
             }
             // Null-safe because the id is read straight off the stored header and a header
@@ -642,9 +642,11 @@ public class NitriteVersionDocumentStore {
             // sort order ranks Null below every number, so Mongo's ascending sort returns it
             // first. Under paging the difference is visible — nulls last would surface the
             // row on page 1 here and on the final page there, for the same data.
-            summaries.sort(Comparator.comparing(NamespaceResourceSummary::getId,
-                    Comparator.nullsFirst(Comparator.naturalOrder())));
-            return page.apply(summaries);
+            //
+            // Sorted on the stored number, not on the summary's text id, which would put 10 before 8.
+            headers.sort(Comparator.comparing((Document header) -> header.get(idField, Integer.class),
+                    Comparator.nullsFirst(Comparator.<Integer>naturalOrder())));
+            return page.apply(headers.stream().map(this::toSummary).toList());
         } finally {
             lock.readLock().unlock();
         }
