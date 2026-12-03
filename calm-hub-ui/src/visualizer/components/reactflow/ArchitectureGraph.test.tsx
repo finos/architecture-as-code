@@ -989,6 +989,26 @@ describe('ArchitectureGraph', () => {
                 expect(nodesShown().find((n) => n.id === 'node-1')?.position).toEqual({ x: 543, y: 321 });
             });
 
+            it('marks the selected element from the details panel, also after a new layout, and clears it with the panel', async () => {
+                const selected = () => [...nodesShown(), ...(reactFlowProps()?.edges as Node[])].filter((e) => e.selected).map((e) => e.id);
+                const presentationStore = createPresentationModeStore(createMemoryStorage());
+                const { rerender } = await renderGraph(<ArchitectureGraph jsonData={mockCalmData} selectedElement="rel-1" presentationStore={presentationStore} />);
+                const [edge] = edgesShown();
+                expect(selected()).toEqual([edge.id]);
+
+                fireEvent.click(screen.getByRole('button', { name: 'Presentation mode' }));
+                await settle();
+                expect(selected()).toEqual([edge.id]);
+
+                rerender(<ArchitectureGraph jsonData={mockCalmData} selectedElement="node-2" presentationStore={presentationStore} />);
+                await settle();
+                expect(selected()).toEqual(['node-2']);
+
+                rerender(<ArchitectureGraph jsonData={mockCalmData} selectedElement={null} presentationStore={presentationStore} />);
+                await settle();
+                expect(selected()).toEqual([]);
+            });
+
             it('keeps the search when presentation mode lays the diagram out again', async () => {
                 await renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={createPresentationModeStore(createMemoryStorage())} />);
                 fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'Database' } });

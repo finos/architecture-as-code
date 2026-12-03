@@ -138,6 +138,7 @@ export function ArchitectureGraph({
     jsonData,
     onNodeClick,
     onEdgeClick,
+    selectedElement,
     viewportKey,
     defaultLayout,
     layoutEpoch,
@@ -329,11 +330,17 @@ export function ArchitectureGraph({
         onGraphNodesChange(changes);
     }, [onGraphNodesChange]);
 
-    // The latest search, so that a diagram drawn again keeps it.
-    const searchRef = useRef({ searchTerm, typeFilter });
+    // The latest search and selection, so that a diagram drawn again keeps them.
+    const searchRef = useRef({ searchTerm, typeFilter, selectedElement });
     useEffect(() => {
-        searchRef.current = { searchTerm, typeFilter };
+        searchRef.current = { searchTerm, typeFilter, selectedElement };
     });
+
+    useEffect(() => {
+        if (selectedElement === undefined) return;
+        setNodes((current) => withSelection(current, selectedElement));
+        setEdges((current) => withSelection(current, selectedElement));
+    }, [selectedElement, setNodes, setEdges]);
 
     const drawnScope = useRef<string>(undefined);
     useEffect(() => {
@@ -359,8 +366,9 @@ export function ArchitectureGraph({
         const positionedNodes = applyPositions(parsedNodes, effectivePositions);
         const shown = dimmedBySearch(positionedNodes, parsedEdges, searchRef.current.searchTerm, searchRef.current.typeFilter);
 
-        setNodes(shown.nodes);
-        setEdges(shown.edges);
+        const selected = searchRef.current.selectedElement;
+        setNodes(selected === undefined ? shown.nodes : withSelection(shown.nodes, selected));
+        setEdges(selected === undefined ? shown.edges : withSelection(shown.edges, selected));
         setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
         reportPositions(toStoredPositions(positionedNodes));
         // layoutEpoch has no direct use in the body — it exists purely as a
@@ -712,6 +720,14 @@ export function ArchitectureGraph({
 }
 
 /** The nodes and edges with the search applied: those that do not match are dimmed. */
+/** The elements with the selected one marked, so React Flow draws it bold. An unchanged element keeps its object. */
+function withSelection<T extends Node | Edge>(elements: T[], selected: string | null): T[] {
+    return elements.map((element) => {
+        const on = selected !== null && (element.data as { 'unique-id'?: string } | undefined)?.['unique-id'] === selected;
+        return !!element.selected === on ? element : { ...element, selected: on };
+    });
+}
+
 function dimmedBySearch(nodes: Node[], edges: Edge[], searchTerm: string, typeFilter: string) {
     if (searchTerm === '' && typeFilter === '') return { nodes, edges };
     const matchingIds = getMatchingNodeIds(nodes, searchTerm, typeFilter);

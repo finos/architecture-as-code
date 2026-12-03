@@ -125,16 +125,23 @@ function FloatingEdgeComponent({
     const hasAIGF = controlsApplied.length > 0 || mitigations.length > 0 || risks.length > 0;
     const badgeStyle = getBadgeStyle(hasFlowInfo);
     const hasIndicator = Boolean(edgeLabel) || hasFlowInfo || hasAIGF || flagged.length > 0;
-    const pathStyle = outline ? { ...style, stroke: outline, strokeWidth: 3.5 } : style;
-    // A flagged relationship's arrowheads take its colour. The shared markers are coloured per edge type, so this
-    // edge draws its own, with an id unique to the edge, and points only the ends that already had one at it.
-    const outlineMarkerId = `overlay-arrow-${id}`;
-    const outlineMarker = `url(#${outlineMarkerId})`;
+    const pathStyle = {
+        ...style,
+        ...(outline && { stroke: outline, strokeWidth: 3.5 }),
+        // Solid as well as thicker: a thick dashed line reads as a row of dots among the other dashed lines.
+        ...(selected && { strokeWidth: SELECTED_STROKE_WIDTH, strokeDasharray: 'none', animation: 'none' }),
+    };
+    // A flagged relationship's arrowheads take its colour, and a selected one's keep their size on the thicker line.
+    // The shared markers are coloured per edge type and grow with the line, so such an edge draws its own, with an id
+    // unique to the edge, and points only the ends that already had one at it.
+    const ownMarkerColor = outline ?? (selected ? style.stroke : undefined);
+    const ownMarkerId = `overlay-arrow-${id}`;
+    const ownMarker = `url(#${ownMarkerId})`;
     // ReactFlow passes an end with no marker as an empty reference, url('#'), which is truthy but draws nothing.
     const endMarker = referencedMarker(markerEnd);
     const startMarker = referencedMarker(markerStart);
-    const pathMarkerEnd = outline && endMarker ? outlineMarker : endMarker;
-    const pathMarkerStart = outline && startMarker ? outlineMarker : startMarker;
+    const pathMarkerEnd = ownMarkerColor && endMarker ? ownMarker : endMarker;
+    const pathMarkerStart = ownMarkerColor && startMarker ? ownMarker : startMarker;
     // The decision overlay says what a not-met relationship requires, beside its badge.
     const requirement = showDecisions && evaluation?.status === 'not-met'
         ? evaluation?.latest.find((d) => d.data.status === 'not-met' && d.data.findings?.length)?.data.findings?.[0]?.description
@@ -142,12 +149,12 @@ function FloatingEdgeComponent({
 
     return (
         <>
-            {outline && (endMarker || startMarker) && (
+            {ownMarkerColor && (endMarker || startMarker) && (
                 <defs>
                     {/* ReactFlow's ArrowClosed geometry, sized in user space to match the 25-wide marker on a
                         2.5px edge, since this edge is drawn thicker. */}
                     <marker
-                        id={outlineMarkerId}
+                        id={ownMarkerId}
                         className="react-flow__arrowhead"
                         viewBox="-10 -10 20 20"
                         refX="0"
@@ -159,8 +166,8 @@ function FloatingEdgeComponent({
                     >
                         <polyline
                             points="-5,-4 0,0 -5,4 -5,-4"
-                            fill={outline}
-                            stroke={outline}
+                            // A style, as React Flow's stylesheet greys an arrowhead's stroke attribute.
+                            style={{ fill: ownMarkerColor, stroke: ownMarkerColor }}
                             strokeWidth="1"
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -346,6 +353,9 @@ export function getRoutedEdgePath(route: EdgeRoute, sourceNode: NodeGeometrySour
 }
 
 const CORNER_RADIUS = 8;
+
+/** Twice the width of a relationship line, so a selected one stands out. */
+const SELECTED_STROKE_WIDTH = 5;
 
 /** A line through the points, with each corner rounded. */
 function roundedPath(points: { x: number; y: number }[]): string {
