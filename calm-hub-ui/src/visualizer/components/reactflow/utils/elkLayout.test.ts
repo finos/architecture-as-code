@@ -142,6 +142,15 @@ describe('layoutWithElk', () => {
         expect(second.nodes.map((n) => n.position)).toEqual(first.nodes.map((n) => n.position));
     });
 
+    it('lays a card out at the size it is drawn at, when React Flow has measured it', async () => {
+        const parsed = parseCALMData(architecture);
+        const tall = new Map([['a1', { width: 220, height: 140 }]]);
+        const { nodes } = await layoutWithElk(parsed.nodes, parsed.edges, sizing, await sharedElk(), tall);
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        // a2 is below a1 in the same container: it starts below the measured card, not the estimated one.
+        expect(byId.get('a2')!.position.y).toBeGreaterThanOrEqual(byId.get('a1')!.position.y + 140);
+    });
+
     it('stops a layout that runs too long', async () => {
         vi.useFakeTimers();
         const stuck = { layout: () => new Promise(() => undefined) } as unknown as ELK;

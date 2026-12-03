@@ -174,11 +174,18 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 layered pass over the whole hierarchy, in the shared web worker (`src/utils/elk.ts`). Each routed edge gets its route
 in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
 stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
-A saved or dragged layout wins over the ELK positions; its edges keep a route only where both ends are at their ELK
-positions. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from `parseCALMData()`.
+A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again; an edge keeps its route
+only while both ends have the same offset from their ELK positions. If ELK fails or runs more than 10 s, the diagram
+uses the dagre layout from `parseCALMData()`.
+
+- `useElkLayout` runs ELK again only when `layoutKey()` (the structure and what sets a card's size), presentation mode
+  or the text size changes. A flow step changes only the styling, so it shows at once.
+- While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
+  decorator badges, lays the diagram out again with the measured size.
+- On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
 
 - ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
-  measures the label in the page font with a canvas. Change both together.
+  measures the label in the page font with a canvas. Change both together. The measured sizes correct what it misses.
 - A container has `SYSTEM_NODE_PADDING` above its children, for its label, and `SYSTEM_NODE_SIDE_PADDING` on the
   other sides. ELK, dagre and `reflowContainersToFitChildren` use the same values, so a drag does not move the cards
   of other containers.

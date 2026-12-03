@@ -175,7 +175,7 @@ async function placeWithElk(prepared: Prepared, reply: LensReply, elk: ELK) {
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new LayoutTimeout()), LAYOUT_TIME_LIMIT_MS);
+        timer = setTimeout(() => reject(new LayoutTimeout(elk)), LAYOUT_TIME_LIMIT_MS);
     });
     const result = await Promise.race([elk.layout(root), limit]).finally(() => clearTimeout(timer));
 
@@ -211,8 +211,12 @@ const pick = (box: { x: number; y: number } | undefined) => ({ x: box?.x ?? 0, y
 const SIDE: Record<Port['side'], string> = { top: 'NORTH', right: 'EAST', bottom: 'SOUTH', left: 'WEST' };
 
 export class LayoutTimeout extends Error {
-    constructor() {
+    /** The ELK whose worker is still busy with the layout. */
+    readonly elk?: ELK;
+
+    constructor(elk?: ELK) {
         super(`The layout took longer than ${LAYOUT_TIME_LIMIT_MS / 1000} s.`);
+        this.elk = elk;
     }
 }
 
