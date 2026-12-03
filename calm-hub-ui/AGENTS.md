@@ -450,6 +450,27 @@ never kept.
 tabs, one group per type from `GET /api/calm/convention-types`, with the default that applies to the namespace.
 Conventions are not a `TypeInUI`: they have no tab, no count and no detail route. The list is read-only.
 
+### Archive and Hub capabilities
+
+Hub can archive a document or a version (#2856). `useCapabilities()` (`components/ui-config/`) reads
+`capabilities` from the UI config: `{ writable, archive }`. A missing section or a failed config load means "not
+supported", and `archive` is never true without `writable`. It says what the Hub can do, not what the user may do:
+the actions also need `canWriteNamespace(namespace)`.
+
+- `ArchiveService` (`service/`) reads, archives and unarchives with `application/merge-patch+json`. A slug id goes to
+  the name-based route, and an ADR uses `revisions` for its versions. It has its own axios instance, so a failure does
+  not open the global auth or outage page.
+- `ArchiveControls` (`components/archive/`) is the one place that shows the state and the actions. `SectionHeader`
+  renders it for `isArchivable(typeSegment)` types, and the mobile `DiagramSection`, which has no `SectionHeader`,
+  renders it above the canvas. The badges show to every reader. A failed read shows nothing. A version that is
+  archived only through its document shows "Archived with its document" and has no action of its own. Archiving asks
+  first, unarchiving does not.
+- `useShowArchived()` keeps the "Show archived" choice (`calmHub.showArchived`) with injected storage. The toggle is on
+  the namespace page and the search results only. A list or search entry has `archived: true` only when the request
+  had `includeArchived=true`: do not read it for another purpose.
+- The timeline and version lists do not ask for archived versions yet, so an archived version is not in them. The
+  page still opens an archived version by its id.
+
 ### Operator UI config
 
 `UiConfigProvider` (`components/ui-config/`) loads `GET /api/calm/ui/config` one time.

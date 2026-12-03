@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { IoCopyOutline, IoCheckmarkOutline, IoLinkOutline } from 'react-icons/io5';
 import { BreadcrumbItem, isSlug } from '../../../model/calm.js';
 import { BreadcrumbTrail } from './BreadcrumbTrail.js';
+import { ArchiveControls } from '../../../components/archive/ArchiveControls.js';
+import { isArchivable } from '../../../model/archive.js';
 
 interface SectionHeaderProps {
     icon: ReactNode;
@@ -82,6 +84,9 @@ export function SectionHeader({ icon, namespace, id, version, typeSegment, right
                 </h2>
                 {rightContent && <div className="shrink-0">{rightContent}</div>}
             </div>
+            {isArchivable(typeSegment) && (
+                <ArchiveControls namespace={namespace} typeSegment={typeSegment} id={id} version={version} />
+            )}
             {showShareBar && (
                 <div className="bg-base-200 px-4 sm:px-6 py-2 flex items-center gap-2 border-b border-base-300" data-testid="share-bar">
                     <IoLinkOutline className="text-base-content/50 shrink-0" />
