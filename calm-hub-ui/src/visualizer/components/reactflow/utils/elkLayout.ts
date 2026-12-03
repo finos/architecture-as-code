@@ -3,6 +3,11 @@ import type { ELK, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api.js';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 import { GRAPH_LAYOUT } from './constants.js';
 
+export interface Size {
+    width: number;
+    height: number;
+}
+
 /** What changes the size of a card: presentation mode and the diagram text size. */
 export interface CardSizing {
     presenting: boolean;
@@ -12,8 +17,12 @@ export interface CardSizing {
 export const ELK_LAYOUT_TIME_LIMIT_MS = 10_000;
 
 export class ElkLayoutTimeout extends Error {
-    constructor() {
+    /** The ELK whose worker is still busy with the layout. */
+    readonly elk: ELK;
+
+    constructor(elk: ELK) {
         super(`The layout took longer than ${ELK_LAYOUT_TIME_LIMIT_MS / 1000} s.`);
+        this.elk = elk;
     }
 }
 
@@ -94,12 +103,14 @@ const PADDING = `[top=${GRAPH_LAYOUT.SYSTEM_NODE_PADDING},left=${GRAPH_LAYOUT.SY
  * Lays out the whole hierarchy in one ELK pass, so that the layout knows the edges between containers, and routes
  * each edge around the cards. Positions are relative to the parent, as React Flow wants them. Each routed edge gets
  * its route in absolute coordinates, with the boxes of its ends, so it can tell when an end has moved.
+ * A card takes its size from `sizes`, which holds the sizes React Flow measured, else from `cardSize()`.
  */
 export async function layoutWithElk(
     nodes: Node[],
     edges: Edge[],
     sizing: CardSizing,
     elk: ELK,
+    sizes: ReadonlyMap<string, Size> = new Map(),
 ): Promise<{ nodes: Node[]; edges: Edge[] }> {
     const containers = new Set(nodes.filter((node) => node.parentId).map((node) => node.parentId!));
     const elkNodes = new Map<string, ElkNode>();
@@ -108,7 +119,7 @@ export async function layoutWithElk(
             ? { id: node.id, children: [], layoutOptions: { 'elk.padding': PADDING } }
             : node.type === 'group'
                 ? { id: node.id, width: GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_WIDTH, height: GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_HEIGHT }
-                : { id: node.id, ...cardSize(node, sizing) });
+                : { id: node.id, ...(sizes.get(node.id) ?? cardSize(node, sizing)) });
     }
     const root: ElkNode = {
         id: '__root',
@@ -138,7 +149,7 @@ export async function layoutWithElk(
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new ElkLayoutTimeout()), ELK_LAYOUT_TIME_LIMIT_MS);
+        timer = setTimeout(() => reject(new ElkLayoutTimeout(elk)), ELK_LAYOUT_TIME_LIMIT_MS);
     });
     const result = await Promise.race([elk.layout(root), limit]).finally(() => clearTimeout(timer));
 

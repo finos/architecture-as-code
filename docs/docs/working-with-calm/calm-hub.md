@@ -132,8 +132,8 @@ When you select an **Architecture** or **Pattern** artifact, CALM Hub renders th
 ### Canvas Features
 
 * **Interactive Elements:** Hovering or clicking on a node or edge displays its name, type, and relationships.
-* **Layout:** CALM Hub lays out the diagram in layers, with each container around its nodes, and routes each relationship around the nodes in right angles. A layout that you save, or nodes that you drag, keep their positions. When you drag a node, its relationships become curves.
-* **Relationship labels:** A relationship shows its label when you hover over it, when you select it, or when you zoom in to 120% or more. A small diagram fits at 120%, so it shows all its labels.
+* **Layout:** CALM Hub lays out an architecture in layers, with each container around its nodes, and routes each relationship around the nodes in right angles. A layout that you save, or nodes that you drag, keep their positions. When you drag a node out of its place, its relationships become curves. A pattern keeps the earlier layout, with curved relationships.
+* **Relationship labels:** On an architecture, a relationship shows its label when you hover over it, when you select it, or when you zoom in to 120% or more. A small diagram fits at 120%, so it shows all its labels. A pattern always shows its labels.
 * **Pan & Zoom:** Click and drag the canvas background to pan; use your scroll wheel or the floating bottom-left controls to zoom.
 * **Minimap:** A floating overview panel in the bottom-right corner helps navigate larger diagrams.
 * **Component Search & Filtering:** Filter nodes dynamically using the search bar and type dropdown at the top right of the canvas.

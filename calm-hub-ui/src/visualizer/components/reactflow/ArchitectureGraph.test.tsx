@@ -957,6 +957,62 @@ describe('ArchitectureGraph', () => {
             quiet.mockRestore();
         });
 
+        describe('drawing the diagram again', () => {
+            const nodesShown = () => reactFlowProps()?.nodes as Node[];
+            const edgesShown = () => reactFlowProps()?.edges as { id: string; data: Record<string, unknown>; style?: { opacity?: number } }[];
+            const onNodesChange = (changes: unknown[]) => act(() => (reactFlowProps()?.onNodesChange as (c: unknown[]) => void)(changes));
+
+            it('styles a flow step at once, with no new layout', async () => {
+                const step = (state: string) => ({
+                    ...mockCalmData,
+                    relationships: mockCalmData.relationships!.map((r) => ({ ...r, 'flow-state': state })),
+                }) as CalmArchitectureSchema;
+                const { rerender } = await renderGraph(<ArchitectureGraph jsonData={step('dimmed')} />);
+                const layouts = vi.mocked(layoutWithElk).mock.calls.length;
+
+                rerender(<ArchitectureGraph jsonData={step('active')} />);
+                await settle();
+
+                expect(vi.mocked(layoutWithElk).mock.calls.length).toBe(layouts);
+                expect(edgesShown()[0].data.flowActive).toBe(true);
+            });
+
+            it('keeps a dragged position when presentation mode lays the diagram out again', async () => {
+                await renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={createPresentationModeStore(createMemoryStorage())} />);
+                onNodesChange([{ type: 'position', id: 'node-1', position: { x: 543, y: 321 }, dragging: true }]);
+                onNodesChange([{ type: 'position', id: 'node-1', position: { x: 543, y: 321 }, dragging: false }]);
+
+                fireEvent.click(screen.getByRole('button', { name: 'Presentation mode' }));
+                await settle();
+
+                expect(vi.mocked(layoutWithElk).mock.lastCall?.[2]).toEqual({ presenting: true, scale: 1 });
+                expect(nodesShown().find((n) => n.id === 'node-1')?.position).toEqual({ x: 543, y: 321 });
+            });
+
+            it('keeps the search when presentation mode lays the diagram out again', async () => {
+                await renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={createPresentationModeStore(createMemoryStorage())} />);
+                fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'Database' } });
+
+                fireEvent.click(screen.getByRole('button', { name: 'Presentation mode' }));
+                await settle();
+
+                expect(nodesShown().find((n) => n.id === 'node-1')?.style?.opacity).toBe(0.15);
+                expect(nodesShown().find((n) => n.id === 'node-2')?.style?.opacity).toBe(1);
+            });
+
+            it('lays the diagram out again with the size a card is drawn at', async () => {
+                await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
+                const layouts = vi.mocked(layoutWithElk).mock.calls.length;
+
+                onNodesChange([{ type: 'dimensions', id: 'node-1', dimensions: { width: 220, height: 112 } }]);
+                await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
+                await settle();
+
+                expect(vi.mocked(layoutWithElk).mock.calls.length).toBe(layouts + 1);
+                expect(vi.mocked(layoutWithElk).mock.lastCall?.[4]?.get('node-1')).toEqual({ width: 220, height: 112 });
+            });
+        });
+
         it('shows a loading placeholder and withholds the graph while the server default is still loading', async () => {
             await renderGraph(<ArchitectureGraph jsonData={mockCalmData} viewportKey={key} defaultLayout={undefined} />);
 

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
     ReactFlow,
     Node,
+    type Edge,
+    type NodeChange,
     Background,
     Controls,
     ControlButton,
@@ -34,9 +36,8 @@ import { colors } from '../../../theme/colors.js';
 import { EmptyGraphState } from './EmptyGraphState.js';
 import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
-import { parseCALMData, type ParsedCALMData } from './utils/calmTransformer.js';
-import { layoutWithElk, ElkLayoutTimeout, type CardSizing } from './utils/elkLayout.js';
-import { resetElk, sharedElk } from '../../../utils/elk.js';
+import { parseCALMData } from './utils/calmTransformer.js';
+import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
@@ -274,7 +275,9 @@ export function ArchitectureGraph({
     // The automatic layout runs in a worker. Card sizes follow presentation mode and the text size, so either one
     // lays the diagram out again. A reset to the default layout reuses the last result.
     const { scale } = useDiagramTextScale();
-    const laidOut = useAutoLayout(parsed, presenting, scale);
+    // True while the cards stand where the automatic layout put them.
+    const followsLayout = useRef(false);
+    const { geometry, ready, structure } = useElkLayout(parsed, presenting, scale, nodes, followsLayout);
     const subjectLabels = useMemo(() => subjectLabelsFor(parsed.nodes, parsed.edges), [parsed]);
     const { calloutSizes, reportCalloutSize, currentCalloutSizes } = useCalloutSizes();
     const decisionOverlay = useMemo(
@@ -290,7 +293,7 @@ export function ArchitectureGraph({
     }, [setPresenting, storage]);
 
     const {
-        onNodesChange,
+        onNodesChange: onGraphNodesChange,
         handleNodeClick,
         handleEdgeClick,
         handleNodeMouseEnter,
@@ -315,40 +318,61 @@ export function ArchitectureGraph({
     // any caller that never sets `viewportKey` in the first place.
     const awaitingDefaultLayout = !!viewportKey && defaultLayout === undefined;
 
-    const [appliedLayout, setAppliedLayout] = useState<Promise<ParsedCALMData>>();
-    const layingOut = appliedLayout !== laidOut;
+    // A drag keeps its positions when the diagram is drawn again, for example after a new layout for presentation
+    // mode, also before the drag ends and is saved. A reset, another diagram or another structure forgets it.
+    const dragged = useRef(false);
+    const onNodesChange = useCallback((changes: NodeChange[]) => {
+        if (changes.some((change) => change.type === 'position' && change.dragging)) {
+            dragged.current = true;
+            followsLayout.current = false;
+        }
+        onGraphNodesChange(changes);
+    }, [onGraphNodesChange]);
+
+    // The latest search, so that a diagram drawn again keeps it.
+    const searchRef = useRef({ searchTerm, typeFilter });
     useEffect(() => {
-        if (awaitingDefaultLayout) return;
-        let current = true;
-        void laidOut.then(({ nodes: parsedNodes, edges: parsedEdges }) => {
-            if (!current) return;
-            setAppliedLayout(laidOut);
-            sourceNodesRef.current = parsedNodes;
+        searchRef.current = { searchTerm, typeFilter };
+    });
 
-            // Precedence: a provided default layout (from document _layout or
-            // server-saved) wins over stale localStorage scratch, so the document's
-            // authoritative positions are always applied on page load. Scratch only
-            // applies when there is no default — i.e. a fresh architecture with
-            // neither a document _layout nor a server-saved layout.
-            const localPositions = viewportKey ? loadStoredNodePositions(viewportKey) : null;
-            const effectivePositions = localPositions ?? defaultLayout ?? null;
-            const positionedNodes = applyPositions(parsedNodes, effectivePositions);
+    const drawnScope = useRef<string>(undefined);
+    useEffect(() => {
+        if (awaitingDefaultLayout || !ready) return;
+        const scope = JSON.stringify([viewportKey, layoutEpoch, structure]);
+        if (drawnScope.current !== scope) {
+            drawnScope.current = scope;
+            dragged.current = false;
+        }
+        const { nodes: parsedNodes, edges: parsedEdges } = withGeometry(parsed, geometry);
+        sourceNodesRef.current = parsedNodes;
 
-            setNodes(positionedNodes);
-            setEdges(parsedEdges);
-            setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
-            reportPositions(toStoredPositions(positionedNodes));
-        });
-        return () => {
-            current = false;
-        };
+        // Precedence: the viewer's drags, then a provided default layout (from document _layout or
+        // server-saved) over stale localStorage scratch, so the document's
+        // authoritative positions are always applied on page load. Scratch only
+        // applies when there is no default — i.e. a fresh architecture with
+        // neither a document _layout nor a server-saved layout.
+        const localPositions = viewportKey ? loadStoredNodePositions(viewportKey) : null;
+        const effectivePositions = dragged.current
+            ? toStoredPositions(nodesRef.current)
+            : localPositions ?? defaultLayout ?? null;
+        followsLayout.current = !effectivePositions;
+        const positionedNodes = applyPositions(parsedNodes, effectivePositions);
+        const shown = dimmedBySearch(positionedNodes, parsedEdges, searchRef.current.searchTerm, searchRef.current.typeFilter);
+
+        setNodes(shown.nodes);
+        setEdges(shown.edges);
+        setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
+        reportPositions(toStoredPositions(positionedNodes));
         // layoutEpoch has no direct use in the body — it exists purely as a
         // dependency so "reset to default layout" (which bumps it) forces this
         // effect to re-run and cleanly re-apply positions. reportPositions is a
         // real dependency that happens to be identity-stable (see its definition
         // above), so a fresh onPositionsChange from the caller never re-runs this.
     }, [
-        laidOut,
+        parsed,
+        geometry,
+        ready,
+        structure,
         setNodes,
         setEdges,
         setAvailableNodeTypes,
@@ -493,7 +517,7 @@ export function ArchitectureGraph({
         return <EmptyGraphState message="Loading saved layout…" />;
     }
 
-    if (nodes.length === 0 && layingOut) {
+    if (nodes.length === 0 && parsed.nodes.length > 0) {
         return <EmptyGraphState message="Laying out the diagram…" />;
     }
 
@@ -687,21 +711,12 @@ export function ArchitectureGraph({
     );
 }
 
-/**
- * The parsed diagram laid out by ELK, with a route on each edge. When ELK fails or runs too long, the parsed diagram
- * as it is, which dagre has laid out.
- */
-function useAutoLayout(parsed: ParsedCALMData, presenting: boolean, scale: number): Promise<ParsedCALMData> {
-    return useMemo(() => {
-        if (parsed.nodes.length === 0) return Promise.resolve(parsed);
-        const sizing: CardSizing = { presenting, scale };
-        return sharedElk()
-            .then((elk) => layoutWithElk(parsed.nodes, parsed.edges, sizing, elk))
-            .then((laid) => ({ ...parsed, ...laid }))
-            .catch((error: unknown) => {
-                if (error instanceof ElkLayoutTimeout) resetElk();
-                console.error('Automatic layout failed, so the diagram uses the basic layout:', error);
-                return parsed;
-            });
-    }, [parsed, presenting, scale]);
+/** The nodes and edges with the search applied: those that do not match are dimmed. */
+function dimmedBySearch(nodes: Node[], edges: Edge[], searchTerm: string, typeFilter: string) {
+    if (searchTerm === '' && typeFilter === '') return { nodes, edges };
+    const matchingIds = getMatchingNodeIds(nodes, searchTerm, typeFilter);
+    return {
+        nodes: nodes.map((n) => ({ ...n, style: { ...n.style, opacity: matchingIds.has(n.id) ? 1 : 0.15 } })),
+        edges: edges.map((e) => ({ ...e, style: { ...e.style, opacity: isEdgeVisible(e, matchingIds) ? 1 : 0.1 } })),
+    };
 }

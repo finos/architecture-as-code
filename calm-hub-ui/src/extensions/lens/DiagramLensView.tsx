@@ -103,7 +103,7 @@ export function DiagramLensView({
                 if (current) setLaidOut({ status: 'ready', reply: fetched.reply, notation: fetched.notation, layout, source: fetched });
             })
             .catch((error: unknown) => {
-                if (error instanceof LayoutTimeout) resetElk();
+                if (error instanceof LayoutTimeout && error.elk) resetElk(error.elk);
                 if (current) setLaidOut({ ...errorState(error), source: fetched });
             });
         return () => {
