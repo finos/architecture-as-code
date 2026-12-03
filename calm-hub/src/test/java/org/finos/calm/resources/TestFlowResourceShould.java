@@ -494,4 +494,17 @@ public class TestFlowResourceShould {
 
         verifyNoInteractions(mockResourceMappingStore);
     }
+
+    @Test
+    void pass_over_an_archived_version_when_the_latest_flow_is_asked_for() throws Exception {
+        when(mockFlowStore.getFlowVersions(anyString(), any(ResourceId.class))).thenReturn(Arrays.asList("v1", "v2", "v3"));
+        when(mockFlowStore.getFlowForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{}");
+        when(mockResourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.FLOW),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq("finos"), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("v3"));
+
+        given().when().get("/api/calm/namespaces/finos/flows/1").then().statusCode(200);
+
+        verify(mockFlowStore).getFlowForVersion(anyString(), any(ResourceId.class), org.mockito.ArgumentMatchers.eq("v2"));
+    }
 }

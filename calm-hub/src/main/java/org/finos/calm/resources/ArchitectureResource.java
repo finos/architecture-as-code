@@ -49,6 +49,7 @@ import org.finos.calm.store.ResourceMappingStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Set;
 import java.net.URI;
 import java.net.URISyntaxException;
 
@@ -414,16 +415,20 @@ public class ArchitectureResource {
             summary = "Retrieve a timeline for a given architecture",
             description = "Returns the CALM timeline for an architecture. If an explicit timeline is linked to the "
                     + "architecture it is returned; otherwise an implied timeline projecting the architecture's "
-                    + "version history is returned."
+                    + "version history is returned. An implied timeline leaves out archived versions unless "
+                    + "includeArchived=true, or the document has no other version."
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitectureTimeline(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam ArchitectureIdParam architectureIdParam
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
         try {
-            return Response.ok(timelineService.getTimelineForArchitecture(namespace, resourceId)).build();
+            return Response.ok(timelineService.getTimelineForArchitecture(namespace, resourceId, () -> includeArchived
+                    ? Set.of()
+                    : resourceMetadata.hiddenVersions(StampedFamily.ARCHITECTURE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architecture timeline", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import org.finos.calm.domain.metadata.CurrentVersions;
 import org.finos.calm.domain.GitHubResourceId;
 import org.finos.calm.domain.NumericResourceId;
 import org.finos.calm.domain.ResourceId;
@@ -28,6 +29,8 @@ import org.finos.calm.store.util.SemanticVersionOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.Supplier;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -91,6 +94,16 @@ public class ArchitectureTimelineService {
      */
     public String getTimelineForArchitecture(String namespace, ResourceId architectureId)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
+        return getTimelineForArchitecture(namespace, architectureId, Set::of);
+    }
+
+    /**
+     * As {@link #getTimelineForArchitecture(String, ResourceId)}, leaving the {@code hidden} versions out of an implied
+     * timeline (#2856). An authored timeline is returned as written. The hidden versions are read only for an implied
+     * timeline, after the architecture is found.
+     */
+    public String getTimelineForArchitecture(String namespace, ResourceId architectureId, Supplier<Set<String>> hidden)
+            throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
 
         String explicit = findExplicitTimeline(namespace, architectureId);
         if (explicit != null) {
@@ -98,7 +111,7 @@ public class ArchitectureTimelineService {
                     idText(architectureId), namespace);
             return explicit;
         }
-        return buildImpliedTimeline(namespace, architectureId);
+        return buildImpliedTimeline(namespace, architectureId, hidden);
     }
 
     /**
@@ -192,11 +205,11 @@ public class ArchitectureTimelineService {
         return false;
     }
 
-    private String buildImpliedTimeline(String namespace, ResourceId architectureId)
+    private String buildImpliedTimeline(String namespace, ResourceId architectureId, Supplier<Set<String>> hidden)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
 
         List<String> versions = architectureStore.getArchitectureVersions(namespace, architectureId);
-        List<String> orderedVersions = orderVersions(versions);
+        List<String> orderedVersions = orderVersions(CurrentVersions.of(versions, hidden.get()));
 
         ObjectNode timeline = objectMapper.createObjectNode();
         timeline.put("$schema", TIMELINE_SCHEMA);
