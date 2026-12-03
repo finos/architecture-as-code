@@ -387,3 +387,22 @@ describe('useGraphInteractions hover z-index', () => {
         expect(g).toBe(elevated[2]);
     });
 });
+
+describe('useGraphInteractions edge click', () => {
+    it('passes the relationship without the route the layout drew it along', () => {
+        const onEdgeClick = vi.fn();
+        const { result } = renderHook(() =>
+            useGraphInteractions({
+                nodes: [],
+                setNodes: vi.fn() as unknown as React.Dispatch<React.SetStateAction<Node[]>>,
+                onNodesChangeBase: vi.fn(),
+                onEdgeClick,
+                groupNodeTypes: ['group'],
+            })
+        );
+        const relationship = { 'unique-id': 'r1', description: 'Reads data', 'relationship-type': { connects: {} } };
+        const route = { points: [{ x: 0, y: 0 }, { x: 0, y: 10 }], source: { x: 0, y: 0, width: 1, height: 1 }, target: { x: 0, y: 10, width: 1, height: 1 } };
+        result.current.handleEdgeClick({} as ReactMouseEvent, { id: 'r1', source: 'a', target: 'b', data: { ...relationship, route } });
+        expect(onEdgeClick).toHaveBeenCalledWith(relationship);
+    });
+});
