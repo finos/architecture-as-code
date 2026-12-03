@@ -5,6 +5,8 @@ import { statusText, viewTitle } from '../../../overlay/overlayEngine.js';
 import { OVERLAY_STYLES, STATUS_NAMES, viewMarkerColour } from './overlayStyle.js';
 import type { ShownOverlay } from '../../../context/DecoratorOverlayContext.js';
 import { DETAILS_WIDTH, detailsPosition } from './detailsPosition.js';
+import { useDecorators } from '../../../context/DecoratorsContext.js';
+import { appliesToEveryVersion } from '../../../../decorator-renderer/index.js';
 
 /** Entries past this many are counted, not listed. */
 export const DETAILS_MAX_ENTRIES = 5;
@@ -31,6 +33,7 @@ interface OverlayBadgeDetailsProps {
  */
 export function OverlayBadgeDetails({ shown, anchor, trigger, onClose, subscribeToMoves }: OverlayBadgeDetailsProps) {
     const { view, overlay } = shown;
+    const { architectureTarget } = useDecorators();
     const ref = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -102,6 +105,7 @@ export function OverlayBadgeDetails({ shown, anchor, trigger, onClose, subscribe
                             {statusText(entry.value)} → {STATUS_NAMES[entry.status]}
                         </div>
                         {entry.label && <div>{entry.label}</div>}
+                        {appliesToEveryVersion(entry.decorator, architectureTarget) && <div style={{ color: THEME.colors.muted }}>All versions</div>}
                         {entry.time && <div style={{ color: THEME.colors.muted }}>{formatTime(entry.time)}</div>}
                     </li>
                 ))}

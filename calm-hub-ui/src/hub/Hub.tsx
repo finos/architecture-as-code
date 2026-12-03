@@ -155,7 +155,11 @@ export default function Hub({ storage }: HubProps) {
         setShowsDroppedFile(dropped);
     }, []);
     // Reported by DiagramSection, which fetches them, for the details drawer.
-    const [decorators, setDecorators] = useState<Decorator[]>([]);
+    const [reportedDecorators, setReportedDecorators] = useState<{ decorators: Decorator[]; architectureTarget?: string }>({ decorators: [] });
+    const handleDecoratorsChange = useCallback(
+        (decorators: Decorator[], architectureTarget?: string) => setReportedDecorators({ decorators, architectureTarget }),
+        []
+    );
     // A detail-route load rejected (missing resource, dangling reference). Cleared
     // on every navigation; renders ResourceNotFound instead of an empty pane.
     const [resourceLoadFailed, setResourceLoadFailed] = useState(false);
@@ -581,10 +585,10 @@ export default function Hub({ storage }: HubProps) {
 
     const decoratorsState = useMemo(
         (): DecoratorsState => ({
-            decorators,
+            ...reportedDecorators,
             drawnAs: containersOfContainment((data?.data as { relationships?: unknown } | undefined)?.relationships),
         }),
-        [data, decorators]
+        [data, reportedDecorators]
     );
 
     // Mobile node bottom-sheet prev/next steppers (Frame G). The ordered node list
@@ -775,7 +779,7 @@ export default function Hub({ storage }: HubProps) {
             inspector={{ open: inspectorOpen, controls: INSPECTOR_ID, onToggle: toggleInspector }}
             breadcrumbs={breadcrumbs}
             onDisplayNameChange={handleDisplayNameChange}
-            onDecoratorsChange={setDecorators}
+            onDecoratorsChange={handleDecoratorsChange}
             onSelectDecoratorView={handleViewSelect}
             onDroppedFileChange={handleDroppedFileChange}
         />
