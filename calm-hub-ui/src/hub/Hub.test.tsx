@@ -285,14 +285,18 @@ vi.mock('./components/diagram-section/DiagramSection', async () => {
         breadcrumbs,
         onDisplayNameChange,
         onDecoratorsChange,
+        onSelectDecoratorView,
         onDroppedFileChange,
         inspector,
+        hasDetailsPanel,
     }: {
         data: { id?: string };
+        hasDetailsPanel?: boolean;
         onItemSelect?: (item: { data: unknown }) => void;
         breadcrumbs?: unknown[];
         onDisplayNameChange?: (name: string | undefined) => void;
         onDecoratorsChange?: (decorators: unknown[]) => void;
+        onSelectDecoratorView?: (view: { id: string; label: string; match: { type?: string } }) => void;
         onDroppedFileChange?: (dropped: boolean) => void;
         inspector?: { open: boolean; controls: string; onToggle: () => void };
     }) => {
@@ -301,7 +305,7 @@ vi.mock('./components/diagram-section/DiagramSection', async () => {
             diagramItemSelect = onItemSelect;
         });
         return (
-        <div data-testid="diagram-section">
+        <div data-testid="diagram-section" data-has-details-panel={String(!!hasDetailsPanel)}>
             Diagram: {data?.id}
             {inspector && (
                 <button type="button" hidden={inspector.open} aria-expanded={inspector.open} aria-controls={inspector.controls} onClick={inspector.onToggle}>
@@ -393,6 +397,13 @@ vi.mock('./components/diagram-section/DiagramSection', async () => {
                 }
             >
                 report decorators
+            </button>
+            {/* A view's row in the overlay legend. */}
+            <button
+                data-testid="select-observability-view"
+                onClick={() => onSelectDecoratorView?.({ id: 'observability', label: 'Observability', match: { type: 'observability' } })}
+            >
+                select observability view
             </button>
             {/* A decorator on a containment relationship, which its container lists. */}
             <button
@@ -1785,6 +1796,46 @@ describe('Hub', () => {
             expect(screen.queryByRole('article', { name: 'observability decorator obs-n2' })).not.toBeInTheDocument();
         });
 
+        it('lists every decorator of a view chosen in the legend, until a node is selected', () => {
+            renderAt('/');
+            loadArchitectureWithNodes();
+            fireEvent.click(screen.getByTestId('report-decorators'));
+            const legendButton = screen.getByTestId('select-observability-view');
+            fireEvent.click(legendButton);
+
+            expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument();
+            expect(screen.getByText('Selected').nextElementSibling).toHaveTextContent('Observability');
+            expect(details().getByRole('article', { name: 'observability decorator obs-n1' })).toBeInTheDocument();
+            expect(details().getByRole('article', { name: 'observability decorator obs-n2' })).toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('select-n2'));
+            expect(details().queryByRole('article', { name: 'observability decorator obs-n1' })).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+            expect(screen.getByText('Whole architecture. Select a node to see its views.')).toBeInTheDocument();
+
+            legendButton.focus();
+            fireEvent.click(legendButton);
+            fireEvent.click(screen.getByRole('button', { name: 'Close inspector' }));
+            expect(legendButton).toHaveFocus();
+        });
+
+        it('lists the decorators of a view chosen in the legend in the mobile inspector, and keeps them polled', () => {
+            const restore = mockMobileViewport(true);
+            try {
+                renderAt('/');
+                loadArchitectureWithNodes();
+                fireEvent.click(screen.getByTestId('report-decorators'));
+                fireEvent.click(screen.getByTestId('select-observability-view'));
+
+                const dialog = within(screen.getByRole('dialog', { name: 'Inspector' }));
+                expect(dialog.getByRole('article', { name: 'observability decorator obs-n2' })).toBeInTheDocument();
+                // No element is selected, so only the open inspector keeps the list refreshing, also over the JSON lens.
+                expect(screen.getByTestId('diagram-section')).toHaveAttribute('data-has-details-panel', 'true');
+            } finally {
+                restore();
+            }
+        });
+
         it('lists the decorators of the selected node in the mobile sheet', () => {
             const restore = mockMobileViewport(true);
             renderAt('/');
@@ -2253,6 +2304,31 @@ describe('Hub', () => {
             loadArchitectureWithNodes();
         };
         const selection = () => screen.queryByRole('button', { name: 'Clear selection' });
+
+        it('keeps a view chosen in the legend through a lens change, but not on Back to another history entry', () => {
+            const storage = createMemoryStorage();
+            render(
+                <ExtensionsContext.Provider value={[C4_EXTENSION]}>
+                    <MemoryRouter initialEntries={[`${DETAIL}?lens=json`, DETAIL]} initialIndex={1}>
+                        <Hub storage={storage} />
+                        <History />
+                    </MemoryRouter>
+                </ExtensionsContext.Provider>
+            );
+            loadArchitectureWithNodes();
+            fireEvent.click(screen.getByTestId('report-decorators'));
+            fireEvent.click(screen.getByTestId('select-observability-view'));
+            expect(details().getByRole('article', { name: 'observability decorator obs-n2' })).toBeInTheDocument();
+
+            click('Change lens');
+            expect(screen.getByTestId('url')).toHaveTextContent(/\?lens=c4$/);
+            expect(details().getByRole('article', { name: 'observability decorator obs-n2' })).toBeInTheDocument();
+
+            click('Browser back');
+            expect(screen.getByTestId('url')).toHaveTextContent(/\?lens=json$/);
+            expect(screen.queryByRole('heading', { name: 'Observability' })).not.toBeInTheDocument();
+            expect(selection()).not.toBeInTheDocument();
+        });
 
         it('opens the node that the user selected again after browser Back and Forward, with no node in the URL', () => {
             renderHistory();

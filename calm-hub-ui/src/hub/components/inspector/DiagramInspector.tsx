@@ -14,11 +14,16 @@ import { CloseButton } from '../../../visualizer/components/sidebar/CloseButton.
 import { InspectorMenu } from './InspectorMenu.js';
 import { INSPECTOR_ID, inspectorPanelId, type InspectorTab } from './inspectorIds.js';
 import { ResourceDetails } from './ResourceDetails.js';
+import { DecoratorViewDetails } from './DecoratorViewDetails.js';
+import type { DecoratorView } from '../../../visualizer/contracts/contracts.js';
+import { viewTitle } from '../../../visualizer/overlay/overlayEngine.js';
 
 interface DiagramInspectorProps {
     data: Data;
     displayName?: string;
     selected?: CalmNodeSchema | CalmRelationshipSchema;
+    /** A decorator view chosen in the overlay legend. Details then lists its decorators. Only when no element is selected. */
+    selectedView?: DecoratorView;
     /** The resource, with the selected element. Null for a dropped file, which has no resource. */
     context: ExtensionContext | null;
     /** A closed inspector keeps its extension slots mounted, hidden, so their state stays. */
@@ -44,7 +49,7 @@ function selectionName(selected: CalmNodeSchema | CalmRelationshipSchema) {
  * stays mounted while the inspector opens and closes, so its viewport and selection stay.
  */
 export function DiagramInspector(props: DiagramInspectorProps) {
-    const { data, displayName, selected, context, open, tab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
+    const { data, displayName, selected, selectedView, context, open, tab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
         props;
     const status = useExtensionsStatus();
     const entries = resourceExtensions(useExtensions(), context ?? {});
@@ -117,6 +122,14 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                                 Clear selection
                             </button>
                         </>
+                    ) : selectedView ? (
+                        <>
+                            <span className="text-base-content/60 shrink-0">Selected</span>
+                            <span className="font-semibold truncate flex-1 min-w-0">{viewTitle(selectedView)}</span>
+                            <button type="button" className="btn btn-ghost btn-xs shrink-0" onClick={onClearSelection}>
+                                Clear selection
+                            </button>
+                        </>
                     ) : (
                         <span className="text-base-content/60">
                             Whole {data.calmType === 'Patterns' ? 'pattern' : 'architecture'}. Select a node to see its views.
@@ -127,7 +140,13 @@ export function DiagramInspector(props: DiagramInspectorProps) {
             <div className="flex-1 min-h-0 overflow-auto">
                 {open && (
                     <div id={inspectorPanelId('details')} role="region" aria-label="Details" hidden={tab !== 'details'} className="h-full">
-                        {selected ? <ElementDetails key={selected['unique-id']} selectedData={selected} /> : <ResourceDetails data={data} displayName={displayName} dropped={!context} />}
+                        {selected ? (
+                            <ElementDetails key={selected['unique-id']} selectedData={selected} />
+                        ) : selectedView ? (
+                            <DecoratorViewDetails view={selectedView} />
+                        ) : (
+                            <ResourceDetails data={data} displayName={displayName} dropped={!context} />
+                        )}
                         {context && <div className="px-4 pb-4"><ChatEntryLink context={context} className="btn btn-outline btn-sm gap-2" /></div>}
                     </div>
                 )}

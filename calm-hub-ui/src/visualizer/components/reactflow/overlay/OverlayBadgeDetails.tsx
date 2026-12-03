@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { THEME } from '../theme.js';
 import { statusText, viewTitle } from '../../../overlay/overlayEngine.js';
 import { OVERLAY_STYLES, STATUS_NAMES, viewMarkerColour } from './overlayStyle.js';
-import { useDecoratorOverlays, type ShownOverlay } from '../../../context/DecoratorOverlayContext.js';
+import type { ShownOverlay } from '../../../context/DecoratorOverlayContext.js';
 import { DETAILS_WIDTH, detailsPosition } from './detailsPosition.js';
 
 /** Entries past this many are counted, not listed. */
@@ -19,7 +19,7 @@ interface OverlayBadgeDetailsProps {
     anchor: DOMRect;
     /** The badge: a press on it toggles the details, so it does not count as outside. */
     trigger?: RefObject<Element | null>;
-    /** `restoreFocus` is true when the details close from the keyboard or their own link, so focus goes back to the badge. */
+    /** `restoreFocus` is true when the details close from the keyboard, so focus goes back to the badge. */
     onClose: (restoreFocus: boolean) => void;
     /** Calls `onMove` when the diagram pans or zooms, and returns the unsubscribe. The details then close. */
     subscribeToMoves?: (onMove: () => void) => () => void;
@@ -31,7 +31,6 @@ interface OverlayBadgeDetailsProps {
  */
 export function OverlayBadgeDetails({ shown, anchor, trigger, onClose, subscribeToMoves }: OverlayBadgeDetailsProps) {
     const { view, overlay } = shown;
-    const { onOpenView } = useDecoratorOverlays();
     const ref = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -108,20 +107,6 @@ export function OverlayBadgeDetails({ shown, anchor, trigger, onClose, subscribe
                 ))}
             </ul>
             {extraEntries > 0 && <p style={{ margin: '6px 0 0', color: THEME.colors.muted }}>and {extraEntries} more</p>}
-            {onOpenView && (
-                <button
-                    type="button"
-                    className="link"
-                    aria-label={`View all ${viewTitle(view)}`}
-                    style={{ marginTop: '8px', color: THEME.colors.accentText }}
-                    onClick={() => {
-                        onOpenView(view);
-                        onClose(true);
-                    }}
-                >
-                    View all {view.label}
-                </button>
-            )}
         </div>,
         document.body,
     );

@@ -25,7 +25,7 @@ const NONE: ArchitectureDecoratorsState = { status: 'loaded', decorators: [] };
 
 /**
  * All decorators of one architecture version, of every type. A pattern has none. This is the one source for the
- * diagram overlays, the Decorators tab and the details drawer, so they always show the same list.
+ * diagram overlays and the details drawer, so they always show the same list.
  *
  * They change while the diagram is open (a merge gateway records each decision), so they are re-read every few
  * seconds while `active` (something on screen shows them). State changes only when the list does, so an unchanged refresh
