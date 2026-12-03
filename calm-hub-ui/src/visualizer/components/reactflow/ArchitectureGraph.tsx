@@ -38,6 +38,7 @@ import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
+import { rerouteJob, routeJob, withRoutes } from './utils/reroute.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
@@ -390,6 +391,22 @@ export function ArchitectureGraph({
         awaitingDefaultLayout,
         reportPositions,
     ]);
+
+    // Once a drag ends, or a saved layout stands, the edges whose ends moved apart get a new route. They are curves
+    // until it arrives. A result for positions that changed since is dropped.
+    const rerouting = useRef<string>(undefined);
+    useEffect(() => {
+        if (nodes.some((node) => node.dragging)) return;
+        const job = rerouteJob(nodes, edges);
+        if (job?.key === rerouting.current) return;
+        rerouting.current = job?.key;
+        if (!job) return;
+        routeJob(job)
+            .then((routes) => {
+                if (rerouting.current === job.key) setEdges((current) => withRoutes(current, job, routes));
+            })
+            .catch((error: unknown) => console.error('Edge routing failed, so the moved edges stay curves:', error));
+    }, [nodes, edges, setEdges]);
 
     // Search & filter
     const isSearchActive = searchTerm !== '' || typeFilter !== '';

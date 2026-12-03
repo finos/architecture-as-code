@@ -12,7 +12,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 - **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker
 - **Smart Node Rendering**: Type-specific icons for Actors, Systems, Services, Databases, Networks, and more
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
-- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drag a node out of its place, its edges become curves. Patterns keep the Dagre layout.
+- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.
 - **Pan, Zoom & Minimap**: Full interactive controls with fit-to-view
 
 ### 🧩 Pattern Visualization with Decision Support

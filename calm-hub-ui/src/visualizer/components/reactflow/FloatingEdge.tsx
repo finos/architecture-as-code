@@ -329,7 +329,7 @@ function getFloatingEdgePath(
 
 /**
  * The layout's route, moved with its ends when they moved together, as when their container is dragged. Undefined
- * when one end moved on its own: the edge is then a floating curve again. Each end of the route goes to the measured
+ * when one end moved on its own: the edge is a floating curve until it is routed again. Each end of the route goes to the measured
  * border of its card, as the layout used an estimate of the card's size.
  */
 export function getRoutedEdgePath(route: EdgeRoute, sourceNode: NodeGeometrySource, targetNode: NodeGeometrySource) {
