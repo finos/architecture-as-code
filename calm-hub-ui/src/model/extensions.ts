@@ -11,6 +11,8 @@ export interface ExtensionRoute {
     path: string;
     scope: string;
     readOnly: boolean;
+    /** The data that Hub reads for the user and sends as the body. Hub allows it only on a `readOnly` `POST`. */
+    hubData?: string[];
 }
 export type ExtensionPoint = 'screen' | 'designer-tab' | 'landing-card' | 'detail-panel' | 'action' | 'search-provider' | 'chat';
 /** The logo files that the manifest declares. Hub serves them at `/api/calm/extensions/<id>/logo/<light|dark>`. */
