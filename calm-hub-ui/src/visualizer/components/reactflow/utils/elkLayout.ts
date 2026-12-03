@@ -83,17 +83,22 @@ export function cardSize(node: Node, { presenting, scale }: CardSizing): { width
     return { width: base.width, height: Math.round(2 * base.padding + border + 4 + lines * text * 1.5 + badgeRow) };
 }
 
+// Room between layers for a visible line and its arrowhead, and for the edge label on demand.
+const SPACING = {
+    'elk.spacing.nodeNode': '40',
+    'elk.layered.spacing.nodeNodeBetweenLayers': '70',
+    'elk.spacing.edgeNode': '20',
+    'elk.spacing.edgeEdge': '12',
+    'elk.layered.spacing.edgeNodeBetweenLayers': '24',
+    'elk.layered.spacing.edgeEdgeBetweenLayers': '12',
+};
+
 const LAYERED = {
     'elk.algorithm': 'layered',
     'elk.direction': 'DOWN',
     'elk.edgeRouting': 'ORTHOGONAL',
     'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-    'elk.spacing.nodeNode': '20',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '30',
-    'elk.spacing.edgeNode': '12',
-    'elk.spacing.edgeEdge': '8',
-    'elk.layered.spacing.edgeNodeBetweenLayers': '12',
-    'elk.layered.spacing.edgeEdgeBetweenLayers': '8',
+    ...SPACING,
 };
 
 const PADDING = `[top=${GRAPH_LAYOUT.SYSTEM_NODE_PADDING},left=${GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING},`
@@ -116,7 +121,8 @@ export async function layoutWithElk(
     const elkNodes = new Map<string, ElkNode>();
     for (const node of nodes) {
         elkNodes.set(node.id, containers.has(node.id)
-            ? { id: node.id, children: [], layoutOptions: { 'elk.padding': PADDING } }
+            // ELK does not pass options down to a child graph, so each container sets the spacing again.
+            ? { id: node.id, children: [], layoutOptions: { ...SPACING, 'elk.padding': PADDING } }
             : node.type === 'group'
                 ? { id: node.id, width: GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_WIDTH, height: GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_HEIGHT }
                 : { id: node.id, ...(sizes.get(node.id) ?? cardSize(node, sizing)) });
