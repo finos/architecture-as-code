@@ -243,9 +243,26 @@ describe('FloatingEdge', () => {
             const marker = container.querySelector('marker#overlay-arrow-e1') as SVGMarkerElement;
 
             expect(marker).not.toBeNull();
-            expect(marker.querySelector('polyline')?.getAttribute('fill')).toBe(THEME.colors.error);
+            expect(marker.querySelector('polyline')?.style.fill).toBe(css(THEME.colors.error));
+            expect(marker.querySelector('polyline')?.style.stroke).toBe(css(THEME.colors.error));
             expect(path.getAttribute('marker-end')).toBe('url(#overlay-arrow-e1)');
             expect(path.getAttribute('marker-start')).toBe('url(#overlay-arrow-e1)');
+        });
+
+        it('draws a selected relationship solid and twice as thick, with arrowheads of its own colour that keep their size', () => {
+            const { container } = render(
+                <svg>
+                    <FloatingEdge {...edgeProps({ selected: true, style: { stroke: STROKE, strokeWidth: 2.5, strokeDasharray: '5,5' }, markerEnd: 'url(#default-end)' })} />
+                </svg>
+            );
+            const path = container.querySelector('path.react-flow__edge-path') as SVGPathElement;
+            const marker = container.querySelector('marker#overlay-arrow-e1') as SVGMarkerElement;
+
+            expect(path.style.strokeWidth).toBe('5');
+            expect(path.style.strokeDasharray).toBe('none');
+            expect(path.getAttribute('marker-end')).toBe('url(#overlay-arrow-e1)');
+            expect(marker.getAttribute('markerUnits')).toBe('userSpaceOnUse');
+            expect(marker.querySelector('polyline')?.style.fill).toBe(css(STROKE));
         });
 
         it('keeps a met relationship\'s arrowheads, and adds no marker', () => {
