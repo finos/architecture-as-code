@@ -1009,6 +1009,15 @@ describe('ArchitectureGraph', () => {
                 expect(selected()).toEqual([]);
             });
 
+            it('keeps the element selected in the details panel when React Flow changes its own selection', async () => {
+                await renderGraph(<ArchitectureGraph jsonData={mockCalmData} selectedElement="node-1" />);
+                onNodesChange([{ type: 'select', id: 'node-1', selected: false }, { type: 'select', id: 'node-2', selected: true }]);
+                act(() => (reactFlowProps()?.onEdgesChange as (c: unknown[]) => void)([{ type: 'select', id: edgesShown()[0].id, selected: true }]));
+
+                expect(nodesShown().filter((n) => n.selected).map((n) => n.id)).toEqual(['node-1']);
+                expect((reactFlowProps()?.edges as Node[]).some((e) => e.selected)).toBe(false);
+            });
+
             it('keeps the search when presentation mode lays the diagram out again', async () => {
                 await renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={createPresentationModeStore(createMemoryStorage())} />);
                 fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'Database' } });

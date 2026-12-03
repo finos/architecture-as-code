@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from 'react';
+import { memo, useState, useCallback, useId } from 'react';
 import { EdgeProps, getBezierPath, getSmoothStepPath, getStraightPath, EdgeLabelRenderer, useStore } from '@xyflow/react';
 import { getEdgeParams, sameNodeGeometry } from './utils/floatingEdges.js';
 import { nodeGeometry, type NodeGeometrySource } from './utils/nodeGeometry.js';
@@ -43,6 +43,7 @@ function FloatingEdgeComponent({
     textScaleStore,
 }: FloatingEdgeProps) {
     const [isHovered, setIsHovered] = useState(false);
+    const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
     const [lineHovered, setLineHovered] = useState(false);
     const direction = data?.direction;
     const overlays = useElementOverlays(data?.['unique-id']);
@@ -135,7 +136,8 @@ function FloatingEdgeComponent({
     // The shared markers are coloured per edge type and grow with the line, so such an edge draws its own, with an id
     // unique to the edge, and points only the ends that already had one at it.
     const ownMarkerColor = outline ?? (selected ? style.stroke : undefined);
-    const ownMarkerId = `overlay-arrow-${id}`;
+    // Unique in the document, as two diagrams on one page, such as the diff view, can have edges with the same id.
+    const ownMarkerId = `overlay-arrow-${uid}-${id}`;
     const ownMarker = `url(#${ownMarkerId})`;
     // ReactFlow passes an end with no marker as an empty reference, url('#'), which is truthy but draws nothing.
     const endMarker = referencedMarker(markerEnd);

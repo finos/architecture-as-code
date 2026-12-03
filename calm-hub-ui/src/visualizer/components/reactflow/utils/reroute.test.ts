@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
-import { rerouteJob, routeJob, withRoutes } from './reroute.js';
+import { routeConnectors } from 'orthogonal-router';
+import { RerouteCancelled, rerouteJob, routeJob, ROUTER_OPTIONS, withRoutes, type RerouteJob } from './reroute.js';
 
 const card = (id: string, x: number, y: number, parentId?: string): Node =>
     ({ id, type: 'custom', position: { x, y }, parentId, data: {}, measured: { width: 100, height: 50 } });
@@ -28,6 +29,20 @@ describe('rerouteJob', () => {
         expect(rerouteJob([card('a', 0, 0), card('b', 400, 0)], [routed('r', 'a', 'b', laidOut)])).toBeUndefined();
     });
 
+    it('routes again an edge that a card now stands on, though its ends did not move', () => {
+        const nodes = [card('a', 0, 0), card('b', 400, 0), card('c', 200, 0), card('d', 200, 100)];
+        expect(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])?.connectors.map((c) => c.id)).toEqual(['r']);
+        // A card beside the route, as d is, leaves it alone.
+        expect(rerouteJob([card('a', 0, 0), card('b', 400, 0), card('d', 200, 100)], [routed('r', 'a', 'b', laidOut)])).toBeUndefined();
+    });
+
+    it('gives another job when an edge joins other nodes under the same id', () => {
+        const nodes = [card('a', 0, 0), card('b', 400, 120), card('e', 400, 120)];
+        const toB = rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])!;
+        const toE = rerouteJob(nodes, [routed('r', 'a', 'e', laidOut)])!;
+        expect(toE.key).not.toBe(toB.key);
+    });
+
     it('measures a card in a container from the container', () => {
         const nodes = [container, card('a', 50, 100, 'sys'), card('b', 400, 0)];
         const job = rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])!;
@@ -41,7 +56,7 @@ describe('withRoutes', () => {
         const nodes = [card('a', 0, 0), card('b', 400, 120), card('c', 200, 0)];
         const edges = [routed('r', 'a', 'b', laidOut)];
         const job = rerouteJob(nodes, edges)!;
-        const [edge] = withRoutes(edges, job, await routeJob(job));
+        const [edge] = withRoutes(edges, job, await routeJob(job).routes);
         const route = (edge.data as { route: EdgeRoute }).route;
 
         expect(route.source).toEqual(box(0, 0));
@@ -60,10 +75,74 @@ describe('withRoutes', () => {
         expect(rerouteJob(nodes, [edge])).toBeUndefined();
     });
 
-    it('leaves an edge it could not route without a route, so it is drawn as a curve', () => {
-        const nodes = [card('a', 0, 0), card('b', 400, 120)];
+    it('does not give an edge the route of the nodes it joined before', () => {
+        const nodes = [card('a', 0, 0), card('b', 400, 120), card('e', 400, 120)];
+        const job = rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])!;
+        const now = routed('r', 'a', 'e', laidOut);
+        const [edge] = withRoutes([now], job, new Map([['r', [{ x: 100, y: 25 }, { x: 400, y: 145 }]]]));
+        expect(edge).toBe(now);
+    });
+
+    it('keeps the old route of an edge it could not route, so it is drawn as a curve and is routed again after the next move', async () => {
+        const blocked = [card('a', 0, 0), card('b', 400, 120)];
         const edges = [routed('r', 'a', 'b', laidOut)];
-        const [edge] = withRoutes(edges, rerouteJob(nodes, edges)!, new Map());
-        expect((edge.data as { route?: EdgeRoute }).route).toBeUndefined();
+        const [failed] = withRoutes(edges, rerouteJob(blocked, edges)!, new Map());
+        expect((failed.data as { route?: EdgeRoute }).route).toBe(laidOut);
+
+        const moved = [card('a', 0, 0), card('b', 400, 300)];
+        const job = rerouteJob(moved, [failed])!;
+        expect(job.connectors.map((c) => c.id)).toEqual(['r']);
+        const [edge] = withRoutes([failed], job, await routeJob(job).routes);
+        expect((edge.data as { route: EdgeRoute }).route.target).toEqual(box(400, 300));
+    });
+});
+
+describe('routeJob in a worker', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('stops the worker of a cancelled job and drops its late reply', async () => {
+        const workers: { terminate: ReturnType<typeof vi.fn>; onmessage?: (event: { data: unknown }) => void }[] = [];
+        vi.stubGlobal('Worker', class {
+            terminate = vi.fn();
+            onmessage?: (event: { data: unknown }) => void;
+            constructor() { workers.push(this); }
+            postMessage() {}
+        });
+        const nodes = [card('a', 0, 0), card('b', 400, 120)];
+        const run = routeJob(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])!);
+
+        run.cancel();
+        workers[0].onmessage?.({ data: [['r', []]] });
+
+        await expect(run.routes).rejects.toBeInstanceOf(RerouteCancelled);
+        expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('splits a large job across a worker for each spare core, up to four, and gives the routes of one call', async () => {
+        vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+        const parts: string[][] = [];
+        vi.stubGlobal('Worker', class {
+            terminate = vi.fn();
+            onmessage?: (event: { data: unknown }) => void;
+            postMessage(job: RerouteJob) {
+                parts.push(job.options.routeOnly!);
+                const { routes } = routeConnectors(job.shapes, job.connectors, job.options);
+                queueMicrotask(() => this.onmessage?.({ data: [...routes] }));
+            }
+        });
+        // Two rows of six cards, and 45 edges between them, many past other cards.
+        const shapes = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, x: (i % 6) * 200, y: Math.floor(i / 6) * 200, width: 100, height: 50 }));
+        const connectors = shapes.flatMap((a, i) => shapes.slice(i + 1).map((b) => ({ id: `${a.id}-${b.id}`, source: { shape: a.id }, target: { shape: b.id } })))
+            .slice(0, 45);
+        const job: RerouteJob = { key: 'k', shapes, connectors, options: ROUTER_OPTIONS };
+
+        const routes = await routeJob(job).routes;
+
+        // 45 edges are worth three workers of about 20.
+        expect(parts.map((part) => part.length)).toEqual([15, 15, 15]);
+        expect(new Set(parts.flat()).size).toBe(45);
+        expect([...routes].sort()).toEqual([...routeConnectors(shapes, connectors, ROUTER_OPTIONS).routes].sort());
     });
 });

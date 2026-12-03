@@ -176,7 +176,8 @@ in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingE
 stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
 A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
 dragged, `rerouteJob()` (`reactflow/utils/reroute.ts`) finds the edges whose ends moved apart and routes them again
-with `orthogonal-router`, in a worker of its own (`reroute.worker.ts`); a newer job stops the one before. The edges
+with `orthogonal-router`, in web workers (`reroute.worker.ts`): `routeJob()` splits the edges across a worker for
+each spare core, up to four, and spreads the joined routes with `spreadRoutes()`. A newer job stops the one before. The edges
 are curves until the routes arrive. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
 `parseCALMData()`.
 
