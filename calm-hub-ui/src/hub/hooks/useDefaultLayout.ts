@@ -3,7 +3,7 @@ import { CalmService } from '../../service/calm-service.js';
 import { LayoutService, LayoutResourceType } from '../../service/layout-service.js';
 import { isSlug } from '../../model/calm.js';
 import { CalmLayout, apiResponseToStoredPositions, storedPositionsToLayoutMap, layoutMapToStoredPositions, type LayoutMap } from '../../model/layout.js';
-import { buildViewportKey, clearStoredNodePositions, StoredNodePosition } from '../../visualizer/services/node-position-service.js';
+import { buildViewportKey, clearFolds, clearStoredNodePositions, StoredNodePosition } from '../../visualizer/services/node-position-service.js';
 
 export type LayoutSource = 'document' | 'server' | 'auto';
 
@@ -235,7 +235,10 @@ export function useDefaultLayout(namespace: string, id: string, calmType: string
     );
 
     const reset = useCallback(() => {
-        if (viewportKey) clearStoredNodePositions(viewportKey);
+        if (viewportKey) {
+            clearStoredNodePositions(viewportKey);
+            clearFolds(viewportKey);
+        }
         setSaveError(null);
         setLayoutEpoch((epoch) => epoch + 1);
     }, [viewportKey]);

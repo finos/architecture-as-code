@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Node } from '@xyflow/react';
 import {
+    clearFolds,
+    loadFolds,
+    saveFolds,
     applyPositions,
     applyStoredPositions,
     buildViewportKey,
@@ -171,6 +174,11 @@ describe('node-position-service', () => {
             expect(toStoredPositions(nodes)).toEqual(storedPositions);
         });
 
+        it('keeps no size for a folded container, so that it opens at the size of its nodes', () => {
+            const folded: Node = { id: 'sys', type: 'group', position: { x: 5, y: 6 }, width: 240, height: 96, data: { folded: { hidden: 3 } } };
+            expect(toStoredPositions([folded])).toEqual([{ id: 'sys', position: { x: 5, y: 6 } }]);
+        });
+
         it('serialises the same shape saveNodePositions persists', () => {
             saveNodePositions(key, nodes, storage);
             expect(loadStoredNodePositions(key, storage)).toEqual(toStoredPositions(nodes));
@@ -206,6 +214,13 @@ describe('node-position-service', () => {
         it('returns the input nodes unchanged when positions is empty', () => {
             const parsed: Node[] = [{ id: 'node-1', position: { x: 0, y: 0 }, data: {} }];
             expect(applyPositions(parsed, [])).toBe(parsed);
+        });
+
+        it('keeps the folded size of a folded container that a layout stores open', () => {
+            const folded: Node = { id: 'sys', type: 'group', position: { x: 0, y: 0 }, width: 240, height: 96, data: { folded: { hidden: 3 } } };
+            const [placed] = applyPositions([folded], [{ id: 'sys', position: { x: 40, y: 50 }, width: 900, height: 600 }]);
+            expect(placed.position).toEqual({ x: 40, y: 50 });
+            expect({ width: placed.width, height: placed.height }).toEqual({ width: 240, height: 96 });
         });
 
         it('merges the given positions by id', () => {
@@ -420,5 +435,33 @@ describe('node-position-service', () => {
             expect(result[0]).not.toHaveProperty('width');
             expect(result[0]).not.toHaveProperty('height');
         });
+    });
+});
+
+describe('folds', () => {
+    it('keeps the folds of each diagram, and forgets them on clear', () => {
+        const storage = createMemoryStorage();
+        saveFolds('ns/Architectures/1', new Set(['sys']), storage);
+        expect(loadFolds('ns/Architectures/1', storage)).toEqual(new Set(['sys']));
+        expect(loadFolds('ns/Architectures/2', storage)).toBeNull();
+        clearFolds('ns/Architectures/1', storage);
+        expect(loadFolds('ns/Architectures/1', storage)).toBeNull();
+    });
+
+    it('survives the localStorage global throwing when site data is blocked', () => {
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+        Object.defineProperty(globalThis, 'localStorage', {
+            configurable: true,
+            get() {
+                throw new DOMException('denied', 'SecurityError');
+            },
+        });
+        try {
+            expect(() => saveFolds('ns/Architectures/1', new Set(['sys']))).not.toThrow();
+            expect(loadFolds('ns/Architectures/1')).toBeNull();
+            expect(() => clearFolds('ns/Architectures/1')).not.toThrow();
+        } finally {
+            if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+        }
     });
 });

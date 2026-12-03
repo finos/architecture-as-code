@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useDefaultLayout } from './useDefaultLayout.js';
-import { saveNodePositions, loadStoredNodePositions } from '../../visualizer/services/node-position-service.js';
+import { saveNodePositions, loadStoredNodePositions, saveFolds, loadFolds } from '../../visualizer/services/node-position-service.js';
 
 const calmServiceMock = {
     fetchMappings: vi.fn(),
@@ -233,6 +233,7 @@ describe('useDefaultLayout', () => {
 
             saveNodePositions('finos/Architectures/5', [{ id: 'node-a', position: { x: 1, y: 2 }, data: {} }] as never);
             expect(loadStoredNodePositions('finos/Architectures/5')).not.toBeNull();
+            saveFolds('finos/Architectures/5', new Set(['node-a']));
 
             act(() => {
                 result.current.reset();
@@ -240,6 +241,7 @@ describe('useDefaultLayout', () => {
 
             expect(result.current.layoutEpoch).toBe(1);
             expect(loadStoredNodePositions('finos/Architectures/5')).toBeNull();
+            expect(loadFolds('finos/Architectures/5')).toBeNull();
         });
 
         it('does not touch a same-numbered pattern\'s scratch entry (collision regression)', async () => {

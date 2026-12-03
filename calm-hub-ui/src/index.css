@@ -127,6 +127,17 @@ code {
     animation: none;
 }
 
+/* While a fold or an open moves the nodes, the edge routes do not fit them, so the edges fade out and come back once
+ * the nodes stand still. */
+[data-diagram-folding] .react-flow .react-flow__edges,
+[data-diagram-folding] .react-flow .react-flow__edge-labels {
+    transition: opacity 0.2s;
+}
+[data-diagram-folding='true'] .react-flow .react-flow__edges,
+[data-diagram-folding='true'] .react-flow .react-flow__edge-labels {
+    opacity: 0;
+}
+
 /* While the edges are still, a pan or zoom moves the drawn layer instead of drawing every edge again (#3953).
  * Not while they move: the layer would then be drawn again in full on every frame. */
 [data-diagram-motion='paused'] .react-flow .react-flow__viewport,
