@@ -9,10 +9,10 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ## ✨ Features
 
 ### 🎯 Interactive Architecture Visualization
-- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via Dagre
+- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker
 - **Smart Node Rendering**: Type-specific icons for Actors, Systems, Services, Databases, Networks, and more
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
-- **Floating Edges**: Bezier-curved edges with labels and badges that avoid node overlap
+- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. An edge whose node you drag becomes a curve
 - **Pan, Zoom & Minimap**: Full interactive controls with fit-to-view
 
 ### 🧩 Pattern Visualization with Decision Support
@@ -117,7 +117,7 @@ Outputs an optimized production bundle to the `build` folder.
 | Category | Libraries |
 |---|---|
 | UI Framework | React 19, React Router, TypeScript |
-| Visualization | ReactFlow, Dagre, D3 |
+| Visualization | ReactFlow, ELK, Dagre, D3 |
 | Styling | TailwindCSS, DaisyUI |
 | Code Display | Monaco Editor, react-json-view-lite |
 | Auth | OpenID Connect (oidc-client-ts) |
