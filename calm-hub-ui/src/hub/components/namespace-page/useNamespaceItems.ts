@@ -16,6 +16,8 @@ export interface NamespaceItem {
     versionCount?: number;
     /** Who created and last updated the item (#3912). */
     stamps?: WriteStamps;
+    /** True for an archived item, in a list that asked for archived items (#2856). */
+    archived?: boolean;
 }
 
 /** Only the stamp fields, so that an item does not keep the whole summary. */
@@ -37,6 +39,7 @@ const summaryToItem = (s: ResourceSummary): NamespaceItem => ({
     customId: s.customId,
     versionCount: s.versionCount,
     stamps: stampsOf(s),
+    archived: s.archived,
 });
 
 /**
@@ -45,24 +48,31 @@ const summaryToItem = (s: ResourceSummary): NamespaceItem => ({
  * Phase-1 placeholder namespace body (a grouped list); Phase 2 replaces the body
  * with a card grid + segmented tabs but can keep this data source.
  */
-export function useNamespaceItems(namespace: string): { groups: NamespaceItemGroup[]; loading: boolean } {
+export function useNamespaceItems(
+    namespace: string,
+    includeArchived = false
+): { groups: NamespaceItemGroup[]; loading: boolean } {
     const calmService = useMemo(() => new CalmService(), []);
     const interfaceService = useMemo(() => new InterfaceService(), []);
     const adrService = useMemo(() => new AdrService(), []);
 
-    const [loaded, setLoaded] = useState<{ namespace: string; groups: NamespaceItemGroup[] } | null>(null);
-    const loading = loaded?.namespace !== namespace;
+    const [loaded, setLoaded] = useState<{
+        namespace: string;
+        includeArchived: boolean;
+        groups: NamespaceItemGroup[];
+    } | null>(null);
+    const loading = loaded?.namespace !== namespace || loaded.includeArchived !== includeArchived;
 
     useEffect(() => {
         let cancelled = false;
 
         Promise.all([
-            calmService.fetchArchitectureSummaries(namespace).catch(() => []),
-            calmService.fetchPatternSummaries(namespace).catch(() => []),
-            calmService.fetchFlowSummaries(namespace).catch(() => []),
-            calmService.fetchStandardSummaries(namespace).catch(() => []),
-            adrService.fetchAdrSummaries(namespace).catch(() => []),
-            interfaceService.fetchInterfacesForNamespace(namespace).catch(() => []),
+            calmService.fetchArchitectureSummaries(namespace, undefined, undefined, includeArchived).catch(() => []),
+            calmService.fetchPatternSummaries(namespace, undefined, undefined, includeArchived).catch(() => []),
+            calmService.fetchFlowSummaries(namespace, includeArchived).catch(() => []),
+            calmService.fetchStandardSummaries(namespace, includeArchived).catch(() => []),
+            adrService.fetchAdrSummaries(namespace, includeArchived).catch(() => []),
+            interfaceService.fetchInterfacesForNamespace(namespace, includeArchived).catch(() => []),
         ])
             .then(([architectures, patterns, flows, standards, adrs, interfaces]): NamespaceItemGroup[] => [
                 { type: 'Architectures', items: architectures.map(summaryToItem) },
@@ -71,7 +81,12 @@ export function useNamespaceItems(namespace: string): { groups: NamespaceItemGro
                 { type: 'Standards', items: standards.map(summaryToItem) },
                 {
                     type: 'ADRs',
-                    items: adrs.map((a) => ({ id: a.id.toString(), name: `${a.title} (${a.status})`, stamps: stampsOf(a) })),
+                    items: adrs.map((a) => ({
+                        id: a.id.toString(),
+                        name: `${a.title} (${a.status})`,
+                        stamps: stampsOf(a),
+                        archived: a.archived,
+                    })),
                 },
                 {
                     type: 'Interfaces',
@@ -81,19 +96,20 @@ export function useNamespaceItems(namespace: string): { groups: NamespaceItemGro
                         description: i.description,
                         customId: i.customId,
                         stamps: stampsOf(i),
+                        archived: i.archived,
                     })),
                 },
             ])
             // A summaryToItem mapping that throws must not leave the spinner on.
             .catch((): NamespaceItemGroup[] => [])
             .then((groups) => {
-                if (!cancelled) setLoaded({ namespace, groups });
+                if (!cancelled) setLoaded({ namespace, includeArchived, groups });
             });
 
         return () => {
             cancelled = true;
         };
-    }, [namespace, calmService, interfaceService, adrService]);
+    }, [namespace, includeArchived, calmService, interfaceService, adrService]);
 
     return { groups: loading ? [] : loaded.groups, loading };
 }

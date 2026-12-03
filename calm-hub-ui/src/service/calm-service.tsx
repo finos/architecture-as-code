@@ -4,6 +4,7 @@ import { Data, ResourceSummary, ResourceMapping, isSlug } from '../model/calm.js
 import { getAuthHeaders } from '../authService.js';
 import { Decorator } from '../visualizer/contracts/decorator-contracts.js';
 import { apiClient } from './utils/api-client.js';
+import { archivedParams } from './utils/archived-params.js';
 
 /**
  * Build the optional `limit`/`offset` query string for the namespace summary endpoints.
@@ -177,13 +178,15 @@ export class CalmService {
     public async fetchPatternSummaries(
         namespace: string,
         limit?: number,
-        offset?: number
+        offset?: number,
+        includeArchived = false
     ): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         const query = summaryPageQuery(limit, offset);
         return this.ax
             .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns${query}`, {
                 headers,
+                ...archivedParams(includeArchived),
             })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
@@ -196,10 +199,10 @@ export class CalmService {
             });
     }
 
-    public async fetchFlowSummaries(namespace: string): Promise<ResourceSummary[]> {
+    public async fetchFlowSummaries(namespace: string, includeArchived = false): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`, { headers, ...archivedParams(includeArchived) })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
             })
@@ -214,13 +217,15 @@ export class CalmService {
     public async fetchArchitectureSummaries(
         namespace: string,
         limit?: number,
-        offset?: number
+        offset?: number,
+        includeArchived = false
     ): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         const query = summaryPageQuery(limit, offset);
         return this.ax
             .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures${query}`, {
                 headers,
+                ...archivedParams(includeArchived),
             })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
@@ -342,10 +347,10 @@ export class CalmService {
             });
     }
 
-    public async fetchStandardSummaries(namespace: string): Promise<ResourceSummary[]> {
+    public async fetchStandardSummaries(namespace: string, includeArchived = false): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`, { headers, ...archivedParams(includeArchived) })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
             })
