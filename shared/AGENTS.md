@@ -25,6 +25,10 @@ In tests, read released meta-schemas with `calmSchemaDir(release?)` from `src/te
 Tests must not need the internet. For a test that sends real requests to `calm.finos.org`, start `calmSite()` from
 `src/test/mocks/calm-site.ts`: it answers them with `msw`, from the files in this repository.
 
+To mock other HTTP calls, call `useMswServer()` from `src/test/mocks/msw-server.ts` in the spec. It starts an `msw`
+server for the file, fails a test that sends a request without a handler, and records the requests in `requests`.
+Add the handlers for a test with `server.use(http.get(url, ...))`. Do not use `axios-mock-adapter`.
+
 **IMPORTANT**: Always run npm commands from the **repository root** using workspaces.
 
 ```bash

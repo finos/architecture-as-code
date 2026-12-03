@@ -1,5 +1,6 @@
 import axios, { Axios } from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
+import { useMswServer } from '../test/mocks/msw-server';
 import { CalmHubDocumentLoader } from './calmhub-document-loader';
 import { DirectUrlDocumentLoader } from './direct-url-document-loader';
 import { MultiStrategyDocumentLoader } from './multi-strategy-document-loader';
@@ -14,15 +15,13 @@ describe('CalmHubDocumentLoader + DirectUrlDocumentLoader fall-through', () => {
 
     let hubAx: Axios;
     let directAx: Axios;
-    let directMock: AxiosMockAdapter;
     let multi: MultiStrategyDocumentLoader;
+
+    const { server } = useMswServer();
 
     beforeEach(() => {
         hubAx = axios.create({ baseURL: calmHubBaseUrl });
-        new AxiosMockAdapter(hubAx); // no handlers registered: any request 404s
-
         directAx = axios.create({});
-        directMock = new AxiosMockAdapter(directAx);
 
         const calmHubLoader = new CalmHubDocumentLoader(calmHubBaseUrl, false, undefined, hubAx);
         const directLoader = new DirectUrlDocumentLoader(false, directAx, [allowedHost]);
@@ -31,7 +30,7 @@ describe('CalmHubDocumentLoader + DirectUrlDocumentLoader fall-through', () => {
 
     it('falls through to DirectUrlDocumentLoader for an allowlisted host not hosted on CalmHub', async () => {
         const externalUrl = `https://${allowedHost}/core.json`;
-        directMock.onGet('/core.json').reply(200, { '$id': externalUrl, 'title': 'schema' });
+        server.use(http.get(externalUrl, () => HttpResponse.json({ '$id': externalUrl, 'title': 'schema' })));
 
         const document = await multi.loadMissingDocument(externalUrl, 'schema');
 
