@@ -240,13 +240,13 @@ describe('FloatingEdge', () => {
         it('points a not-met relationship\'s arrowheads at its own red marker', () => {
             const { container } = renderEdgeWithEvaluation('not-met', { stroke: STROKE }, { markerEnd: 'url(#default-end)', markerStart: 'url(#default-start)' });
             const path = container.querySelector('path.react-flow__edge-path') as SVGPathElement;
-            const marker = container.querySelector('marker#overlay-arrow-e1') as SVGMarkerElement;
+            const marker = container.querySelector('marker[id^="overlay-arrow-"]') as SVGMarkerElement;
 
             expect(marker).not.toBeNull();
             expect(marker.querySelector('polyline')?.style.fill).toBe(css(THEME.colors.error));
             expect(marker.querySelector('polyline')?.style.stroke).toBe(css(THEME.colors.error));
-            expect(path.getAttribute('marker-end')).toBe('url(#overlay-arrow-e1)');
-            expect(path.getAttribute('marker-start')).toBe('url(#overlay-arrow-e1)');
+            expect(path.getAttribute('marker-end')).toBe(`url(#${marker.id})`);
+            expect(path.getAttribute('marker-start')).toBe(`url(#${marker.id})`);
         });
 
         it('draws a selected relationship solid and twice as thick, with arrowheads of its own colour that keep their size', () => {
@@ -256,13 +256,27 @@ describe('FloatingEdge', () => {
                 </svg>
             );
             const path = container.querySelector('path.react-flow__edge-path') as SVGPathElement;
-            const marker = container.querySelector('marker#overlay-arrow-e1') as SVGMarkerElement;
+            const marker = container.querySelector('marker[id^="overlay-arrow-"]') as SVGMarkerElement;
 
             expect(path.style.strokeWidth).toBe('5');
             expect(path.style.strokeDasharray).toBe('none');
-            expect(path.getAttribute('marker-end')).toBe('url(#overlay-arrow-e1)');
+            expect(path.getAttribute('marker-end')).toBe(`url(#${marker.id})`);
             expect(marker.getAttribute('markerUnits')).toBe('userSpaceOnUse');
             expect(marker.querySelector('polyline')?.style.fill).toBe(css(STROKE));
+        });
+
+        it('gives each diagram on a page its own arrowheads, also for edges with the same id', () => {
+            const { container } = render(
+                <svg>
+                    <FloatingEdge {...edgeProps({ selected: true, style: { stroke: '#ff0000' }, markerEnd: 'url(#default-end)' })} />
+                    <FloatingEdge {...edgeProps({ selected: true, style: { stroke: '#00ff00' }, markerEnd: 'url(#default-end)' })} />
+                </svg>
+            );
+            const [first, second] = Array.from(container.querySelectorAll('path.react-flow__edge-path'));
+            const ids = Array.from(container.querySelectorAll('marker')).map((m) => m.id);
+
+            expect(new Set(ids).size).toBe(2);
+            expect(first.getAttribute('marker-end')).not.toBe(second.getAttribute('marker-end'));
         });
 
         it('keeps a met relationship\'s arrowheads, and adds no marker', () => {
@@ -296,7 +310,7 @@ describe('FloatingEdge', () => {
                 </EvaluationOverlayProvider>
             );
             const paths = Array.from(container.querySelectorAll('path'));
-            const redMarker = 'url(#overlay-arrow-e1)';
+            const redMarker = `url(#${container.querySelector('marker')!.id})`;
 
             expect(paths.length).toBe(2);
             expect(paths.some((p) => p.getAttribute('marker-end') === redMarker)).toBe(true);

@@ -3,6 +3,7 @@ import {
     ReactFlow,
     Node,
     type Edge,
+    type EdgeChange,
     type NodeChange,
     Background,
     Controls,
@@ -38,7 +39,7 @@ import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
-import { rerouteJob, routeJob, withRoutes } from './utils/reroute.js';
+import { RerouteCancelled, rerouteJob, routeJob, withRoutes, type RerouteRun } from './utils/reroute.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
@@ -183,7 +184,7 @@ export function ArchitectureGraph({
     );
 
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);
-    const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+    const [edges, setEdges, onEdgesChangeBase] = useEdgesState([]);
 
     // A large diagram starts paused. Its button applies to this diagram only and does not change the motion store,
     // so other diagrams keep the stored choice. A dropped file has no viewportKey, so its document is its key.
@@ -323,13 +324,23 @@ export function ArchitectureGraph({
     // A drag keeps its positions when the diagram is drawn again, for example after a new layout for presentation
     // mode, also before the drag ends and is saved. A reset, another diagram or another structure forgets it.
     const dragged = useRef(false);
+    // While the details panel owns the selection (`selectedElement` is given), React Flow's own selection changes,
+    // such as Escape or the selection of a dragged node, are dropped, so the bold element is always the one shown.
+    const selectionControlled = selectedElement !== undefined;
     const onNodesChange = useCallback((changes: NodeChange[]) => {
         if (changes.some((change) => change.type === 'position' && change.dragging)) {
             dragged.current = true;
             followsLayout.current = false;
         }
-        onGraphNodesChange(changes);
-    }, [onGraphNodesChange]);
+        if (!selectionControlled) return onGraphNodesChange(changes);
+        onGraphNodesChange(changes.filter((change) => change.type !== 'select'));
+        // React Flow clears `selected` on its own copy of a node before it reports the change, as on Escape. A new
+        // object for the selected node makes it read `selected` from this state again.
+        if (changes.some((change) => change.type === 'select')) setNodes((current) => current.map((node) => (node.selected ? { ...node } : node)));
+    }, [onGraphNodesChange, selectionControlled, setNodes]);
+    const onEdgesChange = useCallback((changes: EdgeChange[]) => {
+        onEdgesChangeBase(selectionControlled ? changes.filter((change) => change.type !== 'select') : changes);
+    }, [onEdgesChangeBase, selectionControlled]);
 
     // The latest search and selection, so that a diagram drawn again keeps them.
     const searchRef = useRef({ searchTerm, typeFilter, selectedElement });
@@ -393,20 +404,26 @@ export function ArchitectureGraph({
     ]);
 
     // Once a drag ends, or a saved layout stands, the edges whose ends moved apart get a new route. They are curves
-    // until it arrives. A result for positions that changed since is dropped.
-    const rerouting = useRef<string>(undefined);
+    // until it arrives. A new drag, other moved edges or an unmount cancel the job in progress. A change that leaves
+    // the job the same, such as a style, does not.
+    const rerouting = useRef<{ key: string; run: RerouteRun }>(undefined);
     useEffect(() => {
-        if (nodes.some((node) => node.dragging)) return;
-        const job = rerouteJob(nodes, edges);
-        if (job?.key === rerouting.current) return;
-        rerouting.current = job?.key;
+        const job = nodes.some((node) => node.dragging) ? undefined : rerouteJob(nodes, edges);
+        if (job && job.key === rerouting.current?.key) return;
+        rerouting.current?.run.cancel();
+        rerouting.current = undefined;
         if (!job) return;
-        routeJob(job)
+        const current = { key: job.key, run: routeJob(job) };
+        rerouting.current = current;
+        current.run.routes
             .then((routes) => {
-                if (rerouting.current === job.key) setEdges((current) => withRoutes(current, job, routes));
+                if (rerouting.current === current) setEdges((shown) => withRoutes(shown, job, routes));
             })
-            .catch((error: unknown) => console.error('Edge routing failed, so the moved edges stay curves:', error));
+            .catch((error: unknown) => {
+                if (!(error instanceof RerouteCancelled)) console.error('Edge routing failed, so the moved edges stay curves:', error);
+            });
     }, [nodes, edges, setEdges]);
+    useEffect(() => () => rerouting.current?.run.cancel(), []);
 
     // Search & filter
     const isSearchActive = searchTerm !== '' || typeFilter !== '';

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
-import { rerouteJob, routeJob, withRoutes } from './reroute.js';
+import { RerouteCancelled, rerouteJob, routeJob, withRoutes } from './reroute.js';
 
 const card = (id: string, x: number, y: number, parentId?: string): Node =>
     ({ id, type: 'custom', position: { x, y }, parentId, data: {}, measured: { width: 100, height: 50 } });
@@ -41,7 +41,7 @@ describe('withRoutes', () => {
         const nodes = [card('a', 0, 0), card('b', 400, 120), card('c', 200, 0)];
         const edges = [routed('r', 'a', 'b', laidOut)];
         const job = rerouteJob(nodes, edges)!;
-        const [edge] = withRoutes(edges, job, await routeJob(job));
+        const [edge] = withRoutes(edges, job, await routeJob(job).routes);
         const route = (edge.data as { route: EdgeRoute }).route;
 
         expect(route.source).toEqual(box(0, 0));
@@ -60,10 +60,40 @@ describe('withRoutes', () => {
         expect(rerouteJob(nodes, [edge])).toBeUndefined();
     });
 
-    it('leaves an edge it could not route without a route, so it is drawn as a curve', () => {
-        const nodes = [card('a', 0, 0), card('b', 400, 120)];
+    it('keeps the old route of an edge it could not route, so it is drawn as a curve and is routed again after the next move', async () => {
+        const blocked = [card('a', 0, 0), card('b', 400, 120)];
         const edges = [routed('r', 'a', 'b', laidOut)];
-        const [edge] = withRoutes(edges, rerouteJob(nodes, edges)!, new Map());
-        expect((edge.data as { route?: EdgeRoute }).route).toBeUndefined();
+        const [failed] = withRoutes(edges, rerouteJob(blocked, edges)!, new Map());
+        expect((failed.data as { route?: EdgeRoute }).route).toBe(laidOut);
+
+        const moved = [card('a', 0, 0), card('b', 400, 300)];
+        const job = rerouteJob(moved, [failed])!;
+        expect(job.connectors.map((c) => c.id)).toEqual(['r']);
+        const [edge] = withRoutes([failed], job, await routeJob(job).routes);
+        expect((edge.data as { route: EdgeRoute }).route.target).toEqual(box(400, 300));
+    });
+});
+
+describe('routeJob in a worker', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('stops the worker of a cancelled job and drops its late reply', async () => {
+        const workers: { terminate: ReturnType<typeof vi.fn>; onmessage?: (event: { data: unknown }) => void }[] = [];
+        vi.stubGlobal('Worker', class {
+            terminate = vi.fn();
+            onmessage?: (event: { data: unknown }) => void;
+            constructor() { workers.push(this); }
+            postMessage() {}
+        });
+        const nodes = [card('a', 0, 0), card('b', 400, 120)];
+        const run = routeJob(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])!);
+
+        run.cancel();
+        workers[0].onmessage?.({ data: [['r', []]] });
+
+        await expect(run.routes).rejects.toBeInstanceOf(RerouteCancelled);
+        expect(workers[0].terminate).toHaveBeenCalledTimes(1);
     });
 });

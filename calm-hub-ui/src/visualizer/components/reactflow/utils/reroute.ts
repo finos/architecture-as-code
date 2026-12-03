@@ -64,40 +64,50 @@ export function rerouteJob(nodes: Node[], edges: Edge[]): RerouteJob | undefined
     return { key, shapes, connectors, options: OPTIONS };
 }
 
-let worker: Worker | undefined;
-
-/**
- * Routes the job in a web worker, so that a large diagram does not block the page. A new job stops the one before
- * it, as its positions are out of date. Where there is no Worker, as in tests, it routes on the main thread.
- */
-export function routeJob(job: RerouteJob): Promise<Map<string, Point[]>> {
-    if (typeof Worker === 'undefined') return Promise.resolve(routeConnectors(job.shapes, job.connectors, job.options).routes);
-    worker?.terminate();
-    const current = new Worker(new URL('./reroute.worker.ts', import.meta.url), { type: 'module' });
-    worker = current;
-    return new Promise((resolve, reject) => {
-        current.onmessage = (event: MessageEvent<[string, Point[]][]>) => {
-            current.terminate();
-            if (worker === current) worker = undefined;
-            resolve(new Map(event.data));
-        };
-        current.onerror = (error) => {
-            current.terminate();
-            if (worker === current) worker = undefined;
-            reject(error);
-        };
-        current.postMessage(job);
-    });
+/** A job in progress. `cancel` stops its worker and rejects `routes` with a `RerouteCancelled`. */
+export interface RerouteRun {
+    routes: Promise<Map<string, Point[]>>;
+    cancel: () => void;
 }
 
-/** The edges with the job's new routes. An edge the router could not route loses its route and is drawn as a curve. */
+export class RerouteCancelled extends Error {}
+
+/**
+ * Routes the job in a web worker of its own, so that a large diagram does not block the page. Where there is no
+ * Worker, as in tests, it routes on the main thread.
+ */
+export function routeJob(job: RerouteJob): RerouteRun {
+    if (typeof Worker === 'undefined') {
+        return { routes: Promise.resolve(routeConnectors(job.shapes, job.connectors, job.options).routes), cancel: () => {} };
+    }
+    const worker = new Worker(new URL('./reroute.worker.ts', import.meta.url), { type: 'module' });
+    let settle: ((routes: Map<string, Point[]> | Error) => void) | undefined;
+    const routes = new Promise<Map<string, Point[]>>((resolve, reject) => {
+        settle = (result) => {
+            settle = undefined;
+            worker.terminate();
+            if (result instanceof Error) reject(result);
+            else resolve(result);
+        };
+    });
+    worker.onmessage = (event: MessageEvent<[string, Point[]][]>) => settle?.(new Map(event.data));
+    worker.onerror = (event) => settle?.(new Error(event.message));
+    worker.postMessage(job);
+    return { routes, cancel: () => settle?.(new RerouteCancelled('The edges moved again before they were routed.')) };
+}
+
+/**
+ * The edges with the job's new routes. An edge the router could not route keeps its old route, which no longer fits
+ * its ends, so it is drawn as a curve and is routed again when a node moves.
+ */
 export function withRoutes(edges: Edge[], job: RerouteJob, routes: Map<string, Point[]>): Edge[] {
     const shapes = new Map(job.shapes.map(({ id, x, y, width, height }) => [id, { x, y, width, height }]));
     const routed = new Set(job.connectors.map((connector) => connector.id));
     return edges.map((edge) => {
         if (!routed.has(edge.id)) return edge;
         const points = routes.get(edge.id);
-        const route: EdgeRoute | undefined = points && { points, source: shapes.get(edge.source)!, target: shapes.get(edge.target)! };
+        if (!points) return edge;
+        const route: EdgeRoute = { points, source: shapes.get(edge.source)!, target: shapes.get(edge.target)! };
         return { ...edge, data: { ...edge.data, route } };
     });
 }
