@@ -31,9 +31,11 @@ interface FormBlockProps {
     slot: FormSlot;
     /** The level of the slot title. The form title goes one below it. */
     headingLevel: HeadingLevel;
+    /** Runs after a 2xx, with the key of the draft that holds the reply message and `next`. A wizard moves on from it. */
+    onSaved?: (draftKey: string) => void;
 }
 
-export function FormBlock({ formId, values, fixedTarget, slot, headingLevel }: FormBlockProps) {
+export function FormBlock({ formId, values, fixedTarget, slot, headingLevel, onSaved }: FormBlockProps) {
     const form = slot.extension.contributes.form?.find((entry) => entry.id === formId);
     const route = form && slot.extension.routes.find((entry) => entry.id === form.route);
     // A read-only Hub leaves out a write form, and a newer backend can name a form that this manifest does not have.
@@ -44,19 +46,23 @@ export function FormBlock({ formId, values, fixedTarget, slot, headingLevel }: F
             </div>
         );
     }
-    return <FormView form={form} route={route} values={values} fixedTarget={fixedTarget} slot={slot} headingLevel={headingLevel} />;
+    return (
+        <FormView
+            form={form}
+            route={route}
+            values={values}
+            fixedTarget={fixedTarget}
+            slot={slot}
+            headingLevel={headingLevel}
+            onSaved={onSaved}
+        />
+    );
 }
 
 const NEEDS_TARGET = {
     resource: 'Open an architecture or a pattern to fill this form.',
     element: 'Select a node on the diagram to fill this form.',
 } as const;
-
-/** A wizard step that a form view shows: it saves to the wizard step endpoint, and `onSaved` runs after a 2xx. */
-export interface WizardStepRef {
-    id: string;
-    onSaved: (draftKey: string) => void;
-}
 
 /** A form, or the fields of a wizard step as a form whose `id` is the wizard id and whose route is the wizard route. */
 export function FormView({
@@ -66,14 +72,20 @@ export function FormView({
     fixedTarget,
     slot,
     headingLevel,
+    onSaved,
     wizardStep,
-}: { form: ExtensionForm; route: ExtensionRoute; wizardStep?: WizardStepRef } & Omit<FormBlockProps, 'formId'>) {
+}: {
+    form: ExtensionForm;
+    route: ExtensionRoute;
+    /** The id of a wizard step: the view saves to the wizard step endpoint. */
+    wizardStep?: string;
+} & Omit<FormBlockProps, 'formId'>) {
     const { extension, point, contributionId, context } = slot;
     const service = useExtensionService();
     const refresh = useExtensionRefresh();
     const drafts = useFormDrafts();
     // A colon is not valid in an id, so a step draft never takes the key of a form.
-    const key = formDraftKey(extension.id, wizardStep ? `wizard:${form.id}:${wizardStep.id}` : form.id, `${point}:${contributionId}`);
+    const key = formDraftKey(extension.id, wizardStep ? `wizard:${form.id}:${wizardStep}` : form.id, `${point}:${contributionId}`);
     const draft = useFormDraft(drafts, key);
     const baseId = useId();
     const [confirming, setConfirming] = useState<{ target: ExtensionContext; input: FormInput }>();
@@ -128,14 +140,14 @@ export function FormView({
             service,
             extensionId: extension.id,
             formId: form.id,
-            step: wizardStep?.id,
+            step: wizardStep,
             target: sendTo,
             input: sent,
             keepTarget: picks,
             // A readOnly route changed nothing, so the other views stay as they are.
             onSuccess: () => {
                 if (!route.readOnly) refresh.refresh(extension.id);
-                wizardStep?.onSaved(key);
+                onSaved?.(key);
             },
         });
 

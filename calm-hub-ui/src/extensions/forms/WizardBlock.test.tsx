@@ -6,6 +6,8 @@ import { ExtensionService, FormOutcome, FormSubmission } from '../../service/ext
 import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
 import { BlockRenderer } from '../blocks/BlockRenderer.js';
+import { ExtensionRefresh, ExtensionRefreshContext } from '../extensionRefresh.js';
+import { SlotActiveContext } from '../slotActivity.js';
 
 const RISK: ExtensionForm = {
     id: 'risk-rating',
@@ -232,5 +234,150 @@ describe('WizardBlock', () => {
         await act(async () => {});
 
         expect(screen.getByLabelText(/Owning team/)).toBeInTheDocument();
+    });
+});
+
+describe('WizardBlock with forms, another wizard in its place, and a hidden slot', () => {
+    const CHECK: ExtensionForm = {
+        id: 'check-note',
+        title: 'Check a note',
+        route: 'check-note',
+        target: 'resource',
+        fields: [{ id: 'note', type: 'text', label: 'Note' }],
+    };
+    const OTHER: ExtensionWizard = {
+        id: 'retire-service',
+        title: 'Retire a service',
+        target: 'resource',
+        state: 'onboarding-state',
+        route: 'onboarding-save',
+        steps: [
+            { id: 'owner', title: 'Owner', fields: [] },
+            { id: 'archive', title: 'Archive', fields: [] },
+        ],
+    };
+    const withForms: ExtensionSummary = {
+        ...extension,
+        routes: [...extension.routes, { id: 'check-note', method: 'POST', path: '/check/{namespace}', scope: 'read', readOnly: true }],
+        contributes: {
+            form: [RISK, CHECK],
+            wizard: [
+                { ...ONBOARD, steps: ONBOARD.steps.map((step) => (step.id === 'risk' ? { ...step, forms: ['risk-rating', 'check-note'] } : step)) },
+                OTHER,
+            ],
+        },
+    };
+    let formReplies: ((outcome: FormOutcome) => void)[];
+
+    beforeEach(() => {
+        formReplies = [];
+        vi.spyOn(ExtensionService.prototype, 'submitForm').mockImplementation(() => new Promise((resolve) => formReplies.push(resolve)));
+    });
+
+    function slot(refresh: ExtensionRefresh, active = true) {
+        return (
+            <ExtensionsProvider>
+                <ExtensionRefreshContext.Provider value={refresh}>
+                    <SlotActiveContext.Provider value={active}>
+                        <MemoryRouter>
+                            <ExtensionSlot extension={withForms} contribution={panel} context={API} point="designer-tab" headingLevel={3} />
+                        </MemoryRouter>
+                    </SlotActiveContext.Provider>
+                </ExtensionRefreshContext.Provider>
+            </ExtensionsProvider>
+        );
+    }
+
+    async function showForms() {
+        const refresh = new ExtensionRefresh();
+        const view = render(slot(refresh));
+        await act(async () => {});
+        return { refresh, view };
+    }
+
+    const replyForm = async (outcome: FormOutcome) => {
+        await act(async () => formReplies.shift()!(outcome));
+        await act(async () => {});
+    };
+    const form = (title: string) => screen.getByRole('form', { name: title });
+
+    it('moves on from a forms step that the user opened when a form save makes it done', async () => {
+        await showForms();
+        fireEvent.click(stepButton('Risk'));
+        fireEvent.change(within(form('Rate the risk')).getByLabelText(/Rating/), { target: { value: 'High' } });
+        fireEvent.click(within(form('Rate the risk')).getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+
+        state = { steps: { risk: { status: 'done' } } };
+        await replyForm({ kind: 'success', message: 'Risk rated.' });
+
+        expect(ExtensionService.prototype.fetchWizardState).toHaveBeenCalledTimes(2);
+        expect(stepButton('Approval')).toHaveAttribute('aria-current', 'step');
+        expect(screen.getByTestId('wizard-saved')).toHaveTextContent('Saved Risk. Risk rated.');
+    });
+
+    it('reloads the state after a readOnly form, and keeps the step and the input of its other forms until it is done', async () => {
+        state = { steps: { owner: { status: 'done' } } };
+        await showForms();
+        fireEvent.change(within(form('Rate the risk')).getByLabelText(/Rating/), { target: { value: 'High' } });
+        fireEvent.change(within(form('Check a note')).getByLabelText(/Note/), { target: { value: 'ok' } });
+        fireEvent.click(within(form('Check a note')).getByRole('button', { name: 'Submit' }));
+
+        await replyForm({ kind: 'success', message: 'Checked.' });
+
+        expect(ExtensionService.prototype.fetchWizardState).toHaveBeenCalledTimes(2);
+        expect(stepButton('Risk')).toHaveAttribute('aria-current', 'step');
+        expect(screen.getByTestId('wizard-saved')).toHaveTextContent('Saved Risk. Checked.');
+        expect(within(form('Rate the risk')).getByLabelText(/Rating/)).toHaveValue('High');
+    });
+
+    it('shows the message and the next link of a final form in the completion view', async () => {
+        state = { steps: { owner: { status: 'done' }, approval: { status: 'done' }, confirm: { status: 'done' } } };
+        await showForms();
+        fireEvent.change(within(form('Check a note')).getByLabelText(/Note/), { target: { value: 'ok' } });
+        fireEvent.click(within(form('Check a note')).getByRole('button', { name: 'Submit' }));
+
+        state = { steps: { owner: { status: 'done' }, risk: { status: 'done' }, approval: { status: 'done' }, confirm: { status: 'done' } } };
+        await replyForm({
+            kind: 'success',
+            message: 'All checked.',
+            next: { label: 'Open the service', screen: { extension: 'release-tracker', screen: 'service' } },
+        });
+
+        const complete = screen.getByTestId('wizard-complete');
+        expect(complete).toHaveTextContent('All steps are done. All checked.');
+        expect(within(complete).getByRole('link', { name: 'Open the service' })).toBeInTheDocument();
+    });
+
+    it('does not show the state of another wizard that a refreshed slot puts in the same place', async () => {
+        vi.mocked(ExtensionService.prototype.call)
+            .mockResolvedValueOnce({ hubApi: 0, blocks: [{ type: 'wizard', wizard: 'onboard-service' }] })
+            .mockResolvedValueOnce({ hubApi: 0, blocks: [{ type: 'wizard', wizard: 'retire-service' }] });
+        vi.mocked(ExtensionService.prototype.fetchWizardState).mockImplementation((_id, wizard) =>
+            wizard === 'onboard-service' ? Promise.resolve({ steps: { owner: { status: 'done' } } }) : new Promise(() => {})
+        );
+        const { refresh } = await showForms();
+        expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+
+        await act(async () => refresh.refresh(withForms.id));
+
+        expect(screen.getByRole('heading', { name: 'Retire a service' })).toBeInTheDocument();
+        expect(screen.getByText('Loading the progress…')).toBeInTheDocument();
+        expect(screen.queryByText(/steps done/)).not.toBeInTheDocument();
+        expect(vi.mocked(ExtensionService.prototype.fetchWizardState).mock.calls.map((call) => call[1])).toContain('retire-service');
+    });
+
+    it('sends no state request while its slot is hidden, keeps its progress, and loads when it shows again', async () => {
+        state = { steps: { owner: { status: 'done' } } };
+        const { refresh, view } = await showForms();
+        view.rerender(slot(refresh, false));
+
+        await act(async () => refresh.refresh(withForms.id));
+
+        expect(ExtensionService.prototype.fetchWizardState).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+        view.rerender(slot(refresh, true));
+        await act(async () => {});
+        expect(ExtensionService.prototype.fetchWizardState).toHaveBeenCalledTimes(2);
     });
 });
