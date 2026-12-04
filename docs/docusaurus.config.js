@@ -77,7 +77,20 @@ const config = {
         ],
     ],
 
-    plugins: ['@finos/calm-docusaurus-plugin'],
+    plugins: [
+        '@finos/calm-docusaurus-plugin',
+        [
+            'docusaurus-plugin-llms',
+            {
+                title: 'CALM (Common Architecture Language Model)',
+                description: 'CALM is a JSON-based language for describing software architectures as code, with tools to validate, visualise and document them.',
+                generateMarkdownFiles: true,
+                excludeImports: true,
+                removeDuplicateHeadings: true,
+                includeOrder: ['introduction/*', 'core-concepts/*', 'tutorials/*', 'working-with-calm/*', 'calm-cli/*', 'calm-hub/*', 'extensions/*'],
+            },
+        ],
+    ],
 
     themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
