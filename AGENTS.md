@@ -33,7 +33,7 @@ This is the **FINOS Architecture as Code** monorepo. It holds the tools for the 
 |---|---|---|
 | [architecture-as-code](https://github.com/finos/architecture-as-code) | This repository: the tools, the docs site and CALM Lab. The tools get the schema from the `@finos/calm-schema` npm package (see [CALM Schema Updates](#calm-schema-updates)) | Tool changes, the documentation site, examples that the tools use |
 | [calm-schema](https://github.com/finos/calm-schema) | The CALM Meta Schema, its tests and `CHANGELOG.md`, the interface definitions. Published to npm and to `calm.finos.org` | Schema changes, schema releases, interface definitions. Do not change a schema here: `calm/` holds only CALM's own architecture and the 2026-03 draft, which [#3533](https://github.com/finos/architecture-as-code/issues/3533) deletes |
-| [calm-governance](https://github.com/finos/calm-governance) | Project-wide governance, the Maintainer roster, contribution guidelines, the Code of Conduct. No code | Governance and roster changes |
+| [calm-governance](https://github.com/finos/calm-governance) | Project-wide governance, the Maintainer roster, contribution guidelines, the Code of Conduct. No code except the monthly maintainer activity check. `.github/workflows/office-hours-agenda.yml` here adds its removal notices to the Office Hours agenda | Governance and roster changes |
 
 Clone the three repositories side by side, with the same parent directory. Start the agent here and
 add the other two as additional directories. Each repository has its own `AGENTS.md`; read the one
