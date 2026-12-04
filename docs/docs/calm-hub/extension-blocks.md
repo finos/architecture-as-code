@@ -270,6 +270,23 @@ not open blank, and can fix the target on a screen:
   needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
   resource.
 
+### wizard
+
+```json
+{ "type": "wizard", "wizard": "onboard-service" }
+```
+
+A wizard that the extension declares in `contributes.wizard` (see
+[wizard](extension-points.md#wizard)). Hub draws its steps with their progress, reads the saved
+values from the state route and saves each step. The reply gives only the wizard `id`, so a reply
+cannot change the steps or the target. A wizard shows where a form shows, not in a `landing-card`.
+
+- The target is the open resource or node. On a `screen`, it is the target of the screen context,
+  with no chooser, so each step and the state read use one target.
+- The input of each step stays as a form draft does. A wizard that the manifest does not have, for
+  example one with a write save route on a read-only Hub, shows "This wizard is not available on
+  this CALM Hub."
+
 ## Tones
 
 | Tone | Colour |

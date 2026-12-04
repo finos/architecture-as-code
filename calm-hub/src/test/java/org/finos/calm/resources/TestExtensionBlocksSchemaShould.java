@@ -29,7 +29,7 @@ class TestExtensionBlocksSchemaShould {
     }
 
     @Test
-    void accept_all_eight_block_types() throws Exception {
+    void accept_all_nine_block_types() throws Exception {
         var reply = new JsonObject("""
                 {"hubApi":0,"blocks":[
                   {"type":"markdown","text":"hello"},
@@ -39,7 +39,8 @@ class TestExtensionBlocksSchemaShould {
                   {"type":"cards","items":[{"title":"card","link":{"label":"Hub","hub":{"namespace":"test","type":"architectures","id":"1","version":"1.0.0"}}}]},
                   {"type":"alert","text":"notice","tone":"warning"},
                   {"type":"links","items":[{"label":"site","href":"https://example.com"}]},
-                  {"type":"form","form":"request-review"}
+                  {"type":"form","form":"request-review"},
+                  {"type":"wizard","wizard":"onboard-service"}
                 ]}
                 """);
         assertTrue(validator().validate(reply).getValid());
@@ -89,7 +90,9 @@ class TestExtensionBlocksSchemaShould {
             "{\"hubApi\":0,\"blocks\":[{\"type\":\"links\",\"items\":[{\"label\":\"x\",\"href\":\"javascript:alert(1)\"}]}]}",
             "{\"hubApi\":0,\"blocks\":[{\"type\":\"alert\",\"text\":\"x\",\"tone\":\"evil\"}]}",
             "{\"hubApi\":0,\"blocks\":[{\"type\":\"form\"}]}",
-            "{\"hubApi\":0,\"blocks\":[{\"type\":\"form\",\"form\":\"review\",\"fields\":[]}]}"
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"form\",\"form\":\"review\",\"fields\":[]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"wizard\"}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"wizard\",\"wizard\":\"onboard\",\"steps\":[]}]}"
     })
     void reject_invalid_replies(String reply) throws Exception {
         assertFalse(validator().validate(new JsonObject(reply)).getValid());

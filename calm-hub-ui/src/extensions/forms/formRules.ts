@@ -1,4 +1,5 @@
-import { ExtensionContext, ExtensionForm, ExtensionFormField, FormBlockValue } from '../../model/extensions.js';
+import { Destination, ExtensionContext, ExtensionForm, ExtensionFormField, FormBlockValue } from '../../model/extensions.js';
+import { isDestination } from '../../navigation/destinations.js';
 
 /** What a field holds while the user edits it: a number stays text until the form is sent. */
 export type FieldValue = string | boolean;
@@ -163,4 +164,12 @@ export function newSubmissionId(random: (bytes: Uint8Array) => Uint8Array = (byt
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** A `next` link of a success reply, if it is a label and a valid destination. Hub checked its namespaces. */
+export function nextLink(value: unknown) {
+    if (typeof value !== 'object' || value === null) return undefined;
+    const { label, ...destination } = value as Record<string, unknown>;
+    if (typeof label !== 'string' || !label.trim() || label.length > 200 || !isDestination(destination)) return undefined;
+    return { label, ...(destination as Destination) };
 }

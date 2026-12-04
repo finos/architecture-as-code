@@ -193,6 +193,7 @@ public class ExtensionManifestLoader {
         checkCommands(manifest, problems);
         checkContributions(manifest, problems);
         ExtensionForms.check(manifest, problems);
+        ExtensionWizards.check(manifest, problems);
         checkDedicatedRoutes(manifest, problems);
         return problems;
     }
@@ -217,6 +218,18 @@ public class ExtensionManifestLoader {
                 form.fields().stream().filter(field -> field.optionsFrom() != null).forEach(field ->
                         users.computeIfAbsent(field.optionsFrom().route(), r -> new ArrayList<>())
                                 .add("form '" + form.id() + "' field '" + field.id() + "'"));
+            });
+        }
+        if (manifest.contributes().wizard() != null) {
+            manifest.contributes().wizard().forEach(wizard -> {
+                users.computeIfAbsent(wizard.state(), r -> new ArrayList<>()).add("wizard '" + wizard.id() + "' state");
+                users.computeIfAbsent(wizard.route(), r -> new ArrayList<>()).add("wizard '" + wizard.id() + "'");
+                wizard.steps().stream().filter(step -> step.fields() != null)
+                        .flatMap(step -> step.fields().stream().filter(field -> field.optionsFrom() != null)
+                                .map(field -> Map.entry(step, field)))
+                        .forEach(entry -> users.computeIfAbsent(entry.getValue().optionsFrom().route(), r -> new ArrayList<>())
+                                .add("wizard '" + wizard.id() + "' step '" + entry.getKey().id() + "' field '"
+                                        + entry.getValue().id() + "'"));
             });
         }
         manifest.dedicatedRoutes().stream().sorted().forEach(route -> {

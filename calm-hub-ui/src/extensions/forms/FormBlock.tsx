@@ -1,6 +1,5 @@
 import { FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { Destination, ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary, FormBlockValue } from '../../model/extensions.js';
-import { isDestination } from '../../navigation/destinations.js';
+import { ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary, FormBlockValue } from '../../model/extensions.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ConfirmActionDialog } from '../ConfirmActionDialog.js';
 import { useExtensionService } from '../ExtensionsContext.js';
@@ -8,7 +7,7 @@ import { useExtensionRefresh } from '../extensionRefresh.js';
 import { Heading, HeadingLevel } from '../Heading.js';
 import { FormDraft, formDraftKey, payloadOf, useFormDraft, useFormDrafts } from './formDrafts.js';
 import { FormFieldInput } from './FormFieldInput.js';
-import { checkValues, FormInput, formTarget, initialLabels, initialValues, own, sameTarget, targetName } from './formRules.js';
+import { checkValues, FormInput, formTarget, initialLabels, initialValues, nextLink, own, sameTarget, targetName } from './formRules.js';
 import { FormTargetPicker } from './FormTargetPicker.js';
 import { InlineConfirm } from './InlineConfirm.js';
 
@@ -48,32 +47,33 @@ export function FormBlock({ formId, values, fixedTarget, slot, headingLevel }: F
     return <FormView form={form} route={route} values={values} fixedTarget={fixedTarget} slot={slot} headingLevel={headingLevel} />;
 }
 
-/** A `next` link of a success reply, if it is a label and a valid destination. Hub checked its namespaces. */
-function nextLink(value: unknown) {
-    if (typeof value !== 'object' || value === null) return undefined;
-    const { label, ...destination } = value as Record<string, unknown>;
-    if (typeof label !== 'string' || !label.trim() || label.length > 200 || !isDestination(destination)) return undefined;
-    return { label, ...(destination as Destination) };
-}
-
 const NEEDS_TARGET = {
     resource: 'Open an architecture or a pattern to fill this form.',
     element: 'Select a node on the diagram to fill this form.',
 } as const;
 
-function FormView({
+/** A wizard step that a form view shows: it saves to the wizard step endpoint, and `onSaved` runs after a 2xx. */
+export interface WizardStepRef {
+    id: string;
+    onSaved: (draftKey: string) => void;
+}
+
+/** A form, or the fields of a wizard step as a form whose `id` is the wizard id and whose route is the wizard route. */
+export function FormView({
     form,
     route,
     values: given,
     fixedTarget,
     slot,
     headingLevel,
-}: { form: ExtensionForm; route: ExtensionRoute } & Omit<FormBlockProps, 'formId'>) {
+    wizardStep,
+}: { form: ExtensionForm; route: ExtensionRoute; wizardStep?: WizardStepRef } & Omit<FormBlockProps, 'formId'>) {
     const { extension, point, contributionId, context } = slot;
     const service = useExtensionService();
     const refresh = useExtensionRefresh();
     const drafts = useFormDrafts();
-    const key = formDraftKey(extension.id, form.id, `${point}:${contributionId}`);
+    // A colon is not valid in an id, so a step draft never takes the key of a form.
+    const key = formDraftKey(extension.id, wizardStep ? `wizard:${form.id}:${wizardStep.id}` : form.id, `${point}:${contributionId}`);
     const draft = useFormDraft(drafts, key);
     const baseId = useId();
     const [confirming, setConfirming] = useState<{
@@ -132,12 +132,16 @@ function FormView({
             service,
             extensionId: extension.id,
             formId: form.id,
+            step: wizardStep?.id,
             target: sendTo,
             input: sent,
             baseline,
             keepTarget: picks,
             // A readOnly route changed nothing, so the other views stay as they are.
-            onSuccess: () => route.readOnly || refresh.refresh(extension.id),
+            onSuccess: () => {
+                if (!route.readOnly) refresh.refresh(extension.id);
+                wizardStep?.onSaved(key);
+            },
         });
 
     const onSubmit = (event: FormEvent) => {
