@@ -159,7 +159,7 @@ To white-label CALM Hub, set a name, a logo and a brand colour. They replace the
 - The browser tab icon is always the CALM icon.
 - The browser tab title is "CALM" until the UI gets its settings, which requires authentication.
 - The UI shows the CALM name and logo if it cannot get its settings.
-- Some UI messages name CALM Hub, for example on the chat page, in extension forms and screens, and on the **Decorators** tab. The **CALM** diagram lens keeps its name.
+- Some UI messages name CALM Hub, for example on the chat page, and in extension forms and screens. The **CALM** diagram lens keeps its name.
 
 ```bash
 CALM_UI_ENVIRONMENT_NAME=UAT

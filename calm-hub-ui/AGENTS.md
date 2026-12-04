@@ -206,7 +206,12 @@ read. A missing type shows as "(no type)". A card is keyed by `decoratorKeys()`:
 not unique, so a shift in the list does not remount a card. The details drawer heads its list "All decorators": a badge can count only
 the newest decorator of each key. The card's
 JSON view uses the write field names (`writableDecorator`) and leaves out the Hub-owned times, so it can be copied into
-a `PUT`.
+a `PUT`. Hub has no page or tab that lists all decorators of a version. A decorator type shows through a decorator view
+(the overlays) or an extension `designer-tab` or `detail-panel`, and the details drawer lists those of the selected element.
+**Show decorators** on an overlay legend row selects that view (`onOpenView` → `DiagramSection.onSelectDecoratorView` → Hub):
+the inspector opens on Details with `DecoratorViewDetails`. A view selection is separate from `selectedItem`. Selecting an
+element clears it, and it holds through the same view-only URL changes as an element selection. The old `?tab=decorators`
+and `?tab=deployments` links open the Diagram tab without their filters (`DIAGRAM_TAB_REDIRECTS`).
 
 ### Decorator overlays
 
@@ -217,8 +222,8 @@ One engine (`visualizer/overlay/`) draws decorators on the diagram from `decorat
 `builtinDecoratorViews.ts`; its test keeps it the same as the manifests. It reads the views again when `useExtensionsStatus()`
 becomes `loaded`, so a retry that succeeds brings back the extension views. Only the registry says that an operator turned a
 built-in off (`calm.extensions."<id>".enabled=false`), so the fallback draws both built-ins. `DiagramSection` polls all decorators of
-the version every 5 s while the diagram, the Decorators tab or the details drawer shows (`useArchitectureDecorators`, one request;
-after three failures in a row it backs off to 30 s, also when the view shows again) and gives the one list to the Decorators tab, the
+the version every 5 s while the diagram, a lens or the details drawer shows (`useArchitectureDecorators`, one request;
+after three failures in a row it backs off to 30 s, also when the view shows again) and gives the one list to the
 details drawer and `Drawer`. Do not add a second request. `Drawer` gives the overlays to the diagram through
 `DecoratorOverlayContext`, and `DiagramLensView` does the same for a lens, keyed by `lensOverlayKey()`.
 `OverlayBadgeDetails` takes `subscribeToMoves`, so it closes on a pan or zoom of either canvas. Nodes and

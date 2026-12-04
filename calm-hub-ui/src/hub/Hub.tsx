@@ -38,7 +38,7 @@ import { containersOfContainment } from '../visualizer/overlay/overlayEngine.js'
 import { ResourceNotFound } from './components/resource-not-found/ResourceNotFound.js';
 import { extensionContext } from './components/diagram-section/tabs/diagramTabs.js';
 import { parseCALMHubPath } from '../visualizer/components/reactflow/utils/calmHelpers.js';
-import type { Decorator, SelectedItem } from '../visualizer/contracts/contracts.js';
+import type { Decorator, DecoratorView, SelectedItem } from '../visualizer/contracts/contracts.js';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import { findPatternElement, type SchemaObject } from '../visualizer/components/reactflow/utils/patternTransformer.js';
 import { authStore } from '../service/utils/auth-store.js';
@@ -140,6 +140,8 @@ export default function Hub({ storage }: HubProps) {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     const [isMobileNavOpen, setIsMobileNavOpen] = useState(true);
     const [selectedItem, setSelectedItem] = useState<SelectedItem>(null);
+    // A decorator view chosen in the overlay legend, with the resource it was chosen on. It clears as `selectedItem` does, and when a dropped file shows or goes.
+    const [viewSelection, setViewSelection] = useState<{ view: DecoratorView; data: Data } | null>(null);
     // Counts the selections that the user makes, so a click on the item that is already selected opens the inspector.
     const [selections, setSelections] = useState(0);
     const [showsDroppedFile, setShowsDroppedFile] = useState(false);
@@ -148,6 +150,7 @@ export default function Hub({ storage }: HubProps) {
     const showsDroppedFileRef = useRef(false);
     const handleDroppedFileChange = useCallback((dropped: boolean) => {
         if (showsDroppedFileRef.current && !dropped) setSelectedItem(null);
+        if (showsDroppedFileRef.current !== dropped) setViewSelection(null);
         showsDroppedFileRef.current = dropped;
         setShowsDroppedFile(dropped);
     }, []);
@@ -303,7 +306,10 @@ export default function Hub({ storage }: HubProps) {
             viewFreeQuery(selectionLocation.search) === viewFreeQuery(location.search);
         setSelectionLocation({ key: location.key, search: location.search, entry: browserEntry.entry });
         setNodeRemovedFromUrl(null);
-        if (!viewChangeOnly && nodeRemovedFromUrl !== location.search) setSelectedItem(null);
+        if (!viewChangeOnly && nodeRemovedFromUrl !== location.search) {
+            setSelectedItem(null);
+            setViewSelection(null);
+        }
     }
 
     // A link can name a node to open: `#/ns/architectures/1/1.0.0?node=client-ledger`. This comes after
@@ -521,6 +527,7 @@ export default function Hub({ storage }: HubProps) {
     // latest choice, and it takes the place and the id of a write that the router has not shown yet.
     const handleItemSelect = useCallback((item: SelectedItem) => {
         setSelectedItem(item);
+        setViewSelection(null);
         if (item) setSelections((count) => count + 1);
         const { pathname, search } = locationRef.current;
         const params = new URLSearchParams(search);
@@ -535,6 +542,7 @@ export default function Hub({ storage }: HubProps) {
     }, []);
 
     const closeSidebar = useCallback(() => handleItemSelect(null), [handleItemSelect]);
+    const selectedView = viewSelection && !selectedItem && viewSelection.data === data ? viewSelection.view : undefined;
     const selectInspectorTab = useCallback(
         (tab: InspectorTab, extension = '') => {
             setDetailsOpen(tab === 'details');
@@ -551,6 +559,14 @@ export default function Hub({ storage }: HubProps) {
         const opener = inspectorOpener.current?.isConnected ? inspectorOpener.current : null;
         (opener ?? document.querySelector<HTMLElement>(`[aria-controls="${INSPECTOR_ID}"]`))?.focus();
     }, [inspectorOpen]);
+    // A view chosen in the overlay legend opens the details, and focus goes back to the legend when they close.
+    const handleViewSelect = useCallback((view: DecoratorView) => {
+        handleItemSelect(null);
+        if (data) setViewSelection({ view, data });
+        inspectorOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setFocusInspector(true);
+        selectInspectorTab('details');
+    }, [handleItemSelect, data, selectInspectorTab]);
     const openInspector = () => {
         inspectorOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setFocusInspector(true);
@@ -725,6 +741,7 @@ export default function Hub({ storage }: HubProps) {
             data={data}
             displayName={displayName}
             selected={selectedItem?.data}
+            selectedView={selectedView}
             context={inspectorContext}
             open={inspectorOpen}
             tab={inspectorTab}
@@ -753,12 +770,13 @@ export default function Hub({ storage }: HubProps) {
             key={`${data.calmType}:${data.name}:${data.id}`}
             data={data}
             onItemSelect={handleItemSelect}
-            hasDetailsPanel={isMobile ? !!selectedItem : inspectorOpen}
+            hasDetailsPanel={inspectorOpen || (isMobile && !!selectedItem)}
             selectedElement={selectedId}
             inspector={{ open: inspectorOpen, controls: INSPECTOR_ID, onToggle: toggleInspector }}
             breadcrumbs={breadcrumbs}
             onDisplayNameChange={handleDisplayNameChange}
             onDecoratorsChange={setDecorators}
+            onSelectDecoratorView={handleViewSelect}
             onDroppedFileChange={handleDroppedFileChange}
         />
     ) : (

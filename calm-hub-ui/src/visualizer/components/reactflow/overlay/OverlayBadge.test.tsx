@@ -102,11 +102,11 @@ describe('OverlayBadge details', () => {
     });
     const riskShown = { view, overlay: { status: 'error' as const, value: 'high', entries: [entry('d1', 'high', 'error'), entry('d2', 'low', 'ok')] } };
 
-    function renderBadge(onOpenView = vi.fn(), onNodeClick = vi.fn()) {
+    function renderBadge(onNodeClick = vi.fn()) {
         let store: FlowStore | undefined;
         render(
             <Flow onStore={(s) => { store = s; }}>
-                <DecoratorOverlayContext.Provider value={{ overlays: [], hiddenViews: new Set(), toggleView: vi.fn(), onOpenView }}>
+                <DecoratorOverlayContext.Provider value={{ overlays: [], hiddenViews: new Set(), toggleView: vi.fn() }}>
                     <div onClick={onNodeClick}>
                         <OverlayBadge shown={riskShown} presenting={false} scale={1} />
                     </div>
@@ -114,7 +114,7 @@ describe('OverlayBadge details', () => {
             </Flow>
         );
         const moveViewport = (transform: [number, number, number]) => act(() => store!.setState({ transform }));
-        return { onOpenView, onNodeClick, moveViewport };
+        return { onNodeClick, moveViewport };
     }
 
     it('names the view and extension, and shows the extension marker', () => {
@@ -139,12 +139,10 @@ describe('OverlayBadge details', () => {
         expect(screen.getByTestId('overlay-badge')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('links to the view list', () => {
-        const { onOpenView } = renderBadge();
+    it('has no link to a list of the view', () => {
+        renderBadge();
         fireEvent.click(screen.getByTestId('overlay-badge'));
-        fireEvent.click(screen.getByRole('button', { name: 'View all View release-risk · Release tracker' }));
-        expect(onOpenView).toHaveBeenCalledWith(view);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^View all/ })).not.toBeInTheDocument();
     });
 
     it('closes on Escape, on a press outside, and on a second click', () => {
@@ -164,16 +162,12 @@ describe('OverlayBadge details', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('returns focus to the badge on Escape and on the view link, but not on a press outside', () => {
+    it('returns focus to the badge on Escape, but not on a press outside', () => {
         renderBadge();
         const badge = screen.getByTestId('overlay-badge');
         fireEvent.click(badge);
         expect(screen.getByRole('dialog')).toHaveFocus();
         fireEvent.keyDown(document, { key: 'Escape' });
-        expect(badge).toHaveFocus();
-
-        fireEvent.click(badge);
-        fireEvent.click(screen.getByRole('button', { name: 'View all View release-risk · Release tracker' }));
         expect(badge).toHaveFocus();
 
         fireEvent.click(badge);
