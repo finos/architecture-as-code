@@ -31,7 +31,7 @@ export function nextMeetingDate(today) {
 function meetingDateLine(day) {
     const date = new Date(`${day}T00:00:00Z`);
     const part = (options) => date.toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
-    return `${part({ weekday: 'short' })} ${part({ day: '2-digit' })} ${part({ month: 'short' })} ${part({ year: 'numeric' })} - ${MEETING_TIME}`;
+    return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })} ${part({ month: 'short' })} ${part({ year: 'numeric' })} - ${MEETING_TIME}`;
 }
 
 function createApi(token, fetchImpl) {

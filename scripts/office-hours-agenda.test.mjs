@@ -175,6 +175,15 @@ describe('run', () => {
         assert.match(github.writes[0].body.body, /calm-governance#31 /);
     });
 
+    it('writes a one-digit day without a leading zero, as the existing Office Hours issues do', async () => {
+        const state = world();
+        const { github, result } = runWith(state, { ...ENV, TODAY: '2027-01-04' });
+        await result;
+
+        assert.equal(github.writes[0].body.title, 'Office Hours - 2027-01-07');
+        assert.match(github.writes[0].body.body, /^Thu 7 Jan 2027 - 1030 EST \/ 1530 UK$/m);
+    });
+
     it('uses the next week when this week has a closed Office Hours, for example a cancelled meeting', async () => {
         const state = world();
         state.officeHours.unshift(officeHours(3990, '2026-12-10', 'closed', 'Cancelled', '2026-12-06T09:00:00Z'));
