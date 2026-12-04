@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
 const INTERNAL_KEYS = new Set([
+    'source-standard-node',
     'standard-node-type',
     'standard-node-behaviour',
     'standard-node-style',

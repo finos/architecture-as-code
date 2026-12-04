@@ -181,9 +181,10 @@ export class CanvasPanel {
             vscode.ViewColumn.One;
 
         if (!this.panel) {
+            const docFileName = nodePath.basename(document.uri.fsPath);
             this.panel = vscode.window.createWebviewPanel(
                 'calmCanvas',
-                'CALM Canvas',
+                `CALM Canvas — ${docFileName}`,
                 vscode.ViewColumn.Beside,
                 {
                     enableScripts: true,
@@ -222,6 +223,7 @@ export class CanvasPanel {
             this.context,
             document
         );
+        this.panel.title = `CALM Canvas — ${nodePath.basename(document.uri.fsPath)}`;
         this.panel.reveal(vscode.ViewColumn.Beside);
     }
 
@@ -295,6 +297,9 @@ export class CanvasPanel {
                     message.readonly
                 );
                 break;
+            case 'requestGenerateSpec':
+                void this.handleGenerateSpec();
+                break;
             case 'saveStandardNode':
                 void this.handleSaveStandardNode(
                     message.filename,
@@ -312,6 +317,21 @@ export class CanvasPanel {
                 break;
             case 'requestImportSvg':
                 void this.handleImportSvg();
+                break;
+            case 'requestExportBundle':
+                if (this.currentDocument) {
+                    void vscode.commands.executeCommand(
+                        'calm.exportBundle',
+                        this.currentDocument.uri
+                    );
+                } else {
+                    void vscode.window.showWarningMessage(
+                        'Open a CALM architecture before exporting a bundle.'
+                    );
+                }
+                break;
+            case 'requestImportBundle':
+                void vscode.commands.executeCommand('calm.importBundle');
                 break;
             case 'requestControlBrowse':
                 void this.handleControlBrowse(message.requestId);
@@ -538,6 +558,62 @@ export class CanvasPanel {
             vscode.window.showWarningMessage(`Cannot read: ${resolvedPath}`);
         }
     }
+
+    private async handleGenerateSpec(): Promise<void> {
+        if (!this.currentDocument) return;
+
+        const filePath = this.currentDocument.uri.fsPath;
+        const workspaceFolder = vscode.workspace.workspaceFolders?.find(({ uri }) => {
+            const relative = nodePath.relative(uri.fsPath, filePath);
+            return relative === '' || (!relative.startsWith('..') && !nodePath.isAbsolute(relative));
+        });
+        if (!workspaceFolder) {
+            void vscode.window.showWarningMessage('Generate Spec requires the architecture to be inside an open workspace.');
+            return;
+        }
+
+        const promptPath = '.github/agents/calm-prompts/solution-design-creation.md';
+        const promptFiles = await vscode.workspace.findFiles(
+            new vscode.RelativePattern(workspaceFolder, promptPath),
+            undefined,
+            1
+        );
+        if (!promptFiles.length) {
+            void vscode.window.showWarningMessage(`Generate Spec requires ${promptPath} in the workspace.`);
+            return;
+        }
+
+        const commands = await vscode.commands.getCommands(true);
+        if (!commands.includes('workbench.action.chat.open')) {
+            void vscode.window.showWarningMessage('Generate Spec requires GitHub Copilot Chat.');
+            return;
+        }
+
+        const fileName = nodePath.basename(filePath);
+        const baseName = fileName.replace(/\.(calm\.)?json$/, '');
+        const sdFileName = `${baseName}-solution-design.md`;
+        const sdPath = nodePath.resolve(nodePath.dirname(filePath), sdFileName);
+
+        const prompt = [
+            `Generate a Solution Design document for the CALM architecture at: ${filePath}`,
+            ``,
+            `Write the output to: ${sdPath}`,
+            ``,
+            `Instructions:`,
+            `- Read the architecture file at the path above`,
+            `- Follow the 13-section structure in ${promptFiles[0]!.fsPath}`,
+            `- ALL diagrams MUST be Mermaid syntax`,
+            `- Include ALL 13 sections`,
+        ].join('\n');
+
+        await vscode.commands.executeCommand('workbench.action.chat.open', {
+            query: prompt,
+            isPartialQuery: false,
+            newChat: true,
+        });
+    }
+
+
 
     private async handleSaveStandardNode(
         filename: string,
