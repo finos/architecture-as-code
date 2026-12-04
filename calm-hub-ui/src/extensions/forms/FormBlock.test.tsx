@@ -969,4 +969,61 @@ describe('FormBlock with a file field', () => {
             owners: [{ name: 'two.csv', type: 'text/csv', size: 4, content: 'YyxkCg==' }],
         });
     });
+
+    /** A file whose read ends only when the test releases it. */
+    function slowFile(text: string, name: string, type: string) {
+        const file = new File([text], name, { type });
+        let release!: () => void;
+        const ready = new Promise<void>((resolve) => (release = resolve));
+        const read = file.arrayBuffer.bind(file);
+        Object.defineProperty(file, 'arrayBuffer', { value: () => ready.then(read) });
+        return { file, release: () => act(async () => release()) };
+    }
+
+    const listed = (label: string) =>
+        screen.queryByRole('list', { name: `Chosen files for ${label}` })
+            ? within(screen.getByRole('list', { name: `Chosen files for ${label}` }))
+                  .getAllByRole('listitem')
+                  .map((item) => item.firstChild?.textContent)
+            : [];
+
+    it('keeps the latest choice of a single file when an earlier read ends last', async () => {
+        await show(<Slot ext={files} />);
+        const old = slowFile('%PDF-1.4\n', 'old.pdf', 'application/pdf');
+        const latest = slowFile('%PDF-1.7\n', 'latest.pdf', 'application/pdf');
+        await pick(/^Evidence/, old.file);
+        await pick(/^Evidence/, latest.file);
+
+        await latest.release();
+        await old.release();
+
+        expect(listed('Evidence')).toEqual(['latest.pdf']);
+    });
+
+    it('does not bring back a file that the user removed while another file was reading', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Owners/, new File(['a,b\n'], 'one.csv', { type: 'text/csv' }));
+        const slow = slowFile('c,d\n', 'two.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Remove one.csv' }));
+        await slow.release();
+
+        // The remove makes the read obsolete too.
+        expect(listed('Owners')).toEqual([]);
+    });
+
+    it('drops a file that was reading when the user discarded the input', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Owners/, new File(['a,b\n'], 'one.csv', { type: 'text/csv' }));
+        const slow = slowFile('c,d\n', 'two.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+        await slow.release();
+
+        expect(listed('Owners')).toEqual([]);
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    });
 });
