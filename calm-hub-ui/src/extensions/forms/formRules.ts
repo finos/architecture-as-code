@@ -1,8 +1,19 @@
 import { ExtensionContext, ExtensionForm, ExtensionFormField, FormBlockValue } from '../../model/extensions.js';
 
-/** What a field holds while the user edits it: a number stays text until the form is sent. */
-export type FieldValue = string | boolean;
-export type FormInput = Record<string, string | number | boolean>;
+/** A file as the form sends it: Hub checks the content, in base64, against the size and the type. */
+export interface FormFile {
+    name: string;
+    type: string;
+    size: number;
+    content: string;
+}
+
+/**
+ * What a field holds while the user edits it: a number stays text until the form is sent. A file field holds what it
+ * sends: one file, a list when it takes several, or `''` for none.
+ */
+export type FieldValue = string | boolean | FormFile | FormFile[];
+export type FormInput = Record<string, string | number | boolean | FormFile | FormFile[]>;
 
 // The same caps and messages as ExtensionForms in calm-hub, so the UI shows the error that Hub would return.
 const TEXT_MAX_LENGTH = 1000;
@@ -31,6 +42,8 @@ export const maxLength = (field: ExtensionFormField) => {
 
 /** The value that a field shows from a block value or its default. A checkbox shows only `true` as ticked. */
 function shown(field: ExtensionFormField, value: FormBlockValue | undefined): FieldValue {
+    // A block value cannot give a file: the user always picks it.
+    if (field.type === 'file') return '';
     if (value === undefined) return field.type === 'checkbox' ? false : '';
     // A saved checkbox value that is not a boolean stays as text, so the form shows its error and never sends it unseen.
     if (field.type === 'checkbox' && typeof value === 'boolean') return value;
@@ -59,7 +72,130 @@ export function initialLabels(values?: Record<string, FormBlockValue>): Record<s
 }
 
 function requiredMessage(field: ExtensionFormField) {
+    if (field.type === 'file') return FILE_REQUIRED;
     return field.type === 'choice' ? 'Choose an option.' : field.type === 'checkbox' ? 'Tick this box to continue.' : 'Enter a value.';
+}
+
+// The same types, limits and messages as ExtensionFormFiles in calm-hub.
+const FILE_TYPES: Record<string, string> = {
+    'application/pdf': 'PDF',
+    'image/png': 'PNG',
+    'image/jpeg': 'JPEG',
+    'image/gif': 'GIF',
+    'image/webp': 'WebP',
+    'text/plain': 'plain text',
+    'text/csv': 'CSV',
+};
+export const MAX_FILES = 5;
+const MAX_NAME_LENGTH = 255;
+const FILE_REQUIRED = 'Choose a file.';
+const UNREADABLE = 'The file cannot be read. Choose it again.';
+const NAME_MESSAGE = `Rename the file to one line of at most ${MAX_NAME_LENGTH} characters, with no folder.`;
+const FILE_KEYS = ['name', 'type', 'size', 'content'];
+// eslint-disable-next-line no-control-regex
+const NAME_FORBIDDEN = /[\u0000-\u001f\u007f/\\]/;
+const ascii = (text: string) => Array.from(text, (c) => c.charCodeAt(0));
+const SIGNATURES: Record<string, (bytes: Uint8Array) => boolean> = {
+    'application/pdf': (b) => startsWith(b, 0, ascii('%PDF-')),
+    'image/png': (b) => startsWith(b, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    'image/jpeg': (b) => startsWith(b, 0, [0xff, 0xd8, 0xff]),
+    'image/gif': (b) => startsWith(b, 0, ascii('GIF87a')) || startsWith(b, 0, ascii('GIF89a')),
+    'image/webp': (b) => startsWith(b, 0, ascii('RIFF')) && startsWith(b, 8, ascii('WEBP')),
+    'text/plain': isText,
+    'text/csv': isText,
+};
+
+function startsWith(bytes: Uint8Array, offset: number, prefix: number[]) {
+    return bytes.length >= offset + prefix.length && prefix.every((byte, i) => bytes[offset + i] === byte);
+}
+
+/** UTF-8 with no control character but a tab and line breaks. */
+function isText(bytes: Uint8Array) {
+    if (bytes.length === 0) return false;
+    try {
+        return !MULTILINE_FORBIDDEN.test(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+        return false;
+    }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// A form checks its values on each render, so each file is decoded once.
+const decoded = new WeakMap<object, Uint8Array | null>();
+
+/** Only canonical base64 with padding, as Hub reads it. */
+function decode(file: Record<string, unknown>, content: string): Uint8Array | null {
+    if (decoded.has(file)) return decoded.get(file)!;
+    let bytes: Uint8Array | null = null;
+    if (content.length % 4 === 0) {
+        try {
+            const binary = atob(content);
+            if (btoa(binary) === content) bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+        } catch {
+            bytes = null;
+        }
+    }
+    decoded.set(file, bytes);
+    return bytes;
+}
+
+/** The type that the bytes hold, from the types that the field accepts. The browser's type wins a tie, such as text. */
+export function detectType(field: ExtensionFormField, browserType: string, bytes: Uint8Array): string {
+    const accept = field.accept ?? [];
+    const match = [browserType, ...accept].find((type) => accept.includes(type) && SIGNATURES[type]?.(bytes));
+    return match ?? browserType;
+}
+
+/** A size as people read it, never more than the number of bytes: 900 bytes, 1.5 KB, 5 MB. */
+export function sizeText(bytes: number): string {
+    if (bytes < 1024) return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
+    const unit = bytes < 1024 * 1024 ? 1024 : 1024 * 1024;
+    const tenths = Math.floor((bytes * 10) / unit);
+    return `${Math.floor(tenths / 10)}${tenths % 10 === 0 ? '' : `.${tenths % 10}`} ${unit === 1024 ? 'KB' : 'MB'}`;
+}
+
+function typeList(accept: string[]) {
+    const names = accept.map((type) => FILE_TYPES[type] ?? type);
+    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/** The message for a file name that Hub refuses, or undefined. */
+export function fileNameError(name: string): string | undefined {
+    const ok =
+        name !== '' && name.length <= MAX_NAME_LENGTH && name !== '.' && name !== '..' && !NAME_FORBIDDEN.test(name) && !LONE_SURROGATE.test(name);
+    return ok ? undefined : NAME_MESSAGE;
+}
+
+function oneFileError(field: ExtensionFormField, file: unknown): string | undefined {
+    if (!isRecord(file) || Object.keys(file).length !== FILE_KEYS.length || Object.keys(file).some((key) => !FILE_KEYS.includes(key))) {
+        return UNREADABLE;
+    }
+    const { name, type, size, content } = file;
+    if (typeof name !== 'string' || typeof type !== 'string' || !Number.isSafeInteger(size) || (size as number) < 0 || typeof content !== 'string') {
+        return UNREADABLE;
+    }
+    const nameError = fileNameError(name);
+    if (nameError) return nameError;
+    if (field.maxBytes !== undefined && (size as number) > field.maxBytes) return `Choose a file of at most ${sizeText(field.maxBytes)}.`;
+    const bytes = decode(file, content);
+    if (!bytes || bytes.length !== size) return UNREADABLE;
+    const accept = field.accept ?? [];
+    if (!accept.includes(type) || !SIGNATURES[type]?.(bytes)) return `Choose a ${typeList(accept)} file.`;
+    return undefined;
+}
+
+function fileError(field: ExtensionFormField, value: unknown): string | undefined {
+    const multiple = field.multiple === true;
+    if (multiple ? !Array.isArray(value) : !isRecord(value)) return UNREADABLE;
+    const files = multiple ? (value as unknown[]) : [value];
+    if (files.length > MAX_FILES) return `Choose at most ${MAX_FILES} files.`;
+    for (const file of files) {
+        const error = oneFileError(field, file);
+        if (error) return error;
+    }
+    return undefined;
 }
 
 function textError(field: ExtensionFormField, text: string): string | undefined {
@@ -97,6 +233,16 @@ export function checkValues(form: ExtensionForm, values: Record<string, FieldVal
             if (typeof value === 'string') errors[field.id] = 'Tick the box or leave it clear.';
             else if (field.required && value !== true) errors[field.id] = requiredMessage(field);
             else input[field.id] = value === true;
+            continue;
+        }
+        if (field.type === 'file') {
+            if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
+                if (field.required) errors[field.id] = requiredMessage(field);
+                continue;
+            }
+            const error = fileError(field, value);
+            if (error) errors[field.id] = error;
+            else input[field.id] = value as FormFile | FormFile[];
             continue;
         }
         const text = typeof value === 'string' ? value : '';

@@ -1,4 +1,5 @@
 import { ExtensionContext, ExtensionFormField, ExtensionSummary } from '../../model/extensions.js';
+import { FileFieldInput } from './FileFieldInput.js';
 import { FieldValue, maxLength } from './formRules.js';
 import { RouteOptionsInput } from './RouteOptionsInput.js';
 
@@ -70,7 +71,9 @@ export function FormFieldInput({ field, id, value, error, onChange, extension, t
                 {field.label}
                 {field.required && <span className="font-normal text-base-content/60"> (required)</span>}
             </label>
-            {field.type === 'choice' && field.optionsFrom && extension ? (
+            {field.type === 'file' ? (
+                <FileFieldInput field={field} value={value} aria={aria} invalid={!!error} onChange={onChange} />
+            ) : field.type === 'choice' && field.optionsFrom && extension ? (
                 <RouteOptionsInput
                     extension={extension}
                     field={field}

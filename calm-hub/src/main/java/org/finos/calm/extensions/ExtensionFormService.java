@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -82,8 +84,9 @@ public class ExtensionFormService {
         ExtensionProxyRequest request = new ExtensionProxyRequest(extensionId, route.method(), path, null,
                 "application/json", "application/json", acceptLanguage, null, null, sourceIp, null);
         // The proxy builds the body after its scope check, so a caller with no scope learns nothing from the input check.
+        AtomicReference<String> files = new AtomicReference<>();
         ExtensionProxyResponse reply = proxy.callDedicated(identity, request, route.id(),
-                () -> body(form, submissionId, target, submission.get("input")));
+                () -> body(form, submissionId, target, submission.get("input"), files::set), files::get);
         return withCheckedNext(identity, reply);
     }
 
@@ -117,12 +120,15 @@ public class ExtensionFormService {
         }
     }
 
-    private static byte[] body(Form form, String submissionId, Map<String, String> target, JsonNode input) {
+    /** {@code files} gets what the audit entry keeps of the files that Hub sends: never their content. */
+    private static byte[] body(Form form, String submissionId, Map<String, String> target, JsonNode input,
+                               Consumer<String> files) {
         Map<String, String> errors = new LinkedHashMap<>();
         ObjectNode checked = ExtensionForms.checkInput(form, input, errors);
         if (!errors.isEmpty()) {
             throw new ExtensionFormInputException(errors);
         }
+        files.accept(ExtensionFormFiles.auditSummary(form, checked));
         ObjectNode sent = JsonNodeFactory.instance.objectNode();
         sent.put("submission", submissionId);
         ObjectNode context = sent.putObject("context");
