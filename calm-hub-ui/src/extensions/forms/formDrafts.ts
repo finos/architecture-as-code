@@ -38,7 +38,10 @@ export const EMPTY_DRAFT: FormDraft = { values: {}, dirty: false, phase: 'editin
 export interface SubmitRequest {
     service: ExtensionService;
     extensionId: string;
+    /** The form id, or the wizard id when `step` is set. */
     formId: string;
+    /** A wizard step: the input goes to the wizard step endpoint, not the form endpoint. */
+    step?: string;
     target: ExtensionContext;
     input: FormInput;
     /** Keep the target after a success: a target that the user chose on a screen, not one from the page. */
@@ -113,14 +116,16 @@ export class FormDrafts {
     async submit(key: string, request: SubmitRequest): Promise<void> {
         const draft = this.drafts.get(key) ?? EMPTY_DRAFT;
         if (draft.phase === 'pending') return;
-        const { service, extensionId, formId, target, input, keepTarget, onSuccess } = request;
+        const { service, extensionId, formId, step, target, input, keepTarget, onSuccess } = request;
         const payload = payloadOf(target, input);
         // Another payload would get its own id, and the backend could then save both it and the earlier send.
         if (draft.unresolved && draft.unresolved.payload !== payload) return;
         const id = draft.unresolved?.id ?? newSubmissionId();
         this.set(key, { ...draft, target, phase: 'pending', fieldErrors: {}, message: undefined });
-        const outcome = await service
-            .submitForm(extensionId, formId, { submission: id, context: target, input })
+        const body = { submission: id, context: target, input };
+        const outcome = await (step === undefined
+            ? service.submitForm(extensionId, formId, body)
+            : service.saveWizardStep(extensionId, formId, step, body))
             .catch(() => ({ kind: 'unknown' as const }));
         const current = this.drafts.get(key) ?? EMPTY_DRAFT;
         if (outcome.kind === 'success') {

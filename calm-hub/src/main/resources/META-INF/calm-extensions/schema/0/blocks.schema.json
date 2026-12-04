@@ -322,6 +322,25 @@
               "form"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A wizard that the extension declares in contributes.wizard. Hub draws its steps, reads their progress and saves each step.",
+            "properties": {
+              "type": {
+                "const": "wizard"
+              },
+              "wizard": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "description": "The id of a wizard in contributes.wizard of the same extension."
+              }
+            },
+            "required": [
+              "type",
+              "wizard"
+            ],
+            "additionalProperties": false
           }
         ]
       }

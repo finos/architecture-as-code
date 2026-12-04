@@ -33,7 +33,7 @@ public final class ExtensionForms {
             Form.TARGET_NONE, List.of(),
             Form.TARGET_RESOURCE, List.of("namespace", "resourceType", "resourceId", "version"),
             Form.TARGET_ELEMENT, List.of("namespace", "resourceType", "resourceId", "version", "selectedElement"));
-    private static final Set<String> BODY_METHODS = Set.of("POST", "PUT", "PATCH");
+    static final Set<String> BODY_METHODS = Set.of("POST", "PUT", "PATCH");
     // Text takes no control character; multiline takes a tab and line breaks. A lone surrogate is never text.
     private static final Pattern TEXT_FORBIDDEN = Pattern.compile("[\\x00-\\x1f\\x7f]");
     private static final Pattern MULTILINE_FORBIDDEN = Pattern.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]");
@@ -83,7 +83,7 @@ public final class ExtensionForms {
         }
     }
 
-    private static void checkField(String where, FormField field, List<String> problems) {
+    static void checkField(String where, FormField field, List<String> problems) {
         String type = field.type();
         boolean text = type.equals("text") || type.equals("multiline");
         boolean number = type.equals("number");
@@ -131,8 +131,8 @@ public final class ExtensionForms {
      * The UI calls an {@code optionsFrom} route through the generic proxy with the form target, so it must be a
      * {@code GET} {@code readOnly} route whose path the target fills.
      */
-    private static void checkOptionsFrom(ExtensionManifest manifest, Form form, String where, FormField field,
-                                         List<String> problems) {
+    static void checkOptionsFrom(ExtensionManifest manifest, Form form, String where, FormField field,
+                                 List<String> problems) {
         if (field.optionsFrom() == null) {
             return;
         }

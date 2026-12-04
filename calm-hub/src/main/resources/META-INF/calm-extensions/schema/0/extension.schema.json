@@ -121,6 +121,13 @@
           "items": {
             "$ref": "#/$defs/form"
           }
+        },
+        "wizard": {
+          "description": "Guided flows of steps that a wizard block in a blocks reply shows. CALM Hub reads the progress from the state route and saves each step through the wizard route.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wizard"
+          }
         }
       },
       "required": [],
@@ -283,6 +290,115 @@
         "title",
         "route",
         "fields"
+      ],
+      "additionalProperties": false
+    },
+    "wizard": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "target": {
+          "description": "As for a form. The paths of both routes can use only the parameters that the target gives.",
+          "enum": [
+            "none",
+            "resource",
+            "element"
+          ],
+          "default": "none"
+        },
+        "state": {
+          "description": "A GET readOnly route that returns the progress of each step and its saved values. Only the wizard endpoint can call it.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "route": {
+          "description": "A POST, PUT or PATCH route, without hubData, that saves the fields of one step. Only the wizard endpoint can call it.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wizardStep"
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "state",
+        "route",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "wizardStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "fields": {
+          "description": "The fields that the wizard route saves for this step, with the rules of form fields.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/formField"
+          },
+          "minItems": 0,
+          "maxItems": 20
+        },
+        "forms": {
+          "description": "Forms from contributes.form that the step shows. Each saves through the form endpoint.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "minItems": 1,
+          "maxItems": 5
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "fields"
+          ]
+        },
+        {
+          "required": [
+            "forms"
+          ]
+        }
       ],
       "additionalProperties": false
     },

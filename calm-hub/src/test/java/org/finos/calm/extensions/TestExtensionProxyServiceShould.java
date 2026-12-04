@@ -824,7 +824,7 @@ class TestExtensionProxyServiceShould {
     void call_a_dedicated_route_only_from_its_own_endpoint() throws IOException {
         ExtensionManifest manifest = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
                 MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null,
-                List.of(new ExtensionManifest.RouteContribution("services", "Services", "search")), null, null, null, null));
+                List.of(new ExtensionManifest.RouteContribution("services", "Services", "search")), null, null, null, null, null));
         when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
                 Optional.of(backend.url("/base")), limits(1024, 1024, Duration.ofSeconds(5)))));
 
@@ -873,7 +873,7 @@ class TestExtensionProxyServiceShould {
             new Route("screen", "GET", "/screen", "authenticated", false),
             new Route("ask", "POST", "/chat", "authenticated", true)),
             null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
-            List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask")), null, null, null));
+            List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask")), null, null, null, null));
     private static final String QUESTION = """
             {"conversationId":"c1","messageId":"m1","messages":[{"role":"user","content":"Which services?"}],"extra":1}""";
 

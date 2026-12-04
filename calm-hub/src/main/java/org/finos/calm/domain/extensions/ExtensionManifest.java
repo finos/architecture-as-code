@@ -83,12 +83,23 @@ public record ExtensionManifest(
         if (contributes.chat() != null) {
             contributes.chat().forEach(chat -> ids.add(chat.route()));
         }
+        if (contributes.wizard() != null) {
+            contributes.wizard().forEach(wizard -> {
+                ids.add(wizard.state());
+                ids.add(wizard.route());
+            });
+        }
         return ids;
     }
 
     public Optional<Form> form(String formId) {
         return contributes.form() == null ? Optional.empty()
                 : contributes.form().stream().filter(f -> f.id().equals(formId)).findFirst();
+    }
+
+    public Optional<Wizard> wizard(String wizardId) {
+        return contributes.wizard() == null ? Optional.empty()
+                : contributes.wizard().stream().filter(w -> w.id().equals(wizardId)).findFirst();
     }
 
     /** A copy with only the routes that {@code keep} accepts, and the commands and contributions that use them. */
@@ -167,7 +178,7 @@ public record ExtensionManifest(
     @RegisterForReflection
     // Yasson matches the order against Java names, not JSON names.
     @JsonbPropertyOrder({"screen", "designerTab", "landingCard", "detailPanel", "action", "searchProvider", "chat",
-            "decoratorViews", "diagramLens", "form"})
+            "decoratorViews", "diagramLens", "form", "wizard"})
     public record Contributions(
             List<RouteContribution> screen,
             @JsonProperty("designer-tab") @JsonbProperty("designer-tab") List<RouteContribution> designerTab,
@@ -178,11 +189,12 @@ public record ExtensionManifest(
             List<RouteContribution> chat,
             @JsonProperty("decorator-views") @JsonbProperty("decorator-views") List<DecoratorView> decoratorViews,
             @JsonProperty("diagram-lens") @JsonbProperty("diagram-lens") List<DiagramLens> diagramLens,
-            List<Form> form
+            List<Form> form,
+            List<Wizard> wizard
     ) {
 
         public static final Contributions NONE = new Contributions(null, null, null, null, null, null, null, null, null,
-                null);
+                null, null);
 
         /** The route-based extension points by their manifest name. Absent points are left out. */
         public Map<String, List<RouteContribution>> byRoutePoint() {
@@ -200,7 +212,7 @@ public record ExtensionManifest(
         /** A copy with these lenses in place of the declared ones. */
         public Contributions withDiagramLens(List<DiagramLens> lenses) {
             return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chat,
-                    decoratorViews, lenses, form);
+                    decoratorViews, lenses, form, wizard);
         }
 
         Contributions withRoutes(Predicate<String> routeKept) {
@@ -208,7 +220,9 @@ public record ExtensionManifest(
                     keep(detailPanel, routeKept), keep(action, routeKept), keep(searchProvider, routeKept),
                     keep(chat, routeKept), decoratorViews,
                     diagramLens == null ? null : diagramLens.stream().filter(l -> routeKept.test(l.route())).toList(),
-                    form == null ? null : form.stream().filter(f -> routeKept.test(f.route())).toList());
+                    form == null ? null : form.stream().filter(f -> routeKept.test(f.route())).toList(),
+                    wizard == null ? null
+                            : wizard.stream().filter(w -> routeKept.test(w.state()) && routeKept.test(w.route())).toList());
         }
 
         private static List<RouteContribution> keep(List<RouteContribution> entries, Predicate<String> routeKept) {
@@ -244,6 +258,37 @@ public record ExtensionManifest(
         public Form {
             target = target == null ? TARGET_NONE : target;
             fields = fields == null ? List.of() : List.copyOf(fields);
+        }
+    }
+
+    /**
+     * A guided flow of {@code steps}. {@code state}, a {@code GET} {@code readOnly} route, gives the progress and the
+     * saved values; {@code route}, a POST, PUT or PATCH route, saves the fields of one step. Only the wizard endpoints
+     * call them. {@code target} is as for a {@link Form}.
+     */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"id", "title", "description", "target", "state", "route", "steps"})
+    public record Wizard(String id, String title, String description, String target, String state, String route,
+                         List<WizardStep> steps) {
+
+        public Wizard {
+            target = target == null ? Form.TARGET_NONE : target;
+            steps = steps == null ? List.of() : List.copyOf(steps);
+        }
+
+        public Optional<WizardStep> step(String stepId) {
+            return steps.stream().filter(s -> s.id().equals(stepId)).findFirst();
+        }
+    }
+
+    /** One step of a wizard: exactly one of {@code fields}, which the wizard route saves, or {@code forms}, by form id. */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"id", "title", "description", "fields", "forms"})
+    public record WizardStep(String id, String title, String description, List<FormField> fields, List<String> forms) {
+
+        public WizardStep {
+            fields = fields == null ? null : List.copyOf(fields);
+            forms = forms == null ? null : List.copyOf(forms);
         }
     }
 

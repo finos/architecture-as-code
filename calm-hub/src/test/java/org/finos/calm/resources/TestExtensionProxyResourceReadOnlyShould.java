@@ -159,4 +159,19 @@ class TestExtensionProxyResourceReadOnlyShould {
 
         assertThat(backend.received(), nullValue());
     }
+
+    @Test
+    @TestSecurity(user = "alice")
+    void refuse_a_wizard_step_in_the_proxy_not_in_the_read_only_filter() {
+        String wizard = "/api/calm/extensions/proxy-test/wizards/onboard/";
+        given().contentType("application/json")
+                .body("{\"submission\":\"3f1beb2b-bded-4fda-96cc-1af7192f24b6\",\"context\":{\"namespace\":\"finos\","
+                        + "\"resourceType\":\"architectures\",\"resourceId\":\"1\",\"version\":\"1.0.0\"},\"input\":{\"team\":\"x\"}}")
+                .when().post(wizard + "steps/owner")
+                .then().statusCode(405)
+                .header("Calm-Extension-Dispatch", "not-sent")
+                .body("error", equalTo("This CALM Hub instance is read-only"));
+
+        assertThat(backend.received(), nullValue());
+    }
 }
