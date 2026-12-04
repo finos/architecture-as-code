@@ -614,6 +614,22 @@ describe('ExtensionSlot sections', () => {
         expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
     });
 
+    it('keeps the first open state of a section that the user did not change when a new reply changes open', async () => {
+        const opened = blocks.map((block) => (block.type === 'section' ? { ...block, open: true } : block));
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValueOnce({ hubApi: 0, blocks }).mockResolvedValue({ hubApi: 0, blocks: opened });
+        const refresh = new ExtensionRefresh();
+        render(
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} />
+            </ExtensionRefreshContext.Provider>
+        );
+        expect(await screen.findByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
+
+        await act(async () => refresh.refresh(extension.id));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('lets a stat tile filter a table in a section', async () => {
         vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks });
         render(<ExtensionSlot extension={extension} contribution={contribution} />);
@@ -659,5 +675,24 @@ describe('ExtensionSlot sections', () => {
         view.unmount();
         render(<ExtensionSlot extension={extension} contribution={contribution} headingLevel={1} point="screen" />);
         expect(await screen.findByRole('heading', { level: 1, name: 'Review r-42' })).toBeInTheDocument();
+    });
+
+    it('names a screen by its contribution title again when a refresh fails', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call')
+            .mockResolvedValueOnce({ hubApi: 0, heading: 'Review r-42', blocks: [] })
+            .mockRejectedValue(new Error('down'));
+        const refresh = new ExtensionRefresh();
+        const onHeading = vi.fn();
+        render(
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} headingLevel={1} point="screen" onHeading={onHeading} />
+            </ExtensionRefreshContext.Provider>
+        );
+        expect(await screen.findByRole('heading', { level: 1, name: 'Review r-42' })).toBeInTheDocument();
+
+        await act(async () => refresh.refresh(extension.id));
+
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Summary'));
+        expect(onHeading).toHaveBeenLastCalledWith(undefined);
     });
 });

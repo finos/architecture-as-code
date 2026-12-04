@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ScreenBlock, SectionBlockValue } from '../../model/extensions.js';
 
 /** Sections nest at most 2 levels. A section deeper than this does not show. */
@@ -52,9 +52,14 @@ export interface SectionStateStore {
 export function useSectionState(): SectionStateStore {
     // A Map, not an object: a section id such as `constructor` must not find an Object property.
     const [open, setOpenState] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+    // The first `open` of each section id: a later reply does not change the state of a section that the user left as it was.
+    const first = useRef(new Map<string, boolean>());
     return useMemo(
         () => ({
-            isOpen: (sectionId, initial) => open.get(sectionId) ?? initial,
+            isOpen: (sectionId, initial) => {
+                if (!first.current.has(sectionId)) first.current.set(sectionId, initial);
+                return open.get(sectionId) ?? first.current.get(sectionId)!;
+            },
             setOpen: (sectionId, value) => setOpenState((current) => new Map(current).set(sectionId, value)),
         }),
         [open]

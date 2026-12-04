@@ -77,8 +77,9 @@ function SlotContent({ extension, contribution, context = {}, query, action, hea
     // The open state of the sections stays when the slot loads its reply again.
     const sections = useSectionState();
     const contents = useMemo(() => (result?.contents === true ? replyContents(result.blocks) : []), [result]);
-    // Only a screen takes its heading from the reply. While the reply loads or fails, the contribution title names it.
-    const heading = point === 'screen' ? replyHeading(result) : undefined;
+    // Only a screen takes its heading from the reply. While the first reply loads, or after a failed load, the
+    // contribution title names it. A refresh of the same view keeps the heading, so it does not flash after a write.
+    const heading = point === 'screen' && !failed && !retrying ? replyHeading(result) : undefined;
     useEffect(() => {
         onHeading?.(heading);
         return () => onHeading?.(undefined);
