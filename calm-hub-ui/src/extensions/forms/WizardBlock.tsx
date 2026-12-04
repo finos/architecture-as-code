@@ -12,6 +12,7 @@ import { useExtensionRevision } from '../extensionRefresh.js';
 import { Heading, HeadingLevel } from '../Heading.js';
 import { RetryAlert } from '../RetryAlert.js';
 import { ScreenLink } from '../ScreenLink.js';
+import { useSlotActive } from '../slotActivity.js';
 import { useRefreshingRequest } from '../useRefreshingRequest.js';
 import { FormBlock, FormSlot, FormView } from './FormBlock.js';
 import { useFormDrafts } from './formDrafts.js';
@@ -35,7 +36,16 @@ export function WizardBlock({ wizardId, slot, headingLevel }: WizardBlockProps) 
             </div>
         );
     }
-    return <WizardView wizard={wizard} route={route} slot={slot} headingLevel={headingLevel} />;
+    // Another wizard in the same place starts afresh, so it never shows the state or the steps of the one before.
+    return (
+        <WizardView
+            key={JSON.stringify([slot.extension.id, wizard.id])}
+            wizard={wizard}
+            route={route}
+            slot={slot}
+            headingLevel={headingLevel}
+        />
+    );
 }
 
 const NEEDS_TARGET = {
@@ -75,14 +85,16 @@ function WizardView({
     const drafts = useFormDrafts();
     const revision = useExtensionRevision(extension.id);
     const baseId = useId();
+    // A hidden wizard sends no request. It loads when it shows again, if its target or revision changed.
+    const active = useSlotActive();
     // A readOnly save route does not raise the revision of the extension, so the wizard loads its state itself.
     const [reloads, setReloads] = useState(0);
     const target = formTarget(stepForm(wizard, wizard.steps[0]), context);
     const view = JSON.stringify(target ?? null);
     const load = useMemo(() => {
         const sendTo = JSON.parse(view);
-        return sendTo ? (signal: AbortSignal) => service.fetchWizardState(extension.id, wizard.id, sendTo, signal) : undefined;
-    }, [service, extension.id, wizard.id, view]);
+        return sendTo && active ? (signal: AbortSignal) => service.fetchWizardState(extension.id, wizard.id, sendTo, signal) : undefined;
+    }, [service, extension.id, wizard.id, view, active]);
     const { value: state, loading, failed, retrying, retry } = useRefreshingRequest(view, revision + reloads, load);
     // The step that the user opened, for the target that it was opened for.
     const [chosen, setChosen] = useState<{ view: string; step?: string }>();
@@ -99,21 +111,31 @@ function WizardView({
     const advancing = advance?.view === view ? advance : undefined;
     const arrived = !!advancing && !loading && state !== advancing.before;
     // After a save: the saved step until the new state comes, then the next step that is not done, else the first one.
+    // A step with forms stays open until the state marks it done, so the user can still fill its other forms.
     const ready = (step: ExtensionWizardStep) => status(step) !== 'done' && status(step) !== 'blocked';
     const fromIndex = wizard.steps.findIndex((step) => step.id === advancing?.from);
+    const from = wizard.steps[fromIndex];
     const open = !advancing
         ? chosenStep
-        : !arrived
-          ? wizard.steps[fromIndex]
+        : !arrived || (from?.forms && ready(from))
+          ? from
           : (wizard.steps.slice(fromIndex + 1).find(ready) ?? wizard.steps.find(ready) ?? fallback);
 
-    const onSaved = (step: ExtensionWizardStep) => (draftKey: string) => {
+    /**
+     * After a 2xx from a step or from one of its forms. Only the draft that was saved goes, so the other forms of the
+     * step keep their input. A write raises the revision, which loads the state again; a readOnly route does not.
+     */
+    const onSaved = (step: ExtensionWizardStep, readOnly: boolean) => (draftKey: string) => {
         const draft = drafts.get(draftKey);
         setSaved({ title: step.title, message: draft?.message, next: draft?.next });
         // The step shows the saved values from the new state, not a success notice in the form.
         drafts.discard(draftKey);
         setAdvance({ view, from: step.id, before: state });
-        if (route.readOnly) setReloads((count) => count + 1);
+        if (readOnly) setReloads((count) => count + 1);
+    };
+    const formReadOnly = (formId: string) => {
+        const form = extension.contributes.form?.find((entry) => entry.id === formId);
+        return !!extension.routes.find((entry) => entry.id === form?.route)?.readOnly;
     };
 
     const wizardLevel = Math.min(headingLevel + 1, 6) as HeadingLevel;
@@ -141,7 +163,14 @@ function WizardView({
                         {step.description && <p className="text-sm text-base-content/70">{step.description}</p>}
                     </div>
                     {step.forms.map((formId) => (
-                        <FormBlock key={formId} formId={formId} fixedTarget slot={slot} headingLevel={stepLevel} />
+                        <FormBlock
+                            key={formId}
+                            formId={formId}
+                            fixedTarget
+                            slot={slot}
+                            headingLevel={stepLevel}
+                            onSaved={onSaved(step, formReadOnly(formId))}
+                        />
                     ))}
                 </div>
             );
@@ -155,7 +184,8 @@ function WizardView({
                 fixedTarget
                 slot={slot}
                 headingLevel={wizardLevel}
-                wizardStep={{ id: step.id, onSaved: onSaved(step) }}
+                wizardStep={step.id}
+                onSaved={onSaved(step, route.readOnly)}
             />
         );
     };

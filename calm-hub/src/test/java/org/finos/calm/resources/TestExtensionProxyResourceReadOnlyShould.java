@@ -1,18 +1,22 @@
 package org.finos.calm.resources;
 
+import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.quarkus.test.security.TestSecurity;
 import org.eclipse.microprofile.config.ConfigProvider;
+import org.finos.calm.domain.UserAccess;
 import org.finos.calm.extensions.ExtensionTestKeys;
 import org.finos.calm.extensions.FixtureBackend;
+import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
@@ -20,6 +24,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.when;
 
 @QuarkusTest
 @TestProfile(TestExtensionProxyResourceReadOnlyShould.ReadOnlyProxyProfile.class)
@@ -27,6 +32,9 @@ class TestExtensionProxyResourceReadOnlyShould {
 
     private static final String BASE = "/api/calm/extensions/proxy-test/api";
     private static FixtureBackend backend;
+
+    @InjectMock
+    UserAccessStore mockUserAccessStore;
 
     public static class ReadOnlyProxyProfile implements QuarkusTestProfile {
         private static final ExtensionTestKeys.KeyFiles KEYS = ExtensionTestKeys.rsaInTempDir();
@@ -158,6 +166,23 @@ class TestExtensionProxyResourceReadOnlyShould {
                 .then().statusCode(405);
 
         assertThat(backend.received(), nullValue());
+    }
+
+    @Test
+    @TestSecurity(user = "alice")
+    void read_a_wizard_state_on_a_read_only_hub() {
+        when(mockUserAccessStore.getGrantsForUser("alice"))
+                .thenReturn(List.of(new UserAccess("alice", UserAccess.Permission.read, "finos")));
+        backend.reply(FixtureBackend.Reply.json(200, "{\"steps\":{\"owner\":{\"status\":\"done\"}}}"));
+
+        given().queryParam("namespace", "finos").queryParam("resourceType", "architectures").queryParam("resourceId", "1")
+                .queryParam("version", "1.0.0")
+                .when().get("/api/calm/extensions/proxy-test/wizards/onboard/state")
+                .then().statusCode(200)
+                .header("Calm-Extension-Dispatch", "sent")
+                .body("steps.owner.status", equalTo("done"));
+
+        assertThat(backend.received().method(), is("GET"));
     }
 
     @Test
