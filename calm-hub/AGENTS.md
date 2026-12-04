@@ -519,12 +519,16 @@ from; it fails if there is none.
 - `mcp/tools/ExtensionTools` registers the command tools after `ExtensionRegistry` loads (observer priority).
   `ToolManager` lists them after the `@Tool` methods, in registration order, so it registers them sorted.
   The MCP server does not check arguments against `inputSchema`, so the handler does
-- `ReadOnlyRequestFilter` exempts only the proxy and form paths, `^/api/calm/extensions/[^/]+/(api|forms)(/|$)`, and the chat endpoint, `^/api/calm/extensions/[^/]+/chat/<entry id>$`, in normal form. The proxy then allows a non-GET method only on a `readOnly` route
+- `ReadOnlyRequestFilter` exempts only the proxy and form paths, `^/api/calm/extensions/[^/]+/(api|forms)(/|$)`, the chat endpoint, `^/api/calm/extensions/[^/]+/chat/<entry id>$`, and the wizard step endpoint, `^/api/calm/extensions/[^/]+/wizards/<wizard>/steps/<step>$`, in normal form. The proxy then allows a non-GET method only on a `readOnly` route
 - A form route (`contributes.form`) is a dedicated route: `ExtensionManifest.dedicatedRoutes()`. Only
   `ExtensionFormService` calls it, through `ExtensionProxyService.callDedicated`, after it checks the target and the
   input. `authorise(..., dedicatedRoute)` refuses it on the generic proxy and MCP with a 404, and
   `checkDedicatedRoutes` in the loader refuses a command or another contribution that names it. A new endpoint
   of this kind adds its routes to `dedicatedRoutes()` and calls the proxy with its route id
+- A wizard (`contributes.wizard`) has two dedicated routes: `state` (`GET` `readOnly`) and `route` (the save). `ExtensionWizards`
+  holds its loader rules and checks the state reply. A step with `fields` is checked as a form (`ExtensionWizards.stepForm`),
+  so `ExtensionFormService.saveStep` shares the form path. `ExtensionWizardResource` uses `ExtensionFormResource.dispatch`,
+  so its replies have the same `Calm-Extension-Dispatch` header
 - A form `choice` with `optionsFrom` names a `GET` `readOnly` route that the UI calls through the generic proxy, so it
   is not a dedicated route. Hub does not hold its options and checks the value as one line of text. `ExtensionFormService`
   checks the `next` link of a `2xx` JSON reply with `ExtensionDestinations.link` and the caller's read access, as

@@ -16,7 +16,9 @@
     { "id": "domain-services", "method": "GET", "path": "/domains/{domain}/services", "scope": "domain_read" },
     { "id": "request-review", "method": "POST", "path": "/namespaces/{namespace}/reviews", "scope": "write" },
     { "id": "preview", "method": "POST", "path": "/preview", "scope": "authenticated", "readOnly": true },
-    { "id": "ask", "method": "POST", "path": "/chat", "scope": "authenticated", "readOnly": true }
+    { "id": "ask", "method": "POST", "path": "/chat", "scope": "authenticated", "readOnly": true },
+    { "id": "onboarding-state", "method": "GET", "path": "/onboarding/{namespace}", "scope": "read", "readOnly": true },
+    { "id": "onboarding-save", "method": "PUT", "path": "/onboarding/{namespace}", "scope": "write" }
   ],
   "contributes": {
     "form": [
@@ -30,6 +32,15 @@
       }
     ],
     "chat": [{ "id": "assistant", "title": "Ask Atlas", "route": "ask", "opening": "I can explain this architecture.",
-      "suggestions": ["What does it do?"] }]
+      "suggestions": ["What does it do?"] }],
+    "wizard": [
+      {
+        "id": "onboard", "title": "Onboard", "target": "resource", "state": "onboarding-state", "route": "onboarding-save",
+        "steps": [
+          { "id": "owner", "title": "Owner", "fields": [{ "id": "team", "type": "text", "label": "Team", "required": true }] },
+          { "id": "review", "title": "Review", "forms": ["request-review"] }
+        ]
+      }
+    ]
   }
 }

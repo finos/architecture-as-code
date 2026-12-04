@@ -161,7 +161,8 @@ public class TestReadOnlyRequestFilterShould {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/calm/extensions/team-services/api/search", "api/calm/extensions/team-services/api/x/y",
-            "/api/calm/extensions/team-services/api", "/api/calm/extensions/team-services/chat/assistant"})
+            "/api/calm/extensions/team-services/api", "/api/calm/extensions/team-services/chat/assistant",
+            "/api/calm/extensions/team-services/wizards/onboard/steps/owner"})
     void leave_the_extension_proxy_to_enforce_read_only_mode(String path) {
         filter.readOnly = true;
         when(requestContext.getMethod()).thenReturn("POST");
@@ -188,7 +189,11 @@ public class TestReadOnlyRequestFilterShould {
             "/api/calm/extensions/x/chat/.",
             "/api/calm/extensions/x/chat/a/b",
             "/api/calm/extensions/x/chat/../../namespaces",
-            "/api/calm/extensions/x/chatx/a"
+            "/api/calm/extensions/x/chatx/a",
+            "/api/calm/extensions/x/wizards/onboard",
+            "/api/calm/extensions/x/wizards/onboard/steps",
+            "/api/calm/extensions/x/wizards/onboard/steps/a/b",
+            "/api/calm/extensions/x/wizards/onboard/steps/../../../../namespaces"
     })
     void reject_a_write_that_only_looks_like_the_extension_proxy(String path) {
         filter.readOnly = true;

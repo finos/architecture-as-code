@@ -426,6 +426,12 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   (`patternTransformer.ts`), so it finds them where the diagram does: at the root, else in the first `allOf` branch
   that declares them. Call `useExtensionRefresh().refresh(id)` only after a 2xx. `formRules.ts` copies the messages of
   `ExtensionForms` in calm-hub, and `formRules.test.ts` reads the shared cases.
+- Wizards: a `wizard` block draws `WizardBlock` (`extensions/forms/`) from `contributes.wizard`, where a form block shows.
+  It reads the progress with `fetchWizardState()` (`useRefreshingRequest`, so a refresh reloads it) and always sends to
+  the slot context, with no picker. A step with `fields` is a `FormView` with `wizardStep`: its draft key is
+  `wizard:<wizard>:<step>` in `FormDrafts`, and it saves with `saveWizardStep()`, so drafts, Send again and the unknown
+  outcome work as for a form. After a 2xx the wizard drops the step draft and opens the next step that is not done once a
+  newer state has come. Do not move this into an effect: lint refuses `setState` in an effect.
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
   that, also while the inspector is closed, so slot state stays. `SlotActiveContext` is false for a hidden slot:
   `ExtensionSlot` and its `SourceTable`s then pass no `load` to `useRefreshingRequest`, so they send no request, and
