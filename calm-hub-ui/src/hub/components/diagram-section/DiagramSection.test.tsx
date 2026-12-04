@@ -94,18 +94,22 @@ vi.mock('../../../visualizer/components/drawer/Drawer.js', () => ({
 }));
 
 vi.mock('../../../extensions/lens/DiagramLensView.js', () => ({
-    DiagramLensView: ({ context, params, decorators, onParamsChange, onSelectElement }: {
+    DiagramLensView: ({ context, params, decorators, onParamsChange, onSelectElement, onOpenDecoratorView }: {
         context: { selectedElement?: string; version?: string };
         params: Record<string, string | undefined>;
         decorators?: { uniqueId: string }[];
         onParamsChange: (params: Record<string, string>, select?: string) => void;
         onSelectElement: (uniqueId: string) => void;
+        onOpenDecoratorView?: (view: { id: string; label: string; match: { type?: string } }) => void;
     }) => (
         <div data-testid="c4-lens" data-selected={context.selectedElement ?? ''} data-params={JSON.stringify(params)}
             data-decorators={decorators?.map((decorator) => decorator.uniqueId).join(' ') ?? ''}>
             <button onClick={() => onParamsChange({ level: 'container', scope: 'shop' })}>open-container</button>
             <button onClick={() => onParamsChange({ level: 'container', scope: 'shop' }, 'shop')}>open-shop</button>
             <button onClick={() => onSelectElement('api')}>select-api</button>
+            <button onClick={() => onOpenDecoratorView?.({ id: 'deployment', label: 'Deployments', match: { type: 'deployment' } })}>
+                lens-open-view
+            </button>
         </div>
     ),
 }));
@@ -555,6 +559,23 @@ describe('DiagramSection', () => {
             } finally {
                 vi.useRealTimers();
             }
+        });
+
+        it('passes a view chosen in the legend of an extension lens to Hub', async () => {
+            const onSelectDecoratorView = vi.fn();
+            const user = userEvent.setup();
+            render(
+                <ExtensionsStatusContext.Provider value="loaded">
+                    <ExtensionsContext.Provider value={[C4_EXTENSION]}>
+                        <MemoryRouter initialEntries={['/?lens=c4']}>
+                            <DiagramSection data={architectureData} onSelectDecoratorView={onSelectDecoratorView} />
+                        </MemoryRouter>
+                    </ExtensionsContext.Provider>
+                </ExtensionsStatusContext.Provider>
+            );
+
+            await user.click(await screen.findByText('lens-open-view'));
+            expect(onSelectDecoratorView).toHaveBeenCalledWith(expect.objectContaining({ id: 'deployment' }));
         });
 
         it('polls the decorators while an extension lens shows, and gives the lens the list', async () => {

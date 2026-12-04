@@ -1819,6 +1819,21 @@ describe('Hub', () => {
             expect(legendButton).toHaveFocus();
         });
 
+        it('clears a view chosen in the legend when a file is dropped, and does not bring it back when the file goes', () => {
+            renderAt('/');
+            loadArchitectureWithNodes();
+            fireEvent.click(screen.getByTestId('report-decorators'));
+            fireEvent.click(screen.getByTestId('select-observability-view'));
+            expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('drop-file'));
+            expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('lose-dropped-file'));
+            expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument();
+            expect(screen.queryByRole('heading', { name: 'Observability' })).not.toBeInTheDocument();
+        });
+
         it('lists the decorators of a view chosen in the legend in the mobile inspector, and keeps them polled', () => {
             const restore = mockMobileViewport(true);
             try {

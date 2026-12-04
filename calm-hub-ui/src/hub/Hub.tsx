@@ -140,7 +140,7 @@ export default function Hub({ storage }: HubProps) {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     const [isMobileNavOpen, setIsMobileNavOpen] = useState(true);
     const [selectedItem, setSelectedItem] = useState<SelectedItem>(null);
-    // A decorator view chosen in the overlay legend, with the resource it was chosen on. It clears as `selectedItem` does.
+    // A decorator view chosen in the overlay legend, with the resource it was chosen on. It clears as `selectedItem` does, and when a dropped file shows or goes.
     const [viewSelection, setViewSelection] = useState<{ view: DecoratorView; data: Data } | null>(null);
     // Counts the selections that the user makes, so a click on the item that is already selected opens the inspector.
     const [selections, setSelections] = useState(0);
@@ -150,6 +150,7 @@ export default function Hub({ storage }: HubProps) {
     const showsDroppedFileRef = useRef(false);
     const handleDroppedFileChange = useCallback((dropped: boolean) => {
         if (showsDroppedFileRef.current && !dropped) setSelectedItem(null);
+        if (showsDroppedFileRef.current !== dropped) setViewSelection(null);
         showsDroppedFileRef.current = dropped;
         setShowsDroppedFile(dropped);
     }, []);
