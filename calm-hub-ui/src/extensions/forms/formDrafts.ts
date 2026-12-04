@@ -25,6 +25,10 @@ export interface FormDraft {
     message?: string;
     /** The target of the last result, so its notice names it after the target changes. */
     sentTo?: ExtensionContext;
+    /** The labels of the values that the user chose from a route's options, by field id. */
+    labels?: Record<string, string>;
+    /** The link that a success reply named as the next page. The form checks it before it shows it. */
+    next?: unknown;
 }
 
 export const EMPTY_DRAFT: FormDraft = { values: {}, dirty: false, phase: 'editing', fieldErrors: {} };
@@ -69,14 +73,15 @@ export class FormDrafts {
     }
 
     /** Sets a value. The first edit pins `target`, so a later change of selection does not retarget the form. */
-    edit(key: string, fieldId: string, value: FieldValue, target: ExtensionContext | undefined): void {
+    edit(key: string, fieldId: string, value: FieldValue, target: ExtensionContext | undefined, label?: string): void {
         this.update(key, (draft) => ({
             ...draft,
             values: { ...draft.values, [fieldId]: value },
+            labels: label === undefined ? draft.labels : { ...draft.labels, [fieldId]: label },
             dirty: true,
             target: draft.target ?? target,
             fieldErrors: without(draft.fieldErrors, fieldId),
-            ...(draft.phase === 'success' ? { phase: 'editing' as const, message: undefined } : {}),
+            ...(draft.phase === 'success' ? { phase: 'editing' as const, message: undefined, next: undefined } : {}),
         }));
     }
 
@@ -112,6 +117,7 @@ export class FormDrafts {
                 ...EMPTY_DRAFT,
                 phase: 'success',
                 message: outcome.message,
+                next: outcome.next,
                 sentTo: target,
                 target: keepTarget ? target : undefined,
             });

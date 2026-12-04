@@ -39,7 +39,13 @@ export function BlockRenderer({ block, headingLevel = 2, formSlot }: BlockRender
             return <LinksBlock items={block.items} />;
         case 'form':
             return formSlot ? (
-                <FormBlock formId={block.form} slot={formSlot} headingLevel={headingLevel} />
+                <FormBlock
+                    formId={block.form}
+                    values={block.values}
+                    fixedTarget={block.fixedTarget}
+                    slot={formSlot}
+                    headingLevel={headingLevel}
+                />
             ) : (
                 <p className="text-sm text-base-content/50 italic">This place cannot show a form.</p>
             );

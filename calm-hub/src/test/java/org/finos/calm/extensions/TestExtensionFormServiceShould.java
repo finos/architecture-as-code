@@ -73,7 +73,7 @@ class TestExtensionFormServiceShould {
         ExtensionIdentitySigner signer = new ExtensionIdentitySigner(config.getConfigMapping(ExtensionsConfig.class), config, registry);
         signer.load();
         proxy = new ExtensionProxyService(registry, signer, permissions, auditService, "oidc");
-        forms = new ExtensionFormService(registry, proxy);
+        forms = new ExtensionFormService(registry, proxy, permissions);
         when(permissions.canWrite(any(), any())).thenReturn(true);
         register(Duration.ofSeconds(5), 32);
     }
@@ -129,6 +129,22 @@ class TestExtensionFormServiceShould {
         assertThat(entry.getRoute(), is("request-review"));
         assertThat(entry.getNamespace(), is("finos"));
         assertThat(entry.getJti() != null, is(true));
+    }
+
+    @Test
+    void pass_on_a_next_link_only_when_it_is_valid_and_the_caller_can_read_its_namespace() throws IOException {
+        when(permissions.canRead(any(), any())).thenAnswer(call -> "finos".equals(call.getArgument(1)));
+        String readable = "{\"label\":\"Open the review\",\"hub\":{\"namespace\":\"finos\",\"type\":\"architectures\",\"id\":\"7\",\"version\":\"1.0.0\"}}";
+        String hidden = readable.replace("\"finos\"", "\"secret\"");
+        String notValid = "{\"label\":\"Open\",\"href\":\"javascript:alert(1)\"}";
+
+        backend.reply(FixtureBackend.Reply.json(201, "{\"message\":\"Saved\",\"next\":" + readable + "}"));
+        assertThat(JSON.readTree(submit(body(CONTEXT, INPUT)).body()),
+                equalTo(JSON.readTree("{\"message\":\"Saved\",\"next\":" + readable + "}")));
+        for (String next : new String[]{hidden, notValid}) {
+            backend.reply(FixtureBackend.Reply.json(201, "{\"message\":\"Saved\",\"next\":" + next + "}"));
+            assertThat(next, JSON.readTree(submit(body(CONTEXT, INPUT)).body()), equalTo(JSON.readTree("{\"message\":\"Saved\"}")));
+        }
     }
 
     @Test

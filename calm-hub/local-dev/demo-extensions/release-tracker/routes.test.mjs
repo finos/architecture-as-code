@@ -153,3 +153,25 @@ test('a review of an unknown node is refused, and of a known node opens a review
     assert.match(opened.body.message, /opened for database, due in 3 days/);
     assert.equal(form('GET', new URL('/forms/reviews', 'http://localhost'), {}), null);
 });
+
+test('the owner form opens with the saved owner, finds teams by text, and links on after a save', () => {
+    const owner = get('/element?selectedElement=database').blocks.find((b) => b.form === 'set-owner');
+    assert.deepEqual(owner.values, { team: { value: 'data-team', label: 'Data' } });
+    assert.deepEqual(get('/teams?q=pay').options, [{ value: 'payments-team', label: 'Payments', description: 'payments-team' }]);
+
+    const element = { ...RESOURCE, selectedElement: 'database' };
+    assert.equal(submit('/forms/owners', { submission: 'c', context: element, input: { team: 'nobody' } }).status, 422);
+    const saved = submit('/forms/owners', { submission: 'd', context: element, input: { team: 'payments-team', note: 'Moved in Q4' } });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.next.screen.context.element, 'database');
+    assert.deepEqual(get('/element?selectedElement=database').blocks.find((b) => b.form === 'set-owner').values,
+        { team: { value: 'payments-team', label: 'Payments' }, note: 'Moved in Q4' });
+});
+
+test('a screen for one architecture fixes the release form to it, and the tab offers a form with no fields', () => {
+    assert.equal(get('/screen').blocks.find((b) => b.form === 'log-release').fixedTarget, undefined);
+    assert.equal(get('/screen?namespace=demo&resourceType=architectures&resourceId=1&version=1.0.0').blocks
+        .find((b) => b.form === 'log-release').fixedTarget, true);
+    assert.ok(get('/tab/architectures/1?namespace=demo').blocks.some((b) => b.form === 'approve-release'));
+    assert.equal(submit('/forms/approvals', { submission: 'e', context: RESOURCE, input: {} }).status, 201);
+});

@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import org.finos.calm.domain.extensions.ExtensionManifest;
 import org.finos.calm.domain.extensions.ExtensionManifest.Form;
 import org.finos.calm.resources.ResourceValidationConstants;
+import org.finos.calm.security.CalmHubPermissionChecker;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +19,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -45,11 +47,13 @@ public class ExtensionFormService {
 
     private final ExtensionRegistry registry;
     private final ExtensionProxyService proxy;
+    private final CalmHubPermissionChecker permissions;
 
     @Inject
-    public ExtensionFormService(ExtensionRegistry registry, ExtensionProxyService proxy) {
+    public ExtensionFormService(ExtensionRegistry registry, ExtensionProxyService proxy, CalmHubPermissionChecker permissions) {
         this.registry = registry;
         this.proxy = proxy;
+        this.permissions = permissions;
     }
 
     /** Throws {@link ExtensionProxyException} when Hub refuses the submission or the backend fails. */
@@ -78,7 +82,38 @@ public class ExtensionFormService {
         ExtensionProxyRequest request = new ExtensionProxyRequest(extensionId, route.method(), path, null,
                 "application/json", "application/json", acceptLanguage, null, null, sourceIp, null);
         // The proxy builds the body after its scope check, so a caller with no scope learns nothing from the input check.
-        return proxy.callDedicated(identity, request, route.id(), () -> body(form, submissionId, target, submission.get("input")));
+        ExtensionProxyResponse reply = proxy.callDedicated(identity, request, route.id(),
+                () -> body(form, submissionId, target, submission.get("input")));
+        return withCheckedNext(identity, reply);
+    }
+
+    /**
+     * A {@code 2xx} JSON reply can name the next page in {@code next}, a link. Hub drops a link that is not valid, or
+     * that names a namespace that the caller cannot read, as it does for a search result.
+     */
+    private ExtensionProxyResponse withCheckedNext(SecurityIdentity identity, ExtensionProxyResponse reply) {
+        if (reply.status() < 200 || reply.status() > 299 || !ExtensionProxyService.isJson(reply.headers().get("Content-Type"))) {
+            return reply;
+        }
+        JsonNode body;
+        try {
+            body = MAPPER.readTree(reply.body());
+        } catch (IOException e) {
+            return reply;
+        }
+        if (body == null || !body.isObject() || !body.has("next")) {
+            return reply;
+        }
+        Optional<Set<String>> namespaces = ExtensionDestinations.link(body.get("next"));
+        if (namespaces.isPresent() && namespaces.get().stream().allMatch(ns -> permissions.canRead(identity, ns))) {
+            return reply;
+        }
+        ((ObjectNode) body).remove("next");
+        try {
+            return new ExtensionProxyResponse(reply.status(), reply.headers(), MAPPER.writeValueAsBytes(body));
+        } catch (IOException e) {
+            throw new ExtensionProxyException(502, "The extension sent a reply that CALM Hub cannot read");
+        }
     }
 
     private static byte[] body(Form form, String submissionId, Map<String, String> target, JsonNode input) {
