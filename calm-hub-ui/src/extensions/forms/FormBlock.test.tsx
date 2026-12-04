@@ -10,6 +10,7 @@ import { ExtensionSlot } from '../ExtensionSlot.js';
 import { useExtensionRefresh, useExtensionRevision } from '../extensionRefresh.js';
 import { FormPoint } from './FormBlock.js';
 import { FormDrafts, FormDraftsContext } from './formDrafts.js';
+import { FormFile } from './formRules.js';
 
 const REVIEW: ExtensionForm = {
     id: 'request-review',
@@ -1011,6 +1012,26 @@ describe('FormBlock with a file field', () => {
 
         // The remove makes the read obsolete too.
         expect(listed('Owners')).toEqual([]);
+    });
+
+    it('keeps no file that the user dropped, or that ended its read, while a submission was pending', async () => {
+        await show(<Slot ext={files} />);
+        const csv = (name: string) => new File(['a,b\n'], name, { type: 'text/csv' });
+        await pick(/^Owners/, csv('one.csv'));
+        const slow = slowFile('c,d\n', 'slow.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+        await pick(/^Evidence/, pdf());
+        await send();
+
+        await act(async () => {
+            fireEvent.drop(screen.getAllByTestId('file-drop')[1], { dataTransfer: { files: [csv('ignored.csv')] } });
+        });
+        await slow.release();
+        await reply({ kind: 'failed', sent: true, message: 'Refused' });
+        await pick(/^Owners/, csv('next.csv'));
+        await send();
+
+        expect((submissions[1].input.owners as FormFile[]).map((file) => file.name)).toEqual(['one.csv', 'next.csv']);
     });
 
     it('drops a file that was reading when the user discarded the input', async () => {
