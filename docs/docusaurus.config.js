@@ -84,7 +84,12 @@ const config = {
             {
                 title: 'CALM (Common Architecture Language Model)',
                 description: 'CALM is a JSON-based language for describing software architectures as code, with tools to validate, visualise and document them.',
+                docsDir: [
+                    {path: 'docs', routeBasePath: '/'},
+                    {path: 'src/pages', routeBasePath: '/'},
+                ],
                 generateMarkdownFiles: true,
+                rewriteImageUrls: true,
                 excludeImports: true,
                 removeDuplicateHeadings: true,
                 includeOrder: ['introduction/*', 'core-concepts/*', 'tutorials/*', 'working-with-calm/*', 'calm-cli/*', 'calm-hub/*', 'extensions/*'],
