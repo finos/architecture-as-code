@@ -1,0 +1,269 @@
+package org.finos.calm.extensions;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.finos.calm.domain.extensions.ExtensionManifest;
+import org.finos.calm.domain.extensions.ExtensionManifest.Form;
+import org.finos.calm.domain.extensions.ExtensionManifest.FormField;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * The rules of a {@code file} form field. The UI sends each file in the JSON input as {@code {name, type, size,
+ * content}}, with the content in base64. Hub checks the type from the bytes, never from the name or the browser, and
+ * never stores or logs the content. {@code formRules.ts} in calm-hub-ui has the same rules and messages.
+ */
+public final class ExtensionFormFiles {
+
+    /** The media types that Hub can detect from the bytes, with the name that a message gives each. */
+    static final Map<String, String> TYPES = names();
+    static final int MAX_FILES = 5;
+    static final int MAX_NAME_LENGTH = 255;
+    /** The part of max-request-bytes that Hub keeps for the rest of the body: the target, the other fields and the file names. */
+    static final int RESERVED_BYTES = 16 * 1024;
+    static final String UNREADABLE = "The file cannot be read. Choose it again.";
+    static final String NAME_MESSAGE = "Rename the file to one line of at most " + MAX_NAME_LENGTH + " characters, with no folder.";
+    static final String REQUIRED_MESSAGE = "Choose a file.";
+    private static final Set<String> FILE_KEYS = Set.of("name", "type", "size", "content");
+    private static final Set<String> TEXT_TYPES = Set.of("text/plain", "text/csv");
+    // Text may hold a tab and line breaks only.
+    private static final Pattern TEXT_FORBIDDEN = Pattern.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]");
+    private static final Pattern NAME_FORBIDDEN = Pattern.compile("[\\x00-\\x1f\\x7f/\\\\]");
+
+    private ExtensionFormFiles() {
+    }
+
+    private static Map<String, String> names() {
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("application/pdf", "PDF");
+        names.put("image/png", "PNG");
+        names.put("image/jpeg", "JPEG");
+        names.put("image/gif", "GIF");
+        names.put("image/webp", "WebP");
+        names.put("text/plain", "plain text");
+        names.put("text/csv", "CSV");
+        return names;
+    }
+
+    /** Adds a problem for each rule of a file field that the loader must refuse. */
+    static void checkField(String where, FormField field, List<String> problems) {
+        if (field.accept() == null) {
+            problems.add(where + " is a file, so it needs accept");
+            return;
+        }
+        for (String type : field.accept()) {
+            if (!TYPES.containsKey(type)) {
+                problems.add(where + " accepts '" + type + "', which CALM Hub cannot detect from the bytes. It detects "
+                        + TYPES.keySet());
+            }
+        }
+    }
+
+    /**
+     * Gives each file field of each form a {@code maxBytes} that fits in max-request-bytes, as base64 and with
+     * {@link #RESERVED_BYTES} for the rest of the body. A field with no {@code maxBytes} gets an equal share of the room
+     * that the others leave. Adds a problem for a form whose files cannot fit.
+     */
+    static ExtensionManifest withFileLimits(ExtensionManifest manifest, String setting, int maxRequestBytes,
+                                            List<String> problems) {
+        List<Form> forms = manifest.contributes().form();
+        if (forms == null || forms.stream().noneMatch(ExtensionFormFiles::hasFiles)) {
+            return manifest;
+        }
+        long room = maxRequestBytes - (long) RESERVED_BYTES;
+        List<Form> limited = new ArrayList<>();
+        for (Form form : forms) {
+            long declared = 0;
+            int open = 0;
+            for (FormField field : form.fields()) {
+                if (field.type().equals("file")) {
+                    if (field.maxBytes() == null) {
+                        open += count(field);
+                    } else {
+                        declared += count(field) * base64Length(field.maxBytes());
+                    }
+                }
+            }
+            long share = open == 0 ? 0 : (room - declared) / open / 4 * 3;
+            if (hasFiles(form) && (declared > room || (open > 0 && share < 1))) {
+                problems.add("form '" + form.id() + "' takes more files than " + setting + " (" + maxRequestBytes
+                        + ") can carry. Each file is about a third larger in base64, and CALM Hub keeps " + RESERVED_BYTES
+                        + " bytes for the rest of the body. Lower maxBytes, or raise " + setting);
+            }
+            int fill = (int) Math.max(1, Math.min(Integer.MAX_VALUE, share));
+            limited.add(form.withFields(form.fields().stream()
+                    .map(field -> field.type().equals("file") && field.maxBytes() == null ? field.withMaxBytes(fill) : field)
+                    .toList()));
+        }
+        return manifest.withForms(limited);
+    }
+
+    private static boolean hasFiles(Form form) {
+        return form.fields().stream().anyMatch(field -> field.type().equals("file"));
+    }
+
+    private static int count(FormField field) {
+        return Boolean.TRUE.equals(field.multiple()) ? MAX_FILES : 1;
+    }
+
+    private static long base64Length(long bytes) {
+        return (bytes + 2) / 3 * 4;
+    }
+
+    /** True for a value that holds no file: an empty array of a field that takes several. */
+    static boolean isEmpty(JsonNode value) {
+        return value.isArray() && value.isEmpty();
+    }
+
+    /** The message for a file value that the field does not accept, or null when it accepts it. */
+    static String error(FormField field, JsonNode value) {
+        boolean multiple = Boolean.TRUE.equals(field.multiple());
+        if (multiple ? !value.isArray() : !value.isObject()) {
+            return UNREADABLE;
+        }
+        if (multiple && value.size() > MAX_FILES) {
+            return "Choose at most " + MAX_FILES + " files.";
+        }
+        for (JsonNode file : multiple ? value : List.of(value)) {
+            String error = fileError(field, file);
+            if (error != null) {
+                return error;
+            }
+        }
+        return null;
+    }
+
+    private static String fileError(FormField field, JsonNode file) {
+        if (!file.isObject() || file.size() != FILE_KEYS.size()) {
+            return UNREADABLE;
+        }
+        for (Iterator<String> names = file.fieldNames(); names.hasNext(); ) {
+            if (!FILE_KEYS.contains(names.next())) {
+                return UNREADABLE;
+            }
+        }
+        JsonNode name = file.get("name");
+        JsonNode type = file.get("type");
+        JsonNode size = file.get("size");
+        JsonNode content = file.get("content");
+        if (!name.isTextual() || !type.isTextual() || !size.isIntegralNumber() || !size.canConvertToLong()
+                || size.longValue() < 0 || !content.isTextual()) {
+            return UNREADABLE;
+        }
+        if (!isName(name.asText())) {
+            return NAME_MESSAGE;
+        }
+        if (field.maxBytes() != null && size.longValue() > field.maxBytes()) {
+            return "Choose a file of at most " + sizeText(field.maxBytes()) + ".";
+        }
+        byte[] bytes = decode(content.asText());
+        if (bytes == null || bytes.length != size.longValue()) {
+            return UNREADABLE;
+        }
+        if (!field.accept().contains(type.asText()) || !matches(type.asText(), bytes)) {
+            return "Choose a " + typeList(field.accept()) + " file.";
+        }
+        return null;
+    }
+
+    private static boolean isName(String name) {
+        return !name.isEmpty() && name.length() <= MAX_NAME_LENGTH && !name.equals(".") && !name.equals("..")
+                && !NAME_FORBIDDEN.matcher(name).find() && ExtensionForms.wellFormed(name);
+    }
+
+    /** Only canonical base64 with padding, so the UI and Hub agree on the bytes. */
+    private static byte[] decode(String content) {
+        if (content.length() % 4 != 0) {
+            return null;
+        }
+        try {
+            byte[] bytes = Base64.getDecoder().decode(content);
+            return Base64.getEncoder().encodeToString(bytes).equals(content) ? bytes : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** True when the bytes hold the type: its signature, or for text, UTF-8 with no control character but a tab and line breaks. */
+    static boolean matches(String type, byte[] b) {
+        return switch (type) {
+            case "application/pdf" -> startsWith(b, 0, "%PDF-".getBytes(StandardCharsets.US_ASCII));
+            case "image/png" -> startsWith(b, 0, new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'});
+            case "image/jpeg" -> startsWith(b, 0, new byte[]{(byte) 0xff, (byte) 0xd8, (byte) 0xff});
+            case "image/gif" -> startsWith(b, 0, "GIF87a".getBytes(StandardCharsets.US_ASCII))
+                    || startsWith(b, 0, "GIF89a".getBytes(StandardCharsets.US_ASCII));
+            case "image/webp" -> startsWith(b, 0, "RIFF".getBytes(StandardCharsets.US_ASCII))
+                    && startsWith(b, 8, "WEBP".getBytes(StandardCharsets.US_ASCII));
+            default -> TEXT_TYPES.contains(type) && isText(b);
+        };
+    }
+
+    private static boolean isText(byte[] bytes) {
+        if (bytes.length == 0) {
+            return false;
+        }
+        try {
+            String text = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString();
+            return !TEXT_FORBIDDEN.matcher(text).find();
+        } catch (CharacterCodingException e) {
+            return false;
+        }
+    }
+
+    private static boolean startsWith(byte[] b, int offset, byte[] prefix) {
+        if (b.length < offset + prefix.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if (b[offset + i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** "PDF", "PDF or PNG", "PDF, PNG or JPEG". */
+    private static String typeList(List<String> accept) {
+        List<String> names = accept.stream().map(TYPES::get).toList();
+        return names.size() == 1 ? names.getFirst()
+                : String.join(", ", names.subList(0, names.size() - 1)) + " or " + names.getLast();
+    }
+
+    /** A size as people read it, never more than the number of bytes: 900 bytes, 1.5 KB, 5 MB. */
+    static String sizeText(long bytes) {
+        if (bytes < 1024) {
+            return bytes + (bytes == 1 ? " byte" : " bytes");
+        }
+        long unit = bytes < 1024 * 1024 ? 1024 : 1024 * 1024;
+        long tenths = bytes * 10 / unit;
+        return tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + (unit == 1024 ? " KB" : " MB");
+    }
+
+    /** What the audit entry keeps of the files of checked input: the field, the type and the size of each. Never the content or the name. */
+    static String auditSummary(Form form, JsonNode checked) {
+        List<String> files = new ArrayList<>();
+        for (FormField field : form.fields()) {
+            JsonNode value = checked.get(field.id());
+            if (field.type().equals("file") && value != null) {
+                for (JsonNode file : value.isArray() ? value : List.of(value)) {
+                    files.add(field.id() + ":" + file.get("type").asText() + ":" + file.get("size").asLong());
+                }
+            }
+        }
+        return files.isEmpty() ? null : String.join(",", files);
+    }
+}

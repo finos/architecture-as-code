@@ -58,6 +58,12 @@ public record ExtensionManifest(
         this(id, version, hubApi, name, description, provider, null, routes, commands, contributes);
     }
 
+    /** A copy with these forms in place of the declared ones. */
+    public ExtensionManifest withForms(List<Form> forms) {
+        return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, routes, commands,
+                contributes.withForm(forms));
+    }
+
     /** A copy with this logo in place of the declared one. */
     public ExtensionManifest withLogo(Logo replacement) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, replacement, routes, commands,
@@ -208,6 +214,12 @@ public record ExtensionManifest(
                     decoratorViews, lenses, form);
         }
 
+        /** A copy with these forms in place of the declared ones. */
+        public Contributions withForm(List<Form> forms) {
+            return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chat,
+                    decoratorViews, diagramLens, forms);
+        }
+
         Contributions withRoutes(Predicate<String> routeKept) {
             return new Contributions(keep(screen, routeKept), keep(designerTab, routeKept), keep(landingCard, routeKept),
                     keep(detailPanel, routeKept), keep(action, routeKept), keep(searchProvider, routeKept),
@@ -267,15 +279,19 @@ public record ExtensionManifest(
             target = target == null ? TARGET_NONE : target;
             fields = fields == null ? List.of() : List.copyOf(fields);
         }
+
+        public Form withFields(List<FormField> replacement) {
+            return new Form(id, title, description, route, target, submitLabel, replacement);
+        }
     }
 
     /**
-     * One labelled input of a form. {@code type} is {@code text}, {@code multiline}, {@code number}, {@code choice} or
-     * {@code checkbox}. The loader checks that each rule suits the type.
+     * One labelled input of a form. {@code type} is {@code text}, {@code multiline}, {@code number}, {@code choice},
+     * {@code checkbox} or {@code file}. The loader checks that each rule suits the type.
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "type", "label", "help", "required", "defaultValue", "minLength", "maxLength", "minimum",
-            "maximum", "integer", "options", "optionsFrom"})
+            "maximum", "integer", "options", "optionsFrom", "accept", "maxBytes", "multiple"})
     public record FormField(
             String id,
             String type,
@@ -289,8 +305,16 @@ public record ExtensionManifest(
             BigDecimal maximum,
             Boolean integer,
             List<FormOption> options,
-            OptionsFrom optionsFrom
+            OptionsFrom optionsFrom,
+            List<String> accept,
+            Integer maxBytes,
+            Boolean multiple
     ) {
+        public FormField withMaxBytes(int replacement) {
+            return new FormField(id, type, label, help, required, defaultValue, minLength, maxLength, minimum, maximum,
+                    integer, options, optionsFrom, accept, replacement, multiple);
+        }
+
         /** Reads a decimal default as written, not as its nearest double, so that the form checks see the author's number. */
         @RegisterForReflection
         public static final class AsWritten extends JsonDeserializer<Object> {

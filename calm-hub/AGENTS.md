@@ -533,6 +533,10 @@ from; it fails if there is none.
   `extensions-test/form-input.json` holds the cases that both test. Change both, and the cases, together. An `integer`
   field takes only whole numbers that JavaScript holds exactly (`MAX_SAFE_INTEGER`), and the loader refuses limits and
   defaults outside that range
+- `ExtensionFormFiles` holds the `file` field rules: the types it detects from the bytes (`TYPES`; the loader refuses an
+  `accept` type that is not one), canonical base64, the name and the size. `ExtensionRegistry` sets each `maxBytes` that
+  the manifest leaves out, and refuses files that do not fit in `max-request-bytes` as base64. The audit entry gets
+  only `files` (`field:type:size`). Never log or store a file's name or content
 - The loader reads the manifest records from the text, not from the Vert.x `JsonObject`, which holds each decimal as
   a double. So a form `minimum`, `maximum` and `default` keep their digits, and the loader refuses a number that
   JavaScript would read as another number. The schema still validates the `JsonObject`

@@ -249,9 +249,34 @@ Each field has an `id` (a letter, then up to 63 letters, digits, `_` or `-`), a 
 | `number` | A number box | `minimum`, `maximum`, `integer` | A JSON number. With `integer`, a whole number from -9007199254740991 to 9007199254740991, the range that JavaScript holds exactly. The limits and the `default` must be in this range too. Each limit and `default` must be the number that JavaScript writes for it, so that the UI and CALM Hub check one number: CALM Hub refuses `0.30000000000000001`, which JavaScript writes as `0.3`, and `4.9e-324`, which it writes as `5e-324` |
 | `choice` | A list, or a search box with `optionsFrom` | Exactly one of `options`: 1 to 50 `{ value, label }`, each value once, or [`optionsFrom`](#options-from-a-route) | One of the option values. With `optionsFrom`, one line of text of at most 1000 characters |
 | `checkbox` | A check box | None. `required` means the box must be ticked | `true` or `false` |
+| `file` | A [file picker](#files) | `accept` (required), `maxBytes`, `multiple`. No `default` | `{ name, type, size, content }`, or a list of them with `multiple` |
 
 CALM Hub does not start if a form breaks these rules, for example a rule that does not fit its
 type, a `minimum` above the `maximum`, or a `default` that the field refuses.
+
+### Files
+
+```json
+{ "id": "evidence", "type": "file", "label": "Evidence", "required": true,
+  "accept": ["application/pdf", "image/png"], "maxBytes": 524288 }
+```
+
+| Rule | Meaning |
+|---|---|
+| `accept` | Required. 1 to 10 media types, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types it can detect: `application/pdf`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `text/plain` and `text/csv`. Text must be UTF-8 with no control character but a tab and line breaks |
+| `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less 16 KiB for the rest of the body. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `multiple` | Optional. The field takes up to 5 files. The default is one |
+
+The form endpoint stays JSON. The UI reads each file and sends it in the input, and Hub sends it on
+in the same shape: `"evidence": { "name": "review.pdf", "type": "application/pdf", "size": 48213, "content": "<base64>" }`.
+
+- Hub checks the base64, the size and the type from the bytes, not from the name or the browser.
+  The name must be one line of at most 255 characters, with no folder.
+- Hub never stores a file or puts it in a log. The audit record names only the field, the type and
+  the size of each file (`files`).
+- The draft holds a file in memory only. After a reload the user picks it again.
+- Base64 makes the body about a third larger, so the default `max-request-bytes` (1 MiB) takes a
+  file of about 750 KB. An operator raises it for an extension that takes larger files.
 
 ### Options from a route
 
