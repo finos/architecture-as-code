@@ -185,9 +185,9 @@ function CanvasApp() {
     }, [reactFlowInstance, store.readonlyMode]);
 
     // --- Control enrichment (webview-driven) ---
-    // Resolve each control's requirement to attach validation metadata and seed
-    // base identity constants. Local refs always re-resolve (the file may have
-    // changed); Hub refs only when not yet enriched. All updates are guarded by
+    // Resolve each control's requirement into canvas state and seed base identity
+    // constants. Local refs always re-resolve (the file may have changed); Hub refs
+    // only when not yet resolved. All updates are guarded by
     // the load generation so stale resolves from a prior document are discarded.
     const updateNodeControl = useCallback((nodeId: string, ckey: string, enrich: (c: ControlEntry) => ControlEntry) => {
         setNodes((nds) => updateInstances(nds, nodeId, (n) => {
@@ -215,7 +215,7 @@ function CanvasApp() {
             const ref = getRequirementUrl(ctrl);
             if (!ref || !isControlRef(ref)) continue;
             const local = isLocalControlPath(ref);
-            if (!needsEnrichment(ctrl) && !local) continue;
+            if (!needsEnrichment(ctrl, useCanvasStore.getState().resolvedRequirements) && !local) continue;
             requestControlResolve(ref, (result) => {
                 if (generation !== loadGeneration.current) {
                     console.warn(`[CALM] Control resolve for ${ref} discarded: generation ${generation} !== ${loadGeneration.current}`);
@@ -226,6 +226,7 @@ function CanvasApp() {
                     return;
                 }
                 console.log(`[CALM] Control resolved for ${ref}: ${Object.keys(result.parsed.properties).length} properties`);
+                useCanvasStore.getState().setResolvedRequirement(ref, result.parsed);
                 apply(ckey, (c) => enrichControlWithRequirement(c, result.parsed));
             }, ctrl.hubIdentity);
         }
@@ -726,7 +727,7 @@ function CanvasApp() {
     // --- Validate ---
     const handleValidate = useCallback(() => {
         const arch = flowToCalm(nodes, edges, store.documentControls);
-        const issues = validateArchitecture(arch);
+        const issues = validateArchitecture(arch, store.resolvedRequirements);
         // Count controls actually present so the result makes it clear whether there was
         // anything to validate (a common confusion: plain node-type nodes have no controls).
         const archNodes = arch.nodes ?? [];
@@ -924,6 +925,7 @@ function CanvasApp() {
     const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => {
         const key = makeControlMapKey(ref, identity);
         const entry = buildControlEntry(ref, parsed, identity);
+        if (parsed.schema) useCanvasStore.getState().setResolvedRequirement(ref, parsed);
         const target = controlPickerTarget;
         setShowControlPicker(false);
         setControlPickerTarget(null);

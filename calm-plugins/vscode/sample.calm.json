@@ -29,17 +29,7 @@
                 "value": "Kong"
               }
             }
-          ],
-          "metadata": {
-            "validation": {
-              "allowed-values": [
-                "Kong",
-                "Envoy",
-                "AWS API GW",
-                "Azure API GW"
-              ]
-            }
-          }
+          ]
         },
         "api-security": {
           "description": "Service must implement API authentication and authorization",
@@ -50,15 +40,7 @@
                 "value": "OAuth2"
               }
             }
-          ],
-          "metadata": {
-            "validation": {
-              "allowed-values": [
-                "OAuth2",
-                "mTLS"
-              ]
-            }
-          }
+          ]
         },
         "health-api": {
           "description": "Service must expose a health check endpoint for liveness and readiness probes",
@@ -69,13 +51,7 @@
                 "value": "/health"
               }
             }
-          ],
-          "metadata": {
-            "validation": {
-              "pattern": "^/[a-z][a-z0-9/-]*$",
-              "example": "/actuator/health"
-            }
-          }
+          ]
         },
         "observability": {
           "description": "Microservices must emit distributed traces, structured logs, and metrics",
@@ -86,14 +62,7 @@
                 "value": "OpenTelemetry"
               }
             }
-          ],
-          "metadata": {
-            "validation": {
-              "allowed-values": [
-                "OpenTelemetry"
-              ]
-            }
-          }
+          ]
         }
       }
     },
