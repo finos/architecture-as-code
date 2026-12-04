@@ -14,10 +14,11 @@ interface FormFieldInputProps {
     extension?: ExtensionSummary;
     target?: ExtensionContext;
     label?: string;
+    disabled?: boolean;
 }
 
 /** One field of a form block. Each control has a visible label, and its help and error are in its description. */
-export function FormFieldInput({ field, id, value, error, onChange, extension, target, label }: FormFieldInputProps) {
+export function FormFieldInput({ field, id, value, error, onChange, extension, target, label, disabled = false }: FormFieldInputProps) {
     const helpId = `${id}-help`;
     const errorId = `${id}-error`;
     const text = typeof value === 'string' ? value : '';
@@ -72,7 +73,7 @@ export function FormFieldInput({ field, id, value, error, onChange, extension, t
                 {field.required && <span className="font-normal text-base-content/60"> (required)</span>}
             </label>
             {field.type === 'file' ? (
-                <FileFieldInput field={field} value={value} aria={aria} invalid={!!error} onChange={onChange} />
+                <FileFieldInput field={field} value={value} aria={aria} invalid={!!error} disabled={disabled} onChange={onChange} />
             ) : field.type === 'choice' && field.optionsFrom && extension ? (
                 <RouteOptionsInput
                     extension={extension}
