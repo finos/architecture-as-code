@@ -1,4 +1,4 @@
-import { DragEvent, useRef, useState } from 'react';
+import { DragEvent, useEffect, useRef, useState } from 'react';
 import { ExtensionFormField } from '../../model/extensions.js';
 import { detectType, FieldValue, FormFile, MAX_FILES, sizeText } from './formRules.js';
 
@@ -39,16 +39,40 @@ export function FileFieldInput({ field, value, aria, invalid, onChange }: FileFi
     const files = filesOf(value);
     const multiple = field.multiple === true;
     const full = multiple && files.length >= MAX_FILES;
+    // A read that ends after a newer choice, a remove or a reset of the draft is obsolete, so it changes nothing.
+    const reads = useRef({ generation: 0, value });
 
+    useEffect(() => {
+        // A change that this field did not make, such as the reset after a success.
+        if (value !== reads.current.value) reads.current.generation += 1;
+        reads.current.value = value;
+    }, [value]);
+    useEffect(() => {
+        const current = reads.current;
+        // A discard or a retarget remounts the field.
+        return () => {
+            current.generation += 1;
+        };
+    }, []);
+
+    const set = (next: FieldValue) => {
+        reads.current.value = next;
+        onChange(next);
+    };
     const add = async (chosen: File[]) => {
         if (chosen.length === 0) return;
+        // For one file, the latest choice wins. Several files add to the list.
+        const generation = multiple ? reads.current.generation : ++reads.current.generation;
         const read = await Promise.all((multiple ? chosen : chosen.slice(0, 1)).map((file) => readFile(field, file)));
-        // A sixth file stays in the list, so the user sees the message for it.
-        onChange(multiple ? [...files, ...read] : read[0]);
+        if (generation !== reads.current.generation) return;
+        // Added to the value at this time, not to the files when the read started. A sixth file stays in the list, so
+        // the user sees the message for it.
+        set(multiple ? [...filesOf(reads.current.value), ...read] : read[0]);
     };
     const remove = (index: number) => {
-        const rest = files.filter((_, i) => i !== index);
-        onChange(multiple ? rest : '');
+        reads.current.generation += 1;
+        const rest = filesOf(reads.current.value).filter((_, i) => i !== index);
+        set(multiple ? rest : '');
         input.current?.focus();
     };
     const onDrop = (event: DragEvent) => {
