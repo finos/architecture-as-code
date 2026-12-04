@@ -174,7 +174,7 @@ public class ExtensionProxyService {
             return built;
         };
         return call(identity, request, route.id(), message,
-                new ExtensionEventStream.Policy(chat.citations(identity), ExtensionChat.TERMINAL_EVENTS), shared);
+                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared);
     }
 
     /**

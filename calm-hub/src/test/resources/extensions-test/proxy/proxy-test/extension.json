@@ -29,6 +29,7 @@
         "fields": [{ "id": "query", "type": "text", "label": "Query" }]
       }
     ],
-    "chat": [{ "id": "assistant", "title": "Ask Atlas", "route": "ask" }]
+    "chat": [{ "id": "assistant", "title": "Ask Atlas", "route": "ask", "opening": "I can explain this architecture.",
+      "suggestions": ["What does it do?"] }]
   }
 }

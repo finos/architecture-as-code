@@ -4,6 +4,10 @@ export interface ExtensionContribution {
     id: string;
     title: string;
     route: string;
+    /** Only on a `chat` entry: the first assistant message of a conversation. */
+    opening?: string;
+    /** Only on a `chat` entry: replies that the user can send with one click, under the opening. */
+    suggestions?: string[];
 }
 export interface ExtensionRoute {
     id: string;

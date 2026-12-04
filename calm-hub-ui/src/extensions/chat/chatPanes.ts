@@ -1,0 +1,140 @@
+import { createContext } from 'react';
+import { ChatContext } from '../../model/extensions.js';
+import { ExtensionService } from '../../service/extension-service.js';
+import { streamReply } from './chatReply.js';
+import { ChatTurn, chatMessages, newId } from './chatSession.js';
+
+/** The conversation of the inspector chat for one resource version. */
+export interface ChatPane {
+    turns: ChatTurn[];
+    draft: string;
+    /** The pane shares the resource on show and the selected node until the user turns it off. */
+    share: boolean;
+}
+
+interface PaneEntry extends ChatPane {
+    conversationId: string;
+}
+
+export interface ChatTarget {
+    service: ExtensionService;
+    provider: { extension: string; contribution: { id: string } };
+}
+
+const EMPTY: ChatPane = { turns: [], draft: '', share: true };
+
+/** The key of a pane: the chat entry and the resource version. The selected node is not in it. */
+export const chatPaneKey = (provider: ChatTarget['provider'], context: ChatContext) =>
+    JSON.stringify([provider.extension, provider.contribution.id, context.namespace, context.resourceType, context.resourceId, context.version]);
+
+/**
+ * The inspector chat conversations, in memory only, one per resource version. A store outside React, so a reply keeps
+ * streaming into its conversation while the user looks at another resource.
+ */
+export class ChatPanes {
+    private readonly panes = new Map<string, PaneEntry>();
+    private readonly flights = new Map<string, { attempt: string; controller: AbortController }>();
+    private readonly listeners = new Set<() => void>();
+
+    subscribe = (listener: () => void) => {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    };
+
+    get = (key: string | undefined): ChatPane => (key !== undefined && this.panes.get(key)) || EMPTY;
+
+    setDraft(key: string, draft: string) {
+        this.change(key, (pane) => ({ ...pane, draft }));
+    }
+
+    setShare(key: string, share: boolean) {
+        this.change(key, (pane) => ({ ...pane, share }));
+    }
+
+    send(key: string, target: ChatTarget, question: string, context?: ChatContext) {
+        const text = question.trim();
+        const earlier = this.get(key).turns;
+        if (!text || earlier.some((turn) => turn.status === 'streaming')) return;
+        const turn: ChatTurn = {
+            id: newId(),
+            attempt: newId(),
+            question: text,
+            ...(context ? { context } : {}),
+            reply: '',
+            citations: [],
+            status: 'streaming',
+        };
+        this.change(key, (pane) => ({ ...pane, turns: [...earlier, turn] }));
+        this.run(key, target, turn, earlier);
+    }
+
+    /** Sends the last question again with the same message id and context. */
+    retry(key: string, target: ChatTarget) {
+        const turns = this.get(key).turns;
+        const last = turns.at(-1);
+        if (!last || (last.status !== 'failed' && last.status !== 'stopped')) return;
+        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, status: 'streaming', error: undefined };
+        this.change(key, (pane) => ({ ...pane, turns: [...turns.slice(0, -1), again] }));
+        this.run(key, target, again, turns.slice(0, -1));
+    }
+
+    stop(key: string) {
+        const flight = this.flights.get(key);
+        if (!flight) return;
+        this.flights.delete(key);
+        this.update(key, flight.attempt, (turn) => ({ ...turn, status: 'stopped' }));
+        flight.controller.abort();
+    }
+
+    newConversation(key: string) {
+        this.flights.get(key)?.controller.abort();
+        this.flights.delete(key);
+        this.panes.delete(key);
+        this.notify();
+    }
+
+    /** Ends every conversation, for another chat provider or on unmount. */
+    reset() {
+        this.flights.forEach((flight) => flight.controller.abort());
+        this.flights.clear();
+        this.panes.clear();
+        this.notify();
+    }
+
+    private notify() {
+        this.listeners.forEach((listener) => listener());
+    }
+
+    private change(key: string, change: (pane: PaneEntry) => PaneEntry) {
+        this.panes.set(key, change(this.panes.get(key) ?? { ...EMPTY, conversationId: newId() }));
+        this.notify();
+    }
+
+    // Only the streaming turn of this attempt changes, so a late event of an earlier attempt or conversation does nothing.
+    private update(key: string, attempt: string, change: (turn: ChatTurn) => ChatTurn) {
+        if (!this.panes.get(key)?.turns.some((turn) => turn.attempt === attempt && turn.status === 'streaming')) return;
+        this.change(key, (pane) => ({
+            ...pane,
+            turns: pane.turns.map((turn) => (turn.attempt === attempt && turn.status === 'streaming' ? change(turn) : turn)),
+        }));
+    }
+
+    private run(key: string, target: ChatTarget, turn: ChatTurn, earlier: ChatTurn[]) {
+        const controller = new AbortController();
+        const flight = { attempt: turn.attempt, controller };
+        this.flights.set(key, flight);
+        const request = {
+            conversationId: this.panes.get(key)!.conversationId,
+            messageId: turn.id,
+            messages: chatMessages(earlier, turn.question),
+            ...(turn.context ? { context: turn.context } : {}),
+        };
+        void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change)).finally(() => {
+            if (this.flights.get(key) === flight) this.flights.delete(key);
+        });
+    }
+}
+
+export const ChatPanesContext = createContext<ChatPanes | null>(null);

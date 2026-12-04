@@ -38,6 +38,13 @@ When a plain URL, such as a catalogue link, opens the latest version of an archi
 timeline, Hub opens the current moment of the timeline. The URL of a Hub link has `exact=1`, so Hub
 opens the version that the link names. A change of tab or lens keeps `exact=1` in the URL.
 
+#### Links that keep the lens
+
+When a Hub link names the resource and version on show, Hub keeps the open lens and its parameters,
+and selects the `element` if the link names one. This applies to each Hub link of an extension: a
+citation, a block link, a search result or a lens node. A link to another resource or version opens
+the CALM lens.
+
 ### screen
 
 | Field | Required | Rule |
