@@ -40,7 +40,7 @@ export interface DrawerProps {
      * are not drawn for a pattern or a dropped file.
      */
     decorators?: Decorator[];
-    /** Opens the full list of a decorator view's decorators, from the overlay legend. */
+    /** Selects a decorator view from the overlay legend, so the details panel lists its decorators. */
     onOpenView?: (view: DecoratorView) => void;
     /** Keeps the overlay legend choices. Injected for tests; see the storage note in calm-hub-ui/AGENTS.md. */
     storage?: Storage;

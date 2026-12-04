@@ -44,17 +44,29 @@ describe('Inspector edge handle', () => {
     stubHub();
     stubResource({ namespace: "finos", type: "architectures", id: "1", name: "Three tier", versions: { "1.0.0": "three-tier-calm.json" } });
     cy.intercept("/api/calm/namespaces/finos/decorators/values*", {
-      values: [{ uniqueId: "deployment-1", type: "deployment", appliesTo: ["web-client"], data: { status: "Failed" } }],
+      values: [{ uniqueId: "deployment-1", type: "deployment", appliesTo: ["web-client"], data: { status: "failed", "start-time": "2026-12-01T10:00:00Z" } }],
+    });
+    cy.intercept("GET", "/api/calm/extensions", {
+      values: [{
+        id: "deployment", name: "Deployments", builtIn: true, hubApi: 0, routes: [],
+        contributes: { "decorator-views": [{ id: "deployment", match: { type: "deployment" }, label: "Deployments", overlay: { status: "/status", map: { failed: "error" }, default: "info" } }] },
+      }],
     });
     cy.viewport(390, 844);
-    cy.visit("/#/finos/architectures/1/1.0.0?tab=decorators&exact=1");
+    cy.visit("/#/finos/architectures/1/1.0.0?exact=1");
 
-    cy.findByRole("button", { name: "JSON" }).click("right").should("have.attr", "aria-pressed", "true");
+    cy.findByRole("button", { name: /^Overlays/ }).click().should("have.attr", "aria-expanded", "true");
+    cy.findByRole("checkbox", { name: /Deployments/ }).uncheck().should("not.be.checked");
     cy.findByRole("dialog", { name: "Inspector" }).should("not.exist");
+    cy.get(".react-flow").then(([canvas]) => {
+      cy.findByRole("button", { name: "Details & extensions" }).should(([handle]) => {
+        expect(handle.getBoundingClientRect().left).to.be.at.least(canvas.getBoundingClientRect().right - 1);
+      });
+    });
     cy.findByRole("button", { name: "Details & extensions" }).click();
     cy.findByRole("dialog", { name: "Inspector" }).findByRole("button", { name: "Back to diagram" }).click();
     cy.focused().should("contain.text", "Details & extensions");
-    cy.findByRole("button", { name: "JSON" }).should("have.attr", "aria-pressed", "true");
+    cy.findByRole("checkbox", { name: /Deployments/ }).should("not.be.checked");
   });
 });
 
