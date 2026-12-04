@@ -341,6 +341,56 @@ class TestExtensionRegistryShould {
     }
 
     @Test
+    void give_a_file_field_with_no_max_bytes_the_most_that_max_request_bytes_carries_as_base64() throws IOException {
+        JsonObject manifest = TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm()));
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        ExtensionManifest.FormField file = registry(dir(), NO_BUILTINS).available().getFirst().form("request-review")
+                .orElseThrow().fields().get(5);
+
+        // (1 MiB - 16 KiB kept for the rest of the body) / 4 * 3
+        assertThat(file.maxBytes(), is(774144));
+
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
+                .put("multiple", true);
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").add(new JsonObject()
+                .put("id", "diagram").put("type", "file").put("label", "Diagram").put("accept", new JsonArray().add("image/png"))
+                .put("maxBytes", 300000));
+        write("team-services", manifest);
+        List<ExtensionManifest.FormField> fields = registry(dir(), NO_BUILTINS).available().getFirst().form("request-review")
+                .orElseThrow().fields();
+        // The room that the declared field leaves, shared by the 5 files that the other field takes.
+        assertThat(fields.get(5).maxBytes(), is((1048576 - 16384 - 400000) / 5 / 4 * 3));
+        assertThat(fields.get(6).maxBytes(), is(300000));
+    }
+
+    @Test
+    void refuse_a_form_whose_files_do_not_fit_in_max_request_bytes() throws IOException {
+        JsonObject manifest = TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm()));
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
+                .put("maxBytes", 5242880);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("form 'request-review' takes more files than "
+                + "calm.extensions.\"team-services\".max-request-bytes (1048576) can carry"));
+
+        properties.put("calm.extensions.\"team-services\".max-request-bytes", "7100000");
+        assertThat(registry(dir(), NO_BUILTINS).available().getFirst().form("request-review").orElseThrow().fields().get(5)
+                .maxBytes(), is(5242880));
+
+        // No room is left for a file with no maxBytes.
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
+                .remove("maxBytes");
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".max-request-bytes", "16384");
+        e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("form 'request-review' takes more files than"));
+    }
+
+    @Test
     void read_the_stream_limits_with_their_defaults() throws IOException {
         write("team-services", valid());
         properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");

@@ -82,6 +82,13 @@ class TestExtensionFormsShould {
         return field;
     }
 
+    /** Adds a file field after the five fields of the review form, at index 5. */
+    static JsonObject withFile(JsonObject manifest) {
+        form(manifest).getJsonArray("fields").add(new JsonObject().put("id", "evidence").put("type", "file")
+                .put("label", "Evidence").put("accept", new JsonArray().add("application/pdf").add("image/png")));
+        return manifest;
+    }
+
     private static JsonObject form(JsonObject manifest) {
         return manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0);
     }
@@ -124,6 +131,19 @@ class TestExtensionFormsShould {
                 .fields().get(0);
 
         assertThat(field.optionsFrom(), equalTo(new ExtensionManifest.OptionsFrom("find-teams", "q")));
+    }
+
+    @Test
+    void read_a_file_field_with_its_types_size_and_count() {
+        JsonObject manifest = withFile(withForm(reviewForm()));
+        field(manifest, 5).put("maxBytes", 5242880).put("multiple", true);
+
+        ExtensionManifest.FormField field = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow()
+                .fields().get(5);
+
+        assertThat(field.accept(), contains("application/pdf", "image/png"));
+        assertThat(field.maxBytes(), is(5242880));
+        assertThat(field.multiple(), is(true));
     }
 
     @Test
@@ -176,6 +196,23 @@ class TestExtensionFormsShould {
                 invalid("a whole-number default that JavaScript cannot hold exactly", m -> unbounded(field(m, 3)).put("default", 9007199254740993L),
                         "field 'priority' default is not a valid value: Enter a whole number from -9007199254740991 to 9007199254740991."),
                 invalid("a checkbox default that is not a boolean", m -> field(m, 4).put("default", "yes"), "field 'confirm' default is not a valid value"),
+                invalid("a file with no accept", m -> field(withFile(m), 5).remove("accept"), "field 'evidence' is a file, so it needs accept"),
+                invalid("a file that accepts a type Hub cannot detect", m -> field(withFile(m), 5).getJsonArray("accept").add("application/zip"),
+                        "field 'evidence' accepts 'application/zip', which CALM Hub cannot detect from the bytes"),
+                invalid("a file that accepts a wildcard", m -> field(withFile(m), 5).getJsonArray("accept").add("image/*"),
+                        "/contributes/form/0/fields/5/accept/2"),
+                invalid("a file that accepts more than 10 types", m -> {
+                            JsonArray accept = field(withFile(m), 5).getJsonArray("accept");
+                            for (int i = 0; i < 9; i++) {
+                                accept.add("text/x-" + i);
+                            }
+                        }, "/contributes/form/0/fields/5/accept"),
+                invalid("a file with no types", m -> field(withFile(m), 5).put("accept", new JsonArray()), "/contributes/form/0/fields/5/accept"),
+                invalid("a file with a default", m -> field(withFile(m), 5).put("default", "review.pdf"),
+                        "field 'evidence' is a file field, so it cannot have default"),
+                invalid("a text field with accept, maxBytes or multiple", m -> field(m, 2).put("accept", new JsonArray().add("text/plain"))
+                                .put("maxBytes", 10).put("multiple", true),
+                        "field 'title' is a text field, so it cannot have accept"),
                 invalid("a field id twice", m -> field(m, 2).put("id", "note"), "field 'note' is declared more than once"),
                 invalid("an unknown field type", m -> field(m, 2).put("type", "date"), "/contributes/form/0/fields/2/type"),
                 invalid("a form id twice", m -> m.getJsonObject("contributes").getJsonArray("form").add(reviewForm()),
@@ -389,6 +426,84 @@ class TestExtensionFormsShould {
                 equalTo(Map.of("note", "Remove the control characters.")));
         assertThat(errors("{\"reviewType\":\"design\",\"note\":\"Bell \\u0007 here\",\"confirm\":true}"),
                 equalTo(Map.of("note", "Remove the control characters.")));
+    }
+
+    /** The message for one file in a field that accepts every type that Hub detects. */
+    private String fileError(Integer maxBytes, String file) throws Exception {
+        JsonObject manifest = withFile(withForm(reviewForm()));
+        JsonArray accept = new JsonArray();
+        ExtensionFormFiles.TYPES.keySet().forEach(accept::add);
+        field(manifest, 5).put("accept", accept);
+        if (maxBytes != null) {
+            field(manifest, 5).put("maxBytes", maxBytes);
+        }
+        ExtensionManifest.Form form = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow();
+        Map<String, String> errors = new LinkedHashMap<>();
+        ExtensionForms.checkInput(form, JSON.readTree("{\"reviewType\":\"design\",\"note\":\"Check it\",\"confirm\":true,"
+                + "\"evidence\":" + file + "}"), errors);
+        return errors.get("evidence");
+    }
+
+    private static String file(String type, byte[] bytes) {
+        return "{\"name\":\"f\",\"type\":\"" + type + "\",\"size\":" + bytes.length + ",\"content\":\""
+                + java.util.Base64.getEncoder().encodeToString(bytes) + "\"}";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "application/pdf, 255044462d312e37, 89504e47",
+            "image/png, 89504e470d0a1a0a0000000d49484452, 89504e47",
+            "image/jpeg, ffd8ffe0, ffd8",
+            "image/gif, 474946383761, 474946383861",
+            "image/webp, 52494646040000005745425056503820, 524946460400000041564920",
+            "text/plain, 4c65646765720a, 00",
+            "text/csv, 612c620d0a, ''"
+    })
+    void detect_each_type_from_the_bytes(String type, String good, String bad) throws Exception {
+        java.util.HexFormat hex = java.util.HexFormat.of();
+        assertThat(fileError(null, file(type, hex.parseHex(good))), is((String) null));
+        assertThat(fileError(null, file(type, hex.parseHex(bad))), containsString("Choose a PDF, PNG, JPEG, GIF, WebP, plain text or CSV file."));
+        if (type.equals("image/gif")) {
+            assertThat(fileError(null, file(type, "GIF89a".getBytes())), is((String) null));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "1 | Choose a file of at most 1 byte.",
+            "1536 | Choose a file of at most 1.5 KB.",
+            "1024 | Choose a file of at most 1 KB.",
+            "5242880 | Choose a file of at most 5 MB.",
+            "1153433 | Choose a file of at most 1 MB."
+    })
+    void name_the_largest_size_in_the_unit_that_people_read(int maxBytes, String expected) throws Exception {
+        String file = "{\"name\":\"f.pdf\",\"type\":\"application/pdf\",\"size\":" + (maxBytes + 1) + ",\"content\":\"JVBERi0xLjcK\"}";
+
+        assertThat(fileError(maxBytes, file), is(expected));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":9,\"bytes\":\"JVBERi0xLjcK\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":\"9\",\"content\":\"JVBERi0xLjcK\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":-1,\"content\":\"\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK=\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0x*jcK\"}",
+            "{\"name\":7,\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK\"}",
+            "\"JVBERi0xLjcK\""
+    })
+    void refuse_a_file_that_is_not_a_well_formed_file_value(String file) throws Exception {
+        assertThat(fileError(null, file), is("The file cannot be read. Choose it again."));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", ".", "..", "a/b.pdf", "a\\\\b.pdf", "a\\u007fb", "bad \\ud800"})
+    void refuse_a_file_name_that_is_not_one_plain_line(String name) throws Exception {
+        String file = "{\"name\":\"" + name + "\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK\"}";
+
+        assertThat(fileError(null, file), is("Rename the file to one line of at most 255 characters, with no folder."));
+        assertThat(fileError(null, file.replace("\"" + name + "\"", "\"" + "a".repeat(256) + "\"")),
+                is("Rename the file to one line of at most 255 characters, with no folder."));
     }
 
     @Test
