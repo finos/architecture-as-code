@@ -24,6 +24,11 @@
       "errors": {}
     },
     {
+      "name": "a checkbox value that is not a boolean",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": "yes" },
+      "errors": { "confirm": "Tick the box or leave it clear." }
+    },
+    {
       "name": "a choice from a route takes one line of text that Hub cannot check against a list",
       "input": { "reviewType": "design", "note": "Check it", "confirm": true, "team": "Line one\nLine two" },
       "errors": { "team": "Enter one line of text." }

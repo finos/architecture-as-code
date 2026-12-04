@@ -79,6 +79,8 @@ function FormView({
     const [confirming, setConfirming] = useState<{ target: ExtensionContext; input: FormInput }>();
     const [asking, setAsking] = useState<'discard' | 'forget'>();
     const [targetError, setTargetError] = useState<string>();
+    // A discard or a retarget remounts the fields, so a control drops what the user typed but did not choose.
+    const [resets, setResets] = useState(0);
     const submitButton = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef(false);
 
@@ -88,9 +90,11 @@ function FormView({
     const chosen = draft?.target ?? context;
     // An empty context is not a choice, so an edit does not pin it, and a later screen link can still fill the picker.
     const pickedContext = Object.keys(context).length > 0 ? context : undefined;
+    // The saved values of the target: those pinned at the first edit, so a reply for a new selection cannot change them.
+    const savedOf = (from: FormDraft | undefined) => (from?.target && from.baseline ? from.baseline : given);
     const read = (from: FormDraft | undefined) => {
         const target = picks ? formTarget(form, from?.target ?? context) : (from?.target ?? live);
-        const values = { ...initialValues(form, given), ...from?.values };
+        const values = { ...initialValues(form, savedOf(from)), ...from?.values };
         const { input, errors: checkErrors } = checkValues(form, values);
         const pending = from?.phase === 'pending';
         const repeat = !!target && from?.unresolved?.payload === payloadOf(target, input);
@@ -99,13 +103,14 @@ function FormView({
         return { target, values, input, checkErrors, pending, repeat, held };
     };
     const { target, values, pending, repeat, held } = read(draft);
-    const labels = { ...initialLabels(given), ...draft?.labels };
+    const saved = savedOf(draft);
+    const labels = { ...initialLabels(saved), ...draft?.labels };
     const next = nextLink(draft?.next);
     const phase = draft?.phase ?? 'editing';
     // A saved value that its field refuses shows its error at once, until the user edits it.
     const savedErrors = Object.fromEntries(
         Object.entries(checkValues(form, values).errors).filter(
-            ([id]) => own(given, id) !== undefined && own(draft?.values, id) === undefined
+            ([id]) => own(saved, id) !== undefined && own(draft?.values, id) === undefined
         )
     );
     const fieldErrors = { ...savedErrors, ...draft?.fieldErrors };
@@ -228,7 +233,10 @@ function FormView({
                         <button
                             type="button"
                             className="btn btn-xs h-auto min-h-6 py-1 whitespace-normal text-left"
-                            onClick={() => drafts.update(key, (current) => ({ ...current, target: live }))}
+                            onClick={() => {
+                                drafts.update(key, (current) => ({ ...current, target: live, baseline: given }));
+                                setResets((count) => count + 1);
+                            }}
                         >
                             Send to {liveName} instead
                         </button>
@@ -241,12 +249,12 @@ function FormView({
                     <legend className="sr-only">{form.title}</legend>
                     {form.fields.map((field) => (
                         <FormFieldInput
-                            key={field.id}
+                            key={`${field.id}:${resets}`}
                             field={field}
                             id={fieldId(field.id)}
                             value={own(values, field.id) ?? ''}
                             error={own(fieldErrors, field.id)}
-                            onChange={(value, label) => drafts.edit(key, field.id, value, picks ? pickedContext : live, label)}
+                            onChange={(value, label) => drafts.edit(key, field.id, value, picks ? pickedContext : live, label, given)}
                             extension={extension}
                             target={target}
                             label={own(labels, field.id)}
@@ -337,6 +345,7 @@ function FormView({
                             cancelLabel="Keep editing"
                             onConfirm={() => {
                                 drafts.discard(key);
+                                setResets((count) => count + 1);
                                 setAsking(undefined);
                                 submitButton.current?.focus();
                             }}

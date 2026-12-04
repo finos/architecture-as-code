@@ -31,8 +31,9 @@ export const maxLength = (field: ExtensionFormField) => {
 
 /** The value that a field shows from a block value or its default. A checkbox shows only `true` as ticked. */
 function shown(field: ExtensionFormField, value: FormBlockValue | undefined): FieldValue {
-    if (field.type === 'checkbox') return value === true;
-    if (value === undefined) return '';
+    if (value === undefined) return field.type === 'checkbox' ? false : '';
+    // A saved checkbox value that is not a boolean stays as text, so the form shows its error and never sends it unseen.
+    if (field.type === 'checkbox' && typeof value === 'boolean') return value;
     return typeof value === 'object' ? value.value : String(value);
 }
 
@@ -93,7 +94,8 @@ export function checkValues(form: ExtensionForm, values: Record<string, FieldVal
     for (const field of form.fields) {
         const value = own(values, field.id);
         if (field.type === 'checkbox') {
-            if (field.required && value !== true) errors[field.id] = requiredMessage(field);
+            if (typeof value === 'string') errors[field.id] = 'Tick the box or leave it clear.';
+            else if (field.required && value !== true) errors[field.id] = requiredMessage(field);
             else input[field.id] = value === true;
             continue;
         }

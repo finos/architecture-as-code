@@ -51,18 +51,21 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
     const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
     const [active, setActive] = useState(-1);
     const generation = useRef(0);
+    // The parent builds a new target object on each render: key the request by its value, so a render does not abort it.
+    const targetKey = target ? JSON.stringify(target) : undefined;
     const route = extension.routes.find((entry) => entry.id === field.optionsFrom?.route);
     const listId = `${id}-options`;
     const open = typed !== undefined;
 
     useEffect(() => {
-        if (typed === undefined || !route || !field.optionsFrom || !target) return;
+        if (typed === undefined || !route || !field.optionsFrom || !targetKey) return;
+        const context = JSON.parse(targetKey) as ExtensionContext;
         const run = ++generation.current;
         const abort = new AbortController();
         const timer = setTimeout(() => {
             setState('loading');
             service
-                .call(extension.id, route, { ...target, [field.optionsFrom!.query]: typed }, abort.signal)
+                .call(extension.id, route, { ...context, [field.optionsFrom!.query]: typed }, abort.signal)
                 .then((reply) => {
                     if (run !== generation.current) return;
                     setOptions(routeOptions(reply));
@@ -75,7 +78,7 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
             clearTimeout(timer);
             abort.abort();
         };
-    }, [typed, route, field.optionsFrom, target, service, extension.id]);
+    }, [typed, route, field.optionsFrom, targetKey, service, extension.id]);
 
     const choose = (option: RouteOption) => {
         onChange(option.value, option.label);

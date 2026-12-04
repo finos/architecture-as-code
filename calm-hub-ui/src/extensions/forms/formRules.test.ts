@@ -105,6 +105,12 @@ describe('checkValues', () => {
         expect(initialLabels(values)).toEqual({ team: 'Payments' });
     });
 
+    it('shows a saved checkbox value that is not a boolean with its error, and does not send it as false', () => {
+        const values = initialValues(form, { confirm: 'true' as unknown as boolean });
+        expect(values.confirm).toBe('true');
+        expect(checkValues(form, values).errors.confirm).toBe('Tick the box or leave it clear.');
+    });
+
     it('checks a saved value that the field refuses, so it never goes unseen', () => {
         const { errors } = checkValues(form, initialValues(form, { priority: 9, note: 'Check the ledger', confirm: true }));
         expect(errors).toEqual({ priority: 'Enter a number from 1 to 5.' });

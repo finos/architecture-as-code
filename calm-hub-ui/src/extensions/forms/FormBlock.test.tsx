@@ -601,7 +601,7 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
         id: 'set-owner',
         title: 'Set owner',
         route: 'set-owner',
-        target: 'resource',
+        target: 'element',
         fields: [
             { id: 'team', type: 'choice', label: 'Owning team', required: true, optionsFrom: { route: 'find-teams', query: 'q' } },
             { id: 'note', type: 'text', label: 'Note' },
@@ -648,6 +648,39 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
 
         await sendOwner();
 
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('keeps the saved values of the pinned target when a reply for another node arrives', async () => {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values: context.selectedElement === 'api' ? { team: { value: 'pay', label: 'Payments' } } : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Agreed' } });
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        await sendOwner();
+
+        expect(submissions[0].context.selectedElement).toBe('api');
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed' });
+    });
+
+    it('drops typed search text when the user discards the input', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'different team' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        await sendOwner();
         expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
     });
 

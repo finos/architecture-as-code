@@ -148,6 +148,14 @@ class TestExtensionFormServiceShould {
     }
 
     @Test
+    void check_a_next_link_in_a_json_body_that_the_backend_labels_as_plain_text() throws IOException {
+        when(permissions.canRead(any(), any())).thenReturn(false);
+        backend.reply(new FixtureBackend.Reply(201, Map.of("Content-Type", "text/plain"), ("{\"message\":\"Saved\",\"next\":{\"label\":\"Open\",\"hub\":{\"namespace\":\"secret\",\"type\":\"architectures\",\"id\":\"7\",\"version\":\"1.0.0\"}}}").getBytes(StandardCharsets.UTF_8), 0));
+
+        assertThat(JSON.readTree(submit(body(CONTEXT, INPUT)).body()), equalTo(JSON.readTree("{\"message\":\"Saved\"}")));
+    }
+
+    @Test
     void refuse_input_that_the_fields_do_not_accept_after_the_scope_check_and_audit_it() {
         ExtensionFormInputException e = assertThrows(ExtensionFormInputException.class,
                 () -> submit(body(CONTEXT, "{\"reviewType\":\"cost\",\"note\":\"\",\"confirm\":false}")));

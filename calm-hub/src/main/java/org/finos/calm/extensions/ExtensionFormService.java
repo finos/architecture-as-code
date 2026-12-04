@@ -89,10 +89,11 @@ public class ExtensionFormService {
 
     /**
      * A {@code 2xx} JSON reply can name the next page in {@code next}, a link. Hub drops a link that is not valid, or
-     * that names a namespace that the caller cannot read, as it does for a search result.
+     * that names a namespace that the caller cannot read, as it does for a search result. It checks any body that is a
+     * JSON object, whatever its content type, because the browser parses JSON under {@code text/plain} too.
      */
     private ExtensionProxyResponse withCheckedNext(SecurityIdentity identity, ExtensionProxyResponse reply) {
-        if (reply.status() < 200 || reply.status() > 299 || !ExtensionProxyService.isJson(reply.headers().get("Content-Type"))) {
+        if (reply.status() < 200 || reply.status() > 299) {
             return reply;
         }
         JsonNode body;
