@@ -4,7 +4,7 @@ import { createElement, useCallback, useState, type MouseEvent as ReactMouseEven
 import { useNodesState } from '@xyflow/react';
 import type { Node, NodeChange } from '@xyflow/react';
 import { useGraphInteractions } from './useGraphInteractions.js';
-import { saveNodePositions, toStoredPositions, type StoredNodePosition } from '../../../services/node-position-service.js';
+import { saveStoredPositions, toStoredPositions, type StoredNodePosition } from '../../../services/node-position-service.js';
 import { reflowContainersToFitChildren } from '../utils/layoutUtils.js';
 
 vi.mock('../../../services/node-position-service.js', async (importOriginal) => {
@@ -12,7 +12,7 @@ vi.mock('../../../services/node-position-service.js', async (importOriginal) => 
     return {
         ...actual,
         // toStoredPositions stays real: onPositionsChange assertions below rely on it.
-        saveNodePositions: vi.fn(),
+        saveStoredPositions: vi.fn(),
     };
 });
 
@@ -86,7 +86,7 @@ describe('useGraphInteractions persistence', () => {
             const onPositionsChange = vi.fn();
             const { result } = setup('ns/id', onPositionsChange);
             result.current.onNodesChange([dragEnd]);
-            expect(saveNodePositions).toHaveBeenCalledWith('ns/id', sized);
+            expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(sized));
         });
 
         it.each([
@@ -106,7 +106,7 @@ describe('useGraphInteractions persistence', () => {
             expect(refitted[0].width).toBeUndefined();
             expect(refitted[0].height).toBeUndefined();
             expect(refitted[0].measured).toBeUndefined();
-            expect(saveNodePositions).toHaveBeenCalledWith('ns/id', refitted);
+            expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(refitted));
         });
 
         it('keeps container sizes, fitted to the standard node size, so new children are still placed below their siblings', async () => {
@@ -131,7 +131,7 @@ describe('useGraphInteractions persistence', () => {
 
             result.current.onNodesChange([dragEnd]);
 
-            const saved = toStoredPositions(vi.mocked(saveNodePositions).mock.calls[0][1]);
+            const saved = vi.mocked(saveStoredPositions).mock.calls[0][1];
             expect(saved).toEqual([
                 { id: 'sys', position: { x: 0, y: 0 }, width: 298, height: 204 },
                 { id: 'a', position: { x: 24, y: 80 } },
@@ -144,7 +144,7 @@ describe('useGraphInteractions persistence', () => {
     it('persists positions on drag-end when a persistKey is provided', () => {
         const { result } = setup('ns/id');
         result.current.onNodesChange([dragEnd]);
-        expect(saveNodePositions).toHaveBeenCalledWith('ns/id', currentNodes);
+        expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(currentNodes));
     });
 
     it('persists the post-reflow positions, not the pre-reflow ones', () => {
@@ -160,20 +160,20 @@ describe('useGraphInteractions persistence', () => {
         const { result } = setup('ns/id');
         result.current.onNodesChange([dragEnd]);
 
-        expect(saveNodePositions).toHaveBeenCalledWith('ns/id', reflowedNodes);
-        expect(saveNodePositions).not.toHaveBeenCalledWith('ns/id', currentNodes);
+        expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(reflowedNodes));
+        expect(saveStoredPositions).not.toHaveBeenCalledWith('ns/id', toStoredPositions(currentNodes));
     });
 
     it('does not persist mid-drag (dragging still true)', () => {
         const { result } = setup('ns/id');
         result.current.onNodesChange([dragging]);
-        expect(saveNodePositions).not.toHaveBeenCalled();
+        expect(saveStoredPositions).not.toHaveBeenCalled();
     });
 
     it('does not persist when no persistKey is provided', () => {
         const { result } = setup(undefined);
         result.current.onNodesChange([dragEnd]);
-        expect(saveNodePositions).not.toHaveBeenCalled();
+        expect(saveStoredPositions).not.toHaveBeenCalled();
     });
 
 });
@@ -273,7 +273,7 @@ describe('useGraphInteractions reporting (real state)', () => {
         });
 
         expect(onPositionsChange).toHaveBeenCalledTimes(1);
-        expect(saveNodePositions).not.toHaveBeenCalled();
+        expect(saveStoredPositions).not.toHaveBeenCalled();
     });
 
     it('lets the parent set its own state without a render-phase update warning', async () => {
