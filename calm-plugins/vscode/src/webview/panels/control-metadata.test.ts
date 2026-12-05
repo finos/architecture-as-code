@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     seedBaseConstants,
-    isNewControlMetadata,
-    isLegacyControl,
+    stripValidationMetadata,
     getRequirementUrl,
     hasConfigUrl,
     getPropertyValue,
@@ -37,19 +36,19 @@ describe('seedBaseConstants', () => {
     });
 });
 
-describe('metadata discrimination', () => {
-    it('detects the new multi-property shape', () => {
-        expect(isNewControlMetadata({ identity: parsed.identity, properties: {} })).toBe(true);
+describe('stripValidationMetadata', () => {
+    it('removes metadata.validation and keeps the other metadata keys', () => {
+        const control: ControlEntry = { metadata: { validation: { pattern: '^x$' }, owner: 'payments' } };
+        expect(stripValidationMetadata(control)).toEqual({ metadata: { owner: 'payments' } });
     });
 
-    it('rejects the legacy shape', () => {
-        expect(isNewControlMetadata({ pattern: '^x$' })).toBe(false);
-        expect(isNewControlMetadata(undefined)).toBe(false);
+    it('removes metadata when validation was its only key', () => {
+        expect(stripValidationMetadata({ description: 'd', metadata: { validation: {} } })).toEqual({ description: 'd' });
     });
 
-    it('isLegacyControl is true for a control with no properties metadata', () => {
-        expect(isLegacyControl({ metadata: { validation: { pattern: '^x$' } } })).toBe(true);
-        expect(isLegacyControl({ metadata: { validation: { identity: parsed.identity, properties: {} } } })).toBe(false);
+    it('returns the same control when there is nothing to strip', () => {
+        const control: ControlEntry = { metadata: { owner: 'payments' } };
+        expect(stripValidationMetadata(control)).toBe(control);
     });
 });
 
@@ -91,7 +90,7 @@ describe('requirement + config accessors', () => {
 });
 
 describe('buildControlEntry', () => {
-    it('builds a full entry with seeded base constants and validation metadata', () => {
+    it('builds a full entry with seeded base constants and no validation metadata', () => {
         const entry = buildControlEntry('security:controls:micro-segmentation@1.0.0', parsed);
         expect(entry).toEqual({
             description: 'Prevent lateral movement',
@@ -105,9 +104,6 @@ describe('buildControlEntry', () => {
                     },
                 },
             ],
-            metadata: {
-                validation: { identity: parsed.identity, properties: parsed.properties },
-            },
         });
     });
 
@@ -133,7 +129,7 @@ describe('buildControlEntry', () => {
 });
 
 describe('enrichControlWithRequirement', () => {
-    it('attaches validation and seeds missing base constants while preserving user values', () => {
+    it('seeds missing base constants while preserving user values', () => {
         const control: ControlEntry = {
             description: '',
             requirements: [
@@ -153,7 +149,15 @@ describe('enrichControlWithRequirement', () => {
         });
         // fallback description filled from identity
         expect(enriched.description).toBe('Prevent lateral movement');
-        expect(isNewControlMetadata(enriched.metadata?.validation)).toBe(true);
+        expect(enriched.metadata).toBeUndefined();
+    });
+
+    it('drops a metadata.validation copy and keeps the other metadata keys', () => {
+        const control: ControlEntry = {
+            requirements: [{ 'requirement-url': 'r', config: {} }],
+            metadata: { validation: { identity: parsed.identity, properties: parsed.properties }, owner: 'payments' },
+        };
+        expect(enrichControlWithRequirement(control, parsed).metadata).toEqual({ owner: 'payments' });
     });
 
     it('does not overwrite a non-empty description', () => {
@@ -169,27 +173,24 @@ describe('enrichControlWithRequirement', () => {
 });
 
 describe('needsEnrichment', () => {
-    it('is true when a requirement-url exists but no property metadata', () => {
+    it('is true when a requirement-url exists but its requirement is not resolved', () => {
         expect(needsEnrichment({ requirements: [{ 'requirement-url': 'r' }] })).toBe(true);
+        expect(needsEnrichment({ requirements: [{ 'requirement-url': 'r' }] }, {})).toBe(true);
     });
 
-    it('is false once enriched', () => {
-        const enriched = enrichControlWithRequirement({ requirements: [{ 'requirement-url': 'r', config: {} }] }, parsed);
-        expect(needsEnrichment(enriched)).toBe(false);
+    it('is false once the requirement schema is resolved', () => {
+        const resolved = { r: { ...parsed, schema: { type: 'object' } } };
+        expect(needsEnrichment({ requirements: [{ 'requirement-url': 'r' }] }, resolved)).toBe(false);
     });
 
-    it('is false when metadata has identity even with empty properties', () => {
+    it('is true when the resolved requirement has no schema', () => {
+        expect(needsEnrichment({ requirements: [{ 'requirement-url': 'r' }] }, { r: parsed })).toBe(true);
+    });
+
+    it('ignores a metadata.validation copy', () => {
         const stub: ControlEntry = {
             requirements: [{ 'requirement-url': 'domain:controls:ctrl' }],
             metadata: { validation: { identity: parsed.identity, properties: {} } },
-        };
-        expect(needsEnrichment(stub)).toBe(false);
-    });
-
-    it('is true when metadata has properties but no identity', () => {
-        const stub: ControlEntry = {
-            requirements: [{ 'requirement-url': 'domain:controls:ctrl' }],
-            metadata: { validation: { properties: { tier: { type: 'string', required: true } } } },
         };
         expect(needsEnrichment(stub)).toBe(true);
     });
