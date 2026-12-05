@@ -60,6 +60,8 @@ CALM Hub classifies the `.json` and `.md` files in each repository from their co
 
 Set the token as an environment variable or secret. Do not put it in a properties file.
 
+In a container, set `CALM_GITHUB_CLONE_DIRECTORY` to a directory that the container user can write to. The container user often has no home directory, so the default does not work. The `latest-native` image sets it to `/tmp/calm-hub-clones`.
+
 ---
 
 ## How sync works
