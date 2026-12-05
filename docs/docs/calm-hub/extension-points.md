@@ -33,7 +33,7 @@ Each extension point, except `decorator-views`, `diagram-lens` and `form`, is a 
 | Field | Required | Rule |
 |---|---|---|
 | `id` | Yes | Lowercase letters, digits and `-`, starting with a letter. Unique in its extension point |
-| `title` | Yes | The label that the UI shows. It is the heading of the slot. A blocks reply `title` shows under it |
+| `title` | Yes | The label that the UI shows. It is the heading of the slot. A blocks reply `title` shows under it. On a `screen`, a reply `heading` replaces it |
 | `route` | Yes | The `id` of a route in `routes` |
 
 CALM Hub does not start if an entry names a route that is not declared, or if a `screen`,
@@ -76,7 +76,8 @@ together under the extension `name`.
 "contributes": {
   "screen": [
     { "id": "releases", "title": "Releases", "route": "screen" },
-    { "id": "calendar", "title": "Release calendar", "route": "calendar" }
+    { "id": "calendar", "title": "Release calendar", "route": "calendar" },
+    { "id": "release", "title": "Release", "route": "release", "menu": false }
   ]
 }
 ```
@@ -87,6 +88,10 @@ together under the extension `name`.
   parameters. The route gets them in the query.
 - The side menu has a group for each extension that has a screen, with the extension `name` as its
   label and a link to each screen. The home page card of the extension has the same links.
+- A screen with `"menu": false` is a record page, such as one release: the menu and the home page
+  card leave it out, and a [screen link](extension-navigation.md#screen) opens it. An extension
+  whose screens all have `"menu": false` has no menu group, and no card unless it has a
+  `landing-card`. The reply can name the page with a [`heading`](extension-blocks.md#the-reply).
 - The menu and the home page show the extensions in the order of `calm.extensions."<id>".order`, and
   the screens in the order of the manifest. Two extensions can use the same screen `title`: each
   link is in the group of its extension.

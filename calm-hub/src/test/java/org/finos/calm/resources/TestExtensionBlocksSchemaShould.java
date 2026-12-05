@@ -133,6 +133,35 @@ class TestExtensionBlocksSchemaShould {
     }
 
     @Test
+    void accept_a_heading_a_contents_list_and_sections_two_levels_deep() throws Exception {
+        var reply = new JsonObject("""
+                {"hubApi":0,"heading":"Review r-42: Payments gateway","title":"Opened 3 Dec","contents":true,"blocks":[
+                  {"type":"markdown","text":"Summary"},
+                  {"type":"section","id":"risks","title":"Risks","open":false,"blocks":[
+                    {"type":"table","columns":["Risk"],"rows":[["Outage"]]},
+                    {"type":"section","id":"open-risks","title":"Open risks","blocks":[{"type":"markdown","text":"None"}]}
+                  ]}
+                ]}
+                """);
+        assertTrue(validator().validate(reply).getValid());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // Three levels.
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"id\":\"a\",\"title\":\"A\",\"blocks\":[{\"type\":\"section\",\"id\":\"b\",\"title\":\"B\",\"blocks\":[{\"type\":\"section\",\"id\":\"c\",\"title\":\"C\",\"blocks\":[]}]}]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"title\":\"A\",\"blocks\":[]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"id\":\"Risks\",\"title\":\"A\",\"blocks\":[]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"id\":\"a\",\"title\":\"A\",\"blocks\":[],\"tone\":\"info\"}]}",
+            "{\"hubApi\":0,\"heading\":\"Two\\nlines\",\"blocks\":[]}",
+            "{\"hubApi\":0,\"heading\":\"\",\"blocks\":[]}",
+            "{\"hubApi\":0,\"contents\":\"yes\",\"blocks\":[]}"
+    })
+    void reject_invalid_sections_and_headings(String reply) throws Exception {
+        assertFalse(validator().validate(new JsonObject(reply)).getValid());
+    }
+
+    @Test
     void define_the_reply_of_a_table_source_route() throws Exception {
         try (var stream = getClass().getResourceAsStream("/META-INF/calm-extensions/schema/0/blocks.schema.json")) {
             var json = new JsonObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8));

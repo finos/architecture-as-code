@@ -4,6 +4,8 @@ export interface ExtensionContribution {
     id: string;
     title: string;
     route: string;
+    /** A `screen` with `false` does not show in the menu or on the home card. A link still opens it. */
+    menu?: boolean;
 }
 export interface ExtensionRoute {
     id: string;
@@ -165,11 +167,27 @@ export type ScreenBlock =
     | { type: 'cards'; items: { title: string; subtitle?: string; link?: ScreenLinkValue }[] }
     | { type: 'alert'; tone?: Tone; text: string }
     | { type: 'links'; items: ScreenLinkValue[] }
-    | { type: 'form'; form: string };
+    | { type: 'form'; form: string }
+    | SectionBlockValue;
+
+/** Blocks under a heading that the user can open and close. Sections nest at most 2 levels. */
+export interface SectionBlockValue {
+    type: 'section';
+    /** Unique in the reply. The open state of the section stays by id when the slot loads again. */
+    id: string;
+    title: string;
+    /** The first state. The default is open. */
+    open?: boolean;
+    blocks: ScreenBlock[];
+}
 
 export interface ExtensionScreen {
     hubApi: number;
+    /** On a screen, the page heading and the browser tab title in place of the contribution title. */
+    heading?: string;
     title?: string;
+    /** Shows a contents list of the sections above the blocks. */
+    contents?: boolean;
     blocks: ScreenBlock[];
 }
 

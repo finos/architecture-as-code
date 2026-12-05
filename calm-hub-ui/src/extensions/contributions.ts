@@ -104,10 +104,10 @@ export interface ExtensionNavLink {
 
 /**
  * The top-level pages of an extension: its screens in manifest order, then the chat if it is the selected chat
- * provider. Its menu group and its home page card show this list, so both have the same labels in the same order.
+ * provider. A screen with `menu: false` is a record page that only links open, so it is left out. Its menu group and its home page card show this list, so both have the same labels in the same order.
  */
 export function extensionNavLinks(extension: ExtensionSummary, chat?: ChatSelection): ExtensionNavLink[] {
-    const links = (extension.contributes.screen ?? []).map((contribution) => ({
+    const links = (extension.contributes.screen ?? []).filter((contribution) => contribution.menu !== false).map((contribution) => ({
         key: `screen/${contribution.id}`,
         title: contribution.title,
         to: screenPath(extension, contribution),
