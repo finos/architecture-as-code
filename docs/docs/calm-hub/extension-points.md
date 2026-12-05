@@ -15,9 +15,9 @@ An extension manifest lists its extension points in `contributes`, and its CLI a
 | Extension point | Used by | Route method | Context |
 |---|---|---|---|
 | [`screen`](#screen) | Hub UI | `GET` | None |
-| [`designer-tab`](#designer-tab) | Hub UI | `GET` | Resource |
+| [`designer-tab`](#designer-tab) | Hub UI | `GET`, or `POST` with `hubData` | Resource |
 | [`landing-card`](#landing-card) | Hub UI | `GET` | None |
-| [`detail-panel`](#detail-panel) | Hub UI | `GET` | Resource and node |
+| [`detail-panel`](#detail-panel) | Hub UI | `GET`, or `POST` with `hubData` | Resource and node |
 | [`action`](#action) | Hub UI | Any | Resource |
 | [`form`](#form) | Hub UI, in a `form` block | `POST`, `PUT` or `PATCH` | None, resource, or resource and node |
 | [`decorator-views`](#decorator-views) | Hub UI | No route | Decorators |
@@ -36,8 +36,9 @@ Each extension point, except `decorator-views`, `diagram-lens` and `form`, is a 
 | `title` | Yes | The label that the UI shows. It is the heading of the slot. A blocks reply `title` shows under it |
 | `route` | Yes | The `id` of a route in `routes` |
 
-CALM Hub does not start if an entry names a route that is not declared, or if a `screen`,
-`designer-tab`, `landing-card` or `detail-panel` names a route that is not `GET`.
+CALM Hub does not start if an entry names a route that is not declared, if a `screen` or
+`landing-card` names a route that is not `GET`, or if a `designer-tab` or `detail-panel` names a route
+that is not `GET` and has no [`hubData`](extension-access.md#let-calm-hub-send-the-data).
 
 The UI calls the route through `/api/calm/extensions/<id>/api/<path>`, with the caller's
 credentials. The route `scope` decides who can call it (see
@@ -133,6 +134,8 @@ A view of the resource in the [inspector](#the-inspector).
 ```
 
 - The route returns blocks. It gets the selected node or relationship, if there is one.
+- The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data):
+  CALM Hub then reads the resource version with the scope of the user and sends it as the body.
 - The UI hides a designer tab whose route path needs a placeholder other than `namespace`,
   `resourceType`, `resourceId`, `version` and `selectedElement`, such as `{resource}`. CALM Hub logs a
   warning for such a tab at start up.
@@ -166,6 +169,8 @@ shows its title and a hint to select a node.
 ```
 
 - The route returns blocks. `selectedElement` is the `unique-id` of the node.
+- The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data),
+  as for a [designer tab](#designer-tab). `selectedElement` stays in the query.
 - Hub calls the route again when you select another node.
 
 ## action

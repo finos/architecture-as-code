@@ -298,6 +298,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   dialog. While the dialog is modal the page is inert and `focus()` outside it does nothing: the dialog calls
   `close()` before its callback, and the button takes focus in an effect after the dialog unmounts. jsdom has no
   modal dialogs, so a test that checks focus must model inertness (see `ExtensionSlot.test.tsx`).
+- A block slot (a screen, a landing card, a designer tab or a detail panel) loads its blocks from a `GET` route. A designer
+  tab or a detail panel can also use a `POST` route with `hubData` (`isBlockRoute` in `ExtensionSlot.tsx`). The slot sends
+  the context as the body, and Hub replaces it with the `hubData` body. Any other route shows "must use GET" and sends no
+  request, so a slot never calls a write to load blocks. Hub checks the same rule when it loads the manifest
 - Stat tiles and tables: a stat `filter` names a table `id` in the same reply; the schema requires an `id` with
   `search` or `source`. `ExtensionSlot` gives the reply to its blocks through `BlockScopeContext`
   (`blocks/BlockScope.tsx`) and keys each filterable table by its `id`, so a reply that moves a table keeps its search
