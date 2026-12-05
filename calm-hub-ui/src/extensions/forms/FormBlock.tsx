@@ -1,6 +1,5 @@
 import { FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { Destination, ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary, FormBlockValue } from '../../model/extensions.js';
-import { isDestination } from '../../navigation/destinations.js';
+import { ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary, FormBlockValue } from '../../model/extensions.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ConfirmActionDialog } from '../ConfirmActionDialog.js';
 import { useExtensionService } from '../ExtensionsContext.js';
@@ -8,7 +7,7 @@ import { useExtensionRefresh } from '../extensionRefresh.js';
 import { Heading, HeadingLevel } from '../Heading.js';
 import { FormDraft, formDraftKey, payloadOf, useFormDraft, useFormDrafts } from './formDrafts.js';
 import { FormFieldInput } from './FormFieldInput.js';
-import { checkValues, FormInput, formTarget, initialLabels, initialValues, own, sameTarget, targetName } from './formRules.js';
+import { checkValues, FormInput, formTarget, initialLabels, initialValues, nextLink, own, sameTarget, targetName } from './formRules.js';
 import { FormTargetPicker } from './FormTargetPicker.js';
 import { InlineConfirm } from './InlineConfirm.js';
 
@@ -32,9 +31,11 @@ interface FormBlockProps {
     slot: FormSlot;
     /** The level of the slot title. The form title goes one below it. */
     headingLevel: HeadingLevel;
+    /** Runs after a 2xx, with the key of the draft that holds the reply message and `next`. A wizard moves on from it. */
+    onSaved?: (draftKey: string) => void;
 }
 
-export function FormBlock({ formId, values, fixedTarget, slot, headingLevel }: FormBlockProps) {
+export function FormBlock({ formId, values, fixedTarget, slot, headingLevel, onSaved }: FormBlockProps) {
     const form = slot.extension.contributes.form?.find((entry) => entry.id === formId);
     const route = form && slot.extension.routes.find((entry) => entry.id === form.route);
     // A read-only Hub leaves out a write form, and a newer backend can name a form that this manifest does not have.
@@ -45,15 +46,17 @@ export function FormBlock({ formId, values, fixedTarget, slot, headingLevel }: F
             </div>
         );
     }
-    return <FormView form={form} route={route} values={values} fixedTarget={fixedTarget} slot={slot} headingLevel={headingLevel} />;
-}
-
-/** A `next` link of a success reply, if it is a label and a valid destination. Hub checked its namespaces. */
-function nextLink(value: unknown) {
-    if (typeof value !== 'object' || value === null) return undefined;
-    const { label, ...destination } = value as Record<string, unknown>;
-    if (typeof label !== 'string' || !label.trim() || label.length > 200 || !isDestination(destination)) return undefined;
-    return { label, ...(destination as Destination) };
+    return (
+        <FormView
+            form={form}
+            route={route}
+            values={values}
+            fixedTarget={fixedTarget}
+            slot={slot}
+            headingLevel={headingLevel}
+            onSaved={onSaved}
+        />
+    );
 }
 
 const NEEDS_TARGET = {
@@ -61,19 +64,28 @@ const NEEDS_TARGET = {
     element: 'Select a node on the diagram to fill this form.',
 } as const;
 
-function FormView({
+/** A form, or the fields of a wizard step as a form whose `id` is the wizard id and whose route is the wizard route. */
+export function FormView({
     form,
     route,
     values: given,
     fixedTarget,
     slot,
     headingLevel,
-}: { form: ExtensionForm; route: ExtensionRoute } & Omit<FormBlockProps, 'formId'>) {
+    onSaved,
+    wizardStep,
+}: {
+    form: ExtensionForm;
+    route: ExtensionRoute;
+    /** The id of a wizard step: the view saves to the wizard step endpoint. */
+    wizardStep?: string;
+} & Omit<FormBlockProps, 'formId'>) {
     const { extension, point, contributionId, context } = slot;
     const service = useExtensionService();
     const refresh = useExtensionRefresh();
     const drafts = useFormDrafts();
-    const key = formDraftKey(extension.id, form.id, `${point}:${contributionId}`);
+    // A colon is not valid in an id, so a step draft never takes the key of a form.
+    const key = formDraftKey(extension.id, wizardStep ? `wizard:${form.id}:${wizardStep}` : form.id, `${point}:${contributionId}`);
     const draft = useFormDraft(drafts, key);
     const baseId = useId();
     const [confirming, setConfirming] = useState<{ target: ExtensionContext; input: FormInput }>();
@@ -128,11 +140,15 @@ function FormView({
             service,
             extensionId: extension.id,
             formId: form.id,
+            step: wizardStep,
             target: sendTo,
             input: sent,
             keepTarget: picks,
             // A readOnly route changed nothing, so the other views stay as they are.
-            onSuccess: () => route.readOnly || refresh.refresh(extension.id),
+            onSuccess: () => {
+                if (!route.readOnly) refresh.refresh(extension.id);
+                onSaved?.(key);
+            },
         });
 
     const onSubmit = (event: FormEvent) => {

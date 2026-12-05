@@ -29,6 +29,7 @@ export interface ExtensionSummary {
     contributes: Partial<Record<ExtensionPoint, ExtensionContribution[]>> & {
         'diagram-lens'?: DiagramLensContribution[];
         form?: ExtensionForm[];
+        wizard?: ExtensionWizard[];
     };
 }
 
@@ -66,6 +67,33 @@ export interface ExtensionForm {
     target: FormTarget;
     submitLabel?: string;
     fields: ExtensionFormField[];
+}
+/** One step of a wizard: exactly one of `fields`, which the wizard route saves, or `forms`, ids from `contributes.form`. */
+export interface ExtensionWizardStep {
+    id: string;
+    title: string;
+    description?: string;
+    fields?: ExtensionFormField[];
+    forms?: string[];
+}
+
+/** A guided flow. `state` is a GET `readOnly` route that gives the progress; `route` saves a step with fields. */
+export interface ExtensionWizard {
+    id: string;
+    title: string;
+    description?: string;
+    target: FormTarget;
+    state: string;
+    route: string;
+    steps: ExtensionWizardStep[];
+}
+
+export type WizardStepStatus = 'todo' | 'done' | 'blocked';
+
+/** The progress of a wizard, as Hub checked it. A step with no entry is `todo`. */
+export interface WizardState {
+    steps: Record<string, { status: WizardStepStatus; message?: string; values?: Record<string, FormBlockValue> }>;
+    current?: string;
 }
 /** The chat entry that the operator chose (`calm.extensions.chat-provider`), by extension id and entry id. */
 export interface ChatProviderRef {
@@ -170,7 +198,8 @@ export type ScreenBlock =
     | { type: 'cards'; items: { title: string; subtitle?: string; link?: ScreenLinkValue }[] }
     | { type: 'alert'; tone?: Tone; text: string }
     | { type: 'links'; items: ScreenLinkValue[] }
-    | { type: 'form'; form: string; values?: Record<string, FormBlockValue>; fixedTarget?: boolean };
+    | { type: 'form'; form: string; values?: Record<string, FormBlockValue>; fixedTarget?: boolean }
+    | { type: 'wizard'; wizard: string };
 
 export interface ExtensionScreen {
     hubApi: number;

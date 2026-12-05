@@ -1,7 +1,7 @@
 import axios from 'axios';
 import AxiosMockAdapter from 'axios-mock-adapter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChatCallError, ExtensionService, extensionRequest, formOutcome, MAX_REQUEST_LINE, readEventStream } from './extension-service.js';
+import { ChatCallError, ExtensionService, extensionRequest, formOutcome, MAX_REQUEST_LINE, readEventStream, wizardState } from './extension-service.js';
 import { ExtensionRoute } from '../model/extensions.js';
 import { migrationStore } from './utils/migration-store.js';
 import { authStore } from './utils/auth-store.js';
@@ -148,6 +148,7 @@ describe('ExtensionService', () => {
         expect((await service.fetchDecoratorViews()).map((v) => v.id)).toEqual(['risk']);
     });
     it('drops a malformed registry entry, so a page does not read a missing field', async () => {
+        const wizard = { id: 'w', title: 'W', target: 'none', state: 's', route: 'r', steps: [] };
         const route = { id: 'r', method: 'GET', path: '/x', scope: 'read', readOnly: true };
         mock.onGet('/api/calm/extensions').reply(200, { values: [
             entry('good'), entry('good-views', views({ id: 'risk' })),
@@ -165,9 +166,13 @@ describe('ExtensionService', () => {
             entry('lens-list-params', { contributes: { 'diagram-lens': [{ id: 'l', title: 'L', route: 'r', notation: 'n.json', params: [] }] } }),
             entry('good-search', { contributes: { 'search-provider': [{ id: 's', title: 'S', route: 'r' }] } }),
             entry('search-no-title', { contributes: { 'search-provider': [{ id: 's', route: 'r' }] } }),
+            entry('good-wizard', { contributes: { wizard: [{ ...wizard, steps: [{ id: 'a', title: 'A', fields: [] }, { id: 'b', title: 'B', forms: ['f'] }] }] } }),
+            entry('wizard-no-state', { contributes: { wizard: [{ ...wizard, state: undefined }] } }),
+            entry('wizard-step-no-fields', { contributes: { wizard: [{ ...wizard, steps: [{ id: 'a', title: 'A' }] }] } }),
+            entry('wizard-bad-forms', { contributes: { wizard: [{ ...wizard, steps: [{ id: 'a', title: 'A', forms: [1] }] }] } }),
         ] });
         const service = new ExtensionService(ax);
-        expect((await service.fetchExtensions()).map((e) => e.id)).toEqual(['good', 'good-views', 'good-screen', 'good-lens', 'good-search']);
+        expect((await service.fetchExtensions()).map((e) => e.id)).toEqual(['good', 'good-views', 'good-screen', 'good-lens', 'good-search', 'good-wizard']);
         expect((await service.fetchDecoratorViews()).map((v) => v.id)).toEqual(['risk']);
     });
     it('keeps a logo, and drops only a malformed logo, not its extension', async () => {
@@ -410,5 +415,40 @@ describe('readEventStream', () => {
     });
     it('drops a last event with no blank line after it', async () => {
         expect(await read('event: done\ndata: {}\n\nevent: delta\ndata: {"text":"cut"}')).toEqual([{ name: 'done', data: '{}' }]);
+    });
+});
+
+describe('wizards', () => {
+    const body = { submission: '0b0e7c1e-6a1d-4a43-9d6c-2b0a8f8d1a10', context: { namespace: 'finos' }, input: { team: 'a' } };
+
+    it('saves a step through the wizard step endpoint of Hub and reads the outcome as for a form', async () => {
+        mock.onPost('/api/calm/extensions/release%20tracker/wizards/onboard/steps/owner').reply(200, { message: 'Done' }, { 'calm-extension-dispatch': 'sent' });
+        expect(await new ExtensionService(ax).saveWizardStep('release tracker', 'onboard', 'owner', body)).toEqual({ kind: 'success', message: 'Done' });
+        expect(JSON.parse(mock.history.post[0].data)).toEqual(body);
+        mock.onPost('/api/calm/extensions/test/wizards/w/steps/s').networkError();
+        expect(await new ExtensionService(ax).saveWizardStep('test', 'w', 's', body)).toEqual({ kind: 'unknown' });
+    });
+
+    it('reads the state for the target in the query', async () => {
+        mock.onGet('/api/calm/extensions/test/wizards/onboard/state').reply(200, { steps: { owner: { status: 'done', values: { team: 'a' } } }, current: 'risk' });
+        expect(await new ExtensionService(ax).fetchWizardState('test', 'onboard', { namespace: 'finos', version: '1.0.0' })).toEqual({
+            steps: { owner: { status: 'done', values: { team: 'a' } } },
+            current: 'risk',
+        });
+        expect(mock.history.get[0].params).toEqual({ namespace: 'finos', version: '1.0.0' });
+    });
+
+    it('rejects a state that it cannot read, or a failed read', async () => {
+        mock.onGet('/api/calm/extensions/test/wizards/onboard/state').replyOnce(200, []).onGet('/api/calm/extensions/test/wizards/onboard/state').replyOnce(502, { error: 'Bad state' });
+        const service = new ExtensionService(ax);
+        await expect(service.fetchWizardState('test', 'onboard', {})).rejects.toThrow('Error calling extension');
+        await expect(service.fetchWizardState('test', 'onboard', {})).rejects.toMatchObject({ problem: { title: 'Bad state' } });
+    });
+
+    it('keeps only the entries of a state that it can read', () => {
+        expect(wizardState({ steps: { a: { status: 'todo', message: ' ', values: [] }, b: { status: 'started' }, c: 'done', d: { status: 'blocked', message: 'Wait' } }, current: 1 }))
+            .toEqual({ steps: { a: { status: 'todo' }, d: { status: 'blocked', message: 'Wait' } } });
+        expect(wizardState({})).toEqual({ steps: {} });
+        expect(() => wizardState({ steps: [] })).toThrow();
     });
 });
