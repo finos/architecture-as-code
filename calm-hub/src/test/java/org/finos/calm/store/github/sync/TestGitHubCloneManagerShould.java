@@ -94,10 +94,11 @@ class TestGitHubCloneManagerShould {
     void pull_instead_of_clone_when_repo_already_exists() {
         cloneManager.registerNamespace("finos", "finos/architecture-as-code", "main", Set.of());
         when(repoSync.isValidRepo(any())).thenReturn(true);
-        when(repoSync.pullRepo(any(), any(), eq("test-token"))).thenReturn(true);
+        when(repoSync.pullRepo(any(), any(), any(), eq("test-token"))).thenReturn(true);
 
         cloneManager.cloneAll();
 
+        verify(repoSync).pullRepo(Path.of("/tmp/test-clones/finos"), "finos/architecture-as-code", "main", "test-token");
         assertThat(cloneManager.getState(), equalTo(GitHubCloneManager.State.READY));
     }
 
@@ -108,11 +109,11 @@ class TestGitHubCloneManagerShould {
         // branch, not silently keep whatever branch happens to be checked out locally.
         cloneManager.registerNamespace("finos", "finos/architecture-as-code", "release", Set.of());
         when(repoSync.isValidRepo(any())).thenReturn(true);
-        when(repoSync.pullRepo(any(), eq("release"), eq("test-token"))).thenReturn(true);
+        when(repoSync.pullRepo(any(), any(), eq("release"), eq("test-token"))).thenReturn(true);
 
         cloneManager.cloneAll();
 
-        verify(repoSync).pullRepo(Path.of("/tmp/test-clones/finos"), "release", "test-token");
+        verify(repoSync).pullRepo(Path.of("/tmp/test-clones/finos"), "finos/architecture-as-code", "release", "test-token");
         assertThat(cloneManager.getState(), equalTo(GitHubCloneManager.State.READY));
     }
 
@@ -132,9 +133,10 @@ class TestGitHubCloneManagerShould {
         cloneManager.cloneAll();
 
         when(repoSync.isValidRepo(any())).thenReturn(true);
-        when(repoSync.pullRepo(any(), any(), any())).thenReturn(true);
+        when(repoSync.pullRepo(any(), any(), any(), any())).thenReturn(true);
         cloneManager.pullAll();
 
+        verify(repoSync).pullRepo(Path.of("/tmp/test-clones/finos"), "finos/repo", "main", "test-token");
         assertThat(cloneManager.getState(), equalTo(GitHubCloneManager.State.READY));
     }
 
@@ -221,8 +223,8 @@ class TestGitHubCloneManagerShould {
 
         when(repoSync.isValidRepo(Path.of("/tmp/test-clones/ns1"))).thenReturn(true);
         when(repoSync.isValidRepo(Path.of("/tmp/test-clones/ns2"))).thenReturn(true);
-        when(repoSync.pullRepo(Path.of("/tmp/test-clones/ns1"), "main", "test-token")).thenReturn(true);
-        when(repoSync.pullRepo(Path.of("/tmp/test-clones/ns2"), "main", "test-token")).thenReturn(false);
+        when(repoSync.pullRepo(Path.of("/tmp/test-clones/ns1"), "org/repo1", "main", "test-token")).thenReturn(true);
+        when(repoSync.pullRepo(Path.of("/tmp/test-clones/ns2"), "org/repo2", "main", "test-token")).thenReturn(false);
         cloneManager.pullAll();
 
         assertThat(cloneManager.getState(), equalTo(GitHubCloneManager.State.DEGRADED));

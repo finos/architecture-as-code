@@ -34,7 +34,7 @@ public class GitHubStoreConfig {
     public GitHubStoreConfig(Config config) {
         this(
                 config.getOptionalValue("calm.github.service-token", String.class).orElse(""),
-                config.getOptionalValue("calm.github.clone-directory", String.class).orElse("/tmp/calm-hub-clones"),
+                config.getOptionalValue("calm.github.clone-directory", String.class).orElse(defaultCloneDirectory()),
                 config.getOptionalValue("calm.github.api-url", String.class).orElse("https://api.github.com")
         );
     }
@@ -43,6 +43,11 @@ public class GitHubStoreConfig {
         this.serviceToken = serviceToken;
         this.cloneDirectory = cloneDirectory;
         this.apiUrl = apiUrl;
+    }
+
+    // Not shared temp space: another local user could create a namespace directory there first.
+    private static String defaultCloneDirectory() {
+        return Path.of(System.getProperty("user.home"), ".calm-hub", "clones").toString();
     }
 
     public String getServiceToken() {
