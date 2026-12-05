@@ -13,14 +13,25 @@
       { "id": "priority", "type": "number", "label": "Priority", "minimum": 1, "maximum": 5, "integer": true, "default": 3 },
       { "id": "budget", "type": "number", "label": "Budget", "minimum": 0.5 },
       { "id": "sequence", "type": "number", "label": "Sequence", "integer": true },
-      { "id": "confirm", "type": "checkbox", "label": "I checked the diagram", "required": true, "default": false }
+      { "id": "confirm", "type": "checkbox", "label": "I checked the diagram", "required": true, "default": false },
+      { "id": "team", "type": "choice", "label": "Team", "optionsFrom": { "route": "find-teams", "query": "q" } }
     ]
   },
   "cases": [
     {
       "name": "valid input with line breaks in multiline text",
-      "input": { "reviewType": "design", "note": "Line one\r\nLine\ttwo", "title": "Ledger", "priority": 5, "budget": 0.5, "confirm": true },
+      "input": { "reviewType": "design", "note": "Line one\r\nLine\ttwo", "title": "Ledger", "priority": 5, "budget": 0.5, "confirm": true, "team": "payments-team" },
       "errors": {}
+    },
+    {
+      "name": "a checkbox value that is not a boolean",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": "yes" },
+      "errors": { "confirm": "Tick the box or leave it clear." }
+    },
+    {
+      "name": "a choice from a route takes one line of text that Hub cannot check against a list",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "team": "Line one\nLine two" },
+      "errors": { "team": "Enter one line of text." }
     },
     {
       "name": "a message for each field that fails",

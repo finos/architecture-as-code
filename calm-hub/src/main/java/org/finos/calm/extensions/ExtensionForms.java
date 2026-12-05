@@ -78,6 +78,7 @@ public final class ExtensionForms {
                     problems.add(where + " field '" + field.id() + "' is declared more than once");
                 }
                 checkField(where + " field '" + field.id() + "'", field, problems);
+                checkOptionsFrom(manifest, form, where + " field '" + field.id() + "'", field, problems);
             }
         }
     }
@@ -93,8 +94,9 @@ public final class ExtensionForms {
         notFor(where, type, "maximum", field.maximum() != null && !number, problems);
         notFor(where, type, "integer", field.integer() != null && !number, problems);
         notFor(where, type, "options", field.options() != null && !choice, problems);
-        if (choice && field.options() == null) {
-            problems.add(where + " is a choice, so it needs options");
+        notFor(where, type, "optionsFrom", field.optionsFrom() != null && !choice, problems);
+        if (choice && (field.options() == null) == (field.optionsFrom() == null)) {
+            problems.add(where + " is a choice, so it needs exactly one of options or optionsFrom");
         }
         if (choice && field.options() != null) {
             Set<String> values = new HashSet<>();
@@ -123,6 +125,30 @@ public final class ExtensionForms {
                 readAsWritten(where, "default", value.decimalValue(), problems);
             }
         }
+    }
+
+    /**
+     * The UI calls an {@code optionsFrom} route through the generic proxy with the form target, so it must be a
+     * {@code GET} {@code readOnly} route whose path the target fills.
+     */
+    private static void checkOptionsFrom(ExtensionManifest manifest, Form form, String where, FormField field,
+                                         List<String> problems) {
+        if (field.optionsFrom() == null) {
+            return;
+        }
+        String routeId = field.optionsFrom().route();
+        manifest.route(routeId).ifPresentOrElse(route -> {
+            if (!"GET".equals(route.method()) || !route.readOnly()) {
+                problems.add(where + " optionsFrom must name a GET readOnly route, but route '" + routeId + "' is not one");
+            }
+            List<String> params = TARGET_PARAMS.get(form.target());
+            for (String param : ExtensionManifestLoader.pathParams(route.path())) {
+                if (!params.contains(param)) {
+                    problems.add(where + " optionsFrom route '" + routeId + "' has {" + param + "} in its path, which target '"
+                            + form.target() + "' does not give. It gives " + params);
+                }
+            }
+        }, () -> problems.add(where + " optionsFrom names route '" + routeId + "', which is not declared"));
     }
 
     private static void checkLimit(String where, String rule, BigDecimal limit, boolean integer, List<String> problems) {
@@ -270,7 +296,10 @@ public final class ExtensionForms {
         return switch (field.type()) {
             case "text", "multiline" -> textError(field, value);
             case "number" -> numberError(field, value);
-            case "choice" -> value.isTextual() && field.options() != null
+            // Hub does not hold the options of a route, so it checks only that the value is one line of text.
+            case "choice" -> field.optionsFrom() != null
+                    ? value.isTextual() ? textError(field, value) : "Choose one of the options."
+                    : value.isTextual() && field.options() != null
                     && field.options().stream().anyMatch(option -> option.value().equals(value.asText()))
                     ? null : "Choose one of the options.";
             case "checkbox" -> value.isBoolean() ? null : "Tick the box or leave it clear.";

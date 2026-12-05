@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { ExtensionContext } from '../../model/extensions.js';
+import { ExtensionContext, FormBlockValue } from '../../model/extensions.js';
 import type { ExtensionService } from '../../service/extension-service.js';
 import { FieldValue, FormInput, newSubmissionId } from './formRules.js';
 
@@ -25,6 +25,12 @@ export interface FormDraft {
     message?: string;
     /** The target of the last result, so its notice names it after the target changes. */
     sentTo?: ExtensionContext;
+    /** The saved values of the pinned target, from the block when the user first edited, so a reply for another target cannot change them. */
+    baseline?: Record<string, FormBlockValue>;
+    /** The labels of the values that the user chose from a route's options, by field id. */
+    labels?: Record<string, string>;
+    /** The link that a success reply named as the next page. The form checks it before it shows it. */
+    next?: unknown;
 }
 
 export const EMPTY_DRAFT: FormDraft = { values: {}, dirty: false, phase: 'editing', fieldErrors: {} };
@@ -69,14 +75,24 @@ export class FormDrafts {
     }
 
     /** Sets a value. The first edit pins `target`, so a later change of selection does not retarget the form. */
-    edit(key: string, fieldId: string, value: FieldValue, target: ExtensionContext | undefined): void {
+    edit(
+        key: string,
+        fieldId: string,
+        value: FieldValue,
+        target: ExtensionContext | undefined,
+        label?: string,
+        baseline?: Record<string, FormBlockValue>
+    ): void {
         this.update(key, (draft) => ({
             ...draft,
+            // Pinned with the target: the saved values of the target that the user started to edit.
+            baseline: draft.target ? draft.baseline : (baseline ?? {}),
             values: { ...draft.values, [fieldId]: value },
+            labels: label === undefined ? draft.labels : { ...draft.labels, [fieldId]: label },
             dirty: true,
             target: draft.target ?? target,
             fieldErrors: without(draft.fieldErrors, fieldId),
-            ...(draft.phase === 'success' ? { phase: 'editing' as const, message: undefined } : {}),
+            ...(draft.phase === 'success' ? { phase: 'editing' as const, message: undefined, next: undefined } : {}),
         }));
     }
 
@@ -112,6 +128,7 @@ export class FormDrafts {
                 ...EMPTY_DRAFT,
                 phase: 'success',
                 message: outcome.message,
+                next: outcome.next,
                 sentTo: target,
                 target: keepTarget ? target : undefined,
             });

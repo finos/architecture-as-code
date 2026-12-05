@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ExtensionForm } from '../../model/extensions.js';
-import { checkValues, FieldValue, formTarget, initialValues, newSubmissionId, own, targetName } from './formRules.js';
+import { checkValues, FieldValue, formTarget, initialLabels, initialValues, newSubmissionId, own, targetName } from './formRules.js';
 // The same cases as TestExtensionFormsShould, so the UI shows the message that Hub would return.
 import SHARED from '../../../../calm-hub/src/test/resources/extensions-test/form-input.json' with { type: 'json' };
 // The strings that TestExtensionFormsShould expects Hub to write as JavaScript does.
@@ -85,7 +85,35 @@ describe('checkValues', () => {
             budget: '',
             sequence: '',
             confirm: false,
+            team: '',
         });
+    });
+
+    it('shows the block values in place of the defaults, and the label of a choice from a route', () => {
+        const values = { priority: 5, confirm: true, title: 7, team: { value: 'payments-team', label: 'Payments' }, constructor: 'x' };
+        expect(initialValues(form, values)).toEqual({
+            reviewType: 'security',
+            note: '',
+            // A value of another type shows as text, so the user sees its error.
+            title: '7',
+            priority: '5',
+            budget: '',
+            sequence: '',
+            confirm: true,
+            team: 'payments-team',
+        });
+        expect(initialLabels(values)).toEqual({ team: 'Payments' });
+    });
+
+    it('shows a saved checkbox value that is not a boolean with its error, and does not send it as false', () => {
+        const values = initialValues(form, { confirm: 'true' as unknown as boolean });
+        expect(values.confirm).toBe('true');
+        expect(checkValues(form, values).errors.confirm).toBe('Tick the box or leave it clear.');
+    });
+
+    it('checks a saved value that the field refuses, so it never goes unseen', () => {
+        const { errors } = checkValues(form, initialValues(form, { priority: 9, note: 'Check the ledger', confirm: true }));
+        expect(errors).toEqual({ priority: 'Enter a number from 1 to 5.' });
     });
 });
 

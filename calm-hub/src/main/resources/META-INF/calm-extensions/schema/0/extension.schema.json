@@ -274,7 +274,7 @@
           "items": {
             "$ref": "#/$defs/formField"
           },
-          "minItems": 1,
+          "minItems": 0,
           "maxItems": 20
         }
       },
@@ -369,6 +369,25 @@
           },
           "minItems": 1,
           "maxItems": 50
+        },
+        "optionsFrom": {
+          "description": "For a choice, in place of options: a GET readOnly route that the UI calls through the proxy as the user types, with the text in the query parameter. It replies {options: [{value, label, description}]}.",
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "query": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          },
+          "required": [
+            "route",
+            "query"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

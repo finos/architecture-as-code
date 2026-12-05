@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionContext, ExtensionForm, ExtensionSummary } from '../../model/extensions.js';
 import { CalmService } from '../../service/calm-service.js';
@@ -397,7 +398,10 @@ describe('FormBlock', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const { rerender } = await show(<Slot />);
         await fill();
-        vi.mocked(ExtensionService.prototype.call).mockResolvedValueOnce({ hubApi: 0, blocks: [{ type: 'table', columns: 'bad', rows: [] } as never] });
+        vi.mocked(ExtensionService.prototype.call).mockResolvedValueOnce({
+            hubApi: 0,
+            blocks: [{ type: 'table', columns: 'bad', rows: [] } as never],
+        });
         await rerender(<Slot context={DB} />);
         expect(await screen.findByRole('alert')).toHaveTextContent('cannot show');
 
@@ -589,5 +593,159 @@ describe('FormBlock', () => {
             version: '1.0.0',
             selectedElement: 'ledger',
         });
+    });
+});
+
+describe('FormBlock with saved values, a fixed target, a next link, options from a route and no fields', () => {
+    const OWNER: ExtensionForm = {
+        id: 'set-owner',
+        title: 'Set owner',
+        route: 'set-owner',
+        target: 'element',
+        fields: [
+            { id: 'team', type: 'choice', label: 'Owning team', required: true, optionsFrom: { route: 'find-teams', query: 'q' } },
+            { id: 'note', type: 'text', label: 'Note' },
+        ],
+    };
+    const CONFIRM: ExtensionForm = { id: 'confirm', title: 'Request approval', route: 'set-owner', target: 'resource', fields: [] };
+    const owners: ExtensionSummary = {
+        ...extension,
+        routes: [
+            ...extension.routes,
+            { id: 'set-owner', method: 'PUT', path: '/owners/{namespace}', scope: 'write', readOnly: false },
+            { id: 'find-teams', method: 'GET', path: '/teams/{namespace}', scope: 'read', readOnly: true },
+        ],
+        contributes: { form: [OWNER, CONFIRM] },
+    };
+    const SAVED = { type: 'form', form: 'set-owner', values: { team: { value: 'pay', label: 'Payments' }, note: 'Agreed in Q3' } };
+    const teamQueries: string[] = [];
+
+    function blocks(...entries: unknown[]) {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, route, context) => {
+            if (route.id === 'find-teams') {
+                teamQueries.push(String(context.q));
+                return { options: [{ value: 'ledger', label: 'Ledger team', description: 'Owns the ledger' }, { value: 3 }] };
+            }
+            return { hubApi: 0, blocks: entries };
+        });
+    }
+
+    beforeEach(() => {
+        teamQueries.length = 0;
+    });
+
+    async function sendOwner() {
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await act(async () => {});
+    }
+
+    it('opens with the saved values, shows the label of a saved option, and sends the saved value', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        expect(await screen.findByLabelText(/Owning team/)).toHaveValue('Payments');
+        expect(screen.getByLabelText(/Note/)).toHaveValue('Agreed in Q3');
+
+        await sendOwner();
+
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('keeps the saved values of the pinned target when a reply for another node arrives', async () => {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values: context.selectedElement === 'api' ? { team: { value: 'pay', label: 'Payments' } } : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Agreed' } });
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        await sendOwner();
+
+        expect(submissions[0].context.selectedElement).toBe('api');
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed' });
+    });
+
+    it('drops typed search text when the user discards the input', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'different team' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('shows the error of a saved value that its field refuses when the form opens', async () => {
+        blocks({ ...SAVED, values: { ...SAVED.values, note: 'Line one\nLine two' } });
+        await show(<Slot ext={owners} />);
+        expect(await screen.findByLabelText(/Note/)).toHaveAccessibleDescription('Enter one line of text.');
+
+        fireEvent.change(screen.getByLabelText(/Note/), { target: { value: 'One line' } });
+        expect(screen.getByLabelText(/Note/)).not.toHaveAccessibleDescription('Enter one line of text.');
+    });
+
+    it('loads options from the route with the typed text and the target, and sends the chosen value', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'led' } });
+
+        fireEvent.click(await screen.findByRole('button', { name: /Ledger team/ }));
+
+        expect(teamQueries).toEqual(['led']);
+        expect(ExtensionService.prototype.call).toHaveBeenCalledWith(
+            'release-tracker',
+            expect.objectContaining({ id: 'find-teams' }),
+            expect.objectContaining({ namespace: 'finos', q: 'led' }),
+            expect.anything()
+        );
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Ledger team');
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'ledger', note: 'Agreed in Q3' });
+    });
+
+    it('shows a fixed target on a screen as text with no chooser, and no button without a target', async () => {
+        blocks({ ...SAVED, fixedTarget: true });
+        const view = await show(<Slot ext={owners} point="screen" />);
+        expect(await screen.findByTestId('form-target')).toHaveTextContent('finos architectures/1 1.0.0');
+        expect(screen.queryByRole('group', { name: 'Target' })).not.toBeInTheDocument();
+
+        view.unmount();
+        await show(<Slot ext={owners} point="screen" context={{}} />);
+        expect(await screen.findByText('This form needs a target.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Submit/ })).not.toBeInTheDocument();
+    });
+
+    it('sends a form with no fields after a confirmation, and shows a valid next link but not one that is not valid', async () => {
+        blocks({ type: 'form', form: 'confirm' });
+        render(
+            <MemoryRouter>
+                <Slot ext={owners} />
+            </MemoryRouter>
+        );
+        await act(async () => {});
+        expect(screen.queryByRole('group')).not.toBeInTheDocument();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        expect(submissions[0].input).toEqual({});
+        await reply({ kind: 'success', next: { label: 'Open the review', href: 'https://example.org/r/42' } });
+        expect(within(screen.getByTestId('form-success')).getByRole('link', { name: /Open the review/ })).toHaveAttribute(
+            'href',
+            'https://example.org/r/42'
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await reply({ kind: 'success', next: { label: 'Bad', href: 'javascript:alert(1)' } });
+        expect(within(screen.getByTestId('form-success')).queryByRole('link')).not.toBeInTheDocument();
     });
 });
