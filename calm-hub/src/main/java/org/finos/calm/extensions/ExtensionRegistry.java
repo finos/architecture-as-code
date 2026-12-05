@@ -130,7 +130,10 @@ public class ExtensionRegistry {
                 errors.add(key(id, "send-identity") + "=false is allowed only when every route of extension '" + id
                         + "' is a GET or readOnly route");
             }
-            enabled.add(new RegisteredExtension(manifest, order.orElse(0), backendUrl, limits, sendIdentity));
+            // The UI reads maxBytes, so a file field gets the most that the extension's request limit can carry.
+            ExtensionManifest withFileLimits = ExtensionFormFiles.withFileLimits(manifest, key(id, "max-request-bytes"),
+                    limits.maxRequestBytes(), errors);
+            enabled.add(new RegisteredExtension(withFileLimits, order.orElse(0), backendUrl, limits, sendIdentity));
         }
         // With auth off every caller is a global admin, so every route would be open (ADR 0011).
         boolean authEnabled = properties.getOptionalValue("calm.auth.enabled", Boolean.class).orElse(false);

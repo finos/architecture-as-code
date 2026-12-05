@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.finos.calm.extensions.TestExtensionFormsShould.reviewForm;
+import static org.finos.calm.extensions.TestExtensionFormsShould.withFile;
 import static org.finos.calm.extensions.TestExtensionFormsShould.withForm;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -84,7 +85,11 @@ class TestExtensionFormServiceShould {
     }
 
     private void register(Duration timeout, int maxConcurrentCalls) {
-        ExtensionManifest manifest = new ExtensionManifestLoader().parse(withForm(reviewForm()).encode(), "team-services", "test");
+        register(timeout, maxConcurrentCalls, withForm(reviewForm()));
+    }
+
+    private void register(Duration timeout, int maxConcurrentCalls, io.vertx.core.json.JsonObject json) {
+        ExtensionManifest manifest = new ExtensionManifestLoader().parse(json.encode(), "team-services", "test");
         ExtensionLimits limits = new ExtensionLimits(Duration.ofSeconds(2), timeout, 4096, 4096, maxConcurrentCalls);
         when(registry.find("team-services")).thenReturn(Optional.of(
                 new RegisteredExtension(manifest, 0, Optional.of(backend.url("/base")), limits)));
@@ -295,6 +300,31 @@ class TestExtensionFormServiceShould {
 
         assertThat(e.status(), is(503));
         assertThat(backend.received().body().contains("ledger"), is(true));
+    }
+
+    @Test
+    void send_a_file_on_as_it_came_and_audit_only_its_field_type_and_size() throws IOException {
+        register(Duration.ofSeconds(5), 32, withFile(withForm(reviewForm())));
+        backend.reply(FixtureBackend.Reply.json(201, "{}"));
+        String file = "{\"name\":\"secret-plan.pdf\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK\"}";
+
+        submit(body(CONTEXT, INPUT.replace("}", ",\"evidence\":" + file + "}")));
+
+        assertThat(JSON.readTree(backend.received().body()).get("input").get("evidence"), equalTo(JSON.readTree(file)));
+        AuditLogEntry entry = audited();
+        assertThat(entry.getFiles(), is("evidence:application/pdf:9"));
+        assertThat(entry.toString().contains("JVBERi0xLjcK") || entry.toString().contains("secret-plan"), is(false));
+    }
+
+    @Test
+    void refuse_a_file_whose_bytes_are_not_an_accepted_type_without_sending_it() {
+        register(Duration.ofSeconds(5), 32, withFile(withForm(reviewForm())));
+        String file = "{\"name\":\"review.pdf\",\"type\":\"application/pdf\",\"size\":10,\"content\":\"R0lGODlhAQABAA==\"}";
+
+        ExtensionProxyException e = refused(body(CONTEXT, INPUT.replace("}", ",\"evidence\":" + file + "}")));
+
+        assertThat(((ExtensionFormInputException) e).fields(), equalTo(Map.of("evidence", "Choose a PDF or PNG file.")));
+        assertThat(audited().getFiles(), nullValue());
     }
 
     @Test

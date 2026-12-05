@@ -263,7 +263,7 @@ not open blank, and can fix the target on a screen:
   a [choice from a route](extension-points.md#options-from-a-route) is `{ value, label }`, so the UI
   can show the label before it calls the route. Input that the user has not sent stays when the
   slot reloads. A value that the field refuses shows with its error, and the form does not send it
-  until the user corrects it.
+  until the user corrects it. A `file` field ignores its value: the user always picks the file.
 - `fixedTarget: true` on a `screen` sends the form to the target of the screen context and shows
   that target as text, with no target chooser, so the user cannot point the form at another
   resource. A screen with no context, or a context without what the target needs, shows "This form

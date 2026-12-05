@@ -14,7 +14,9 @@
       { "id": "budget", "type": "number", "label": "Budget", "minimum": 0.5 },
       { "id": "sequence", "type": "number", "label": "Sequence", "integer": true },
       { "id": "confirm", "type": "checkbox", "label": "I checked the diagram", "required": true, "default": false },
-      { "id": "team", "type": "choice", "label": "Team", "optionsFrom": { "route": "find-teams", "query": "q" } }
+      { "id": "team", "type": "choice", "label": "Team", "optionsFrom": { "route": "find-teams", "query": "q" } },
+      { "id": "evidence", "type": "file", "label": "Evidence", "accept": [ "application/pdf", "image/png" ], "maxBytes": 20 },
+      { "id": "owners", "type": "file", "label": "Owners", "accept": [ "text/csv", "text/plain" ], "multiple": true, "maxBytes": 30 }
     ]
   },
   "cases": [
@@ -84,6 +86,51 @@
       "name": "control characters",
       "input": { "reviewType": "security", "note": "Bell \u0007 here", "title": "Tab\there", "confirm": true },
       "errors": { "note": "Remove the control characters.", "title": "Enter one line of text." }
+    },
+    {
+      "name": "files whose bytes hold an accepted type",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "review.pdf", "type": "application/pdf", "size": 9, "content": "JVBERi0xLjcK" }, "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "logo.png", "type": "text/plain", "size": 11, "content": "TGVkZ2VyIHRlYW0=" } ] },
+      "errors": {}
+    },
+    {
+      "name": "no files in a field that takes several",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "owners": [] },
+      "errors": {}
+    },
+    {
+      "name": "bytes that do not hold the type that the file names",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "review.pdf", "type": "application/pdf", "size": 10, "content": "R0lGODlhAQABAA==" },
+        "owners": [ { "name": "notes.txt", "type": "text/plain", "size": 11, "content": "QmVsbCAHIGhlcmU=" } ] },
+      "errors": { "evidence": "Choose a PDF or PNG file.", "owners": "Choose a CSV or plain text file." }
+    },
+    {
+      "name": "a type that the field does not accept, and text that is not UTF-8",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "logo.gif", "type": "image/gif", "size": 10, "content": "R0lGODlhAQABAA==" },
+        "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 4, "content": "//4AYQ==" } ] },
+      "errors": { "evidence": "Choose a PDF or PNG file.", "owners": "Choose a CSV or plain text file." }
+    },
+    {
+      "name": "a file over maxBytes and a name with a folder",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "review.pdf", "type": "application/pdf", "size": 21, "content": "JVBERi0xLjcK" },
+        "owners": [ { "name": "../owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },
+      "errors": { "evidence": "Choose a file of at most 20 bytes.", "owners": "Rename the file to one line of at most 255 characters, with no folder." }
+    },
+    {
+      "name": "a name with a line break and a file with a key that a file does not have",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "a\nb.pdf", "type": "application/pdf", "size": 9, "content": "JVBERi0xLjcK" },
+        "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK", "path": "C:/" } ] },
+      "errors": { "evidence": "Rename the file to one line of at most 255 characters, with no folder.", "owners": "The file cannot be read. Choose it again." }
+    },
+    {
+      "name": "base64 that is not canonical and a size that is not the size of the content",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "review.pdf", "type": "application/pdf", "size": 10, "content": "R0lGODlhAQABAB==" },
+        "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 25, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },
+      "errors": { "evidence": "The file cannot be read. Choose it again.", "owners": "The file cannot be read. Choose it again." }
+    },
+    {
+      "name": "more than five files, and one file where the field takes a list",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": [ { "name": "review.pdf", "type": "application/pdf", "size": 9, "content": "JVBERi0xLjcK" } ], "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },
+      "errors": { "evidence": "The file cannot be read. Choose it again.", "owners": "Choose at most 5 files." }
     }
   ]
 }
