@@ -46,7 +46,7 @@ CALM Hub classifies the `.json` and `.md` files in each repository from their co
 |:---------|:---------------------|:--------|:------------|
 | `calm.github.namespaces` | `CALM_GITHUB_NAMESPACES` | (none) | Namespace entries, as above |
 | `calm.github.service-token` | `CALM_GITHUB_SERVICE_TOKEN` | (none) | Token for `git clone`/`git fetch` and for the GitHub API. Without a token, only public repositories work and the API rate limit is low |
-| `calm.github.clone-directory` | `CALM_GITHUB_CLONE_DIRECTORY` | `/tmp/calm-hub-clones` | Each namespace is cloned into a subdirectory with the namespace name |
+| `calm.github.clone-directory` | `CALM_GITHUB_CLONE_DIRECTORY` | `${user.home}/.calm-hub/clones` | Each namespace is cloned into a subdirectory with the namespace name. Use a directory that only the CALM Hub user can write to |
 | `calm.github.oauth.base-url` | `CALM_GITHUB_OAUTH_BASE_URL` | `https://github.com` | Base URL for cloning. CALM Hub clones `<base-url>/<owner>/<repo>.git` |
 | `calm.github.api-url` | `CALM_GITHUB_API_URL` | `https://api.github.com` | GitHub REST API base URL, used for version history. For GitHub Enterprise Server, use `https://<host>/api/v3` |
 | `calm.github.sync-interval` | `CALM_GITHUB_SYNC_INTERVAL` | `60` | Seconds between syncs |
@@ -65,7 +65,7 @@ Set the token as an environment variable or secret. Do not put it in a propertie
 ## How sync works
 
 1. At startup, CALM Hub registers the namespaces and clones the repositories in the background. Startup does not wait for the clones. Until a clone is complete, requests for its namespace return `404`.
-2. CALM Hub keeps only the latest commit of each clone (`--depth 1`). If a valid clone is already in the clone directory, for example after a restart, CALM Hub fetches it instead of cloning again.
+2. CALM Hub keeps only the latest commit of each clone (`--depth 1`). If a valid clone is already in the clone directory, for example after a restart, CALM Hub fetches it instead of cloning again. CALM Hub does not fetch a clone whose `origin` remote is not the configured repository, and logs an error. If you change the repository of a namespace, delete its clone directory.
 3. Every `calm.github.sync-interval` seconds, CALM Hub fetches each repository and resets the clone to `origin/<branch>`. A force-push on the branch is applied like any other change. A namespace whose clone failed is cloned again on the next sync.
 4. After each clone or sync, CALM Hub rebuilds its in-memory list of documents.
 
