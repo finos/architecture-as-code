@@ -169,6 +169,12 @@ vi.mock('../../../service/layout-service.js', () => ({
 }));
 
 const userAccessMock = { canWriteNamespace: vi.fn().mockReturnValue(false) };
+vi.mock('../../../components/archive/ArchiveControls.js', () => ({
+    ArchiveControls: ({ typeSegment, id, version }: { typeSegment: string; id: string; version: string }) => (
+        <div data-testid="archive-controls">{`${typeSegment}/${id}/${version}`}</div>
+    ),
+}));
+
 vi.mock('../../../admin/context/UserAccessContext.js', () => ({
     useUserAccess: () => userAccessMock,
 }));
@@ -1441,6 +1447,29 @@ describe('DiagramSection', () => {
             expect(navigate).toHaveBeenCalledWith('/finos/patterns/api-gateway-pattern/1.0.0', {
                 state: { breadcrumbs: [] },
             });
+        });
+    });
+
+    describe('archive state (#2856)', () => {
+        const renderPattern = () =>
+            render(
+                <MemoryRouter>
+                    <DiagramSection data={patternData} />
+                </MemoryRouter>
+            );
+
+        it('shows the archive controls in the section header on desktop', async () => {
+            renderPattern();
+
+            expect(await screen.findByTestId('archive-controls')).toHaveTextContent('patterns/test-pattern/2.0.0');
+        });
+
+        it('shows the archive controls above the canvas on mobile, which has no section header', async () => {
+            const restore = mockMobileViewport();
+            renderPattern();
+
+            expect(await screen.findByTestId('archive-controls')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            restore();
         });
     });
 

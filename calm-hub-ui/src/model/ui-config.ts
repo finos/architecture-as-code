@@ -44,8 +44,18 @@ export interface UiNavigation {
     startPage?: string;
 }
 
+/**
+ * What this Hub can do, from its storage mode (#2856). It says nothing about the caller: whether a user may write a
+ * namespace is still a permission check. Hub always sends it, so a missing section means the config did not load.
+ */
+export interface UiCapabilities {
+    writable: boolean;
+    archive: boolean;
+}
+
 /** A section is absent when the operator did not configure or enable it. */
 export interface UiConfig {
+    capabilities?: UiCapabilities;
     environment?: UiEnvironment;
     identity?: UiIdentity;
     items?: UiItem[];

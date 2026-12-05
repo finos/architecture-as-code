@@ -130,6 +130,29 @@ public class NitriteArchivedListsIntegration {
                 .body("values.every { it.archived == true }", is(true));
     }
 
+    @Test
+    void leave_an_archived_version_out_of_the_timeline_unless_asked() {
+        String namespace = "archived-lists-f";
+        String base = "/api/calm/namespaces/" + namespace + "/architectures";
+        String id = createArchitecture(namespace, "Timeline");
+        String versions = base + "/" + id + "/versions";
+        for (String version : new String[]{"2.0.0", "3.0.0"}) {
+            given().body(versionRequest()).header("Content-Type", "application/json")
+                    .when().post(versions + "/" + version).then().statusCode(201);
+        }
+        archive(versions + "/1.0.0/metadata");
+        archive(versions + "/3.0.0/metadata");
+
+        String timeline = base + "/" + id + "/timeline";
+        given().when().get(timeline).then().statusCode(200)
+                .body("moments.name", contains("2.0.0"))
+                .body("'current-moment'", is("2.0.0"));
+        given().when().get(timeline + "?includeArchived=true").then().statusCode(200).body("moments", hasSize(3));
+
+        archive(base + "/" + id + "/metadata");
+        given().when().get(timeline).then().statusCode(200).body("moments", hasSize(3));
+    }
+
     private static void archive(String metadataPath) {
         given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
                 .when().patch(metadataPath).then().statusCode(200);

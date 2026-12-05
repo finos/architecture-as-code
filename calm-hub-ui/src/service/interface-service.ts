@@ -2,6 +2,7 @@ import { AxiosInstance } from 'axios';
 import { getAuthHeaders } from '../authService.js';
 import { InterfaceDetail } from '../model/interface.js';
 import { apiClient } from './utils/api-client.js';
+import { archivedParams } from './utils/archived-params.js';
 
 export class InterfaceService {
     private readonly ax: AxiosInstance;
@@ -14,10 +15,10 @@ export class InterfaceService {
         }
     }
 
-    public async fetchInterfacesForNamespace(namespace: string): Promise<InterfaceDetail[]> {
+    public async fetchInterfacesForNamespace(namespace: string, includeArchived = false): Promise<InterfaceDetail[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/interfaces`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/interfaces`, { headers, ...archivedParams(includeArchived) })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
             })

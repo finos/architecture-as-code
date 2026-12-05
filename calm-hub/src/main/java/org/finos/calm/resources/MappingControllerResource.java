@@ -339,7 +339,7 @@ public class MappingControllerResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Get the latest version of a named resource",
-            description = "Resolves the concrete latest version (highest version in MongoDB/standalone, "
+            description = "Resolves the concrete latest version (highest version that is not archived in MongoDB/standalone, "
                     + "the current clone HEAD in GitHub mode) and returns its content. A GitHub namespace "
                     + "with no local clone yields 404. The returned $id is the versioned canonical URL. "
                     + "Optional path and variant disambiguate GitHub resources with the same stem."
@@ -359,7 +359,8 @@ public class MappingControllerResource {
         }
         try {
             ResourceId resourceId = resourceIdResolver.forName(namespace, resourceType, name, path, variant);
-            String version = service.resolveLatestVersion(namespace, resourceType, resourceId);
+            String version = service.resolveLatestVersion(namespace, resourceType, resourceId,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.of(resourceType), null, namespace, resourceId));
             if (version == null) {
                 logger.warn("No latest version for [{}] in namespace [{}]",
                         STRICT_SANITIZATION_POLICY.sanitize(name), STRICT_SANITIZATION_POLICY.sanitize(namespace));

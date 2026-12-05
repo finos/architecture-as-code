@@ -3,6 +3,7 @@ import { getAuthHeaders } from '../../authService.js';
 import { CalmAdrMetaSchema } from '@finos/calm-models/types';
 import { AdrSummary } from '../../model/calm.js';
 import { apiClient } from '../utils/api-client.js';
+import { archivedParams } from '../utils/archived-params.js';
 
 export class AdrService {
     private readonly ax: AxiosInstance;
@@ -17,11 +18,12 @@ export class AdrService {
     /**
      * Fetch ADR summaries for a given namespace.
      */
-    async fetchAdrSummaries(namespace: string): Promise<AdrSummary[]> {
+    async fetchAdrSummaries(namespace: string, includeArchived = false): Promise<AdrSummary[]> {
         const headers = await getAuthHeaders();
         return this.ax
             .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/adrs`, {
                 headers,
+                ...archivedParams(includeArchived),
             })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];

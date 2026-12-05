@@ -5,6 +5,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
+import org.finos.calm.domain.metadata.CurrentVersions;
 import org.finos.calm.domain.*;
 import org.finos.calm.domain.audit.AuditAction;
 import org.finos.calm.domain.controls.ControlConfigDetail;
@@ -27,6 +28,8 @@ import org.finos.calm.store.util.CanonicalVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.Supplier;
+import java.util.Set;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
@@ -264,6 +267,12 @@ public class MappingControllerService {
      * @return the concrete version, or {@code null} when GitHub has no local clone yet
      */
     public String resolveLatestVersion(String namespace, ResourceType type, ResourceId id) throws Exception {
+        return resolveLatestVersion(namespace, type, id, Set::of);
+    }
+
+    /** As {@link #resolveLatestVersion(String, ResourceType, ResourceId)}, passing over the {@code hidden} versions (#2856). */
+    public String resolveLatestVersion(String namespace, ResourceType type, ResourceId id,
+                                       Supplier<Set<String>> hidden) throws Exception {
         if (id instanceof GitHubResourceId) {
             if (!gitHubCloneManager.isResolvable()) {
                 return null;
@@ -273,7 +282,7 @@ public class MappingControllerService {
         List<String> versions = getVersions(namespace, type, id);
         // Order puts snapshots before their release; latestRelease skips a snapshot that would
         // otherwise shadow a published version as "latest".
-        return ResourceVersion.latestRelease(versions);
+        return ResourceVersion.latestRelease(CurrentVersions.of(versions, hidden.get()));
     }
 
     public List<ResourceMapping> listMappings(String namespace, ResourceType resourceType)

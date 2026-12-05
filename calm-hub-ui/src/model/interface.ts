@@ -3,6 +3,7 @@ import type { WriteStamps } from './calm.js';
  * Represents an interface summary returned from the API.
  */
 export interface InterfaceDetail extends WriteStamps {
+    archived?: boolean;
     id: string;
     name: string;
     description: string;
