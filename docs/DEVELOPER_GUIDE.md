@@ -49,7 +49,7 @@ The plugin runs only on a production build, not on `npm run start`. React pages 
 Each page also tells agents where `llms.txt` is:
 
 - `src/theme/Layout` puts a hidden link to `/llms.txt` at the top of every HTML page. It is not shown, and screen readers and the keyboard skip it.
-- After `docusaurus build`, `npm run build` runs `scripts/add-llms-directive.mjs`, which puts a line that links `llms.txt` at the top of each Markdown copy. A plain `docusaurus build` does not do this.
+- After `docusaurus build`, `npm run build` runs `scripts/add-llms-directive.mjs`, which puts a line that links `llms.txt` at the top of each Markdown copy that `llms.txt` lists. A plain `docusaurus build` does not do this. If `baseUrl` changes from `/`, pass it to the script as a second argument.
 
 ## Search Configuration
 

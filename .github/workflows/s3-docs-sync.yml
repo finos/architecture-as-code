@@ -7,7 +7,7 @@ on:
     workflow_dispatch: {}
     push:
         branches: ['main']
-        paths: ['docs/**']
+        paths: ['docs/**', 'scripts/add-llms-directive.mjs']
 
 jobs:
     sync-to-s3:

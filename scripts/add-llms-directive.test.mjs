@@ -55,6 +55,47 @@ describe('addLlmsDirective', () => {
         assert.equal(read('intro.md'), `${DIRECTIVE}# Intro\n`);
     });
 
+    it('ignores links in descriptions and reads destinations with parentheses', () => {
+        write(
+            'llms.txt',
+            '- [Guide](https://docs.example.org/guide_(intro).md): See [README](https://github.com/x/y/README.md) and [up](https://docs.example.org/..%2foutside.md).\n',
+        );
+        write('guide_(intro).md', '# Guide\n');
+        writeFileSync(join(build, '..', 'outside.md'), '# Outside\n');
+
+        try {
+            addLlmsDirective(build);
+            assert.equal(read('guide_(intro).md'), `${DIRECTIVE}# Guide\n`);
+            assert.equal(readFileSync(join(build, '..', 'outside.md'), 'utf8'), '# Outside\n');
+        } finally {
+            rmSync(join(build, '..', 'outside.md'), { force: true });
+        }
+    });
+
+    it('fails when an entry points outside the build directory', () => {
+        write('llms.txt', '- [Up](https://docs.example.org/..%2foutside.md)\n');
+        writeFileSync(join(build, '..', 'outside.md'), '# Outside\n');
+
+        try {
+            assert.throws(() => addLlmsDirective(build), /points outside/);
+            assert.equal(readFileSync(join(build, '..', 'outside.md'), 'utf8'), '# Outside\n');
+        } finally {
+            rmSync(join(build, '..', 'outside.md'), { force: true });
+        }
+    });
+
+    it('resolves copies and the index under a base URL', () => {
+        write('llms.txt', '- [Intro](https://docs.example.org/calm/intro.md)\n');
+        write('intro.md', '# Intro\n');
+
+        addLlmsDirective(build, '/calm/');
+
+        assert.equal(
+            read('intro.md'),
+            '> For the complete documentation index, see [llms.txt](https://docs.example.org/calm/llms.txt).\n\n# Intro\n',
+        );
+    });
+
     it('fails when llms.txt links a copy that does not exist', () => {
         write('llms.txt', '- [Gone](https://docs.example.org/gone.md)\n');
 
