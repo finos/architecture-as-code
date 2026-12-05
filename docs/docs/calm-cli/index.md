@@ -21,3 +21,5 @@ Follow the [CLI installation guide](../working-with-calm/cli.md#installation) to
 | [`timeline`](./timeline.md) | Create a timeline from versioned architecture files. |
 | [`hub`](./hub.md) | Manage documents and resources in CALM Hub. |
 | [`workspace`](./workspace.md) | Track related CALM documents in Git and publish them to CALM Hub as a set. |
+| [`init-config`](./configuration.md) | Create or update the CLI configuration file (`~/.calm.json`). |
+| [`init-ai`](../working-with-calm/calm-ai-tools.md) | Add CALM AI assistance to a Git repository. |
