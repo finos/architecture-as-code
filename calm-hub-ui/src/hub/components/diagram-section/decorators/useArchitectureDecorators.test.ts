@@ -20,7 +20,7 @@ function setVisibility(state: DocumentVisibilityState) {
 describe('useArchitectureDecorators', () => {
     const resolve = vi.fn();
     const fetch = vi.fn();
-    const service = { resolveArchitectureVersionTarget: resolve, fetchDecoratorsForTarget: fetch } as unknown as CalmService;
+    const service = { resolveArchitectureTargets: resolve, fetchDecoratorsForTarget: fetch } as unknown as CalmService;
     let errorSpy: ReturnType<typeof vi.spyOn>;
 
     /** Lets pending fetch promises settle and React commit, under fake timers. */
@@ -33,7 +33,7 @@ describe('useArchitectureDecorators', () => {
         vi.useFakeTimers();
         resolve.mockReset();
         resolve.mockImplementation((_ns: string, _id: string, version: string) =>
-            Promise.resolve(TARGET.replace('1-0-0', version.replace(/\./g, '-'))));
+            Promise.resolve({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: TARGET.replace('1-0-0', version.replace(/\./g, '-')) }));
         fetch.mockReset();
         fetch.mockResolvedValue([]);
         setVisibility('visible');

@@ -177,7 +177,7 @@ Snapshots are written through the name-based `/calm/...` API only. The numeric `
 
 ### Decorator Targets
 
-A decorator `target` names an architecture version, such as `/api/calm/namespaces/finos/architectures/1/versions/1.0.0`, or an architecture with no version, such as `/api/calm/namespaces/finos/architectures/1`. A target with no version applies to every version of the architecture. Use it for facts that do not change with each version, such as a link to a record in another system.
+A decorator `target` names an architecture version, such as `/api/calm/namespaces/finos/architectures/1/versions/1-0-0`, or an architecture with no version, such as `/api/calm/namespaces/finos/architectures/1`. Use this form: the numeric architecture id, and the version with `-` in place of `.`. A read matches the target string exactly, and CALM Hub UI reads this form, so a decorator with another form of target does not show in the UI. A target with no version applies to every version of the architecture. Use it for facts that do not change with each version, such as a link to a record in another system.
 
 A read with `target=<version>` (`GET .../decorators`, `GET .../decorators/values` and the MCP decorator tools) returns the decorators of that version and the decorators of its architecture with no version. A read with `target=<architecture>` returns only the decorators with no version.
 

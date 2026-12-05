@@ -25,7 +25,7 @@ const ARCHITECTURE_TARGET = '/api/calm/namespaces/arch-namespace/architectures/4
 const DECORATOR_TARGET = `${ARCHITECTURE_TARGET}/versions/1-0-0`;
 
 const calmServiceMock = {
-    resolveArchitectureVersionTarget: vi.fn().mockResolvedValue(DECORATOR_TARGET),
+    resolveArchitectureTargets: vi.fn().mockResolvedValue({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: DECORATOR_TARGET }),
     fetchDecoratorsForTarget: vi.fn().mockResolvedValue([]),
     fetchVersionsByCustomId: vi.fn().mockResolvedValue(['1.0.0', '2.0.0']),
     fetchArchitectureTimeline: vi.fn().mockRejectedValue(new Error('no timeline')),
@@ -146,7 +146,7 @@ vi.mock('./timeline/TimelineBar.js', () => ({
 
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () { return {
-        resolveArchitectureVersionTarget: calmServiceMock.resolveArchitectureVersionTarget,
+        resolveArchitectureTargets: calmServiceMock.resolveArchitectureTargets,
         fetchDecoratorsForTarget: calmServiceMock.fetchDecoratorsForTarget,
         fetchVersionsByCustomId: calmServiceMock.fetchVersionsByCustomId,
         fetchArchitectureTimeline: calmServiceMock.fetchArchitectureTimeline,
@@ -217,7 +217,7 @@ const chooseLens = async (user: ReturnType<typeof userEvent.setup>, name: string
 describe('DiagramSection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        calmServiceMock.resolveArchitectureVersionTarget.mockResolvedValue(DECORATOR_TARGET);
+        calmServiceMock.resolveArchitectureTargets.mockResolvedValue({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: DECORATOR_TARGET });
         calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([]);
         calmServiceMock.fetchVersionsByCustomId.mockResolvedValue(['1.0.0', '2.0.0']);
         calmServiceMock.fetchArchitectureTimeline.mockRejectedValue(new Error('no timeline'));
@@ -823,7 +823,7 @@ describe('DiagramSection', () => {
             await screen.findByTestId('drawer');
 
             await waitFor(() => expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledWith('arch-namespace', DECORATOR_TARGET));
-            expect(calmServiceMock.resolveArchitectureVersionTarget).toHaveBeenCalledWith('arch-namespace', 'test-arch', '1.0.0');
+            expect(calmServiceMock.resolveArchitectureTargets).toHaveBeenCalledWith('arch-namespace', 'test-arch', '1.0.0');
         });
 
     });

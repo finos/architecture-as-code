@@ -24,7 +24,7 @@ public interface DecoratorStore {
      * Retrieve current decorator IDs for a given namespace with optional filtering. Superseded decorators are left out.
      *
      * @param namespace the namespace to retrieve decorators for
-     * @param target optional target path to filter by (e.g., "/calm/namespaces/finos/architectures/1/versions/1-0-0").
+     * @param target optional target path to filter by (e.g., "/api/calm/namespaces/finos/architectures/1/versions/1-0-0").
      *               A version also matches the target of its architecture with no version
      * @param type optional decorator type to filter by (e.g., "deployment", "observability")
      * @return a list of decorator IDs matching the criteria
@@ -36,7 +36,7 @@ public interface DecoratorStore {
      * Retrieve current decorator values for a given namespace with optional filtering. Superseded decorators are left out.
      *
      * @param namespace the namespace to retrieve decorators for
-     * @param target optional target path to filter by (e.g., "/calm/namespaces/finos/architectures/1/versions/1-0-0").
+     * @param target optional target path to filter by (e.g., "/api/calm/namespaces/finos/architectures/1/versions/1-0-0").
      *               A version also matches the target of its architecture with no version
      * @param type optional decorator type to filter by (e.g., "deployment", "observability")
      * @return a list of decorators matching the criteria

@@ -57,7 +57,7 @@ export function useArchitectureDecorators(
         let requested = 0;
         let applied = 0;
         // A slug is resolved to the version's target once, not on every poll. A failed or unresolved lookup is retried.
-        let target: Promise<string | undefined> | undefined;
+        let target: ReturnType<CalmService['resolveArchitectureTargets']> | undefined;
         let failures = 0;
         let ticksToSkip = 0;
 
@@ -86,7 +86,7 @@ export function useArchitectureDecorators(
             setLoaded((prev) => (prev?.source === data && (prev.state.status === 'loaded' || prev.state === state) ? prev : { source: data, state }));
         };
         const resolveTarget = async () => {
-            const lookup = (target ??= service.resolveArchitectureVersionTarget(name, id, version));
+            const lookup = (target ??= service.resolveArchitectureTargets(name, id, version));
             const forget = () => {
                 if (target === lookup) target = undefined;
             };
@@ -104,8 +104,8 @@ export function useArchitectureDecorators(
             if (document.visibilityState === 'hidden' || !activeRef.current) return;
             const seq = ++requested;
             resolveTarget()
-                .then((resolved) => service.fetchDecoratorsForTarget(name, resolved)
-                    .then((decorators) => update(seq, decorators, resolved.replace(/\/versions\/[^/]+$/, ''))))
+                .then(({ architectureTarget, versionTarget }) => service.fetchDecoratorsForTarget(name, versionTarget)
+                    .then((decorators) => update(seq, decorators, architectureTarget)))
                 .catch((error) => fail(seq, error));
         };
         const tick = () => {
