@@ -454,12 +454,17 @@ export class CalmService {
     }
 
     /**
-     * Builds the exact-match decorator target for one architecture version.
+     * Builds the decorator targets for one architecture version: the target of the version, and the target of the
+     * architecture with no version, which applies to every version. A read matches a target string exactly.
      *
      * Resolves a slug identifier to its numeric ID via the mapping API. Returns undefined when the slug has no
      * mapping, and rejects when the mappings request fails, so the caller can tell a failure from no decorators.
      */
-    public async resolveArchitectureVersionTarget(namespace: string, id: string, version: string): Promise<string | undefined> {
+    public async resolveArchitectureTargets(
+        namespace: string,
+        id: string,
+        version: string
+    ): Promise<{ architectureTarget: string; versionTarget: string } | undefined> {
         const versionPath = version.replace(/\./g, '-');
         let targetId = id;
         if (isSlug(id)) {
@@ -468,12 +473,13 @@ export class CalmService {
             if (!match) return undefined;
             targetId = match.id;
         }
-        return `/api/calm/namespaces/${namespace}/architectures/${encodeURIComponent(targetId)}/versions/${versionPath}`;
+        const architectureTarget = `/api/calm/namespaces/${namespace}/architectures/${encodeURIComponent(targetId)}`;
+        return { architectureTarget, versionTarget: `${architectureTarget}/versions/${versionPath}` };
     }
 
     /**
      * Fetches the decorators recorded against one architecture version, of one type or of all types, given the target
-     * from `resolveArchitectureVersionTarget`.
+     * from `resolveArchitectureTargets`.
      *
      * Unlike `fetchDecoratorValues` this rejects when the request fails, so a caller that refreshes can tell a failed
      * refresh from a version with no decorators and keep what it last showed. It does not log: a caller polling an

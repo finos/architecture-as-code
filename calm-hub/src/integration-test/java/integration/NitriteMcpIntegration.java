@@ -862,4 +862,28 @@ public class NitriteMcpIntegration {
                 containsString("1.0.0"));
         assertThat(text(architectureTools.getArchitecture("finos", id, null, null, "1.0.0")), containsString("mcp-nitrite-architecture"));
     }
+
+    @Test
+    @Order(80)
+    void mcp_list_the_decorators_of_every_version_for_a_version_target() {
+        String architecture = "/api/calm/namespaces/finos/architectures/73";
+        String version = architecture + "/versions/1-0-0";
+        for (String[] decorator : new String[][]{
+                {"mcp-73-version", version}, {"mcp-73-all", architecture}, {"mcp-730-all", architecture + "0"}}) {
+            assertThat(text(decoratorTools.createDecorator("finos", """
+                    {"$schema": "https://calm.finos.org/release/1.3/meta/decorators.json#/defs/decorator",
+                     "unique-id": "%s", "type": "mcp-every-version", "target": ["%s"], "target-type": ["architecture"],
+                     "applies-to": ["example-node"], "data": {}}
+                    """.formatted(decorator[0], decorator[1]))), containsString("created"));
+        }
+
+        String forVersion = text(decoratorTools.listDecorators("finos", version, "mcp-every-version"));
+        assertThat(forVersion, containsString("mcp-73-version"));
+        assertThat(forVersion, containsString("mcp-73-all"));
+        assertThat(forVersion, not(containsString("mcp-730-all")));
+
+        String forArchitecture = text(decoratorTools.listDecorators("finos", architecture, "mcp-every-version"));
+        assertThat(forArchitecture, containsString("mcp-73-all"));
+        assertThat(forArchitecture, not(containsString("mcp-73-version")));
+    }
 }

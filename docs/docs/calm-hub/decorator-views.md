@@ -50,7 +50,9 @@ A view without `overlay` is valid, but the UI draws nothing for it yet.
 ## How Hub draws a view
 
 - Each decorator counts for the elements in its `applies-to`, on the architecture version in its
-  `target`.
+  `target`. A `target` that names the architecture with no version counts on every version (see
+  [Decorator targets](mcp-and-api.md#decorator-targets)). The decorator card, the badge details and the control evaluation
+  lists mark it **All versions**.
 - Hub skips a decorator that it cannot draw: the status is not a string, the value is not mapped
   and there is no `default`, or the `key` or `time` is missing or not valid. Thus a bad decorator
   never hides an older good result.
