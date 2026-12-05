@@ -3,7 +3,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type { ELK } from 'elkjs/lib/elk-api.js';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { parseCALMData } from './calmTransformer.js';
-import { cardSize, ElkLayoutTimeout, ELK_LAYOUT_TIME_LIMIT_MS, layoutWithElk } from './elkLayout.js';
+import { cardSize, ElkLayoutCancelled, ElkLayoutTimeout, ELK_LAYOUT_TIME_LIMIT_MS, layoutWithElk } from './elkLayout.js';
 import { GRAPH_LAYOUT } from './constants.js';
 import { sharedElk } from '../../../../utils/elk.js';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
@@ -37,6 +37,20 @@ const architecture = {
         connects('r7', 'b1', 'b3'),
         connects('r8', 'user', 'sys-b'),
         connects('r9', 'sys-a', 'a1'),
+    ],
+} as unknown as CalmArchitectureSchema;
+
+// Six top-level systems with edges between them, which a packed layout routes with orthogonal-router.
+const systems = ['p', 'q', 'r', 's', 't', 'u'];
+const packed = {
+    nodes: [node('client'), node('batch'), ...systems.flatMap((s) => [node(`sys-${s}`), node(`${s}1`), node(`${s}2`)])],
+    relationships: [
+        ...systems.map((s) => composed(`c-${s}`, `sys-${s}`, [`${s}1`, `${s}2`])),
+        ...systems.map((s) => connects(`in-${s}`, `${s}1`, `${s}2`)),
+        connects('use-p', 'client', 'p1'),
+        // A chain through all six systems, which one layered pass draws as one tall column.
+        ...systems.slice(1).map((s, i) => connects(`chain-${s}`, `${systems[i]}2`, `${s}1`)),
+        connects('client-batch', 'client', 'batch'),
     ],
 } as unknown as CalmArchitectureSchema;
 
@@ -159,6 +173,69 @@ describe('layoutWithElk', () => {
         const byId = new Map(nodes.map((n) => [n.id, n]));
         // a2 is below a1 in the same container: it starts below the measured card, not the estimated one.
         expect(byId.get('a2')!.position.y).toBeGreaterThanOrEqual(byId.get('a1')!.position.y + 140);
+    });
+
+    it('packs many top-level systems into a canvas near a square, apart from each other and from the loose cards', async () => {
+        const parsed = parseCALMData(packed);
+        const { nodes, edges } = await layoutWithElk(parsed.nodes, parsed.edges, sizing, await sharedElk());
+        const boxes = absoluteBoxes(nodes);
+        const blocks = [...systems.map((s) => `sys-${s}`), 'client', 'batch'].map((id) => [id, boxes.get(id)!] as const);
+        for (const [i, [a, p]] of blocks.entries()) {
+            for (const [b, q] of blocks.slice(i + 1)) {
+                const apart = p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y;
+                expect(apart, `${a} and ${b}`).toBe(true);
+            }
+        }
+        const right = Math.max(...blocks.map(([, b]) => b.x + b.width)) - Math.min(...blocks.map(([, b]) => b.x));
+        const bottom = Math.max(...blocks.map(([, b]) => b.y + b.height)) - Math.min(...blocks.map(([, b]) => b.y));
+        expect(right / bottom).toBeGreaterThan(1 / 2);
+        expect(right / bottom).toBeLessThan(2);
+        expect(edges.filter((e) => !routeOf(e)).map((e) => e.id)).toEqual([]);
+    });
+
+    describe('with routing workers that never reply', () => {
+        let workers: { terminated: boolean }[];
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+        async function startPacked(signal?: AbortSignal) {
+            const elk = await sharedElk();
+            workers = [];
+            vi.stubGlobal('Worker', class {
+                terminated = false;
+                constructor() {
+                    workers.push(this);
+                }
+                postMessage() {}
+                terminate() {
+                    this.terminated = true;
+                }
+            });
+            const parsed = parseCALMData(packed);
+            return layoutWithElk(parsed.nodes, parsed.edges, sizing, elk, new Map(), signal);
+        }
+
+        it('stops them when the caller cancels the layout', async () => {
+            const cancel = new AbortController();
+            const result = startPacked(cancel.signal);
+            await vi.waitFor(() => expect(workers.length).toBeGreaterThan(0));
+            cancel.abort();
+            await expect(result).rejects.toBeInstanceOf(ElkLayoutCancelled);
+            expect(workers.every((worker) => worker.terminated)).toBe(true);
+        });
+
+        it('stops them at the time limit, and keeps the layout with the edges between the blocks as curves', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const result = startPacked();
+            await vi.waitFor(() => expect(workers.length).toBeGreaterThan(0));
+            const settled = result.then(({ edges }) => edges);
+            await vi.advanceTimersByTimeAsync(ELK_LAYOUT_TIME_LIMIT_MS);
+            const edges = await settled;
+            expect(workers.every((worker) => worker.terminated)).toBe(true);
+            expect(routeOf(edges.find((e) => e.data?.['unique-id'] === 'chain-q')!)).toBeUndefined();
+            expect(routeOf(edges.find((e) => e.data?.['unique-id'] === 'in-p')!)).toBeDefined();
+        });
     });
 
     it('stops a layout that runs too long', async () => {

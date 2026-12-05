@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Node } from '@xyflow/react';
 import type { ParsedCALMData } from '../utils/calmTransformer.js';
-import { cardSize, ElkLayoutTimeout, layoutWithElk, type Size } from '../utils/elkLayout.js';
+import { cardSize, ElkLayoutCancelled, ElkLayoutTimeout, layoutWithElk, type Size } from '../utils/elkLayout.js';
 import { resetElk, sharedElk } from '../../../../utils/elk.js';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 
@@ -95,10 +95,11 @@ export function useElkLayout(
         const { nodes: parsedNodes, edges } = parsedRef.current;
         if (parsedNodes.length === 0) return;
         let current = true;
+        const cancel = new AbortController();
         const sizes = new Map(parsedNodes.filter((node) => node.type !== 'group')
             .map((node) => [node.id, measuredSizes?.get(node.id) ?? cardSize(node, { presenting, scale })]));
         void sharedElk()
-            .then((elk) => layoutWithElk(parsedNodes, edges, { presenting, scale }, elk, sizes))
+            .then((elk) => layoutWithElk(parsedNodes, edges, { presenting, scale }, elk, sizes, cancel.signal))
             .then((laid): ElkGeometry => ({
                 request,
                 sizes,
@@ -109,6 +110,7 @@ export function useElkLayout(
                 })),
             }))
             .catch((error: unknown): ElkGeometry => {
+                if (error instanceof ElkLayoutCancelled) return { request, sizes };
                 if (error instanceof ElkLayoutTimeout) resetElk(error.elk);
                 console.error('Automatic layout failed, so the diagram uses the basic layout:', error);
                 return { request, sizes };
@@ -118,6 +120,7 @@ export function useElkLayout(
             });
         return () => {
             current = false;
+            cancel.abort();
         };
     }, [request, presenting, scale, measuredSizes]);
 
