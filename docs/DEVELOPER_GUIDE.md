@@ -46,6 +46,11 @@ The plugin runs only on a production build, not on `npm run start`. React pages 
 
 `.github/workflows/s3-docs-sync.yml` uploads these files again with the correct `Content-Type`.
 
+Each page also tells agents where `llms.txt` is:
+
+- `src/theme/Layout` puts a hidden link to `/llms.txt` at the top of every HTML page. It is not shown, and screen readers and the keyboard skip it.
+- After `docusaurus build`, `npm run build` runs `scripts/add-llms-directive.mjs`, which puts a line that links `llms.txt` at the top of each Markdown copy. A plain `docusaurus build` does not do this.
+
 ## Search Configuration
 
 The documentation uses [Algolia DocSearch](https://docsearch.algolia.com/) for full-text search.
