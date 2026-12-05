@@ -46,6 +46,17 @@ describe('ExtensionSlot', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('must use GET');
         expect(spy).not.toHaveBeenCalled();
     });
+    it('does not call a read-only POST route without hubData to load blocks', async () => {
+        const spy = vi.spyOn(ExtensionService.prototype, 'call');
+        render(
+            <ExtensionSlot
+                extension={{ ...extension, routes: [{ ...extension.routes[0], method: 'POST', readOnly: true }] }}
+                contribution={contribution}
+            />
+        );
+        expect(screen.getByRole('alert')).toHaveTextContent('must use GET');
+        expect(spy).not.toHaveBeenCalled();
+    });
     it('loads blocks from a route that takes its data from CALM Hub', async () => {
         const spy = vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [{ type: 'markdown', text: 'from hub data' }] });
         const route = { id: 'summary', path: '/views/{namespace}/{resourceType}/{resourceId}', method: 'POST', scope: 'read', readOnly: true, hubData: ['document'] };

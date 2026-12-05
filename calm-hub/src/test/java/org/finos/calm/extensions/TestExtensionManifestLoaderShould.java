@@ -832,6 +832,21 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void reject_a_designer_tab_or_a_detail_panel_on_a_read_only_post_route_without_hub_data() {
+        JsonObject manifest = valid();
+        manifest.getJsonArray("routes").add(route("read-post", "POST", "/views/{namespace}/{resourceType}/{resourceId}", "read")
+                .put("readOnly", true));
+        manifest.getJsonObject("contributes")
+                .put("designer-tab", new JsonArray().add(contribution("tab", "read-post")))
+                .put("detail-panel", new JsonArray().add(contribution("panel", "read-post")));
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(manifest.encode(), ID, "test"));
+
+        assertThat(e.getMessage(), containsString("designer-tab 'tab' must name a GET route, or a route with hubData, but route 'read-post' is POST"));
+        assertThat(e.getMessage(), containsString("detail-panel 'panel' must name a GET route, or a route with hubData, but route 'read-post' is POST"));
+    }
+
+    @Test
     void warn_about_a_designer_tab_whose_path_the_ui_cannot_fill_and_still_load_it() {
         JsonObject manifest = valid();
         manifest.getJsonArray("routes")
