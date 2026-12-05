@@ -594,6 +594,38 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void read_the_opening_and_the_suggestions_of_a_chat_entry() {
+        JsonObject m = withChat();
+        m.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)
+                .put("opening", "I can explain this architecture.")
+                .put("suggestions", new JsonArray().add("What does it do?").add("Which nodes have no owner?"));
+
+        ExtensionManifest.RouteContribution chat = loader.parse(m.encode(), ID, "test").contributes().chat().get(0);
+
+        assertThat(chat.opening(), equalTo("I can explain this architecture."));
+        assertThat(chat.suggestions(), equalTo(List.of("What does it do?", "Which nodes have no owner?")));
+    }
+
+    @Test
+    void refuse_chat_suggestions_over_the_limits_and_an_opening_on_another_entry() {
+        JsonObject tooMany = withChat();
+        tooMany.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)
+                .put("suggestions", new JsonArray().add("a").add("b").add("c").add("d").add("e"));
+        JsonObject tooLong = withChat();
+        tooLong.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("opening", "x".repeat(501));
+        JsonObject empty = withChat();
+        empty.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)
+                .put("suggestions", new JsonArray().add(""));
+        JsonObject screen = valid();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("opening", "Hello");
+
+        for (JsonObject manifest : List.of(tooMany, tooLong, empty, screen)) {
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(manifest.encode(), ID, "test"));
+            assertThat(e.getMessage(), containsString("Invalid extension manifest test"));
+        }
+    }
+
+    @Test
     void refuse_a_chat_route_that_can_write_has_path_parameters_or_has_hub_data() {
         JsonObject writes = withChat();
         writes.getJsonArray("routes").getJsonObject(4).remove("readOnly");

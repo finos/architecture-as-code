@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.core.json.DecodeException;
@@ -32,6 +33,9 @@ final class ExtensionChat {
     static final int MAX_ELEMENT_CHARS = 256;
     /** The longest citation label that the chat shows. */
     static final int MAX_LABEL_CHARS = 200;
+    /** The limits of a {@code suggestions} event, the same as those of the {@code suggestions} of a chat entry. */
+    static final int MAX_SUGGESTIONS = 4;
+    static final int MAX_SUGGESTION_CHARS = 200;
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
     private static final Pattern NAMESPACE = Pattern.compile(ResourceValidationConstants.NAMESPACE_REGEX);
     private static final Pattern VERSION = Pattern.compile(ResourceValidationConstants.SNAPSHOT_VERSION_OR_SHA_REGEX);
@@ -43,7 +47,7 @@ final class ExtensionChat {
     /** The events that end a chat reply. Hub then ends the stream, so an old reply cannot reach a later attempt. */
     static final Set<String> TERMINAL_EVENTS = Set.of("done", "error");
     // Hub passes on the event data as it came, so the data that Hub checks must be the data that the browser reads.
-    private static final ObjectReader CITATION_READER = JsonMapper.builder()
+    private static final ObjectReader EVENT_READER = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build()
@@ -144,18 +148,44 @@ final class ExtensionChat {
         return out.put("document", document);
     }
 
-    /** Passes every event except a citation that is not valid or that names a namespace the caller cannot read. */
-    Predicate<ExtensionEventStream.Event> citations(SecurityIdentity identity) {
-        return event -> !"citation".equals(event.name()) || canOpen(identity, event.data());
+    /**
+     * Passes every event except a citation that is not valid or that names a namespace the caller cannot read, and a
+     * suggestions event that breaks its limits.
+     */
+    Predicate<ExtensionEventStream.Event> events(SecurityIdentity identity) {
+        return event -> switch (event.name()) {
+            case "citation" -> canOpen(identity, event.data());
+            case "suggestions" -> isSuggestions(event.data());
+            default -> true;
+        };
+    }
+
+    private static JsonNode read(String data) {
+        try {
+            return EVENT_READER.readTree(data);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** {@code {"suggestions": [...]}}: 1 to 4 replies that the user can send, each of 1 to 200 characters. */
+    private static boolean isSuggestions(String data) {
+        JsonNode event = read(data);
+        if (event == null || !(event.get("suggestions") instanceof ArrayNode suggestions) || suggestions.isEmpty()
+                || suggestions.size() > MAX_SUGGESTIONS) {
+            return false;
+        }
+        for (JsonNode suggestion : suggestions) {
+            if (!(suggestion instanceof TextNode text) || text.asText().isBlank() || CONTROL.matcher(text.asText()).find()
+                    || text.asText().codePointCount(0, text.asText().length()) > MAX_SUGGESTION_CHARS) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean canOpen(SecurityIdentity identity, String data) {
-        JsonNode citation;
-        try {
-            citation = CITATION_READER.readTree(data);
-        } catch (IOException e) {
-            return false;
-        }
+        JsonNode citation = read(data);
         if (citation == null || !(citation.get("label") instanceof TextNode label) || label.asText().isBlank()
                 || label.asText().length() > MAX_LABEL_CHARS) {
             return false;

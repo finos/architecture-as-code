@@ -560,8 +560,10 @@ from; it fails if there is none.
   connection fails, also after `close()`. JAX-RS does not call the writer for `HEAD`, so `ExtensionProxyResource`
   closes the stream itself. `ExtensionChat` checks the chat body, reads the
   shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
-  names a namespace the caller cannot read. It parses the citation strictly (no duplicate key, nothing after it),
-  because Hub sends the data on as it came
+  names a namespace the caller cannot read, and a `suggestions` event over the limits of a chat entry's `suggestions`
+  (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
+  as it came. Only a `chat` entry (`RouteContribution`) can have `opening` and `suggestions`: the schema's `chatEntry`
+  allows them, `routeContribution` does not
 - `ExtensionIdentitySigner` signs with the JDK, not a JWT library. `ExtensionAssertionRejectingMechanism`
   refuses a bearer token with `typ: calm-ext+jwt` in every auth mode, and sends the 401 challenge for it itself, so
   that an OIDC provider that is down cannot make it a 500
