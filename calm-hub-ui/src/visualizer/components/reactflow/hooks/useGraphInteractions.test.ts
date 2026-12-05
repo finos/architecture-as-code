@@ -115,7 +115,7 @@ describe('useGraphInteractions persistence', () => {
             viewSettings.scale = 2;
             const measured = [
                 { id: 'sys', type: 'group', position: { x: 0, y: 0 }, data: {}, width: 600, height: 500 },
-                { id: 'a', type: 'custom', position: { x: 80, y: 80 }, data: {}, parentId: 'sys', measured: { width: 220, height: 300 } },
+                { id: 'a', type: 'custom', position: { x: 24, y: 80 }, data: {}, parentId: 'sys', measured: { width: 220, height: 300 } },
                 { id: 'empty', type: 'group', position: { x: 700, y: 0 }, data: {}, width: 600, height: 400 },
             ] as Node[];
             const setNodes = vi.fn((updater: (nodes: Node[]) => Node[]) => updater(measured));
@@ -133,8 +133,8 @@ describe('useGraphInteractions persistence', () => {
 
             const saved = toStoredPositions(vi.mocked(saveNodePositions).mock.calls[0][1]);
             expect(saved).toEqual([
-                { id: 'sys', position: { x: 0, y: 0 }, width: 410, height: 260 },
-                { id: 'a', position: { x: 80, y: 80 } },
+                { id: 'sys', position: { x: 0, y: 0 }, width: 298, height: 204 },
+                { id: 'a', position: { x: 24, y: 80 } },
                 // A container with no children has no reflow to size it, so it keeps its size.
                 { id: 'empty', position: { x: 700, y: 0 }, width: 600, height: 400 },
             ]);
@@ -385,5 +385,24 @@ describe('useGraphInteractions hover z-index', () => {
         expect(a.style?.zIndex).toBe(1);
         expect(b).toBe(elevated[1]);
         expect(g).toBe(elevated[2]);
+    });
+});
+
+describe('useGraphInteractions edge click', () => {
+    it('passes the relationship without the route the layout drew it along', () => {
+        const onEdgeClick = vi.fn();
+        const { result } = renderHook(() =>
+            useGraphInteractions({
+                nodes: [],
+                setNodes: vi.fn() as unknown as React.Dispatch<React.SetStateAction<Node[]>>,
+                onNodesChangeBase: vi.fn(),
+                onEdgeClick,
+                groupNodeTypes: ['group'],
+            })
+        );
+        const relationship = { 'unique-id': 'r1', description: 'Reads data', 'relationship-type': { connects: {} } };
+        const route = { points: [{ x: 0, y: 0 }, { x: 0, y: 10 }], source: { x: 0, y: 0, width: 1, height: 1 }, target: { x: 0, y: 10, width: 1, height: 1 } };
+        result.current.handleEdgeClick({} as ReactMouseEvent, { id: 'r1', source: 'a', target: 'b', data: { ...relationship, route } });
+        expect(onEdgeClick).toHaveBeenCalledWith(relationship);
     });
 });

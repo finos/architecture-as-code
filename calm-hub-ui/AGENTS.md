@@ -168,6 +168,35 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 `searchParams`, so a version change keeps them. Add a tab there, not as a new branch in
 `DiagramSection`.
 
+### CALM diagram layout
+
+`ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`): one
+layered pass over the whole hierarchy, in the shared web worker (`src/utils/elk.ts`). Each routed edge gets its route
+in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
+stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
+A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
+dragged, `rerouteJob()` (`reactflow/utils/reroute.ts`) finds the edges whose ends moved apart and routes them again
+with `orthogonal-router`, in web workers (`reroute.worker.ts`): `routeJob()` splits the edges across a worker for
+each spare core, up to four, and spreads the joined routes with `spreadRoutes()`. A newer job stops the one before. The edges
+are curves until the routes arrive. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
+`parseCALMData()`.
+
+- ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
+- `useElkLayout` runs ELK again only when `layoutKey()` (the structure and what sets a card's size), presentation mode
+  or the text size changes. A flow step changes only the styling, so it shows at once.
+- While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
+  decorator badges, lays the diagram out again with the measured size.
+- On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
+
+- ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
+  measures the label in the page font with a canvas. Change both together. The measured sizes correct what it misses.
+- A container has `SYSTEM_NODE_PADDING` above its children, for its label, and `SYSTEM_NODE_SIDE_PADDING` on the
+  other sides. ELK, dagre and `reflowContainersToFitChildren` use the same values, so a drag does not move the cards
+  of other containers.
+- The layout leaves no room for edge labels. A routed edge shows its label on hover, when selected, or from
+  `ROUTED_LABEL_ZOOM`.
+- The pattern view and the diff view still use dagre.
+
 ### Diagram lenses
 
 A different picture of the same architecture is a **lens** of the Diagram tab, not a tab. A lens has the same
@@ -399,7 +428,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   When there is no stored choice, `useOverlayVisibility` switches on the built-in views and the first 3 extension
   views in registry order. It takes the registered views, not the views drawn, so a default is the same on each diagram.
 - Diagram lens: `DiagramLensView` (`extensions/lens/`) draws a `diagram-lens`. `parseLensReply()` checks the reply
-  and the limits, `layoutLens()` runs ELK in a web worker (`elk.ts`; tests have no `Worker`, so ELK runs in the
+  and the limits, `layoutLens()` runs ELK in a web worker (`src/utils/elk.ts`; tests have no `Worker`, so ELK runs in the
   test), and `LensCanvas` draws SVG elements built from the notation data. Never put notation or reply text into
   markup or a style sheet. Node sizes come from `textWidth()`, an estimate, so layout is the same in every browser
   and in jsdom. An element that takes a click has `data-clickable`: a press on it must not start a drag-pan,
