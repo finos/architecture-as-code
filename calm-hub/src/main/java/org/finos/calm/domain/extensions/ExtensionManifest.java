@@ -131,8 +131,9 @@ public record ExtensionManifest(
     }
 
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "method", "path", "scope", "readOnly", "hubData"})
-    public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData) {
+    @JsonbPropertyOrder({"id", "method", "path", "scope", "readOnly", "hubData", "callerPermissions"})
+    public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData,
+                        boolean callerPermissions) {
 
         /** The data that Hub reads and sends as the body of the route: the document, its links, conventions. */
         public static final String DOCUMENT = "document";
@@ -141,6 +142,10 @@ public record ExtensionManifest(
         @JsonCreator
         public Route {
             hubData = hubData == null || hubData.isEmpty() ? null : List.copyOf(hubData);
+        }
+
+        public Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData) {
+            this(id, method, path, scope, readOnly, hubData, false);
         }
 
         public Route(String id, String method, String path, String scope, boolean readOnly) {
@@ -223,9 +228,15 @@ public record ExtensionManifest(
         }
     }
 
+    /** {@code menu} is false for a {@code screen} that only links open: the menu and the home card leave it out. */
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "title", "route"})
-    public record RouteContribution(String id, String title, String route) {}
+    @JsonbPropertyOrder({"id", "title", "route", "menu"})
+    public record RouteContribution(String id, String title, String route, Boolean menu) {
+
+        public RouteContribution(String id, String title, String route) {
+            this(id, title, route, null);
+        }
+    }
 
     /**
      * Input that a {@code form} block collects and Hub sends to {@code route}, a POST, PUT or PATCH route that only

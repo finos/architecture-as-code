@@ -538,6 +538,21 @@ class TestExtensionRegistryShould {
         assertThat(registry(dir(), NO_BUILTINS).find("team-services").orElseThrow().sendsIdentity(), is(false));
     }
 
+    @Test
+    void refuse_send_identity_false_for_an_extension_with_a_route_that_asks_for_caller_permissions() throws IOException {
+        JsonObject manifest = valid();
+        manifest.getJsonArray("routes").getJsonObject(3).put("readOnly", true);
+        manifest.getJsonArray("routes").getJsonObject(1).put("callerPermissions", true);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.example.com");
+        properties.put("calm.extensions.\"team-services\".send-identity", "false");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+
+        assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".send-identity=false is not allowed, "
+                + "because a route of extension 'team-services' has callerPermissions"));
+    }
+
     private static JsonObject withReadOnlySearch() {
         JsonObject manifest = valid();
         manifest.getJsonArray("routes")
