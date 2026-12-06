@@ -41,7 +41,13 @@ export function installPackedCli(repoRoot: string, prefix: string): CliInstall {
         sourceTarball = undefined;
 
         execSync('npm init -y', { cwd: tempDir, stdio: 'inherit', env: npmEnv });
-        execSync(`npm install ${targetTarball}`, { cwd: tempDir, stdio: 'inherit', env: npmEnv });
+        // By default npm waits 5 minutes on a stalled registry request, and up to 60 s between tries,
+        // longer than the callers' timeouts.
+        execSync(`npm install ${targetTarball} --no-audit --fetch-timeout=30000 --fetch-retry-maxtimeout=10000`, {
+            cwd: tempDir,
+            stdio: 'inherit',
+            env: npmEnv,
+        });
     } catch (err) {
         if (sourceTarball && fs.existsSync(sourceTarball)) {
             fs.rmSync(sourceTarball, { force: true });
