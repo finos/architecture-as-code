@@ -109,21 +109,25 @@ export function GlobalSearchBar({ searchService, calmService: calmServiceProp, a
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [dismiss]);
 
+    const groups = results
+        ? Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0)
+        : [];
+    const statusMessage = error
+        ? 'Search failed, please try again'
+        : results && groups.length === 0
+          ? 'No results found'
+          : null;
+    const listboxVisible = resultsOpen && groups.length > 0;
+
+    // Keep the keyboard-highlighted option visible inside the scrollable dropdown.
+    useEffect(() => {
+        if (!listboxVisible || selectedIndex < 0) return;
+        document
+            .getElementById(`${listboxId}-option-${selectedIndex}`)
+            ?.scrollIntoView?.({ block: 'nearest' });
+    }, [listboxVisible, listboxId, selectedIndex]);
+
     const renderGroupedResults = () => {
-        if (error) {
-            return <div className="p-3 text-sm text-error">Search failed, please try again</div>;
-        }
-
-        if (!results) return null;
-
-        const groups = Object.entries(results).filter(
-            ([, items]) => (items as SearchResult[]).length > 0
-        );
-
-        if (groups.length === 0) {
-            return <div className="p-3 text-sm text-base-content/60">No results found</div>;
-        }
-
         let globalIndex = 0;
 
         return groups.map(([type, items]) => (
@@ -146,6 +150,7 @@ export function GlobalSearchBar({ searchService, calmService: calmServiceProp, a
                             }`}
                             onMouseDown={() => navigateToResult({ type, result: item })}
                             role="option"
+                            tabIndex={-1}
                             aria-selected={currentIndex === selectedIndex}
                         >
                             {/* Name + a right-aligned mono namespace chip so duplicate
@@ -202,9 +207,9 @@ export function GlobalSearchBar({ searchService, calmService: calmServiceProp, a
                     onKeyDown={handleKeyDown}
                     aria-label="Search"
                     role="combobox"
-                    aria-expanded={resultsOpen}
+                    aria-expanded={listboxVisible}
                     aria-haspopup="listbox"
-                    aria-controls={resultsOpen ? listboxId : undefined}
+                    aria-controls={listboxVisible ? listboxId : undefined}
                     aria-activedescendant={activeDescendant}
                     aria-describedby={noticeOpen ? noticeId : undefined}
                 />
@@ -225,7 +230,19 @@ export function GlobalSearchBar({ searchService, calmService: calmServiceProp, a
                 <div
                     className="absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-2rem)] max-h-96 overflow-y-auto bg-base-100 border border-base-300 rounded-lg shadow-lg z-50"
                 >
-                    {resultsOpen && <div id={listboxId} role="listbox">{renderGroupedResults()}</div>}
+                    {listboxVisible && (
+                        <div id={listboxId} role="listbox">
+                            {renderGroupedResults()}
+                        </div>
+                    )}
+                    {resultsOpen && statusMessage && (
+                        <div
+                            role="status"
+                            className={`p-3 text-sm ${error ? 'text-error' : 'text-base-content/60'}`}
+                        >
+                            {statusMessage}
+                        </div>
+                    )}
                     {noticeOpen && <SearchChatEntry id={noticeId} />}
                 </div>
             )}

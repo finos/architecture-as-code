@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { IntroSearchBar } from './IntroSearchBar.js';
 import { SearchService } from '../../../service/search-service.js';
@@ -170,5 +171,71 @@ describe('IntroSearchBar', () => {
         expect(within(standards).getByRole('option')).toHaveTextContent('Encryption Standard');
         const controls = screen.getByRole('group', { name: 'Controls' });
         expect(within(controls).getByRole('option')).toHaveTextContent('PCI-DSS');
+    });
+
+    describe('combobox accessibility', () => {
+        async function search(searchFn: (q: string) => Promise<GroupedSearchResults>) {
+            renderBar(createMockSearchService(searchFn));
+            const input = screen.getByLabelText('Search the architecture catalogue');
+            await act(async () => {
+                fireEvent.change(input, { target: { value: 'test' } });
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(300);
+            });
+            return input;
+        }
+
+        it('announces "No results found" in a status region outside the listbox', async () => {
+            await search(vi.fn().mockResolvedValue(emptyResults));
+
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('No results found');
+            expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        });
+
+        it('announces "Search failed" in a status region outside the listbox', async () => {
+            await search(vi.fn().mockRejectedValue(new Error('Network error')));
+
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('Search failed, please try again');
+            expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        });
+
+        it('keeps options out of the tab order so Tab leaves the combobox', async () => {
+            const input = await search(vi.fn().mockResolvedValue(groupedResults));
+
+            const options = screen.getAllByRole('option');
+            expect(options.length).toBeGreaterThan(0);
+            options.forEach((option) => expect(option).toHaveAttribute('tabindex', '-1'));
+
+            // user-event hangs under fake timers; the search has already resolved.
+            vi.useRealTimers();
+            const user = userEvent.setup();
+            input.focus();
+            await user.tab();
+            expect(options).not.toContain(document.activeElement);
+        });
+
+        it('scrolls the highlighted option into view when arrowing', async () => {
+            const scrollIntoView = vi.fn();
+            Element.prototype.scrollIntoView = scrollIntoView;
+            try {
+                const input = await search(vi.fn().mockResolvedValue(groupedResults));
+                expect(scrollIntoView).not.toHaveBeenCalled();
+
+                await act(async () => {
+                    fireEvent.keyDown(input, { key: 'ArrowDown' });
+                });
+
+                const active = screen.getAllByRole('option')[0];
+                expect(input).toHaveAttribute('aria-activedescendant', active.id);
+                expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
+                expect(scrollIntoView.mock.contexts.at(-1)).toBe(active);
+            } finally {
+                // jsdom does not implement scrollIntoView; restore that.
+                delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+            }
+        });
     });
 });
