@@ -53,6 +53,8 @@ Commands:
   validate [options]          Validate a CALM document.
   template [options]          Generate files from a CALM model using a template bundle, a single file, or a directory of templates
   docify [options]            Generate a documentation website from your CALM model using a template or template directory
+  export [options]            Bundle a CALM architecture with its OKF documentation, building blocks, and other local dependencies into a portable zip archive.
+  import [options]            Extract a CALM export zip archive while preserving its archive name and tree structure.
   init-ai [options]           Augment a git repository with AI assistance for CALM
   diff [options]              Compare two CALM documents (architectures or patterns), or the moments of a CALM timeline, and report what changed.
   timeline [options]          Synthesise an implied CALM timeline from a set of local versioned architecture files.
@@ -457,6 +459,94 @@ and
 This differs:
 {{ block-architecture render-node-type-shapes=false }}
 ```
+
+## CALM Export
+
+The `export` command bundles a CALM architecture, together with all of its discoverable
+OKF Markdown documentation, building blocks, and other local dependencies (images, docs,
+etc.), into a single portable zip archive.
+
+```shell
+% calm export --help
+Usage: calm export [options]
+
+Bundle a CALM architecture with its OKF documentation, building blocks, and other local
+dependencies into a portable zip archive.
+
+Provide --input with a project directory or an explicit index.md file.
+If the directory has an index.md, the exporter follows the references in it.
+If not, it adds a generated OKF index.md to the zip only, and bundles all regular
+files in the directory. The input directory is not changed.
+File input follows the references in that index.md.
+Both modes add a manifest.json recording each file's sha256 hash.
+
+Options:
+  -i, --input <path>          Path to a project directory or index.md file. (required)
+  -o, --output <file>         Path location at which to output the zip archive. (default: "export.zip")
+  -v, --verbose                Enable verbose logging. (default: false)
+  -h, --help                   display help for command
+```
+
+```shell
+% calm export --input ./project --output ./project-bundle.zip
+```
+
+To use a specific OKF index, pass the file explicitly. This gives the same result as
+directory input when the directory contains that `index.md`:
+
+```shell
+% calm export --input ./project/index.md --output ./project-bundle.zip
+```
+
+When the exporter uses an `index.md` (explicit, or found in the input directory), it
+includes the index and files referenced through its Markdown links, front matter
+`artifacts`, and CALM JSON references. It does not include unrelated files, such as
+`.DS_Store` or presentations that the index does not reference.
+
+When the input directory has no `index.md`, the exporter generates one with an
+artifact path for each file and bundles all regular files. The generated `index.md`
+goes only into the zip; the exporter does not write it to the input directory. It skips symbolic
+links, rejects a `manifest.json` (reserved for the bundle manifest), and excludes the
+output zip if it is inside the directory.
+
+The zip keeps relative directory paths and does not store absolute local paths.
+
+## CALM Import
+
+The `import` command extracts a ZIP archive created by `calm export`. By default, it
+creates a folder next to the archive using the archive filename without `.zip`. Use
+`--output` to choose a different parent directory; the archive name and internal tree
+are preserved beneath that directory.
+
+```shell
+% calm import --input ./project-bundle.zip
+% calm import --input ./project-bundle.zip --output ./imports
+```
+
+For example, both commands preserve this structure:
+
+```text
+project-bundle/
+├── index.md
+├── docs/
+├── building-blocks/
+└── manifest.json
+```
+
+Options:
+
+```text
+-i, --input <file>   Path to the ZIP archive to import. (required)
+-o, --output <dir>   Parent directory for the imported archive folder. Defaults to the archive directory.
+-v, --verbose        Enable verbose logging. (default: false)
+```
+
+The importer requires a `manifest.json` produced by `calm export`. Before writing
+any files, it checks that every listed file is present with the declared size
+and SHA-256 hash, rejects unlisted or duplicate files, and checks that the
+entry point is listed. It also rejects unsafe ZIP paths. A manifest can be
+changed along with the files, so these checks detect corruption but do not
+authenticate the bundle's publisher.
 
 ## CALM init-ai
 
