@@ -3,8 +3,8 @@
   "@id": "https://github.com/finos/architecture-as-code/blob/main/vex/calm.openvex.json",
   "author": "Architecture as Code (CALM) Maintainers",
   "role": "Project maintainers",
-  "timestamp": "2026-12-03T00:00:00Z",
-  "version": 31,
+  "timestamp": "2026-12-05T00:00:00Z",
+  "version": 32,
   "tooling": "Maintained by hand alongside osv-scanner.toml",
   "statements": [
     {
@@ -591,7 +591,51 @@
       "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "tar 7.5.22 is bundled inside npm 11.21.2, a dev dependency through semantic-release and @semantic-release/npm. It is not part of any published package. The flaw is in reading a tar archive. The release workflows run semantic-release only as a dry run with npmPublish: false, so @semantic-release/npm never starts npm. npm is hoisted to node_modules/.bin, so npm run scripts that call npm or npx use it. In CI they only run scripts and installed binaries, so this npm never fetches, packs, lists or extracts an archive. The release workflows pack and publish with the npm of the runner. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (8.0.0) yet: npm 12.2.3 also bundles tar ^7.5.22."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-9239-v992-p74f",
+        "aliases": [
+          "CVE-2026-140229"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-cli",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/tar@7.5.22"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "tar 7.5.22 is bundled inside npm 11.21.2, a dev dependency through semantic-release and @semantic-release/npm. It is not part of any published package. The flaw is in reading a tar archive. The release workflows run semantic-release only as a dry run with npmPublish: false, so @semantic-release/npm never starts npm. npm is hoisted to node_modules/.bin, so npm run scripts that call npm or npx use it. In CI they only run scripts and installed binaries, so this npm never fetches, packs, lists or extracts an archive. The release workflows pack and publish with the npm of the runner. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (8.0.0) yet: npm 12.2.3 also bundles tar ^7.5.22."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-c6wh-w8c3-cv3g",
+        "aliases": [
+          "CVE-2026-144291"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-cli",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/glob@13.0.6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "glob 13.0.6 is bundled inside npm 11.21.2, which is pulled in only by @semantic-release/npm for the CLI release job. It is not part of the published @finos/calm-cli package. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (14.0.6): npm 12.2.3 also bundles glob ^13.0.6. The flaw is that an absolute ignore pattern is dropped when the root or cwd path contains braces. npm sets the ignore option only in @npmcli/map-workspaces, and its patterns are relative (**/node_modules/** and the negated workspaces patterns of the root project's own package.json), so the absolute-pattern path is never taken. The other glob copy in the lockfile is 14.0.7, which has the fix."
     }
   ],
-  "last_updated": "2026-12-03T00:00:00Z"
+  "last_updated": "2026-12-05T00:00:00Z"
 }

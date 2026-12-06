@@ -138,7 +138,7 @@ By completing all intermediate tutorials, you'll be able to:
 ✅ **Create** reusable Patterns and organizational Standards  
 ✅ **Enforce** compliance through multi-pattern validation  
 
-[Start Intermediate Tutorials →](./intermediate/)
+[Start Intermediate Tutorials →](./intermediate/index.md)
 
 ---
 
@@ -184,7 +184,7 @@ By completing this tutorial, you'll see how to use the CALM AI Assistant to:
 ✅ **Generate** views of the architecture  
 ✅ **Learn** best practices in working with CALM architectures  
 
-[Start Building a CALM Architecture →](./build-a-calm-architecture/)
+[Start Building a CALM Architecture →](./build-a-calm-architecture/index.md)
 
 ---
 

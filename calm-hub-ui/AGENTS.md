@@ -179,10 +179,10 @@ worker, as it routes edges after a drag. Each routed edge gets its route
 in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
 stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
 A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
-dragged, `rerouteJob()` (`reactflow/utils/reroute.ts`) finds the edges whose ends moved apart and routes them again
+dragged, `useEdgeRerouting` (`reactflow/hooks/`) finds the edges whose ends moved apart with `rerouteJob()` (`reactflow/utils/reroute.ts`) and routes them again
 with `orthogonal-router`, in web workers (`reroute.worker.ts`): `routeJob()` splits the edges across a worker for
 each spare core, up to four, and spreads the joined routes with `spreadRoutes()`. A newer job stops the one before. The edges
-are curves until the routes arrive. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
+are curves until the routes arrive. A redraw of the same diagram, such as a flow step, keeps those routes (`keepRoutes()`). If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
 `parseCALMData()`.
 
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
