@@ -70,7 +70,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                 busy={busy}
                 offeredContext={offered}
                 shareContext={pane.share}
-                onShareContext={(share) => panes.setShare(key, share)}
+                onShareContext={(share) => panes.setShare(share)}
                 onSend={send}
                 onStop={() => panes.stop(key)}
                 followUp={pane.turns.length > 0}

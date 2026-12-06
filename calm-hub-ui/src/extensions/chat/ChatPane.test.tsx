@@ -174,6 +174,28 @@ describe('ChatPane in the inspector', () => {
         expect(screen.getByText('Question about 1.0.0')).toBeInTheDocument();
     });
 
+    it('keeps Share off after New conversation and for another version', async () => {
+        renderPane();
+        const user = await openChat();
+        const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+        await user.click(within(pane).getByRole('checkbox'));
+        const first = await ask(user, 'Without sharing?');
+        expect(first.body).not.toHaveProperty('context');
+        act(() => first.send('done', {}));
+
+        await user.click(within(pane).getByRole('button', { name: 'New conversation' }));
+        expect(within(pane).getByRole('checkbox')).not.toBeChecked();
+        const second = await ask(user, 'Still without sharing?');
+        expect(second.body.conversationId).not.toBe(first.body.conversationId);
+        expect(second.body).not.toHaveProperty('context');
+        act(() => second.send('done', {}));
+
+        show(undefined, '2.0.0');
+        expect(within(pane).getByRole('checkbox')).not.toBeChecked();
+        const third = await ask(user, 'And for 2.0.0?');
+        expect(third.body).not.toHaveProperty('context');
+    });
+
     it('keeps the open lens for a citation of the resource version on show', async () => {
         renderPane('/finos/architectures/trading/1.0.0?lens=c4&level=container&extension=scanner');
         const user = await openChat();

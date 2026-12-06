@@ -21,8 +21,6 @@ export interface ChatTarget {
     provider: { extension: string; contribution: { id: string } };
 }
 
-const EMPTY: ChatPane = { turns: [], draft: '', share: true };
-
 /** The key of a pane: the chat entry and the resource version. The selected node is not in it. */
 export const chatPaneKey = (provider: ChatTarget['provider'], context: ChatContext) =>
     JSON.stringify([provider.extension, provider.contribution.id, context.namespace, context.resourceType, context.resourceId, context.version]);
@@ -35,6 +33,8 @@ export class ChatPanes {
     private readonly panes = new Map<string, PaneEntry>();
     private readonly flights = new Map<string, { attempt: string; controller: AbortController }>();
     private readonly listeners = new Set<() => void>();
+    // Share is one value for every pane, so an opt-out holds for a new conversation, another version and another provider.
+    private empty: ChatPane = { turns: [], draft: '', share: true };
 
     subscribe = (listener: () => void) => {
         this.listeners.add(listener);
@@ -43,14 +43,16 @@ export class ChatPanes {
         };
     };
 
-    get = (key: string | undefined): ChatPane => (key !== undefined && this.panes.get(key)) || EMPTY;
+    get = (key: string | undefined): ChatPane => (key !== undefined && this.panes.get(key)) || this.empty;
 
     setDraft(key: string, draft: string) {
         this.change(key, (pane) => ({ ...pane, draft }));
     }
 
-    setShare(key: string, share: boolean) {
-        this.change(key, (pane) => ({ ...pane, share }));
+    setShare(share: boolean) {
+        this.empty = { ...this.empty, share };
+        this.panes.forEach((pane, key) => this.panes.set(key, { ...pane, share }));
+        this.notify();
     }
 
     send(key: string, target: ChatTarget, question: string, context?: ChatContext) {
@@ -108,7 +110,7 @@ export class ChatPanes {
     }
 
     private change(key: string, change: (pane: PaneEntry) => PaneEntry) {
-        this.panes.set(key, change(this.panes.get(key) ?? { ...EMPTY, conversationId: newId() }));
+        this.panes.set(key, change(this.panes.get(key) ?? { ...this.empty, conversationId: newId() }));
         this.notify();
     }
 
