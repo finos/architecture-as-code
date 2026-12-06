@@ -95,19 +95,25 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [closeDropdown]);
 
+    const groups = results
+        ? Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0)
+        : [];
+    const statusMessage = error
+        ? 'Search failed, please try again'
+        : results && groups.length === 0
+          ? 'No results found'
+          : null;
+    const listboxVisible = open && groups.length > 0;
+
+    // Keep the keyboard-highlighted option visible inside the scrollable dropdown.
+    useEffect(() => {
+        if (!listboxVisible || selectedIndex < 0) return;
+        document
+            .getElementById(`${listboxId}-option-${selectedIndex}`)
+            ?.scrollIntoView?.({ block: 'nearest' });
+    }, [listboxVisible, listboxId, selectedIndex]);
+
     const renderGroupedResults = () => {
-        if (error) {
-            return <div className="p-4 text-sm text-error">Search failed, please try again</div>;
-        }
-
-        if (!results) return null;
-
-        const groups = Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0);
-
-        if (groups.length === 0) {
-            return <div className="p-4 text-sm text-base-content/60">No results found</div>;
-        }
-
         let globalIndex = 0;
 
         return groups.map(([type, items]) => (
@@ -130,6 +136,7 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                             }`}
                             onMouseDown={() => navigateToResult({ type, result: item })}
                             role="option"
+                            tabIndex={-1}
                             aria-selected={currentIndex === selectedIndex}
                         >
                             <div className="flex items-center gap-2">
@@ -173,9 +180,9 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                     onKeyDown={handleKeyDown}
                     aria-label="Search the architecture catalogue"
                     role="combobox"
-                    aria-expanded={open}
+                    aria-expanded={listboxVisible}
                     aria-haspopup="listbox"
-                    aria-controls={open ? listboxId : undefined}
+                    aria-controls={listboxVisible ? listboxId : undefined}
                     aria-activedescendant={activeDescendant}
                     autoFocus
                 />
@@ -203,7 +210,19 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                 <div
                     className="absolute left-0 right-0 top-full mt-2 max-h-96 overflow-y-auto bg-base-100 border border-base-300 rounded-xl shadow-lg z-50"
                 >
-                    <div id={listboxId} role="listbox">{renderGroupedResults()}</div>
+                    {listboxVisible && (
+                        <div id={listboxId} role="listbox">
+                            {renderGroupedResults()}
+                        </div>
+                    )}
+                    {statusMessage && (
+                        <div
+                            role="status"
+                            className={`p-4 text-sm ${error ? 'text-error' : 'text-base-content/60'}`}
+                        >
+                            {statusMessage}
+                        </div>
+                    )}
                 </div>
             )}
         </div>
