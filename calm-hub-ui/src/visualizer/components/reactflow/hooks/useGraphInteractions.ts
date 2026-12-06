@@ -129,7 +129,10 @@ export function useGraphInteractions({
     const handleEdgeClick = useCallback(
         (_event: React.MouseEvent, edge: Edge) => {
             if (onEdgeClick) {
-                onEdgeClick(edge.data);
+                // The route is drawing state, not part of the relationship.
+                const relationship = { ...edge.data };
+                delete relationship.route;
+                onEdgeClick(relationship);
             }
         },
         [onEdgeClick]

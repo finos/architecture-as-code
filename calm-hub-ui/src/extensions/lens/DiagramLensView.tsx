@@ -15,7 +15,7 @@ import { ScreenErrorBoundary } from '../ScreenErrorBoundary.js';
 import { destinationLocation, safeHref } from '../../navigation/destinations.js';
 import { linkState, ReturnPointContext } from '../../navigation/returnPoints.js';
 import { BlockRenderer } from '../blocks/BlockRenderer.js';
-import { resetElk, sharedElk } from './elk.js';
+import { resetElk, sharedElk } from '../../utils/elk.js';
 import { LayoutTimeout, layoutLens, type Layout } from './layout.js';
 import { LensCanvas } from './LensCanvas.js';
 import { LensKey } from './LensKey.js';
@@ -104,7 +104,7 @@ export function DiagramLensView({
                 if (current) setLaidOut({ status: 'ready', reply: fetched.reply, notation: fetched.notation, layout, source: fetched });
             })
             .catch((error: unknown) => {
-                if (error instanceof LayoutTimeout) resetElk();
+                if (error instanceof LayoutTimeout && error.elk) resetElk(error.elk);
                 if (current) setLaidOut({ ...errorState(error), source: fetched });
             });
         return () => {

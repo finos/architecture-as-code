@@ -92,7 +92,7 @@ interface CustomNodeProps extends NodeProps {
   textScaleStore?: DiagramTextScaleStore;
 }
 
-function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: CustomNodeProps) {
+function CustomNodeComponent({ id, data, selected, presentationStore, textScaleStore }: CustomNodeProps) {
   const [isHovered, setIsHovered] = useState(false);
   const { onNavigateToDetailedArch } = useDiagramActions();
 
@@ -204,6 +204,8 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
   };
 
   const borderColor = getBorderColor();
+  // The AIGF risk colour outranks the block style so a risky node stays flagged
+  const lineColor = outline ?? (riskLevel ? borderColor : (blockBackground ?? borderColor));
 
   return (
     <div
@@ -220,17 +222,15 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
       <div
         style={{
           background: blockBackground ?? THEME.colors.card,
-          // The AIGF risk colour outranks the block style so a risky node stays flagged
-          border: outline
-            ? `3px solid ${outline}`
-            : `2px solid ${riskLevel ? borderColor : (blockBackground ?? borderColor)}`,
+          border: `${outline ? 3 : 2}px solid ${lineColor}`,
           borderRadius: '12px',
           padding: size.padding,
           width: '100%',
           color: blockText ?? THEME.colors.foreground,
           fontSize: size.text,
           fontWeight: 500,
-          boxShadow: isHovered ? THEME.shadows.lg : THEME.shadows.sm,
+          // A ring, not a thicker border, so that selecting a card does not change its size and the layout.
+          boxShadow: [selected && `0 0 0 3px ${lineColor}`, isHovered ? THEME.shadows.lg : THEME.shadows.sm].filter(Boolean).join(', '),
           transition: 'box-shadow 0.3s ease-in-out',
         }}
       >

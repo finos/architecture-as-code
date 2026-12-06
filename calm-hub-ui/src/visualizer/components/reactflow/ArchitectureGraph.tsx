@@ -2,6 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
     ReactFlow,
     Node,
+    type Edge,
+    type EdgeChange,
+    type NodeChange,
     Background,
     Controls,
     ControlButton,
@@ -35,6 +38,10 @@ import { EmptyGraphState } from './EmptyGraphState.js';
 import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
+import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
+import { keepRoutes } from './utils/reroute.js';
+import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
+import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
 import { applyPositions, loadStoredNodePositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
@@ -134,6 +141,7 @@ export function ArchitectureGraph({
     jsonData,
     onNodeClick,
     onEdgeClick,
+    selectedElement,
     viewportKey,
     defaultLayout,
     layoutEpoch,
@@ -177,7 +185,7 @@ export function ArchitectureGraph({
     );
 
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);
-    const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+    const [edges, setEdges, onEdgesChangeBase] = useEdgesState([]);
 
     // A large diagram starts paused. Its button applies to this diagram only and does not change the motion store,
     // so other diagrams keep the stored choice. A dropped file has no viewportKey, so its document is its key.
@@ -268,6 +276,12 @@ export function ArchitectureGraph({
     // Parsed during render, as in PatternGraph. Labels come from the parsed graph, not from
     // node state, which changes on every drag.
     const parsed = useMemo(() => parseCALMData(jsonData, onNodeClick), [jsonData, onNodeClick]);
+    // The automatic layout runs in a worker. Card sizes follow presentation mode and the text size, so either one
+    // lays the diagram out again. A reset to the default layout reuses the last result.
+    const { scale } = useDiagramTextScale();
+    // True while the cards stand where the automatic layout put them.
+    const followsLayout = useRef(false);
+    const { geometry, ready, structure } = useElkLayout(parsed, presenting, scale, nodes, followsLayout);
     const subjectLabels = useMemo(() => subjectLabelsFor(parsed.nodes, parsed.edges), [parsed]);
     const { calloutSizes, reportCalloutSize, currentCalloutSizes } = useCalloutSizes();
     const decisionOverlay = useMemo(
@@ -283,7 +297,7 @@ export function ArchitectureGraph({
     }, [setPresenting, storage]);
 
     const {
-        onNodesChange,
+        onNodesChange: onGraphNodesChange,
         handleNodeClick,
         handleEdgeClick,
         handleNodeMouseEnter,
@@ -308,23 +322,70 @@ export function ArchitectureGraph({
     // any caller that never sets `viewportKey` in the first place.
     const awaitingDefaultLayout = !!viewportKey && defaultLayout === undefined;
 
-    useEffect(() => {
-        if (awaitingDefaultLayout) return;
+    // A drag keeps its positions when the diagram is drawn again, for example after a new layout for presentation
+    // mode, also before the drag ends and is saved. A reset, another diagram or another structure forgets it.
+    const dragged = useRef(false);
+    // While the details panel owns the selection (`selectedElement` is given), React Flow's own selection changes,
+    // such as Escape or the selection of a dragged node, are dropped, so the bold element is always the one shown.
+    const selectionControlled = selectedElement !== undefined;
+    const onNodesChange = useCallback((changes: NodeChange[]) => {
+        if (changes.some((change) => change.type === 'position' && change.dragging)) {
+            dragged.current = true;
+            followsLayout.current = false;
+        }
+        if (!selectionControlled) return onGraphNodesChange(changes);
+        onGraphNodesChange(changes.filter((change) => change.type !== 'select'));
+        // React Flow clears `selected` on its own copy of a node before it reports the change, as on Escape. A new
+        // object for the selected node makes it read `selected` from this state again.
+        if (changes.some((change) => change.type === 'select')) setNodes((current) => current.map((node) => (node.selected ? { ...node } : node)));
+    }, [onGraphNodesChange, selectionControlled, setNodes]);
+    const onEdgesChange = useCallback((changes: EdgeChange[]) => {
+        onEdgesChangeBase(selectionControlled ? changes.filter((change) => change.type !== 'select') : changes);
+    }, [onEdgesChangeBase, selectionControlled]);
 
-        const { nodes: parsedNodes, edges: parsedEdges } = parsed;
+    // The latest search and selection, so that a diagram drawn again keeps them.
+    const searchRef = useRef({ searchTerm, typeFilter, selectedElement });
+    useEffect(() => {
+        searchRef.current = { searchTerm, typeFilter, selectedElement };
+    });
+
+    useEffect(() => {
+        if (selectedElement === undefined) return;
+        setNodes((current) => withSelection(current, selectedElement));
+        setEdges((current) => withSelection(current, selectedElement));
+    }, [selectedElement, setNodes, setEdges]);
+
+    const drawnScope = useRef<string>(undefined);
+    useEffect(() => {
+        if (awaitingDefaultLayout || !ready) return;
+        const scope = JSON.stringify([viewportKey, layoutEpoch, structure]);
+        const sameScope = drawnScope.current === scope;
+        if (!sameScope) {
+            drawnScope.current = scope;
+            dragged.current = false;
+        }
+        const { nodes: parsedNodes, edges: parsedEdges } = withGeometry(parsed, geometry);
         sourceNodesRef.current = parsedNodes;
 
-        // Precedence: a provided default layout (from document _layout or
-        // server-saved) wins over stale localStorage scratch, so the document's
+        // Precedence: the viewer's drags, then a provided default layout (from document _layout or
+        // server-saved) over stale localStorage scratch, so the document's
         // authoritative positions are always applied on page load. Scratch only
         // applies when there is no default — i.e. a fresh architecture with
         // neither a document _layout nor a server-saved layout.
         const localPositions = viewportKey ? loadStoredNodePositions(viewportKey) : null;
-        const effectivePositions = localPositions ?? defaultLayout ?? null;
+        const effectivePositions = dragged.current
+            ? toStoredPositions(nodesRef.current)
+            : localPositions ?? defaultLayout ?? null;
+        followsLayout.current = !effectivePositions;
         const positionedNodes = applyPositions(parsedNodes, effectivePositions);
+        const shown = dimmedBySearch(positionedNodes, parsedEdges, searchRef.current.searchTerm, searchRef.current.typeFilter);
 
-        setNodes(positionedNodes);
-        setEdges(parsedEdges);
+        const selected = searchRef.current.selectedElement;
+        setNodes(selected === undefined ? shown.nodes : withSelection(shown.nodes, selected));
+        const nextEdges = selected === undefined ? shown.edges : withSelection(shown.edges, selected);
+        // Where the cards do not stand at the layout's places, the layout's routes do not fit them, so the edges keep
+        // the routes they were given after a drag.
+        setEdges((drawnEdges) => (sameScope && effectivePositions ? keepRoutes(drawnEdges, nextEdges) : nextEdges));
         setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
         reportPositions(toStoredPositions(positionedNodes));
         // layoutEpoch has no direct use in the body — it exists purely as a
@@ -334,6 +395,9 @@ export function ArchitectureGraph({
         // above), so a fresh onPositionsChange from the caller never re-runs this.
     }, [
         parsed,
+        geometry,
+        ready,
+        structure,
         setNodes,
         setEdges,
         setAvailableNodeTypes,
@@ -343,6 +407,8 @@ export function ArchitectureGraph({
         awaitingDefaultLayout,
         reportPositions,
     ]);
+
+    useEdgeRerouting(nodes, edges, setEdges);
 
     // Search & filter
     const isSearchActive = searchTerm !== '' || typeFilter !== '';
@@ -476,6 +542,10 @@ export function ArchitectureGraph({
 
     if (awaitingDefaultLayout) {
         return <EmptyGraphState message="Loading saved layout…" />;
+    }
+
+    if (nodes.length === 0 && parsed.nodes.length > 0) {
+        return <EmptyGraphState message="Laying out the diagram…" />;
     }
 
     if (nodes.length === 0) {
@@ -666,4 +736,22 @@ export function ArchitectureGraph({
             </DecisionOverlayContext.Provider>
         </div>
     );
+}
+
+/** The nodes and edges with the search applied: those that do not match are dimmed. */
+/** The elements with the selected one marked, so React Flow draws it bold. An unchanged element keeps its object. */
+function withSelection<T extends Node | Edge>(elements: T[], selected: string | null): T[] {
+    return elements.map((element) => {
+        const on = selected !== null && (element.data as { 'unique-id'?: string } | undefined)?.['unique-id'] === selected;
+        return !!element.selected === on ? element : { ...element, selected: on };
+    });
+}
+
+function dimmedBySearch(nodes: Node[], edges: Edge[], searchTerm: string, typeFilter: string) {
+    if (searchTerm === '' && typeFilter === '') return { nodes, edges };
+    const matchingIds = getMatchingNodeIds(nodes, searchTerm, typeFilter);
+    return {
+        nodes: nodes.map((n) => ({ ...n, style: { ...n.style, opacity: matchingIds.has(n.id) ? 1 : 0.15 } })),
+        edges: edges.map((e) => ({ ...e, style: { ...e.style, opacity: isEdgeVisible(e, matchingIds) ? 1 : 0.1 } })),
+    };
 }
