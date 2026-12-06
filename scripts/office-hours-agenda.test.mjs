@@ -36,13 +36,14 @@ const officeHours = (number, date, state, body, createdAt) => ({
 });
 
 // Monday 2026-12-07. Notice #31 is new. Notice #25 is already on the 2026-12-03 agenda.
-// Issue #30 is a governance issue that is not a notice.
+// Issue #30 is a governance issue that is not a notice. Issue #32 has the notice title but not the label.
 function world() {
     return {
         governanceIssues: [
             noticeIssue(31, 'quiet-d', '2026-12-01T09:00:00Z', '2026-12-29'),
             noticeIssue(25, 'old-e', '2026-11-28T09:00:00Z', '2026-12-26'),
             { ...noticeIssue(30, 'x', '2026-12-02T09:00:00Z', '2026-12-30'), title: 'New Maintainer Nomination: @someone', labels: [] },
+            { ...noticeIssue(32, 'spoofed-f', '2026-12-03T09:00:00Z', '2026-12-31'), labels: [] },
         ],
         officeHours: [
             officeHours(3943, '2026-12-03', 'closed', '## Agenda\n\n- [x] finos/calm-governance#25 Maintainer removal notice\n', '2026-12-02T09:00:00Z'),
@@ -134,7 +135,7 @@ describe('run', () => {
         assert.match(body.body, /Join Zoom Meeting/);
         assert.doesNotMatch(body.body, /Item 1|_day-of-week_|^---$/m);
         assert.match(body.body, /^- \[ \] finos\/calm-governance#31 .*2026-12-29/m);
-        assert.doesNotMatch(body.body, /calm-governance#25|calm-governance#30/);
+        assert.doesNotMatch(body.body, /calm-governance#(25|30|32)/);
         assert.doesNotMatch(body.body, /(?<![\w.])@/, 'mentions nobody');
     });
 

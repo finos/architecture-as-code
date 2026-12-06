@@ -7,7 +7,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const API = 'https://api.github.com';
-const NOTICE_TITLE = /^Maintainer Removal \(Inactivity\): @[A-Za-z0-9-]+\s*$/i;
 const NOTICE_LABEL = 'maintainer-inactivity';
 const CHECK_WORKFLOW = 'maintainer-activity-check.yml';
 const CHECK_STALE_DAYS = 35;
@@ -83,8 +82,8 @@ function createApi(token, fetchImpl) {
     };
 }
 
-const isNotice = (issue) =>
-    !issue.pull_request && (NOTICE_TITLE.test(issue.title) || issue.labels?.some((l) => (l.name ?? l) === NOTICE_LABEL));
+// Only users with triage access can add the label. Anybody can open an issue with the notice title.
+const isNotice = (issue) => !issue.pull_request && issue.labels?.some((l) => (l.name ?? l) === NOTICE_LABEL);
 
 const mentions = (body, governanceRepo, number) =>
     new RegExp(`${governanceRepo.replace('/', '\\/')}(?:#|/issues/)${number}(?!\\d)`).test(body ?? '');
