@@ -2,6 +2,7 @@ import { createContext, ReactNode, useContext, useId, useLayoutEffect, useMemo, 
 import { Location, NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ExtensionContext, ExtensionSummary, ScreenBlock, TableBlockValue } from '../../model/extensions.js';
 import { SCREEN_STATE_LIMITS } from '../../navigation/destinations.js';
+import type { SectionStateStore } from './sections.js';
 import { filterableTables, NO_FILTERS, readTableState, tableKeyCount, TableFilterState, writeTableState } from './tableFilters.js';
 
 export interface TableStateStore {
@@ -19,11 +20,14 @@ export interface TableStateStore {
 export interface BlockScope {
     extension: ExtensionSummary;
     context: ExtensionContext;
+    /** The blocks of the reply that are not sections, also those in its sections (`leafBlocks`). */
     blocks: readonly ScreenBlock[];
     tables: ReadonlyMap<string, TableBlockValue>;
     /** Prefixes the DOM ids of the slot's tables, which the tiles control. */
     domId: string;
     state: TableStateStore;
+    /** The open state of the reply's sections. */
+    sections: SectionStateStore;
 }
 
 export const BlockScopeContext = createContext<BlockScope | null>(null);
@@ -31,6 +35,7 @@ export const BlockScopeContext = createContext<BlockScope | null>(null);
 /** Outside a slot, a stat tile shows only its figure and a table has no filters. */
 export const useBlockScope = () => useContext(BlockScopeContext);
 
+/** `blocks` are the blocks that are not sections (`leafBlocks`), so a table in a section can be filtered. */
 export function useScopeTables(blocks: readonly ScreenBlock[] | undefined) {
     return useMemo(() => filterableTables(blocks ?? []), [blocks]);
 }

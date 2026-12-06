@@ -298,7 +298,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
 - Menu: `ExtensionMenuGroup` in the navbar drawer: a group for each extension with a top-level page, labelled by the
   extension `name`, under an optional `heading`. It omits an extension with no page.
 - Both list the pages from `extensionNavLinks()` (`extensions/contributions.ts`): the screens in manifest order, then
-  the selected chat. Add a top-level page there, not in one of them, so the labels and the order stay the same in
+  the selected chat. A screen with `menu: false` is a record page: it is left out, and only links open it. Add a top-level page there, not in one of them, so the labels and the order stay the same in
   both. Both keep registry order, which is the operator `order`. The extension `id` is the group key; do not add a
   second grouping field to the manifest.
 - Architecture: the inspector beside the diagram (`hub/components/inspector/DiagramInspector`, in Hub's `Sidebar` on a
@@ -438,7 +438,13 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   A block slot shows its title and its named region in every state (loading, failed, a reply it cannot show:
   the error boundary takes a `frame`), and the screen page has
   an `h1` in the same region (`SlotFrame`) before the registry loads, so the outline does not change. The heading is
-  the contribution title; a reply `title` shows under it.
+  the contribution title; a reply `title` shows under it. On a screen only, a reply `heading` (`replyHeading()`)
+  replaces it once the reply loads, and `ExtensionScreenPage` uses it (through `onHeading`) for the tab title and the
+  return point label.
+- Sections: a `section` block (`blocks/SectionBlock.tsx`, rules in `blocks/sections.ts`) nests at most 2 levels and
+  keeps its blocks mounted when closed. In a slot, the open state lives in `BlockScope.sections`, keyed by section
+  id, so it stays when the slot loads again. `BlockScope.blocks` and the filterable tables are `leafBlocks()`, so a
+  tile can filter a table in a section. `contents: true` draws `ContentsList`.
 - Search: `SearchResultsPage` shows the catalogue groups, then a `ProviderResults` group per `search-provider`
   (`searchProviders()`). Each group has its own `useProviderSearch` state, so a slow or failed provider does not hold
   back the catalogue or another provider. A generation guard drops a stale reply and aborts its request. Show only
