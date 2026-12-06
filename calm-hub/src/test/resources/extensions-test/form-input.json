@@ -122,6 +122,24 @@
       "errors": { "evidence": "Rename the file to one line of at most 255 characters, with no folder.", "owners": "The file cannot be read. Choose it again." }
     },
     {
+      "name": "a drive or stream separator, or a next line, in a name",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "C:evil.pdf", "type": "application/pdf", "size": 9, "content": "JVBERi0xLjcK" },
+        "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "report.csv\u0085", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },
+      "errors": { "evidence": "Rename the file to one line of at most 255 characters, with no folder.", "owners": "Rename the file to one line of at most 255 characters, with no folder." }
+    },
+    {
+      "name": "a line separator or a paragraph separator in a name",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "review\u2028.pdf", "type": "application/pdf", "size": 9, "content": "JVBERi0xLjcK" },
+        "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners\u2029.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },
+      "errors": { "evidence": "Rename the file to one line of at most 255 characters, with no folder.", "owners": "Rename the file to one line of at most 255 characters, with no folder." }
+    },
+    {
+      "name": "a bidi control in a name, which can disguise the extension",
+      "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "invoice\u202efdp.pdf", "type": "application/pdf", "size": 9, "content": "JVBERi0xLjcK" },
+        "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" }, { "name": "owners\u2066.csv", "type": "text/csv", "size": 24, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },
+      "errors": { "evidence": "Rename the file to one line of at most 255 characters, with no folder.", "owners": "Rename the file to one line of at most 255 characters, with no folder." }
+    },
+    {
       "name": "base64 that is not canonical and a size that is not the size of the content",
       "input": { "reviewType": "design", "note": "Check it", "confirm": true, "evidence": { "name": "review.pdf", "type": "application/pdf", "size": 10, "content": "R0lGODlhAQABAB==" },
         "owners": [ { "name": "owners.csv", "type": "text/csv", "size": 25, "content": "dGVhbSxvd25lcgpsZWRnZXIsYWxpY2UK" } ] },

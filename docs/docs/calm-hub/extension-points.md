@@ -264,19 +264,21 @@ type, a `minimum` above the `maximum`, or a `default` that the field refuses.
 | Rule | Meaning |
 |---|---|
 | `accept` | Required. 1 to 10 media types, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types it can detect: `application/pdf`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `text/plain` and `text/csv`. Text must be UTF-8 with no control character but a tab and line breaks |
-| `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less 16 KiB for the rest of the body. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less a reserve for the rest of the body: 8 KiB, 3 bytes for each character that a `text`, `multiline` or `choice` field can hold, and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
 | `multiple` | Optional. The field takes up to 5 files. The default is one |
 
 The form endpoint stays JSON. The UI reads each file and sends it in the input, and Hub sends it on
 in the same shape: `"evidence": { "name": "review.pdf", "type": "application/pdf", "size": 48213, "content": "<base64>" }`.
 
 - Hub checks the base64, the size and the type from the bytes, not from the name or the browser.
-  The name must be one line of at most 255 characters, with no folder.
+  The name must be one line of at most 255 characters, with no folder, `:` or bidi control.
+- The extension must use the file name only as untrusted display text, never as a path.
 - Hub never stores a file or puts it in a log. The audit record names only the field, the type and
   the size of each file (`files`).
 - The draft holds a file in memory only. After a reload the user picks it again.
 - Base64 makes the body about a third larger, so the default `max-request-bytes` (1 MiB) takes a
-  file of about 750 KB. An operator raises it for an extension that takes larger files.
+  file of about 750 KB, less for a form with long text fields. An operator raises it for an
+  extension that takes larger files.
 
 ### Options from a route
 

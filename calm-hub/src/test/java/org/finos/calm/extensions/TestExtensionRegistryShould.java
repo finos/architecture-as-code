@@ -349,8 +349,8 @@ class TestExtensionRegistryShould {
         ExtensionManifest.FormField file = registry(dir(), NO_BUILTINS).available().getFirst().form("request-review")
                 .orElseThrow().fields().get(5);
 
-        // (1 MiB - 16 KiB kept for the rest of the body) / 4 * 3
-        assertThat(file.maxBytes(), is(774144));
+        // (1 MiB - the reserve: 8 KiB, 3 bytes for each character of the choice, multiline and text fields, 1 KiB for the file) / 4 * 3
+        assertThat(file.maxBytes(), is((1048576 - (8192 + 3 * 8 + 3 * 50 + 3 * 1000 + 1024)) / 4 * 3));
 
         manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
                 .put("multiple", true);
@@ -361,7 +361,7 @@ class TestExtensionRegistryShould {
         List<ExtensionManifest.FormField> fields = registry(dir(), NO_BUILTINS).available().getFirst().form("request-review")
                 .orElseThrow().fields();
         // The room that the declared field leaves, shared by the 5 files that the other field takes.
-        assertThat(fields.get(5).maxBytes(), is((1048576 - 16384 - 400000) / 5 / 4 * 3));
+        assertThat(fields.get(5).maxBytes(), is((1048576 - (8192 + 3 * 8 + 3 * 50 + 3 * 1000 + 6 * 1024) - 400000) / 5 / 4 * 3));
         assertThat(fields.get(6).maxBytes(), is(300000));
     }
 
@@ -385,7 +385,7 @@ class TestExtensionRegistryShould {
         manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
                 .remove("maxBytes");
         write("team-services", manifest);
-        properties.put("calm.extensions.\"team-services\".max-request-bytes", "16384");
+        properties.put("calm.extensions.\"team-services\".max-request-bytes", "12000");
         e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
         assertThat(e.getMessage(), containsString("form 'request-review' takes more files than"));
     }

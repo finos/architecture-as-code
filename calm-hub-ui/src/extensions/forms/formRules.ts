@@ -93,7 +93,7 @@ const UNREADABLE = 'The file cannot be read. Choose it again.';
 const NAME_MESSAGE = `Rename the file to one line of at most ${MAX_NAME_LENGTH} characters, with no folder.`;
 const FILE_KEYS = ['name', 'type', 'size', 'content'];
 // eslint-disable-next-line no-control-regex
-const NAME_FORBIDDEN = /[\u0000-\u001f\u007f/\\]/;
+const NAME_FORBIDDEN = /[\u0000-\u001f\u007f/\\:\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 const ascii = (text: string) => Array.from(text, (c) => c.charCodeAt(0));
 const SIGNATURES: Record<string, (bytes: Uint8Array) => boolean> = {
     'application/pdf': (b) => startsWith(b, 0, ascii('%PDF-')),

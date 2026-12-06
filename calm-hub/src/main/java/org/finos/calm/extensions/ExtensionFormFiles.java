@@ -29,8 +29,12 @@ public final class ExtensionFormFiles {
     static final Map<String, String> TYPES = names();
     static final int MAX_FILES = 5;
     static final int MAX_NAME_LENGTH = 255;
-    /** The part of max-request-bytes that Hub keeps for the rest of the body: the target, the other fields and the file names. */
-    static final int RESERVED_BYTES = 16 * 1024;
+    /** The part of max-request-bytes that each form keeps for the submission id, the target, the keys and the short values. */
+    static final int BASE_RESERVED_BYTES = 8 * 1024;
+    /** What each file keeps for its name, type, size and keys: 255 characters of at most 3 bytes in UTF-8, with room. */
+    static final int FILE_RESERVED_BYTES = 1024;
+    /** The most bytes that one character of a JSON string can take: a BMP character in UTF-8, or an escape such as {@code \n}. */
+    static final int BYTES_PER_CHARACTER = 3;
     static final String UNREADABLE = "The file cannot be read. Choose it again.";
     static final String NAME_MESSAGE = "Rename the file to one line of at most " + MAX_NAME_LENGTH + " characters, with no folder.";
     static final String REQUIRED_MESSAGE = "Choose a file.";
@@ -38,7 +42,9 @@ public final class ExtensionFormFiles {
     private static final Set<String> TEXT_TYPES = Set.of("text/plain", "text/csv");
     // Text may hold a tab and line breaks only.
     private static final Pattern TEXT_FORBIDDEN = Pattern.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]");
-    private static final Pattern NAME_FORBIDDEN = Pattern.compile("[\\x00-\\x1f\\x7f/\\\\]");
+    // Also a drive or stream separator, the Unicode line breaks and the bidi controls that can disguise an extension.
+    private static final Pattern NAME_FORBIDDEN =
+            Pattern.compile("[\\x00-\\x1f\\x7f/\\\\:\\u0085\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]");
 
     private ExtensionFormFiles() {
     }
@@ -71,7 +77,7 @@ public final class ExtensionFormFiles {
 
     /**
      * Gives each file field of each form a {@code maxBytes} that fits in max-request-bytes, as base64 and with
-     * {@link #RESERVED_BYTES} for the rest of the body. A field with no {@code maxBytes} gets an equal share of the room
+     * {@link #reserved(Form)} for the rest of the body. A field with no {@code maxBytes} gets an equal share of the room
      * that the others leave. Adds a problem for a form whose files cannot fit.
      */
     static ExtensionManifest withFileLimits(ExtensionManifest manifest, String setting, int maxRequestBytes,
@@ -80,9 +86,10 @@ public final class ExtensionFormFiles {
         if (forms == null || forms.stream().noneMatch(ExtensionFormFiles::hasFiles)) {
             return manifest;
         }
-        long room = maxRequestBytes - (long) RESERVED_BYTES;
         List<Form> limited = new ArrayList<>();
         for (Form form : forms) {
+            long reserved = reserved(form);
+            long room = maxRequestBytes - reserved;
             long declared = 0;
             int open = 0;
             for (FormField field : form.fields()) {
@@ -97,7 +104,7 @@ public final class ExtensionFormFiles {
             long share = open == 0 ? 0 : (room - declared) / open / 4 * 3;
             if (hasFiles(form) && (declared > room || (open > 0 && share < 1))) {
                 problems.add("form '" + form.id() + "' takes more files than " + setting + " (" + maxRequestBytes
-                        + ") can carry. Each file is about a third larger in base64, and CALM Hub keeps " + RESERVED_BYTES
+                        + ") can carry. Each file is about a third larger in base64, and CALM Hub keeps " + reserved
                         + " bytes for the rest of the body. Lower maxBytes, or raise " + setting);
             }
             int fill = (int) Math.max(1, Math.min(Integer.MAX_VALUE, share));
@@ -106,6 +113,21 @@ public final class ExtensionFormFiles {
                     .toList()));
         }
         return manifest.withForms(limited);
+    }
+
+    /** The most bytes that the body of the form can need besides the file content, at 3 bytes for each character. */
+    static long reserved(Form form) {
+        long reserved = BASE_RESERVED_BYTES;
+        for (FormField field : form.fields()) {
+            reserved += switch (field.type()) {
+                case "text", "multiline" -> (long) BYTES_PER_CHARACTER * ExtensionForms.maxLength(field);
+                case "choice" -> (long) BYTES_PER_CHARACTER * (field.options() == null ? ExtensionForms.TEXT_MAX_LENGTH
+                        : field.options().stream().mapToInt(option -> option.value().length()).max().orElse(0));
+                case "file" -> (long) FILE_RESERVED_BYTES * count(field);
+                default -> 0;
+            };
+        }
+        return reserved;
     }
 
     private static boolean hasFiles(Form form) {
