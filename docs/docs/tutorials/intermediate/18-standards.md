@@ -180,7 +180,7 @@ Standards are JSON Schema documents — they define constraints but don't enforc
 
 ## Resources
 
-- [CALM Standards Documentation](https://calm.finos.org/docs/core-concepts/standards)
+- [CALM Standards Documentation](../../core-concepts/standards.md)
 - [JSON Schema 2020-12 Specification](https://json-schema.org/draft/2020-12/json-schema-core.html)
 - [JSON Schema allOf](https://json-schema.org/understanding-json-schema/reference/combining#allOf)
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 import { routeConnectors } from 'orthogonal-router';
-import { RerouteCancelled, rerouteJob, routeJob, ROUTER_OPTIONS, withRoutes, type RerouteJob } from './reroute.js';
+import { keepRoutes, RerouteCancelled, rerouteJob, routeJob, ROUTER_OPTIONS, withRoutes, type RerouteJob } from './reroute.js';
 
 const card = (id: string, x: number, y: number, parentId?: string): Node =>
     ({ id, type: 'custom', position: { x, y }, parentId, data: {}, measured: { width: 100, height: 50 } });
@@ -94,6 +94,16 @@ describe('withRoutes', () => {
         expect(job.connectors.map((c) => c.id)).toEqual(['r']);
         const [edge] = withRoutes([failed], job, await routeJob(job).routes);
         expect((edge.data as { route: EdgeRoute }).route.target).toEqual(box(400, 300));
+    });
+});
+
+describe('keepRoutes', () => {
+    it('keeps the route of an edge drawn again between the same nodes, and drops it when the edge joins other nodes', () => {
+        const drawn = [routed('r', 'a', 'b', laidOut), routed('s', 'a', 'b', laidOut)];
+        const next: Edge[] = [{ id: 'r', source: 'a', target: 'b', data: { flowActive: true } }, { id: 's', source: 'a', target: 'c', data: {} }];
+        const [r, s] = keepRoutes(drawn, next);
+        expect(r.data).toEqual({ flowActive: true, route: laidOut });
+        expect(s).toBe(next[1]);
     });
 });
 

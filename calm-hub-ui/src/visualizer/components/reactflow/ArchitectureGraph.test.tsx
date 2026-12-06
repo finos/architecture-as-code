@@ -1173,6 +1173,30 @@ describe('ArchitectureGraph', () => {
                 });
             });
 
+            it('keeps the route that a drag gave an edge when a flow step draws the diagram again', async () => {
+                const step = (state: string) => ({
+                    ...mockCalmData,
+                    relationships: mockCalmData.relationships!.map((r) => ({ ...r, 'flow-state': state })),
+                }) as CalmArchitectureSchema;
+                const box = (x: number) => ({ x, y: 0, width: 200, height: 100 });
+                // The layout routes rel-1 with node-2 at x 400. The saved layout puts node-2 at x 600.
+                vi.mocked(layoutWithElk).mockImplementationOnce(async (nodes, edges) => ({
+                    nodes: nodes.map((n) => ({ ...n, position: { x: n.id === 'node-1' ? 0 : 400, y: 0 } })),
+                    edges: edges.map((e) => ({ ...e, data: { ...e.data, route: { points: [{ x: 200, y: 50 }, { x: 400, y: 50 }], source: box(0), target: box(400) } } })),
+                }));
+                const saved = [{ id: 'node-1', position: { x: 0, y: 0 } }, { id: 'node-2', position: { x: 600, y: 0 } }];
+                const { rerender } = await renderGraph(<ArchitectureGraph jsonData={step('dimmed')} viewportKey={key} defaultLayout={saved} />);
+                onNodesChange(['node-1', 'node-2'].map((id) => ({ type: 'dimensions', id, dimensions: { width: 200, height: 100 } })));
+                await settle();
+                const routeTarget = () => (edgesShown()[0].data.route as { target: { x: number } } | undefined)?.target.x;
+                await vi.waitFor(() => expect(routeTarget()).toBe(600));
+
+                rerender(<ArchitectureGraph jsonData={step('active')} viewportKey={key} defaultLayout={saved} />);
+                await settle();
+                expect(edgesShown()[0].data.flowActive).toBe(true);
+                expect(routeTarget()).toBe(600);
+            });
+
             it('keeps a dragged position when presentation mode lays the diagram out again', async () => {
                 await renderGraph(<ArchitectureGraph jsonData={mockCalmData} presentationStore={createPresentationModeStore(createMemoryStorage())} />);
                 onNodesChange([{ type: 'position', id: 'node-1', position: { x: 543, y: 321 }, dragging: true }]);

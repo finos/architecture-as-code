@@ -3,7 +3,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type { ELK } from 'elkjs/lib/elk-api.js';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { parseCALMData } from './calmTransformer.js';
-import { cardSize, ElkLayoutCancelled, ElkLayoutTimeout, ELK_LAYOUT_TIME_LIMIT_MS, layoutWithElk } from './elkLayout.js';
+import { cardSize, ElkLayoutCancelled, ElkLayoutTimeout, ELK_LAYOUT_TIME_LIMIT_MS, layoutWithElk, packOrder } from './elkLayout.js';
 import { GRAPH_LAYOUT } from './constants.js';
 import { sharedElk } from '../../../../utils/elk.js';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
@@ -73,8 +73,14 @@ function absoluteBoxes(nodes: Node[]): Map<string, Box> {
     return boxes;
 }
 
-async function laidOut() {
-    const parsed = parseCALMData(architecture);
+// The same model with sys-b as its only top-level container, which one layered pass lays out.
+const oneContainer = {
+    ...architecture,
+    relationships: (architecture.relationships ?? []).filter((r) => r['unique-id'] !== 'c-a'),
+} as CalmArchitectureSchema;
+
+async function laidOut(model: CalmArchitectureSchema = architecture) {
+    const parsed = parseCALMData(model);
     return layoutWithElk(parsed.nodes, parsed.edges, sizing, await sharedElk());
 }
 
@@ -85,17 +91,70 @@ describe('layoutWithElk', () => {
         vi.useRealTimers();
     });
 
-    it('puts each node inside its container, below the container label', async () => {
-        const { nodes } = await laidOut();
-        const boxes = absoluteBoxes(nodes);
-        for (const n of nodes.filter((n) => n.parentId)) {
-            const child = boxes.get(n.id)!;
-            const parent = boxes.get(n.parentId!)!;
-            expect(child.x - parent.x, n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
-            expect(child.y - parent.y, n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_PADDING);
-            expect(parent.x + parent.width - (child.x + child.width), n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
-            expect(parent.y + parent.height - (child.y + child.height), n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
-        }
+    describe.each([
+        // sys-a → a1 joins a container to its own member, so it has no route.
+        { name: 'two top-level containers, packed', model: architecture, algorithm: 'rectpacking', unrouted: 1 },
+        { name: 'one top-level container, in one layered pass', model: oneContainer, algorithm: 'layered', unrouted: 0 },
+    ])('with $name', ({ model, algorithm, unrouted }) => {
+        it('lays out the top level with the right algorithm', async () => {
+            const elk = await sharedElk();
+            const layout = vi.spyOn(elk, 'layout');
+            const parsed = parseCALMData(model);
+            await layoutWithElk(parsed.nodes, parsed.edges, sizing, elk);
+            expect(layout.mock.calls[0][0].layoutOptions?.['elk.algorithm']).toBe(algorithm);
+            layout.mockRestore();
+        });
+
+        it('puts each node inside its container, below the container label', async () => {
+            const { nodes } = await laidOut(model);
+            const boxes = absoluteBoxes(nodes);
+            for (const n of nodes.filter((n) => n.parentId)) {
+                const child = boxes.get(n.id)!;
+                const parent = boxes.get(n.parentId!)!;
+                expect(child.x - parent.x, n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
+                expect(child.y - parent.y, n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_PADDING);
+                expect(parent.x + parent.width - (child.x + child.width), n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
+                expect(parent.y + parent.height - (child.y + child.height), n.id).toBeGreaterThanOrEqual(GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING);
+            }
+        });
+
+        it('does not overlap two cards', async () => {
+            const { nodes } = await laidOut(model);
+            const boxes = absoluteBoxes(nodes);
+            const cards = nodes.filter((n) => n.type !== 'group').map((n) => [n.id, boxes.get(n.id)!] as const);
+            for (const [i, [a, p]] of cards.entries()) {
+                for (const [b, q] of cards.slice(i + 1)) {
+                    const apart = p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y;
+                    expect(apart, `${a} and ${b}`).toBe(true);
+                }
+            }
+        });
+
+        it('routes each edge in right angles from the border of its source to the border of its target, around every other card', async () => {
+            const { nodes, edges } = await laidOut(model);
+            const boxes = absoluteBoxes(nodes);
+            const cards = nodes.filter((n) => n.type !== 'group');
+            const onBorder = (p: { x: number; y: number }, b: Box) =>
+                (Math.abs(p.x - b.x) < 1 || Math.abs(p.x - b.x - b.width) < 1) && p.y >= b.y - 1 && p.y <= b.y + b.height + 1
+                || (Math.abs(p.y - b.y) < 1 || Math.abs(p.y - b.y - b.height) < 1) && p.x >= b.x - 1 && p.x <= b.x + b.width + 1;
+            const routed = edges.filter((e) => routeOf(e));
+            expect(routed.length).toBe(edges.length - unrouted);
+            for (const edge of routed) {
+                const { points } = routeOf(edge)!;
+                expect(onBorder(points[0], boxes.get(edge.source)!), `${edge.id} start`).toBe(true);
+                expect(onBorder(points[points.length - 1], boxes.get(edge.target)!), `${edge.id} end`).toBe(true);
+                for (const [i, a] of points.slice(0, -1).entries()) {
+                    const b = points[i + 1];
+                    expect(a.x === b.x || a.y === b.y, `${edge.id} segment ${i}`).toBe(true);
+                    for (const card of cards.filter((c) => c.id !== edge.source && c.id !== edge.target)) {
+                        const box = boxes.get(card.id)!;
+                        const crosses = Math.max(a.x, b.x) > box.x + 1 && Math.min(a.x, b.x) < box.x + box.width - 1
+                            && Math.max(a.y, b.y) > box.y + 1 && Math.min(a.y, b.y) < box.y + box.height - 1;
+                        expect(crosses, `${edge.id} through ${card.id}`).toBe(false);
+                    }
+                }
+            }
+        });
     });
 
     it('leaves room for a visible line between two rows, also in a nested container', async () => {
@@ -105,44 +164,6 @@ describe('layoutWithElk', () => {
         for (const [source, target] of [['a1', 'a2'], ['b2', 'b3']]) {
             const above = boxes.get(source)!;
             expect(boxes.get(target)!.y - (above.y + above.height), `${source} → ${target}`).toBeGreaterThanOrEqual(60);
-        }
-    });
-
-    it('does not overlap two cards', async () => {
-        const { nodes } = await laidOut();
-        const boxes = absoluteBoxes(nodes);
-        const cards = nodes.filter((n) => n.type !== 'group').map((n) => [n.id, boxes.get(n.id)!] as const);
-        for (const [i, [a, p]] of cards.entries()) {
-            for (const [b, q] of cards.slice(i + 1)) {
-                const apart = p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y;
-                expect(apart, `${a} and ${b}`).toBe(true);
-            }
-        }
-    });
-
-    it('routes each edge in right angles from the border of its source to the border of its target, around every other card', async () => {
-        const { nodes, edges } = await laidOut();
-        const boxes = absoluteBoxes(nodes);
-        const cards = nodes.filter((n) => n.type !== 'group');
-        const onBorder = (p: { x: number; y: number }, b: Box) =>
-            (Math.abs(p.x - b.x) < 1 || Math.abs(p.x - b.x - b.width) < 1) && p.y >= b.y - 1 && p.y <= b.y + b.height + 1
-            || (Math.abs(p.y - b.y) < 1 || Math.abs(p.y - b.y - b.height) < 1) && p.x >= b.x - 1 && p.x <= b.x + b.width + 1;
-        const routed = edges.filter((e) => routeOf(e));
-        expect(routed.length).toBe(edges.length - 1);
-        for (const edge of routed) {
-            const { points } = routeOf(edge)!;
-            expect(onBorder(points[0], boxes.get(edge.source)!), `${edge.id} start`).toBe(true);
-            expect(onBorder(points[points.length - 1], boxes.get(edge.target)!), `${edge.id} end`).toBe(true);
-            for (const [i, a] of points.slice(0, -1).entries()) {
-                const b = points[i + 1];
-                expect(a.x === b.x || a.y === b.y, `${edge.id} segment ${i}`).toBe(true);
-                for (const card of cards.filter((c) => c.id !== edge.source && c.id !== edge.target)) {
-                    const box = boxes.get(card.id)!;
-                    const crosses = Math.max(a.x, b.x) > box.x + 1 && Math.min(a.x, b.x) < box.x + box.width - 1
-                        && Math.max(a.y, b.y) > box.y + 1 && Math.min(a.y, b.y) < box.y + box.height - 1;
-                    expect(crosses, `${edge.id} through ${card.id}`).toBe(false);
-                }
-            }
         }
     });
 
@@ -197,6 +218,7 @@ describe('layoutWithElk', () => {
         let workers: { terminated: boolean }[];
         afterEach(() => {
             vi.unstubAllGlobals();
+            vi.restoreAllMocks();
         });
         async function startPacked(signal?: AbortSignal) {
             const elk = await sharedElk();
@@ -246,6 +268,23 @@ describe('layoutWithElk', () => {
         const rejected = expect(result).rejects.toBeInstanceOf(ElkLayoutTimeout);
         await vi.advanceTimersByTimeAsync(ELK_LAYOUT_TIME_LIMIT_MS);
         await rejected;
+    });
+});
+
+describe('packOrder', () => {
+    it('puts each block after the block it has the most edges with, starting at the busiest', () => {
+        // The chain p - q - r - s - t - u, listed out of order, and z with no edges. r has the most edges, and more of
+        // them go to s than to q, so the walk goes r, s, t, u, then starts again at q, the busiest block left.
+        const chain: [string, string][] = [
+            ['p', 'q'], ['q', 'r'], ['q', 'r'], ['r', 's'], ['r', 's'], ['r', 's'], ['s', 't'], ['t', 'u'],
+        ];
+        const order = packOrder(['u', 'z', 'q', 's', 'p', 't', 'r'], chain);
+        expect(order.slice(0, 2)).toEqual(['r', 's']);
+        expect(order.indexOf('t')).toBe(order.indexOf('s') + 1);
+        expect(order.indexOf('u')).toBe(order.indexOf('t') + 1);
+        expect(order.indexOf('p')).toBe(order.indexOf('q') + 1);
+        expect(order.at(-1)).toBe('z');
+        expect([...order].sort()).toEqual(['p', 'q', 'r', 's', 't', 'u', 'z']);
     });
 });
 

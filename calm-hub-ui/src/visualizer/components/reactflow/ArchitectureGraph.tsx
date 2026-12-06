@@ -40,7 +40,8 @@ import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
 import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn } from './utils/fold.js';
-import { RerouteCancelled, rerouteJob, routeJob, withRoutes, type RerouteRun } from './utils/reroute.js';
+import { keepRoutes } from './utils/reroute.js';
+import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
@@ -447,7 +448,8 @@ export function ArchitectureGraph({
     useEffect(() => {
         if (awaitingDefaultLayout || !ready) return;
         const scope = JSON.stringify([viewportKey, layoutEpoch, modelKey]);
-        if (drawnScope.current !== scope) {
+        const sameScope = drawnScope.current === scope;
+        if (!sameScope) {
             drawnScope.current = scope;
             dragged.current = false;
             remembered.current = new Map();
@@ -531,7 +533,10 @@ export function ArchitectureGraph({
             setFoldingShown(false);
             setNodes(finalNodes);
         }
-        setEdges(selected === undefined ? shown.edges : withSelection(shown.edges, selected));
+        const nextEdges = selected === undefined ? shown.edges : withSelection(shown.edges, selected);
+        // Where the cards do not stand at the layout's places, the layout's routes do not fit them, so the edges keep
+        // the routes they were given after a drag.
+        setEdges((drawnEdges) => (sameScope && effectivePositions ? keepRoutes(drawnEdges, nextEdges) : nextEdges));
         setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
         reportPositions(positions);
         // layoutEpoch has no direct use in the body — it exists purely as a
@@ -568,28 +573,9 @@ export function ArchitectureGraph({
         if (view) void instance.setViewport(view);
     }, [nodes]);
 
-    // Once a drag ends, or a saved layout stands, the edges whose ends moved apart get a new route. They are curves
-    // until it arrives. A new drag, other moved edges or an unmount cancel the job in progress. A change that leaves
-    // the job the same, such as a style, does not.
-    const rerouting = useRef<{ key: string; run: RerouteRun }>(undefined);
-    useEffect(() => {
-        const job = nodes.some((node) => node.dragging) || folding.current !== undefined ? undefined : rerouteJob(nodes, edges);
-        if (job && job.key === rerouting.current?.key) return;
-        rerouting.current?.run.cancel();
-        rerouting.current = undefined;
-        if (!job) return;
-        const current = { key: job.key, run: routeJob(job) };
-        rerouting.current = current;
-        current.run.routes
-            .then((routes) => {
-                if (rerouting.current === current) setEdges((shown) => withRoutes(shown, job, routes));
-            })
-            .catch((error: unknown) => {
-                if (!(error instanceof RerouteCancelled)) console.error('Edge routing failed, so the moved edges stay curves:', error);
-            });
-    }, [nodes, edges, setEdges]);
+    // The edges get new routes once the nodes stand still, not while a fold moves them.
+    useEdgeRerouting(nodes, edges, setEdges, folding);
     useEffect(() => () => {
-        rerouting.current?.run.cancel();
         if (folding.current !== undefined) cancelAnimationFrame(folding.current);
     }, []);
 

@@ -157,3 +157,5 @@ Tests run include common features such as `calm generate/validate`, `calm hub *`
 To run these smoke tests locally, run:
 - `scripts/build-hub-smoke-image.sh`
 - `npm run test:smoke --workspace cli`
+
+The image script does not run the CalmHub tests, because the Build Calm Hub workflow runs them. Set `MVN=mvn` to use your installed Maven instead of the wrapper.

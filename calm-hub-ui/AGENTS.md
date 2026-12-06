@@ -179,10 +179,10 @@ worker, as it routes edges after a drag. Each routed edge gets its route
 in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
 stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
 A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
-dragged, `rerouteJob()` (`reactflow/utils/reroute.ts`) finds the edges whose ends moved apart and routes them again
+dragged, `useEdgeRerouting` (`reactflow/hooks/`) finds the edges whose ends moved apart with `rerouteJob()` (`reactflow/utils/reroute.ts`) and routes them again
 with `orthogonal-router`, in web workers (`reroute.worker.ts`): `routeJob()` splits the edges across a worker for
 each spare core, up to four, and spreads the joined routes with `spreadRoutes()`. A newer job stops the one before. The edges
-are curves until the routes arrive. If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
+are curves until the routes arrive. A redraw of the same diagram, such as a flow step, keeps those routes (`keepRoutes()`). If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
 `parseCALMData()`.
 
 - A container folds and opens with its **Fold** and **Open** buttons. `foldGraph()` (`reactflow/utils/fold.ts`)
@@ -209,6 +209,8 @@ are curves until the routes arrive. If ELK fails or runs more than 10 s, the dia
   decorator badges, lays the diagram out again with the measured size. The measured sizes outlive a change of structure, such as a
   fold, so that the layout after it does not run twice.
 - On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
+- The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
+  positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
 
 - ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
   measures the label in the page font with a canvas. Change both together. The measured sizes correct what it misses.
