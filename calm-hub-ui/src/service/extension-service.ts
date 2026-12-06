@@ -158,7 +158,7 @@ export interface FormSubmission {
  * on it, such as after a timeout or a 5xx, so the UI must not send it again by itself.
  */
 export type FormOutcome =
-    | { kind: 'success'; message?: string }
+    | { kind: 'success'; message?: string; next?: unknown }
     | { kind: 'failed'; sent: boolean; message?: string; fields?: Record<string, string> }
     | { kind: 'unknown' };
 
@@ -168,7 +168,11 @@ export const DISPATCH_HEADER = 'calm-extension-dispatch';
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.slice(0, 500) : undefined);
 
 export function formOutcome(status: number, dispatch: unknown, data: unknown): FormOutcome {
-    if (status >= 200 && status < 300) return { kind: 'success', message: isObject(data) ? text(data.message) : undefined };
+    if (status >= 200 && status < 300) {
+        const body = isObject(data) ? data : {};
+        // Hub checked the link and dropped it if the caller cannot read its namespace. The form checks its shape again.
+        return { kind: 'success', message: text(body.message), ...(body.next !== undefined ? { next: body.next } : {}) };
+    }
     // Only the header tells a refusal by Hub from a backend reply: a backend can copy the body of a Hub error, not the header.
     // A 5xx from the backend, or from a proxy in front of Hub, can come after the backend acted.
     if (dispatch !== 'not-sent' && (dispatch === 'unknown' || status >= 500)) return { kind: 'unknown' };

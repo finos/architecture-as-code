@@ -1,4 +1,4 @@
-import { ExtensionContext, ExtensionForm, ExtensionFormField } from '../../model/extensions.js';
+import { ExtensionContext, ExtensionForm, ExtensionFormField, FormBlockValue } from '../../model/extensions.js';
 
 /** What a field holds while the user edits it: a number stays text until the form is sent. */
 export type FieldValue = string | boolean;
@@ -29,12 +29,32 @@ export const maxLength = (field: ExtensionFormField) => {
     return field.maxLength === undefined ? cap : Math.min(field.maxLength, cap);
 };
 
-export function initialValues(form: ExtensionForm): Record<string, FieldValue> {
+/** The value that a field shows from a block value or its default. A checkbox shows only `true` as ticked. */
+function shown(field: ExtensionFormField, value: FormBlockValue | undefined): FieldValue {
+    if (value === undefined) return field.type === 'checkbox' ? false : '';
+    // A saved checkbox value that is not a boolean stays as text, so the form shows its error and never sends it unseen.
+    if (field.type === 'checkbox' && typeof value === 'boolean') return value;
+    return typeof value === 'object' ? value.value : String(value);
+}
+
+/**
+ * The values that the fields show when the form opens: the block `values`, the saved data, in place of the field
+ * defaults. A value of another type than its field shows as text, so the user sees its error and Hub never sends it
+ * unseen.
+ */
+export function initialValues(form: ExtensionForm, values?: Record<string, FormBlockValue>): Record<string, FieldValue> {
     return Object.fromEntries(
-        form.fields.map((field) => [
-            field.id,
-            field.type === 'checkbox' ? field.default === true : field.default === undefined ? '' : String(field.default),
-        ])
+        form.fields.map((field) => {
+            const given = own(values, field.id);
+            return [field.id, shown(field, given === undefined ? field.default : given)];
+        })
+    );
+}
+
+/** The labels of the block values of choices from a route, so a field shows a label before it calls the route. */
+export function initialLabels(values?: Record<string, FormBlockValue>): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(values ?? {}).flatMap(([id, value]) => (typeof value === 'object' && value !== null ? [[id, value.label]] : []))
     );
 }
 
@@ -74,7 +94,8 @@ export function checkValues(form: ExtensionForm, values: Record<string, FieldVal
     for (const field of form.fields) {
         const value = own(values, field.id);
         if (field.type === 'checkbox') {
-            if (field.required && value !== true) errors[field.id] = requiredMessage(field);
+            if (typeof value === 'string') errors[field.id] = 'Tick the box or leave it clear.';
+            else if (field.required && value !== true) errors[field.id] = requiredMessage(field);
             else input[field.id] = value === true;
             continue;
         }
@@ -88,6 +109,11 @@ export function checkValues(form: ExtensionForm, values: Record<string, FieldVal
             const error = Number.isFinite(number) ? numberError(field, text.trim(), number) : 'Enter a number.';
             if (error) errors[field.id] = error;
             else input[field.id] = number;
+        } else if (field.type === 'choice' && field.optionsFrom) {
+            // The UI does not hold the whole list either, so it checks what Hub checks: one line of text.
+            const error = textError(field, text);
+            if (error) errors[field.id] = error;
+            else input[field.id] = text;
         } else if (field.type === 'choice') {
             if (field.options?.some((option) => option.value === text)) input[field.id] = text;
             else errors[field.id] = 'Choose one of the options.';

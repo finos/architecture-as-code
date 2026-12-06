@@ -1,12 +1,14 @@
 import { FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary } from '../../model/extensions.js';
+import { Destination, ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary, FormBlockValue } from '../../model/extensions.js';
+import { isDestination } from '../../navigation/destinations.js';
+import { ScreenLink } from '../ScreenLink.js';
 import { ConfirmActionDialog } from '../ConfirmActionDialog.js';
 import { useExtensionService } from '../ExtensionsContext.js';
 import { useExtensionRefresh } from '../extensionRefresh.js';
 import { Heading, HeadingLevel } from '../Heading.js';
 import { FormDraft, formDraftKey, payloadOf, useFormDraft, useFormDrafts } from './formDrafts.js';
 import { FormFieldInput } from './FormFieldInput.js';
-import { checkValues, FormInput, formTarget, initialValues, own, sameTarget, targetName } from './formRules.js';
+import { checkValues, FormInput, formTarget, initialLabels, initialValues, own, sameTarget, targetName } from './formRules.js';
 import { FormTargetPicker } from './FormTargetPicker.js';
 import { InlineConfirm } from './InlineConfirm.js';
 
@@ -23,12 +25,16 @@ export interface FormSlot {
 
 interface FormBlockProps {
     formId: string;
+    /** The values that the fields show when the form opens, such as saved data, in place of the defaults. */
+    values?: Record<string, FormBlockValue>;
+    /** On a screen, send to the target of the screen context and show it as text, with no chooser. */
+    fixedTarget?: boolean;
     slot: FormSlot;
     /** The level of the slot title. The form title goes one below it. */
     headingLevel: HeadingLevel;
 }
 
-export function FormBlock({ formId, slot, headingLevel }: FormBlockProps) {
+export function FormBlock({ formId, values, fixedTarget, slot, headingLevel }: FormBlockProps) {
     const form = slot.extension.contributes.form?.find((entry) => entry.id === formId);
     const route = form && slot.extension.routes.find((entry) => entry.id === form.route);
     // A read-only Hub leaves out a write form, and a newer backend can name a form that this manifest does not have.
@@ -39,7 +45,15 @@ export function FormBlock({ formId, slot, headingLevel }: FormBlockProps) {
             </div>
         );
     }
-    return <FormView form={form} route={route} slot={slot} headingLevel={headingLevel} />;
+    return <FormView form={form} route={route} values={values} fixedTarget={fixedTarget} slot={slot} headingLevel={headingLevel} />;
+}
+
+/** A `next` link of a success reply, if it is a label and a valid destination. Hub checked its namespaces. */
+function nextLink(value: unknown) {
+    if (typeof value !== 'object' || value === null) return undefined;
+    const { label, ...destination } = value as Record<string, unknown>;
+    if (typeof label !== 'string' || !label.trim() || label.length > 200 || !isDestination(destination)) return undefined;
+    return { label, ...(destination as Destination) };
 }
 
 const NEEDS_TARGET = {
@@ -47,7 +61,14 @@ const NEEDS_TARGET = {
     element: 'Select a node on the diagram to fill this form.',
 } as const;
 
-function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; route: ExtensionRoute } & Omit<FormBlockProps, 'formId'>) {
+function FormView({
+    form,
+    route,
+    values: given,
+    fixedTarget,
+    slot,
+    headingLevel,
+}: { form: ExtensionForm; route: ExtensionRoute } & Omit<FormBlockProps, 'formId'>) {
     const { extension, point, contributionId, context } = slot;
     const service = useExtensionService();
     const refresh = useExtensionRefresh();
@@ -55,21 +76,29 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
     const key = formDraftKey(extension.id, form.id, `${point}:${contributionId}`);
     const draft = useFormDraft(drafts, key);
     const baseId = useId();
-    const [confirming, setConfirming] = useState<{ target: ExtensionContext; input: FormInput }>();
+    const [confirming, setConfirming] = useState<{
+        target: ExtensionContext;
+        input: FormInput;
+        baseline: Record<string, FormBlockValue>;
+    }>();
     const [asking, setAsking] = useState<'discard' | 'forget'>();
     const [targetError, setTargetError] = useState<string>();
+    // A discard or a retarget remounts the fields, so a control drops what the user typed but did not choose.
+    const [resets, setResets] = useState(0);
     const submitButton = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef(false);
 
     // A screen form has its own target picker. A typed screen link can fill it from its context.
-    const picks = point === 'screen' && form.target !== 'none';
+    const picks = point === 'screen' && form.target !== 'none' && !fixedTarget;
     const live = formTarget(form, context);
     const chosen = draft?.target ?? context;
     // An empty context is not a choice, so an edit does not pin it, and a later screen link can still fill the picker.
     const pickedContext = Object.keys(context).length > 0 ? context : undefined;
+    // The saved values of the target: those pinned at the first edit, so a reply for a new selection cannot change them.
+    const savedOf = (from: FormDraft | undefined) => (from?.target && from.baseline ? from.baseline : given);
     const read = (from: FormDraft | undefined) => {
         const target = picks ? formTarget(form, from?.target ?? context) : (from?.target ?? live);
-        const values = { ...initialValues(form), ...from?.values };
+        const values = { ...initialValues(form, savedOf(from)), ...from?.values };
         const { input, errors: checkErrors } = checkValues(form, values);
         const pending = from?.phase === 'pending';
         const repeat = !!target && from?.unresolved?.payload === payloadOf(target, input);
@@ -78,8 +107,17 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
         return { target, values, input, checkErrors, pending, repeat, held };
     };
     const { target, values, pending, repeat, held } = read(draft);
+    const saved = savedOf(draft);
+    const labels = { ...initialLabels(saved), ...draft?.labels };
+    const next = nextLink(draft?.next);
     const phase = draft?.phase ?? 'editing';
-    const fieldErrors = draft?.fieldErrors ?? {};
+    // A saved value that its field refuses shows its error at once, until the user edits it.
+    const savedErrors = Object.fromEntries(
+        Object.entries(checkValues(form, values).errors).filter(
+            ([id]) => own(saved, id) !== undefined && own(draft?.values, id) === undefined
+        )
+    );
+    const fieldErrors = { ...savedErrors, ...draft?.fieldErrors };
     const unresolvedId = `${baseId}-unresolved`;
     const fieldId = (id: string) => `${baseId}-${id}`;
 
@@ -89,13 +127,14 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
         submitButton.current?.focus();
     }, [confirming]);
 
-    const send = (sendTo: ExtensionContext, sent: FormInput) =>
+    const send = (sendTo: ExtensionContext, sent: FormInput, baseline: Record<string, FormBlockValue>) =>
         drafts.submit(key, {
             service,
             extensionId: extension.id,
             formId: form.id,
             target: sendTo,
             input: sent,
+            baseline,
             keepTarget: picks,
             // A readOnly route changed nothing, so the other views stay as they are.
             onSuccess: () => route.readOnly || refresh.refresh(extension.id),
@@ -104,7 +143,8 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
         // From the store, not from this render: an edit can come before the form shows it.
-        const { target, input, checkErrors, pending, held } = read(drafts.get(key));
+        const current = drafts.get(key);
+        const { target, input, checkErrors, pending, held } = read(current);
         if (pending || held) return;
         const missingTarget = target
             ? undefined
@@ -120,8 +160,9 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
             if (focus) document.getElementById(focus)?.focus();
             return;
         }
-        if (route.readOnly) send(target!, input);
-        else setConfirming({ target: target!, input });
+        const baseline = savedOf(current) ?? {};
+        if (route.readOnly) send(target!, input, baseline);
+        else setConfirming({ target: target!, input, baseline });
     };
 
     const notice = !picks && draft?.target && !sameTarget(draft.target, live);
@@ -135,6 +176,8 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
     const errorCount = form.fields.filter((field) => own(fieldErrors, field.id)).length;
     const problemCount = errorCount + (targetError ? 1 : 0);
     const formHeading = Math.min(headingLevel + 1, 6) as HeadingLevel;
+    // A screen form with a fixed target and no context to give it cannot send anywhere, so it shows no button.
+    const noFixedTarget = !!fixedTarget && point === 'screen' && form.target !== 'none' && !target;
 
     return (
         <form
@@ -164,7 +207,7 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
                     error={targetError}
                     onChange={(next) => {
                         setTargetError(undefined);
-                        drafts.update(key, (current) => ({ ...current, target: next }));
+                        drafts.update(key, (current) => ({ ...current, target: next, baseline: current.baseline ?? given ?? {} }));
                     }}
                 />
             ) : (
@@ -182,7 +225,7 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
                             </>
                         ) : (
                             <p id={`${baseId}-target-error`} className={targetError ? 'text-error' : 'text-base-content/60'}>
-                                {NEEDS_TARGET[form.target]}
+                                {noFixedTarget ? 'This form needs a target.' : NEEDS_TARGET[form.target]}
                             </p>
                         )}
                     </div>
@@ -197,7 +240,10 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
                         <button
                             type="button"
                             className="btn btn-xs h-auto min-h-6 py-1 whitespace-normal text-left"
-                            onClick={() => drafts.update(key, (current) => ({ ...current, target: live }))}
+                            onClick={() => {
+                                drafts.update(key, (current) => ({ ...current, target: live, baseline: given }));
+                                setResets((count) => count + 1);
+                            }}
                         >
                             Send to {liveName} instead
                         </button>
@@ -205,19 +251,24 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
                 </div>
             )}
 
-            <fieldset className="flex flex-col gap-3 min-w-0" disabled={pending}>
-                <legend className="sr-only">{form.title}</legend>
-                {form.fields.map((field) => (
-                    <FormFieldInput
-                        key={field.id}
-                        field={field}
-                        id={fieldId(field.id)}
-                        value={own(values, field.id) ?? ''}
-                        error={own(fieldErrors, field.id)}
-                        onChange={(value) => drafts.edit(key, field.id, value, picks ? pickedContext : live)}
-                    />
-                ))}
-            </fieldset>
+            {form.fields.length > 0 && (
+                <fieldset className="flex flex-col gap-3 min-w-0" disabled={pending}>
+                    <legend className="sr-only">{form.title}</legend>
+                    {form.fields.map((field) => (
+                        <FormFieldInput
+                            key={`${field.id}:${resets}`}
+                            field={field}
+                            id={fieldId(field.id)}
+                            value={own(values, field.id) ?? ''}
+                            error={own(fieldErrors, field.id)}
+                            onChange={(value, label) => drafts.edit(key, field.id, value, picks ? pickedContext : live, label, given)}
+                            extension={extension}
+                            target={target}
+                            label={own(labels, field.id)}
+                        />
+                    ))}
+                </fieldset>
+            )}
 
             {phase === 'unknown' && (
                 <div role="alert" className="alert alert-warning text-sm flex flex-wrap gap-2">
@@ -268,44 +319,48 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
                         Sent to {extension.name}
                         {sentTo}.{draft?.message && ` ${draft.message}`}
                     </span>
+                    {next && <ScreenLink link={next} className="link" />}
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
-                {/* aria-disabled, not disabled: focus goes back to the button after the dialog. */}
-                <button
-                    ref={submitButton}
-                    type="submit"
-                    className={`btn btn-primary btn-sm${pending || held ? ' btn-disabled' : ''}`}
-                    aria-disabled={pending || held}
-                    aria-describedby={held ? unresolvedId : undefined}
-                >
-                    {pending ? 'Sending…' : repeat ? 'Send again' : (form.submitLabel ?? 'Submit')}
-                </button>
-                {(draft?.dirty || draft?.unresolved) && !pending && asking !== 'discard' && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsking('discard')}>
-                        Clear
+            {!noFixedTarget && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* aria-disabled, not disabled: focus goes back to the button after the dialog. */}
+                    <button
+                        ref={submitButton}
+                        type="submit"
+                        className={`btn btn-primary btn-sm${pending || held ? ' btn-disabled' : ''}`}
+                        aria-disabled={pending || held}
+                        aria-describedby={held ? unresolvedId : undefined}
+                    >
+                        {pending ? 'Sending…' : repeat ? 'Send again' : (form.submitLabel ?? 'Submit')}
                     </button>
-                )}
-                {asking === 'discard' && (
-                    <InlineConfirm
-                        question="Discard your input?"
-                        detail={
-                            draft?.unresolved
-                                ? `${extension.name} may have saved your earlier submission. Discarding does not undo it.`
-                                : undefined
-                        }
-                        confirmLabel="Discard"
-                        cancelLabel="Keep editing"
-                        onConfirm={() => {
-                            drafts.discard(key);
-                            setAsking(undefined);
-                            submitButton.current?.focus();
-                        }}
-                        onCancel={() => setAsking(undefined)}
-                    />
-                )}
-            </div>
+                    {(draft?.dirty || draft?.unresolved) && !pending && asking !== 'discard' && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsking('discard')}>
+                            Clear
+                        </button>
+                    )}
+                    {asking === 'discard' && (
+                        <InlineConfirm
+                            question="Discard your input?"
+                            detail={
+                                draft?.unresolved
+                                    ? `${extension.name} may have saved your earlier submission. Discarding does not undo it.`
+                                    : undefined
+                            }
+                            confirmLabel="Discard"
+                            cancelLabel="Keep editing"
+                            onConfirm={() => {
+                                drafts.discard(key);
+                                setResets((count) => count + 1);
+                                setAsking(undefined);
+                                submitButton.current?.focus();
+                            }}
+                            onCancel={() => setAsking(undefined)}
+                        />
+                    )}
+                </div>
+            )}
             {/* Always in the page: a screen reader may not read a live region that is added with its text. */}
             <p role="status" className="sr-only">
                 {pending ? `${form.title}: sending…` : phase === 'success' ? `${form.title}: sent.` : ''}
@@ -320,9 +375,9 @@ function FormView({ form, route, slot, headingLevel }: { form: ExtensionForm; ro
                     target={confirming.target}
                     onConfirm={() => {
                         returnFocus.current = true;
-                        const { target: sendTo, input: sent } = confirming;
+                        const { target: sendTo, input: sent, baseline } = confirming;
                         setConfirming(undefined);
-                        send(sendTo, sent);
+                        send(sendTo, sent, baseline);
                     }}
                     onCancel={() => {
                         returnFocus.current = true;

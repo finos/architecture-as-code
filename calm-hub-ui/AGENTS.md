@@ -346,7 +346,12 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   or put asset bytes in markup: an SVG opened from a `blob:` URL as a page runs with Hub's origin. Tests inject a
   loader with `ImageAssetContext` (`test-support/fake-image-assets.tsx`).
 - Forms: a `form` block draws `FormBlock` (`extensions/forms/`) from `contributes.form`. It shows only in a slot
-  that passes its `point` (`screen`, `designer-tab`, `detail-panel`), not in a landing card. The draft lives in the
+  that passes its `point` (`screen`, `designer-tab`, `detail-panel`), not in a landing card. Block `values` (the saved data) take the
+  place of the field defaults; a draft holds only the fields that the user changed, so a reload with new `values` changes
+  only the others. A saved value that its field refuses shows its error until the user edits it. `fixedTarget` on a
+  screen shows the context target as text, with no picker. A `choice` with `optionsFrom` is `RouteOptionsInput`: it
+  calls its `GET` `readOnly` route through `ExtensionService.call` with the target and the typed text, and the draft
+  keeps the chosen label (`labels`). A success reply's `next` link shows only if `isDestination()` accepts it. The draft lives in the
   provider's `FormDrafts`, keyed by extension, form and `<point>:<contribution id>`, so a remount, a closed section or
   a page change keeps the input and a submission in flight. Never put form values in the URL, history state or
   `localStorage`. The first edit pins the target: a change of selection shows a notice and never retargets by
