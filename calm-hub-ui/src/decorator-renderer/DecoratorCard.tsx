@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DecoratorValue } from './DecoratorValue.js';
 import { decoratorTypeLabel, isWebUrl } from './value-shape.js';
 import { writableDecorator } from './writable.js';
+import { appliesToEveryVersion } from './everyVersion.js';
 
 /**
  * The decorator fields the renderer reads. Kept structural so the renderer does not depend on Hub types. The API does
@@ -44,12 +45,13 @@ function Timestamp({ label, value, by }: { label: string; value: unknown; by?: u
     );
 }
 
-export function DecoratorCard({ decorator }: { decorator: RenderableDecorator }) {
+export function DecoratorCard({ decorator, architectureTarget }: { decorator: RenderableDecorator; architectureTarget?: string }) {
     const [view, setView] = useState<'data' | 'json'>('data');
     const appliesTo = Array.isArray(decorator.appliesTo) ? decorator.appliesTo.filter((id): id is string => typeof id === 'string') : [];
     const type = decoratorTypeLabel(decorator.type);
     const uniqueId = isText(decorator.uniqueId) ? decorator.uniqueId : '';
     const schema = isText(decorator.schema) ? decorator.schema : '';
+    const everyVersion = appliesToEveryVersion(decorator, architectureTarget);
     const hasTimestamps = [decorator.creationDateTime, decorator.createdBy, decorator.updateDateTime, decorator.updatedBy]
         .some(isText);
     // An update that is the same as the creation is not a change.
@@ -61,6 +63,11 @@ export function DecoratorCard({ decorator }: { decorator: RenderableDecorator })
             <div className="card-body p-3 gap-2">
                 <header className="flex flex-wrap items-center gap-2">
                     <span className="badge badge-primary badge-soft badge-sm font-semibold">{type}</span>
+                    {everyVersion && (
+                        <span className="badge badge-ghost badge-sm" title="This decorator applies to every version of the architecture">
+                            All versions
+                        </span>
+                    )}
                     <span className="font-mono text-xs text-base-content/60 break-all flex-1 min-w-0">{uniqueId}</span>
                     <div className="join" role="group" aria-label="Decorator view">
                         <button type="button" aria-pressed={view === 'data'} className={toggleClass(view === 'data')} onClick={() => setView('data')}>
