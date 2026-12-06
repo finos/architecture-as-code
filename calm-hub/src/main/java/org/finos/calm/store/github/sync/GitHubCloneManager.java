@@ -70,7 +70,7 @@ public class GitHubCloneManager {
 
             boolean success;
             if (repoSync.isValidRepo(targetDir)) {
-                success = repoSync.pullRepo(targetDir, repo.branch(), config.getServiceToken());
+                success = repoSync.pullRepo(targetDir, repo.repoFullName(), repo.branch(), config.getServiceToken());
             } else {
                 success = repoSync.cloneRepo(repo.repoFullName(), repo.branch(), targetDir, config.getServiceToken());
             }
@@ -111,7 +111,7 @@ public class GitHubCloneManager {
             // invalid) never goes through cloneAll again — this is the only recovery path for
             // it, so it needs the same clone fallback cloneAll itself uses, not just a pull.
             boolean success = repoSync.isValidRepo(targetDir)
-                    ? repoSync.pullRepo(targetDir, repo.branch(), config.getServiceToken())
+                    ? repoSync.pullRepo(targetDir, repo.repoFullName(), repo.branch(), config.getServiceToken())
                     : repoSync.cloneRepo(repo.repoFullName(), repo.branch(), targetDir, config.getServiceToken());
 
             if (success) {

@@ -346,6 +346,36 @@ class TestExtensionProxyServiceShould {
         assertThat(captor.getValue().getDomain(), is(scope.startsWith("domain_") ? "payments" : null));
     }
 
+    @ParameterizedTest
+    @CsvSource({"false,false,false,''", "true,false,false,read", "true,true,false,read write",
+            "true,true,true,read write admin", "false,true,true,write admin"})
+    void send_the_caller_permissions_on_the_namespace_of_the_path(boolean read, boolean write, boolean admin,
+                                                                  String expected) throws IOException {
+        ExtensionManifest manifest = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                List.of(new Route("review", "GET", "/reviews/{namespace}/{id}", "authenticated", true, null, true)),
+                null, null);
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
+                Optional.of(backend.url("/base")), limits(1024, 1024, Duration.ofSeconds(5)))));
+        when(permissions.canRead(alice, "finos.payments")).thenReturn(read);
+        when(permissions.canWrite(alice, "finos.payments")).thenReturn(write);
+        when(permissions.allowNamespaceAdmin(alice, "finos.payments")).thenReturn(admin);
+
+        service.call(alice, request("GET", "/reviews/finos.payments/r-42", null, null));
+
+        JsonNode perm = claims(backend.received().header("X-Calm-Hub-Identity")).get("perm");
+        assertThat(perm.get("namespace").asText(), is("finos.payments"));
+        List<String> actions = MAPPER.convertValue(perm.get("actions"), List.class);
+        assertThat(actions, is(expected.isEmpty() ? List.of() : List.of(expected.split(" "))));
+    }
+
+    @Test
+    void leave_out_the_caller_permissions_for_a_route_that_does_not_ask_for_them() throws IOException {
+        service.call(alice, request("GET", "/namespaces/finos/services", null, null));
+
+        assertThat(claims(backend.received().header("X-Calm-Hub-Identity")).has("perm"), is(false));
+        verify(permissions, never()).allowNamespaceAdmin(any(), any());
+    }
+
     @Test
     void audit_a_denied_call_with_only_the_checked_namespace_and_domain() {
         ExtensionManifest manifest = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,

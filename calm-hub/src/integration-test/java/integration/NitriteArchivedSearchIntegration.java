@@ -81,6 +81,19 @@ public class NitriteArchivedSearchIntegration {
                 .body("capabilities.archive", is(true));
     }
 
+    @Test
+    void flag_an_archived_document_in_a_search_that_asks_for_it() {
+        String namespace = "archived-search-d";
+        String kept = createArchitecture(namespace, "Numbat kept");
+        String archived = createArchitecture(namespace, "Numbat archived");
+        archive("/api/calm/namespaces/" + namespace + "/architectures/" + archived + "/metadata");
+
+        given().queryParam("q", "numbat").queryParam("includeArchived", true).when().get("/calm/search").then()
+                .statusCode(200)
+                .body("architectures.find { it.id == '" + archived + "' }.archived", is(true))
+                .body("architectures.find { it.id == '" + kept + "' }.containsKey('archived')", is(false));
+    }
+
     private static void archive(String metadataPath) {
         given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
                 .when().patch(metadataPath).then().statusCode(200);

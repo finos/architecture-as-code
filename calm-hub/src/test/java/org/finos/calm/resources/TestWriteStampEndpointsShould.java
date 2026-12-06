@@ -69,6 +69,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -292,12 +293,12 @@ class TestWriteStampEndpointsShould {
 
     @ParameterizedTest
     @EnumSource(Family.class)
-    void not_look_up_the_archived_documents_when_they_are_asked_for(Family family) throws Exception {
+    void look_up_the_archived_documents_once_when_they_are_asked_for_so_that_they_can_be_flagged(Family family) throws Exception {
         stubList(family);
 
         given().when().get(family.documentListPath() + "?includeArchived=true").then().statusCode(200);
 
-        verify(resourceMetadata, never()).archivedDocumentIds(any(), any(), any());
+        verify(resourceMetadata, times(1)).archivedDocumentIds(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -328,12 +329,12 @@ class TestWriteStampEndpointsShould {
 
     @ParameterizedTest
     @EnumSource(Family.class)
-    void not_look_up_the_hidden_versions_when_archived_items_are_asked_for(Family family) throws Exception {
+    void look_up_the_hidden_versions_once_when_archived_items_are_asked_for_so_that_they_can_be_flagged(Family family) throws Exception {
         stubFound(family);
 
         given().when().get(family.listPath() + "?includeArchived=true").then().statusCode(200);
 
-        verify(resourceMetadata, never()).hiddenVersions(any(), any(), any(), any());
+        verify(resourceMetadata, times(1)).hiddenVersions(any(), any(), any(), any());
     }
 
     private static String metadataPath(Family family) {

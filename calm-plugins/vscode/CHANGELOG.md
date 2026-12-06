@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.8](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.7...vscode-v0.9.8) (2026-12-03)
+
+### 🚀 Features
+
+* **vscode:** adapt extension to string resource ids from CALM Hub ([#3843](https://github.com/finos/architecture-as-code/issues/3843)) ([f7068e9](https://github.com/finos/architecture-as-code/commit/f7068e9759ba89b2fb6170ac65502ed48e865a53))
+
+### 🐛 Bug Fixes
+
+* **vscode:** disambiguate same-stem Hub standards ([#3879](https://github.com/finos/architecture-as-code/issues/3879)) ([ad09743](https://github.com/finos/architecture-as-code/commit/ad09743a5e21abc3037fbdf246b97ca7e140a4b8))
+* **vscode:** ignore mutating canvas shortcuts in readonly mode and text inputs ([#3891](https://github.com/finos/architecture-as-code/issues/3891)) ([1034faf](https://github.com/finos/architecture-as-code/commit/1034faf8e526c82561d43208711380863e409ffa)), closes [#3890](https://github.com/finos/architecture-as-code/issues/3890)
+
 ## [0.9.7](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.6...vscode-v0.9.7) (2026-11-19)
 
 ### 🚀 Features

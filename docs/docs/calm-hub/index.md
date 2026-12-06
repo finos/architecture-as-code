@@ -159,7 +159,7 @@ To white-label CALM Hub, set a name, a logo and a brand colour. They replace the
 - The browser tab icon is always the CALM icon.
 - The browser tab title is "CALM" until the UI gets its settings, which requires authentication.
 - The UI shows the CALM name and logo if it cannot get its settings.
-- Some UI messages name CALM Hub, for example on the chat page, in extension forms and screens, and on the **Decorators** tab. The **CALM** diagram lens keeps its name.
+- Some UI messages name CALM Hub, for example on the chat page, and in extension forms and screens. The **CALM** diagram lens keeps its name.
 
 ```bash
 CALM_UI_ENVIRONMENT_NAME=UAT
@@ -188,7 +188,7 @@ The Hub UI shows the contributions of an extension, the CLI runs its commands (s
 
 | Page | Read it to |
 |:-----|:-----------|
-| [Extensions](pathname:///extensions) | Find an extension and install it |
+| [Extensions](/extensions) | Find an extension and install it |
 | [Build and install an extension](../tutorials/advanced/hub-extension.md) | Follow a tutorial from the manifest to the UI, CLI and MCP |
 | [Extension points](extension-points.md) | Find the fields, the context and the limits of each extension point and of commands |
 | [Extension blocks](extension-blocks.md) | Write the JSON that the UI draws |
@@ -213,7 +213,7 @@ Put one folder for each extension in `calm.extensions.dir`, with an `extension.j
 | `calm.extensions."<id>".order` | `0` | Lower values come first in the list. Equal values sort by id |
 | `calm.extensions."<id>".backend-url` | not set | The base URL of the extension service. Required for an enabled extension with routes |
 | `calm.extensions."<id>".allow-http` | `false` | Allows a plain `http` backend that is not on loopback, such as a cluster-internal host. Otherwise the backend must use `https`, or `http` on `localhost`, `127.x.x.x` or `[::1]` |
-| `calm.extensions."<id>".send-identity` | `true` | `false` sends no identity assertion to the extension, for an open service that answers any caller. CALM Hub then needs no identity keys for it. Allowed only when every route of the extension is a `GET` or `readOnly` route. CALM Hub still checks the route scope for the user |
+| `calm.extensions."<id>".send-identity` | `true` | `false` sends no identity assertion to the extension, for an open service that answers any caller. CALM Hub then needs no identity keys for it. Allowed only when every route of the extension is a `GET` or `readOnly` route, and no route has `callerPermissions`. CALM Hub still checks the route scope for the user |
 | `calm.extensions."<id>".connect-timeout-seconds` | `calm.extensions.http.connect-timeout-seconds` (`5`) | The connect timeout for each call. A value below 1 stops start-up |
 | `calm.extensions."<id>".request-timeout-seconds` | `calm.extensions.http.request-timeout-seconds` (`10`) | The limit for the whole call. A slow backend gets `504`. A value below 1 stops start-up |
 | `calm.extensions."<id>".max-request-bytes` | `calm.extensions.http.max-request-bytes` (`1048576`) | A larger request body gets `413`. A value below 1 stops start-up |

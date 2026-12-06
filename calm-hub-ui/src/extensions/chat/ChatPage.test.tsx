@@ -869,6 +869,49 @@ describe('ChatPage', () => {
         await waitFor(() => expect(replies()[1]).toHaveAttribute('data-status', 'done'));
     });
 
+    it('opens with the entry opening and suggestions, sends a suggestion, and shows the valid suggestions of the reply', async () => {
+        const opening = {
+            ...atlas,
+            contributes: {
+                chat: [
+                    {
+                        ...atlas.contributes.chat[0],
+                        opening: 'I can explain this architecture.',
+                        suggestions: ['What does this architecture do?', 'Which nodes have no owner?'],
+                    },
+                ],
+            },
+        };
+        renderChat('/chat', service(undefined, [opening]));
+        const user = userEvent.setup();
+        expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+        await user.click(within(screen.getByRole('list', { name: 'Suggested replies' })).getByRole('button', { name: 'Which nodes have no owner?' }));
+        await waitFor(() => expect(calls).toHaveLength(1));
+        // The opening is not history: only the question goes to the provider.
+        expect(lastCall().body.messages).toEqual([{ role: 'user', content: 'Which nodes have no owner?' }]);
+        expect(screen.getByTestId('chat-opening')).toBeInTheDocument();
+        expect(screen.queryByRole('list', { name: 'Suggested replies' })).not.toBeInTheDocument();
+
+        act(() => {
+            lastCall().send('delta', { text: 'The ledger has no owner.' });
+            lastCall().send('suggestions', { suggestions: ['Who should own it?'] });
+            lastCall().send('suggestions', { suggestions: ['1', '2', '3', '4', '5'] });
+            lastCall().send('suggestions', { suggestions: ['x'.repeat(201)] });
+            lastCall().send('done', {});
+        });
+        await waitFor(() => expect(replies()[0]).toHaveAttribute('data-status', 'done'));
+        const suggested = within(within(replies()[0]).getByRole('list', { name: 'Suggested replies' }));
+        expect(suggested.getAllByRole('button').map((button) => button.textContent)).toEqual(['Who should own it?']);
+        await user.click(suggested.getByRole('button', { name: 'Who should own it?' }));
+        await waitFor(() => expect(calls).toHaveLength(2));
+        expect(lastCall().body.messages).toEqual([
+            { role: 'user', content: 'Which nodes have no owner?' },
+            { role: 'assistant', content: 'The ledger has no owner.' },
+            { role: 'user', content: 'Who should own it?' },
+        ]);
+        expect(screen.queryByRole('list', { name: 'Suggested replies' })).not.toBeInTheDocument();
+    });
+
     it('says so when the operator chose no chat provider', async () => {
         renderChat('/chat', service(null));
         expect(await screen.findByText('The operator has not chosen a chat provider for this CALM Hub.')).toBeInTheDocument();

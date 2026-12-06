@@ -174,6 +174,45 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 `searchParams`, so a version change keeps them. Add a tab there, not as a new branch in
 `DiagramSection`.
 
+### CALM diagram layout
+
+`ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`), in the
+shared web worker (`src/utils/elk.ts`). With one top-level container or none, one layered pass lays out the whole
+hierarchy. With more, each top-level container, and the nodes outside every container as one block that is not
+drawn, gets its own layered pass, and `rectpacking` packs the blocks into a near-square. Each block follows the block
+it has the most edges with (`packOrder()`). `orthogonal-router` routes the edges between blocks, in the reroute
+worker, as it routes edges after a drag. Each routed edge gets its route
+in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
+stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
+A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
+dragged, `useEdgeRerouting` (`reactflow/hooks/`) finds the edges whose ends moved apart with `rerouteJob()` (`reactflow/utils/reroute.ts`) and routes them again
+with `orthogonal-router`, in web workers (`reroute.worker.ts`): `routeJob()` splits the edges across a worker for
+each spare core, up to four, and spreads the joined routes with `spreadRoutes()`. A newer job stops the one before. The edges
+are curves until the routes arrive. A redraw of the same diagram, such as a flow step, keeps those routes (`keepRoutes()`). If ELK fails or runs more than 10 s, the diagram uses the dagre layout from
+`parseCALMData()`.
+
+- ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
+- The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
+  row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
+  the router keep its buffer.
+- `useElkLayout` runs ELK again only when `layoutKey()` (the structure and what sets a card's size), presentation mode
+  or the text size changes. A flow step changes only the styling, so it shows at once.
+- While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
+  decorator badges, lays the diagram out again with the measured size.
+- On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
+- The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
+  positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
+
+- ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
+  measures the label in the page font with a canvas. Change both together. The measured sizes correct what it misses.
+- A container has `SYSTEM_NODE_PADDING` above its children, for its label, and `SYSTEM_NODE_SIDE_PADDING` on the
+  other sides. ELK, dagre and `reflowContainersToFitChildren` use the same values, so a drag does not move the cards
+  of other containers.
+- The layout leaves no room for edge labels. A routed edge shows its label on hover, when selected, or from
+  `ROUTED_LABEL_ZOOM`. An export shows all labels: `ExportButton` runs it in `withAllLabels()`, and `FloatingEdge`
+  reads `useExporting()`.
+- The pattern view and the diff view still use dagre.
+
 ### Diagram lenses
 
 A different picture of the same architecture is a **lens** of the Diagram tab, not a tab. A lens has the same
@@ -212,7 +251,16 @@ read. A missing type shows as "(no type)". A card is keyed by `decoratorKeys()`:
 not unique, so a shift in the list does not remount a card. The details drawer heads its list "All decorators": a badge can count only
 the newest decorator of each key. The card's
 JSON view uses the write field names (`writableDecorator`) and leaves out the Hub-owned times, so it can be copied into
-a `PUT`.
+a `PUT`. Hub has no page or tab that lists all decorators of a version. A decorator type shows through a decorator view
+(the overlays) or an extension `designer-tab` or `detail-panel`, and the details drawer lists those of the selected element.
+**Show decorators** on an overlay legend row selects that view (`onOpenView` → `DiagramSection.onSelectDecoratorView` → Hub):
+the inspector opens on Details with `DecoratorViewDetails`. A view selection is separate from `selectedItem`. Selecting an
+element clears it, and it holds through the same view-only URL changes as an element selection. The old `?tab=decorators`
+and `?tab=deployments` links open the Diagram tab without their filters (`DIAGRAM_TAB_REDIRECTS`).
+A decorator whose target names the architecture on display with no version shows "All versions" on its card, in the
+badge details, in the Evaluations panel and in a node's hover list of control evaluations (`appliesToEveryVersion`). `useArchitectureDecorators` gives that `architectureTarget` with the list, and Hub
+passes it on through `DecoratorsContext`. Do not mark a decorator by the shape of its targets alone: a decorator can name
+another architecture with no version.
 
 ### Decorator overlays
 
@@ -223,8 +271,8 @@ One engine (`visualizer/overlay/`) draws decorators on the diagram from `decorat
 `builtinDecoratorViews.ts`; its test keeps it the same as the manifests. It reads the views again when `useExtensionsStatus()`
 becomes `loaded`, so a retry that succeeds brings back the extension views. Only the registry says that an operator turned a
 built-in off (`calm.extensions."<id>".enabled=false`), so the fallback draws both built-ins. `DiagramSection` polls all decorators of
-the version every 5 s while the diagram, the Decorators tab or the details drawer shows (`useArchitectureDecorators`, one request;
-after three failures in a row it backs off to 30 s, also when the view shows again) and gives the one list to the Decorators tab, the
+the version every 5 s while the diagram, a lens or the details drawer shows (`useArchitectureDecorators`, one request;
+after three failures in a row it backs off to 30 s, also when the view shows again) and gives the one list to the
 details drawer and `Drawer`. Do not add a second request. `Drawer` gives the overlays to the diagram through
 `DecoratorOverlayContext`, and `DiagramLensView` does the same for a lens, keyed by `lensOverlayKey()`.
 `OverlayBadgeDetails` takes `subscribeToMoves`, so it closes on a pan or zoom of either canvas. Nodes and
@@ -256,13 +304,13 @@ per-extension toolbar button or tab: it does not scale to many extensions.
 - Menu: `ExtensionMenuGroup` in the navbar drawer: a group for each extension with a top-level page, labelled by the
   extension `name`, under an optional `heading`. It omits an extension with no page.
 - Both list the pages from `extensionNavLinks()` (`extensions/contributions.ts`): the screens in manifest order, then
-  the selected chat. Add a top-level page there, not in one of them, so the labels and the order stay the same in
+  the selected chat. A screen with `menu: false` is a record page: it is left out, and only links open it. Add a top-level page there, not in one of them, so the labels and the order stay the same in
   both. Both keep registry order, which is the operator `order`. The extension `id` is the group key; do not add a
   second grouping field to the manifest.
 - Architecture: the inspector beside the diagram (`hub/components/inspector/DiagramInspector`, in Hub's `Sidebar` on a
   wide screen and `MobileInspector` on a narrow one). `InspectorHandle` on the right edge of the diagram canvas opens
   it on both widths; do not add a toolbar toggle. Keep the handle in a separate layout column, outside the view's positioned container, so it cannot cover lens notes or tab controls. The handle stays in the page, hidden, while the inspector is open, so
-  focus can go back to it. `InspectorMenu` lists Details first, then individual views grouped by extension name. `resourceExtensions()` decides which extensions show; `inspectorViews()` keeps resource views before node views, in manifest order within each kind. An action-only extension has an Actions entry. `MobileInspector` is a
+  focus can go back to it. `InspectorMenu` lists Details first, then the chosen chat (`ChatPane`), then individual views grouped by extension name. Details and the chat are in memory only (`memoryTab` in `Hub`); a selection keeps an open chat. `resourceExtensions()` decides which extensions show; `inspectorViews()` keeps resource views before node views, in manifest order within each kind. An action-only extension has an Actions entry. `MobileInspector` is a
   `<dialog>` that opens with `showModal()`, so focus stays in it and the page behind it is inert. It stays in the page
   when it closes, so slot state stays. Its `cancel` handler ignores the cancel of a dialog in a slot, which closes only
   that dialog. Hub owns the inspector, so the
@@ -299,6 +347,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   dialog. While the dialog is modal the page is inert and `focus()` outside it does nothing: the dialog calls
   `close()` before its callback, and the button takes focus in an effect after the dialog unmounts. jsdom has no
   modal dialogs, so a test that checks focus must model inertness (see `ExtensionSlot.test.tsx`).
+- A block slot (a screen, a landing card, a designer tab or a detail panel) loads its blocks from a `GET` route. A designer
+  tab or a detail panel can also use a `POST` route with `hubData` (`isBlockRoute` in `ExtensionSlot.tsx`). The slot sends
+  the context as the body, and Hub replaces it with the `hubData` body. Any other route shows "must use GET" and sends no
+  request, so a slot never calls a write to load blocks. Hub checks the same rule when it loads the manifest
 - Stat tiles and tables: a stat `filter` names a table `id` in the same reply; the schema requires an `id` with
   `search` or `source`. `ExtensionSlot` gives the reply to its blocks through `BlockScopeContext`
   (`blocks/BlockScope.tsx`) and keys each filterable table by its `id`, so a reply that moves a table keeps its search
@@ -325,7 +377,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   source tables read `useExtensionRevision()` and load again through `useRefreshingRequest`, which keeps the earlier
   value, shows a value only for the view (context, filters) it was loaded for, and drops a late reply. Do not add a
   second refresh store.
-- Chat: one chat page at `/chat` (`extensions/chat/`), for the chat entry that the operator chose
+- Chat: one chat page at `/chat` (`extensions/chat/`), and the same chat as a view of the inspector (`ChatPane`), for the chat entry that the operator chose
   (`calm.extensions.chat-provider`, `useChatProvider()` from the registry `chat`). With no choice there is no chat
   and no link. `SearchChatEntry` names the recipient, charges and retention before submission, without waiting for catalogue results; it is not a chat action. `useSearchNavigation.submitSearch()` calls `startSearch()` before navigating, including for a repeated query. Do not clear the session and let the old search page's effect restart it while Router's transition waits. `SearchAnswer` starts an initial query once, after effect replay; catalogue and provider searches never wait for it. Automatic startup cannot replace an existing conversation or draft, or send after a provider change. Back and Forward reuse a matching session or show Ask for an explicit fresh start. `ChatAnswerText` hides long answer content from keyboard and accessibility navigation until expanded, without a request; keep its toggle and composer mounted while streaming. `ChatEntryLink` is the shared link, labelled with the entry `title` and no fixed prefix. It offers
   the resource of the page in router state, never in the URL, and the user must tick Share for each new resource.
@@ -333,6 +385,12 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   follows a citation and comes back, and goes on a reload. The page is a `{ kind: 'chat' }` return point, so a
   citation page shows **Back to** the chat; `parseCitation` accepts a citation only when `isDestination()` does. Do
   not store history. `sendChatMessage` uses `fetch`, not axios, because it reads the event stream as it arrives.
+  `streamReply()` (`chatReply.ts`) reads the events of a reply for both the page and the pane; add a new event there.
+  The pane keeps one conversation per chat entry and resource version in `ChatPanes`, a store that `ChatSessionProvider`
+  owns, so it stays while Hub unmounts. It shares the version and the selected node until the user turns Share off; the
+  node is not in the key, so a new selection changes only the next message. The entry `opening` and `suggestions`
+  (`chatOpening()`) and the `suggestions` event (`parseSuggestions()`) never go to the provider as history; a
+  suggestion shows only until the next message.
   Stop marks the attempt stopped at once, also while sign-in is pending, then aborts the fetch; the partial reply
   stays. Each callback changes only a streaming turn of its own attempt (`update()`). Retry sends the same
   `messageId` again and replaces the failed reply, so the question shows once. The live status says only the state of
@@ -386,7 +444,13 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   A block slot shows its title and its named region in every state (loading, failed, a reply it cannot show:
   the error boundary takes a `frame`), and the screen page has
   an `h1` in the same region (`SlotFrame`) before the registry loads, so the outline does not change. The heading is
-  the contribution title; a reply `title` shows under it.
+  the contribution title; a reply `title` shows under it. On a screen only, a reply `heading` (`replyHeading()`)
+  replaces it once the reply loads, and `ExtensionScreenPage` uses it (through `onHeading`) for the tab title and the
+  return point label.
+- Sections: a `section` block (`blocks/SectionBlock.tsx`, rules in `blocks/sections.ts`) nests at most 2 levels and
+  keeps its blocks mounted when closed. In a slot, the open state lives in `BlockScope.sections`, keyed by section
+  id, so it stays when the slot loads again. `BlockScope.blocks` and the filterable tables are `leafBlocks()`, so a
+  tile can filter a table in a section. `contents: true` draws `ContentsList`.
 - Search: `SearchResultsPage` shows the catalogue groups, then a `ProviderResults` group per `search-provider`
   (`searchProviders()`). Each group has its own `useProviderSearch` state, so a slow or failed provider does not hold
   back the catalogue or another provider. A generation guard drops a stale reply and aborts its request. Show only
@@ -400,7 +464,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   When there is no stored choice, `useOverlayVisibility` switches on the built-in views and the first 3 extension
   views in registry order. It takes the registered views, not the views drawn, so a default is the same on each diagram.
 - Diagram lens: `DiagramLensView` (`extensions/lens/`) draws a `diagram-lens`. `parseLensReply()` checks the reply
-  and the limits, `layoutLens()` runs ELK in a web worker (`elk.ts`; tests have no `Worker`, so ELK runs in the
+  and the limits, `layoutLens()` runs ELK in a web worker (`src/utils/elk.ts`; tests have no `Worker`, so ELK runs in the
   test), and `LensCanvas` draws SVG elements built from the notation data. Never put notation or reply text into
   markup or a style sheet. Node sizes come from `textWidth()`, an estimate, so layout is the same in every browser
   and in jsdom. An element that takes a click has `data-clickable`: a press on it must not start a drag-pan,
@@ -431,7 +495,8 @@ target is known only on a click, such as a lens node, reads `const here = useCon
 and calls `linkState(here, to)` in the click handler. A typed
 Hub link (`destinationLocation()`) and a return to a resource (`returnPointLocation()`) add `exact=1`
 (`EXACT_VERSION_PARAM`) to the URL, so DiagramSection's timeline redirect (`isExactVersion(location)`) leaves the
-version, also for a copied link. A plain latest-version URL keeps the redirect; a timeline pick still uses
+version, also for a copied link. Pass `destinationLocation()` the location that shows the link: a Hub link to the
+resource version on show keeps `lens` and the other query parameters of the open lens. A plain latest-version URL keeps the redirect; a timeline pick still uses
 `EXACT_VERSION_STATE` in history state. DiagramSection keeps `exact` through tab and lens changes, and a lens param
 cannot take the name. `boundLabel()` shortens a label to 200 code points on write and
 read; a long title never costs the return point. `safeHref()` takes `unknown`: extension data is untyped at run time. Form

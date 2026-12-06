@@ -648,33 +648,42 @@ describe('CalmService', () => {
         });
     });
 
-    describe('resolveArchitectureVersionTarget', () => {
-        it('builds the exact version target from a numeric id without calling mappings', async () => {
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, '7', '1.1.0'))
-                .toBe(`/api/calm/namespaces/${namespace}/architectures/7/versions/1-1-0`);
+    describe('resolveArchitectureTargets', () => {
+        it('builds the architecture and version targets from a numeric id without calling mappings', async () => {
+            expect(await calmService.resolveArchitectureTargets(namespace, '7', '1.1.0'))
+                .toEqual({
+                    architectureTarget: `/api/calm/namespaces/${namespace}/architectures/7`,
+                    versionTarget: `/api/calm/namespaces/${namespace}/architectures/7/versions/1-1-0`,
+                });
             expect(requests).toHaveLength(0);
         });
 
         it('resolves a slug to its numeric id through the mappings', async () => {
             server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({ values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: '42', numericId: 42 }] })));
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0'))
-                .toBe(`/api/calm/namespaces/${namespace}/architectures/42/versions/1-0-0`);
+            expect(await calmService.resolveArchitectureTargets(namespace, 'my-arch', '1.0.0'))
+                .toEqual({
+                    architectureTarget: `/api/calm/namespaces/${namespace}/architectures/42`,
+                    versionTarget: `/api/calm/namespaces/${namespace}/architectures/42/versions/1-0-0`,
+                });
         });
 
         it('resolves a slug in GitHub mode from the string id without a numeric id', async () => {
             server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({ values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: 'my-arch' }] })));
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0'))
-                .toBe(`/api/calm/namespaces/${namespace}/architectures/my-arch/versions/1-0-0`);
+            expect(await calmService.resolveArchitectureTargets(namespace, 'my-arch', '1.0.0'))
+                .toEqual({
+                    architectureTarget: `/api/calm/namespaces/${namespace}/architectures/my-arch`,
+                    versionTarget: `/api/calm/namespaces/${namespace}/architectures/my-arch/versions/1-0-0`,
+                });
         });
 
         it('returns undefined when the slug cannot be resolved', async () => {
             server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({ values: [] })));
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'unknown-slug', '1.0.0')).toBeUndefined();
+            expect(await calmService.resolveArchitectureTargets(namespace, 'unknown-slug', '1.0.0')).toBeUndefined();
         });
 
         it.each([500, 401])('rejects when the mappings request fails with %i', async (status) => {
             server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => new HttpResponse(null, { status })));
-            await expect(calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0')).rejects.toThrow();
+            await expect(calmService.resolveArchitectureTargets(namespace, 'my-arch', '1.0.0')).rejects.toThrow();
         });
     });
 

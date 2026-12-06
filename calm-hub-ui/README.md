@@ -9,10 +9,10 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ## ✨ Features
 
 ### 🎯 Interactive Architecture Visualization
-- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via Dagre
+- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. Two or more top-level containers are laid out one by one and packed into a near-square
 - **Smart Node Rendering**: Type-specific icons for Actors, Systems, Services, Databases, Networks, and more
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
-- **Floating Edges**: Bezier-curved edges with labels and badges that avoid node overlap
+- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.
 - **Pan, Zoom & Minimap**: Full interactive controls with fit-to-view
 
 ### 🧩 Pattern Visualization with Decision Support
@@ -67,7 +67,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 
 ### 🔎 Inspector Sidebar
 - **Edge Handle**: The **Details & extensions** handle opens the inspector from a separate right-edge rail, without covering diagram or tab controls
-- **Selection Details**: Click any node or edge to see its details, readable or as JSON. With no selection, the inspector shows the resource
+- **Selection Details**: Click any node or edge to see its details, readable or as JSON. The selected node or edge is drawn bold. With no selection, the inspector shows the resource
 - **View Menu**: Details comes first, followed by views grouped under each extension name. Select one view at a time; the extension's actions stay with it. Visited views keep their state without loading in the background. `?extension=<id>` opens the extension's first view on a fresh load; view choices stay in memory
 - **Narrow Screens**: The inspector fills the screen, with **Back to diagram**. A change between the wide and the narrow layout, such as a turned tablet, keeps the chosen views, their state and an open confirmation
 - **Drag & Drop Upload**: Load CALM JSON files directly into the visualizer
@@ -117,7 +117,7 @@ Outputs an optimized production bundle to the `build` folder.
 | Category | Libraries |
 |---|---|
 | UI Framework | React 19, React Router, TypeScript |
-| Visualization | ReactFlow, Dagre, D3 |
+| Visualization | ReactFlow, ELK, Dagre, D3 |
 | Styling | TailwindCSS, DaisyUI |
 | Code Display | Monaco Editor, react-json-view-lite |
 | Auth | OpenID Connect (oidc-client-ts) |

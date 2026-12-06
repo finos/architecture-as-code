@@ -11,6 +11,7 @@ import { THEME, getRiskLevelColor, getNodeTypeColor } from './theme.js';
 import { EvaluationOverlayProvider } from '../../../test-support/evaluation-overlay.js';
 import { DecisionOverlayContext } from '../../context/DecisionOverlayContext.js';
 import { DecoratorOverlayContext } from '../../context/DecoratorOverlayContext.js';
+import { DecoratorsContext } from '../../context/DecoratorsContext.js';
 import { fakeElement, fakeView } from '../../../test-support/fake-overlays.js';
 import type { ElementEvaluation, ControlEvaluationDecorator } from '../../contracts/contracts.js';
 
@@ -234,6 +235,19 @@ describe('CustomNode — external URL support', () => {
             const nodeDiv = renderStyled({ 'standard-node-style': { background: BLOCK_BLUE } });
 
             expect(nodeDiv.style.borderColor).toBe(normalisedColor(BLOCK_BLUE));
+        });
+
+        it('draws a selected node with a ring of its border colour, and keeps its border, so its size does not change', () => {
+            const card = (selected: boolean) => {
+                const { container } = renderNode({ ...makeNodeProps(undefined, { metadata: { 'standard-node-style': { background: BLOCK_BLUE } } }), selected });
+                return container.querySelector('[data-testid="custom-node"] > div') as HTMLElement;
+            };
+            const plain = card(false);
+            const selected = card(true);
+
+            expect(selected.style.border).toBe(plain.style.border);
+            expect(plain.style.boxShadow).not.toContain('0px 0px 0px 3px');
+            expect(selected.style.boxShadow).toContain(`${normalisedColor(BLOCK_BLUE)} 0px 0px 0px 3px`);
         });
 
         it('keeps the AIGF risk colour as the border when a block style is also set', () => {
@@ -461,6 +475,27 @@ describe('control evaluations', () => {
         expect(screen.getByTestId('overlay-badge').textContent).toContain('Met');
         fireEvent.mouseEnter(screen.getByTestId('custom-node'));
         expect(screen.getByText(/approved by alice/)).toBeTruthy();
+    });
+
+    it('marks on hover an evaluation that applies to every version of the architecture on display', () => {
+        const architectureTarget = '/api/calm/namespaces/finos/architectures/42';
+        const [latest] = evaluation('met').latest;
+        const withControl = (id: string, target: string) => ({ ...latest, uniqueId: id, target: [target], data: { ...latest.data, control: { ...latest.data.control, 'unique-id': id } } });
+        const map = new Map<string, ElementEvaluation>([['node-1', { status: 'met', latest: [
+            withControl('every-version-control', architectureTarget),
+            withControl('one-version-control', `${architectureTarget}/versions/1-0-0`),
+        ] }]]);
+        render(
+            <DecoratorsContext.Provider value={{ decorators: [], drawnAs: new Map(), architectureTarget }}>
+                <EvaluationOverlayProvider value={map}>
+                    <CustomNode {...makeNodeProps(undefined, { 'unique-id': 'node-1' })} />
+                </EvaluationOverlayProvider>
+            </DecoratorsContext.Provider>
+        );
+        fireEvent.mouseEnter(screen.getByTestId('custom-node'));
+        const marks = screen.getAllByText(/All versions/);
+        expect(marks).toHaveLength(1);
+        expect(marks[0].parentElement?.textContent).toContain('every-version-control');
     });
 });
 

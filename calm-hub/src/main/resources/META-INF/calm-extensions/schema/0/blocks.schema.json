@@ -9,273 +9,27 @@
     "title": {
       "type": "string"
     },
+    "heading": {
+      "description": "On a screen, the page heading and the browser tab title in place of the contribution title, such as the name of the record. A designer-tab or detail-panel ignores it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\r\\n]*$"
+    },
+    "contents": {
+      "description": "When true, CALM Hub shows a contents list of the sections of the reply above the blocks.",
+      "type": "boolean",
+      "default": false
+    },
     "blocks": {
       "type": "array",
       "items": {
         "oneOf": [
           {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "markdown"
-              },
-              "text": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "text"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/block"
           },
           {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "keyValue"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "label": {
-                      "type": "string"
-                    },
-                    "value": {
-                      "type": [
-                        "string",
-                        "number"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "label",
-                    "value"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": [
-              "type",
-              "items"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "stats"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "label": {
-                      "type": "string"
-                    },
-                    "value": {
-                      "type": [
-                        "string",
-                        "number"
-                      ]
-                    },
-                    "filter": {
-                      "$ref": "#/$defs/statFilter"
-                    }
-                  },
-                  "required": [
-                    "label",
-                    "value"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": [
-              "type",
-              "items"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "table"
-              },
-              "id": {
-                "description": "Names the table, so that a stat filter can select it. Unique in the reply. Required with search or source. CALM Hub keeps the filters of the table in the screen URL as <id>.filter, <id>.q and <id>.page.",
-                "$ref": "#/$defs/tableId"
-              },
-              "columns": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "rows": {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/cell"
-                  }
-                }
-              },
-              "search": {
-                "description": "Shows a text filter for the rows. It combines with the stat filter: a row must match both.",
-                "type": "object",
-                "properties": {
-                  "label": {
-                    "type": "string"
-                  },
-                  "columns": {
-                    "description": "The columns that the text filter searches. Default: all columns.",
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "additionalProperties": false
-              },
-              "source": {
-                "description": "Loads the rows one page at a time from a GET route with readOnly, which filters the whole dataset. CALM Hub sends the context and filter, q, page and pageSize in the query; the route replies with $defs/tableRowsReply. Without a source, rows are the whole dataset and CALM Hub filters them in the browser. A CALM Hub that does not read source shows rows.",
-                "type": "object",
-                "properties": {
-                  "route": {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9-]*$"
-                  },
-                  "pageSize": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 100,
-                    "default": 20
-                  }
-                },
-                "required": [
-                  "route"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "type",
-              "columns",
-              "rows"
-            ],
-            "dependentRequired": {
-              "search": [
-                "id"
-              ],
-              "source": [
-                "id"
-              ]
-            },
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "cards"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "title": {
-                      "type": "string"
-                    },
-                    "subtitle": {
-                      "type": "string"
-                    },
-                    "link": {
-                      "$ref": "#/$defs/link"
-                    }
-                  },
-                  "required": [
-                    "title"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": [
-              "type",
-              "items"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "alert"
-              },
-              "tone": {
-                "enum": [
-                  "positive",
-                  "negative",
-                  "warning",
-                  "info",
-                  "neutral"
-                ]
-              },
-              "text": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "text"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "links"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/link"
-                }
-              }
-            },
-            "required": [
-              "type",
-              "items"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "description": "A form that the extension declares in contributes.form. Hub draws the fields and sends the input to the form route.",
-            "properties": {
-              "type": {
-                "const": "form"
-              },
-              "form": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9-]*$",
-                "description": "The id of a form in contributes.form of the same extension."
-              }
-            },
-            "required": [
-              "type",
-              "form"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/section"
           }
         ]
       }
@@ -287,6 +41,353 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "markdown"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "keyValue"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "stats"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "filter": {
+                    "$ref": "#/$defs/statFilter"
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "table"
+            },
+            "id": {
+              "description": "Names the table, so that a stat filter can select it. Unique in the reply. Required with search or source. CALM Hub keeps the filters of the table in the screen URL as <id>.filter, <id>.q and <id>.page.",
+              "$ref": "#/$defs/tableId"
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/cell"
+                }
+              }
+            },
+            "search": {
+              "description": "Shows a text filter for the rows. It combines with the stat filter: a row must match both.",
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "columns": {
+                  "description": "The columns that the text filter searches. Default: all columns.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "source": {
+              "description": "Loads the rows one page at a time from a GET route with readOnly, which filters the whole dataset. CALM Hub sends the context and filter, q, page and pageSize in the query; the route replies with $defs/tableRowsReply. Without a source, rows are the whole dataset and CALM Hub filters them in the browser. A CALM Hub that does not read source shows rows.",
+              "type": "object",
+              "properties": {
+                "route": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                },
+                "pageSize": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "default": 20
+                }
+              },
+              "required": [
+                "route"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "columns",
+            "rows"
+          ],
+          "dependentRequired": {
+            "search": [
+              "id"
+            ],
+            "source": [
+              "id"
+            ]
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cards"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "subtitle": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "$ref": "#/$defs/link"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "alert"
+            },
+            "tone": {
+              "enum": [
+                "positive",
+                "negative",
+                "warning",
+                "info",
+                "neutral"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "links"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/link"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A form that the extension declares in contributes.form. Hub draws the fields and sends the input to the form route.",
+          "properties": {
+            "type": {
+              "const": "form"
+            },
+            "form": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The id of a form in contributes.form of the same extension."
+            }
+          },
+          "required": [
+            "type",
+            "form"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "section": {
+      "description": "Blocks under a heading that the user can open and close. A section holds blocks and sections of the second level.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "section"
+        },
+        "id": {
+          "description": "Unique in the reply. CALM Hub keeps the open state of the section by id when the slot loads again.",
+          "$ref": "#/$defs/tableId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "open": {
+          "description": "The first state of the section.",
+          "type": "boolean",
+          "default": true
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/block"
+              },
+              {
+                "$ref": "#/$defs/subsection"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "title",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "subsection": {
+      "description": "A section in a section. It holds only blocks: sections nest at most 2 levels.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "section"
+        },
+        "id": {
+          "description": "Unique in the reply. CALM Hub keeps the open state of the section by id when the slot loads again.",
+          "$ref": "#/$defs/tableId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "open": {
+          "description": "The first state of the section.",
+          "type": "boolean",
+          "default": true
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "title",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
     "segment": {
       "type": "string",
       "minLength": 1,

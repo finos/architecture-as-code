@@ -26,13 +26,9 @@ export interface DiagramTabContext extends DiagramTabScope {
     /** The diagram, built by the section because it owns the layout state. For a tab, the active lens; for a lens, the CALM diagram. */
     diagram: ReactNode;
     decorators: ArchitectureDecoratorsState;
-    /** Opens the Decorators tab on the decorators of one view, as "View all" in the overlay legend does. */
+    /** Selects a decorator view, so the details panel lists its decorators, as the overlay legend does. */
     openDecoratorView?: (view: DecoratorView) => void;
     usedBy: ImplementationsState;
-    /** The tab opened from a control that it replaces, such as "View all", so its content takes focus. */
-    focusPanel?: boolean;
-    /** Called once the content took that focus, so a later visit to the tab does not take it again. */
-    onPanelFocused?: () => void;
 }
 
 export interface DiagramTab {
@@ -99,9 +95,12 @@ export function diagramTabLabel(tab: DiagramTab, context: DiagramTabContext): st
     return typeof tab.label === 'function' ? tab.label(context) : tab.label;
 }
 
-/** The query an old `?tab=` value redirects to, keeping its other parameters. Undefined when it needs none. */
+/**
+ * The query an old `?tab=` value redirects to, keeping its other parameters. A null value removes that parameter.
+ * Undefined when it needs none.
+ */
 export function redirectedTabQuery(
-    redirects: Readonly<Record<string, Record<string, string>>>,
+    redirects: Readonly<Record<string, Record<string, string | null>>>,
     searchParams: URLSearchParams,
 ): URLSearchParams | undefined {
     const tab = searchParams.get('tab');
@@ -109,7 +108,10 @@ export function redirectedTabQuery(
     if (!redirect) return undefined;
     const query = new URLSearchParams(searchParams);
     // An empty value only adds the parameter, so a value that the link gives stays.
-    for (const [name, value] of Object.entries(redirect)) if (value !== '' || !query.has(name)) query.set(name, value);
+    for (const [name, value] of Object.entries(redirect)) {
+        if (value === null) query.delete(name);
+        else if (value !== '' || !query.has(name)) query.set(name, value);
+    }
     // The default tab has no `tab` parameter, as when a user opens it.
     if (query.get('tab') === DEFAULT_DIAGRAM_TAB_ID) query.delete('tab');
     return query;

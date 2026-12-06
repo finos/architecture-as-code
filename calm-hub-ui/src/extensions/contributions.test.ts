@@ -23,6 +23,13 @@ describe('extensionNavLinks', () => {
         ]);
     });
 
+    it('leaves out a screen with menu false', () => {
+        const record = { ...assurance, contributes: { ...assurance.contributes, screen: assurance.contributes.screen!.map((s) => (s.id === 'exceptions' ? { ...s, menu: false } : s)) } };
+        expect(extensionNavLinks(record).map(({ title }) => title)).toEqual(['Reviews', 'Archive']);
+        const allRecords = { ...assurance, contributes: { ...assurance.contributes, screen: assurance.contributes.screen!.map((s) => ({ ...s, menu: false })) } };
+        expect(extensionNavLinks(allRecords)).toEqual([]);
+    });
+
     it('has no link for an extension without a screen', () => {
         expect(extensionNavLinks(fakeExtension(2, ['landing-card', 'detail-panel']))).toEqual([]);
     });

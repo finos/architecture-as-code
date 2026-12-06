@@ -25,7 +25,7 @@ export interface DecoratorOverlayState {
     toggleView: (key: string) => void;
     /** Switches several views on or off at once, such as all the views of one extension. */
     setViewsShown?: (keys: readonly string[], shown: boolean) => void;
-    /** Opens the full list of a view's decorators. Absent where there is no such list. */
+    /** Selects a view, so the details panel lists its decorators. Absent where there is no details panel. */
     onOpenView?: (view: DecoratorView) => void;
 }
 

@@ -28,7 +28,7 @@ A decorator is a standalone object that references one or more architecture elem
 - **unique-id**: A unique identifier for this decorator instance
 - **type**: A string identifying the category of decorator (e.g. `guide`, `business`, `threat-model`, `deployment`). This is a free-form string, not an enum — any value is valid
 - **target-type** (optional): An array of the types of CALM document this decorator can target. The only type is `architecture`, because `applies-to` holds the unique-ids of architecture elements
-- **target**: An array of file paths or URLs referencing the CALM architectures this decorator targets
+- **target**: An array of file paths or URLs referencing the CALM architectures this decorator targets. In CALM Hub, a target can name an architecture with no version, and the decorator then applies to every version (see [Decorator targets](../calm-hub/mcp-and-api.md#decorator-targets))
 - **applies-to**: An array of `unique-id` values referencing the architecture elements within the targeted documents this decorator relates to
 - **data**: A JSON object containing the decorator's payload, whose shape is determined by the decorator type
 

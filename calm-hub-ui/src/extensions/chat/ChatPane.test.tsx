@@ -1,0 +1,216 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import axios from 'axios';
+import { http, HttpResponse } from 'msw';
+import { useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CalmNodeSchema } from '@finos/calm-models/types';
+import type { Data } from '../../model/calm.js';
+import { ExtensionService } from '../../service/extension-service.js';
+import { DiagramInspector } from '../../hub/components/inspector/DiagramInspector.js';
+import type { InspectorTab } from '../../hub/components/inspector/inspectorIds.js';
+import { ExtensionsProvider } from '../ExtensionsContext.js';
+import { ChatSessionProvider } from './ChatSessionContext.js';
+import { startMswServer } from '../../test-support/msw-server.js';
+
+vi.mock('../../authService.js', () => ({ getAuthHeaders: vi.fn().mockResolvedValue({ Authorization: 'Bearer test' }) }));
+
+const knowledge = {
+    id: 'knowledge',
+    name: 'Knowledge',
+    hubApi: 0,
+    routes: [{ id: 'chat', method: 'POST', path: '/chat', scope: 'authenticated', readOnly: true }],
+    contributes: {
+        chat: [{ id: 'atlas', title: 'Ask Atlas', route: 'chat', opening: 'I can explain this architecture.', suggestions: ['What does it do?'] }],
+    },
+};
+
+interface Call {
+    body: { conversationId: string; messages: unknown[]; context?: Record<string, unknown> };
+    send: (event: string, data: object) => void;
+}
+let calls: Call[];
+const encoder = new TextEncoder();
+const fetchFn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+    init!.signal!.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')));
+    calls.push({
+        body: JSON.parse(String(init!.body)),
+        send: (event, data) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+    });
+    return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+});
+
+const { server } = startMswServer();
+
+function service() {
+    server.use(http.get('/api/calm/extensions', () =>
+        HttpResponse.json({ values: [knowledge], chat: { extension: 'knowledge', contribution: 'atlas' } })));
+    return new ExtensionService(axios.create(), fetchFn as unknown as typeof fetch);
+}
+
+const node = (id: string) => ({ 'unique-id': id, name: id, 'node-type': 'service' }) as CalmNodeSchema;
+
+// Holds the tab as Hub does. The test changes the selection and the version.
+function Inspector({ selected, version }: { selected?: string; version: string }) {
+    const [tab, setTab] = useState<InspectorTab>('details');
+    const data = { id: 'trading', version, calmType: 'Architectures', name: 'finos', data: { nodes: [] } } as unknown as Data;
+    return (
+        <DiagramInspector
+            data={data}
+            selected={selected ? node(selected) : undefined}
+            context={{
+                namespace: 'finos',
+                resource: 'architectures/trading',
+                resourceType: 'architectures',
+                resourceId: 'trading',
+                version,
+                selectedElement: selected,
+            }}
+            open
+            tab={tab}
+            focusOnOpen={false}
+            onFocused={() => {}}
+            onSelectTab={setTab}
+            onClose={() => {}}
+            onClearSelection={() => {}}
+        />
+    );
+}
+
+let show: (selected: string | undefined, version?: string) => void;
+
+function renderPane(url = '/finos/architectures/trading/1.0.0') {
+    const svc = service();
+    const tree = (selected: string | undefined, version: string) => (
+        <ExtensionsProvider service={svc}>
+            <ChatSessionProvider>
+                <MemoryRouter initialEntries={[url]}>
+                    <Inspector selected={selected} version={version} />
+                </MemoryRouter>
+            </ChatSessionProvider>
+        </ExtensionsProvider>
+    );
+    const view = render(tree(undefined, '1.0.0'));
+    show = (selected, version = '1.0.0') => view.rerender(tree(selected, version));
+}
+
+async function openChat() {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Inspector view:/ }));
+    const items = screen.getAllByRole('menuitemradio').map((item) => item.textContent);
+    expect(items.slice(0, 2)).toEqual(['Details', 'Ask Atlas']);
+    await user.click(screen.getByRole('menuitemradio', { name: 'Ask Atlas' }));
+    return user;
+}
+
+async function ask(user: ReturnType<typeof userEvent.setup>, question: string) {
+    const count = calls.length;
+    await user.type(screen.getByLabelText('Message to Ask Atlas'), `${question}{Enter}`);
+    await waitFor(() => expect(calls).toHaveLength(count + 1));
+    return calls[count];
+}
+
+beforeEach(() => {
+    calls = [];
+    fetchFn.mockClear();
+});
+
+describe('ChatPane in the inspector', () => {
+    it('names what it shares and the recipient, and sends the resource and the selected node in one conversation', async () => {
+        renderPane();
+        const user = await openChat();
+        const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+        expect(within(pane).getByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+        expect(within(pane).getByRole('checkbox')).toBeChecked();
+        expect(within(pane).getByRole('checkbox').closest('label')).toHaveTextContent(
+            'Share finos / architectures/trading 1.0.0 with Knowledge'
+        );
+
+        show('api');
+        expect(within(pane).getByRole('checkbox').closest('label')).toHaveTextContent('and node api with Knowledge');
+        const first = await ask(user, 'What does api do?');
+        expect(first.body.context).toEqual({
+            namespace: 'finos',
+            resourceType: 'architectures',
+            resourceId: 'trading',
+            version: '1.0.0',
+            selectedElement: 'api',
+        });
+        act(() => {
+            first.send('delta', { text: 'It serves trades.' });
+            first.send('done', {});
+        });
+        await screen.findByText('It serves trades.');
+
+        show('ledger');
+        const second = await ask(user, 'And ledger?');
+        expect(second.body.conversationId).toBe(first.body.conversationId);
+        expect(second.body.context?.selectedElement).toBe('ledger');
+        expect(second.body.messages).toHaveLength(3);
+        act(() => second.send('done', {}));
+
+        await user.click(within(pane).getByRole('checkbox'));
+        const third = await ask(user, 'Without sharing?');
+        expect(third.body).not.toHaveProperty('context');
+    });
+
+    it('keeps a conversation per resource version, in memory', async () => {
+        renderPane();
+        const user = await openChat();
+        const first = await ask(user, 'Question about 1.0.0');
+        act(() => first.send('done', {}));
+
+        show(undefined, '2.0.0');
+        expect(screen.queryByText('Question about 1.0.0')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'What does it do?' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'What does it do?' }));
+        await waitFor(() => expect(calls).toHaveLength(2));
+        expect(calls[1].body.conversationId).not.toBe(first.body.conversationId);
+        expect(calls[1].body.context?.version).toBe('2.0.0');
+
+        show(undefined, '1.0.0');
+        expect(screen.getByText('Question about 1.0.0')).toBeInTheDocument();
+    });
+
+    it('keeps Share off after New conversation and for another version', async () => {
+        renderPane();
+        const user = await openChat();
+        const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+        await user.click(within(pane).getByRole('checkbox'));
+        const first = await ask(user, 'Without sharing?');
+        expect(first.body).not.toHaveProperty('context');
+        act(() => first.send('done', {}));
+
+        await user.click(within(pane).getByRole('button', { name: 'New conversation' }));
+        expect(within(pane).getByRole('checkbox')).not.toBeChecked();
+        const second = await ask(user, 'Still without sharing?');
+        expect(second.body.conversationId).not.toBe(first.body.conversationId);
+        expect(second.body).not.toHaveProperty('context');
+        act(() => second.send('done', {}));
+
+        show(undefined, '2.0.0');
+        expect(within(pane).getByRole('checkbox')).not.toBeChecked();
+        const third = await ask(user, 'And for 2.0.0?');
+        expect(third.body).not.toHaveProperty('context');
+    });
+
+    it('keeps the open lens for a citation of the resource version on show', async () => {
+        renderPane('/finos/architectures/trading/1.0.0?lens=c4&level=container&extension=scanner');
+        const user = await openChat();
+        const call = await ask(user, 'Sources?');
+        act(() => {
+            call.send('citation', { label: 'API node', hub: { namespace: 'finos', type: 'architectures', id: 'trading', version: '1.0.0', element: 'api' } });
+            call.send('citation', { label: 'Older version', hub: { namespace: 'finos', type: 'architectures', id: 'trading', version: '0.9.0' } });
+            call.send('done', {});
+        });
+        const sources = within(await screen.findByRole('list', { name: 'Sources' }));
+        expect(sources.getByRole('link', { name: 'API node' })).toHaveAttribute(
+            'href',
+            '/finos/architectures/trading/1.0.0?lens=c4&level=container&node=api&exact=1'
+        );
+        expect(sources.getByRole('link', { name: 'Older version' })).toHaveAttribute('href', '/finos/architectures/trading/0.9.0?exact=1');
+    });
+});

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ExtensionsContext, ExtensionsProvider } from './ExtensionsContext.js';
@@ -143,4 +143,30 @@ it('keeps the h1 in the named region when the reply cannot be shown', async () =
     const region = screen.getByRole('region', { name: 'screen 1' });
     expect(region).toContainElement(alert);
     expect(region).toContainElement(screen.getByRole('heading', { level: 1, name: 'screen 1' }));
+});
+
+it('names the page and the browser tab with the reply heading, and with the screen title until it loads', async () => {
+    document.title = 'CALM';
+    let reply: (value: unknown) => void = () => {};
+    vi.spyOn(ExtensionService.prototype, 'call').mockReturnValue(
+        new Promise((resolve) => {
+            reply = resolve;
+        })
+    );
+    const view = renderAt('/extensions/ext-1/screen');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('screen 1');
+    expect(document.title).toBe('screen 1 · CALM');
+    reply({ hubApi: 0, heading: 'Review r-42: Payments gateway', title: 'Opened 3 Dec', blocks: [] });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Review r-42: Payments gateway' })).toBeInTheDocument();
+    expect(screen.getByText('Opened 3 Dec')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Review r-42: Payments gateway · CALM'));
+    view.unmount();
+    expect(document.title).toBe('CALM');
+});
+
+it.each(['', 'Two\nlines', 'x'.repeat(201)])('keeps the screen title for a heading it cannot show: %j', async (heading) => {
+    vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, heading, blocks: [{ type: 'markdown', text: 'ready' }] });
+    renderAt('/extensions/ext-1/screen');
+    await screen.findByText('ready');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('screen 1');
 });
