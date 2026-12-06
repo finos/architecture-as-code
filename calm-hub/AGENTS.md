@@ -582,6 +582,8 @@ from; it fails if there is none.
 - `ExtensionHubData` builds the body of a `hubData` route, with the scope of the caller: the document, detailed
   architectures in the same namespace only, and conventions only where `permissions.canRead` allows. The proxy
   replaces the caller's body with it before it signs, so `bdh` covers it. Keep both limits (`MAX_*`).
+  `ExtensionManifestLoader` lets a designer tab or a detail panel name a `hubData` route (`RESOURCE_VIEW_POINTS`); a
+  screen and a landing card still need `GET` (`GET_ONLY_POINTS`)
 - `ExtensionDestinations` checks a link that Hub passes on to the UI (a search result, a chat citation) against
   `blocks.schema.json` `$defs/destination` or `$defs/link`, then the limits that the schema cannot express: 8 screen
   params and 12 table keys counted apart, 2048 form-encoded characters to the screen route, no control character
