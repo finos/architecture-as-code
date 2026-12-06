@@ -194,7 +194,8 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   other sides. ELK, dagre and `reflowContainersToFitChildren` use the same values, so a drag does not move the cards
   of other containers.
 - The layout leaves no room for edge labels. A routed edge shows its label on hover, when selected, or from
-  `ROUTED_LABEL_ZOOM`.
+  `ROUTED_LABEL_ZOOM`. An export shows all labels: `ExportButton` runs it in `withAllLabels()`, and `FloatingEdge`
+  reads `useExporting()`.
 - The pattern view and the diff view still use dagre.
 
 ### Diagram lenses

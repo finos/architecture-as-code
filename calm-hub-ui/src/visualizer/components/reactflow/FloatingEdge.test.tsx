@@ -1,8 +1,9 @@
 import type { ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FloatingEdge, ROUTED_LABEL_ZOOM } from './FloatingEdge.js';
+import { withAllLabels } from './utils/diagramExport.js';
 import { THEME } from './theme.js';
 import { createPresentationModeStore } from '../../../theme/usePresentationMode.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
@@ -14,8 +15,9 @@ import type { ElementEvaluation } from '../../contracts/contracts.js';
 import { DecoratorOverlayContext } from '../../context/DecoratorOverlayContext.js';
 import { fakeElement, fakeView } from '../../../test-support/fake-overlays.js';
 
-const { bezier, smoothStep, straight, edgeParams, storeNodes, viewport } = vi.hoisted(() => ({
+const { bezier, smoothStep, straight, edgeParams, storeNodes, viewport, flow } = vi.hoisted(() => ({
     storeNodes: new Map<string, object>(),
+    flow: document.createElement('div'),
     viewport: { zoom: 1 },
     bezier: vi.fn(() => ['M bezier', 11, 12]),
     smoothStep: vi.fn(() => ['M smoothstep', 21, 22]),
@@ -30,8 +32,8 @@ vi.mock('@xyflow/react', () => ({
     // Like React Flow's, a portal out of the edge's SVG, so the label is HTML and has a layout size.
     EdgeLabelRenderer: ({ children }: { children: React.ReactNode }) =>
         createPortal(<div data-testid="label-renderer">{children}</div>, document.body),
-    useStore: (selector: (store: { nodeLookup: Map<string, object>; transform: [number, number, number] }) => unknown) =>
-        selector({ nodeLookup: new Map([['a', { id: 'a' }], ['b', { id: 'b' }], ...storeNodes]), transform: [0, 0, viewport.zoom] }),
+    useStore: (selector: (store: { nodeLookup: Map<string, object>; transform: [number, number, number]; domNode: HTMLElement }) => unknown) =>
+        selector({ nodeLookup: new Map([['a', { id: 'a' }], ['b', { id: 'b' }], ...storeNodes]), transform: [0, 0, viewport.zoom], domNode: flow }),
 }));
 
 vi.mock('./utils/floatingEdges.js', async (importOriginal) => ({
@@ -632,6 +634,23 @@ describe('FloatingEdge with a route from the automatic layout', () => {
         viewport.zoom = ROUTED_LABEL_ZOOM;
         renderEdge({ route, description: 'writes' });
         expect(screen.getByText('writes')).toBeTruthy();
+    });
+
+    it('shows its label while its diagram is exported, and not while another diagram is', async () => {
+        place('a', 0, 0);
+        place('b', 200, 200);
+        viewport.zoom = ROUTED_LABEL_ZOOM - 0.1;
+        renderEdge({ route, description: 'writes' });
+        let shown: boolean | undefined;
+        await act(() => withAllLabels(document.createElement('div'), async () => {
+            shown = screen.queryByText('writes') !== null;
+        }));
+        expect(shown).toBe(false);
+        await act(() => withAllLabels(flow, async () => {
+            shown = screen.queryByText('writes') !== null;
+        }));
+        expect(shown).toBe(true);
+        expect(screen.queryByText('writes')).toBeNull();
     });
 
     it('always shows the label of an edge with no route', () => {

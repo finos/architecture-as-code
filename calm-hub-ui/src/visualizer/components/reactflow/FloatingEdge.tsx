@@ -15,6 +15,7 @@ import { overlayOutline } from './overlay/overlayStyle.js';
 import { viewKey, worstStatus } from '../../overlay/overlayEngine.js';
 import { useDecisionOverlay } from '../../context/DecisionOverlayContext.js';
 import { useElementSize } from './hooks/useElementSize.js';
+import { useExporting } from './utils/diagramExport.js';
 
 /**
  * The automatic layout leaves no room for edge labels, so a routed edge shows its label on hover, when selected, or
@@ -64,6 +65,7 @@ function FloatingEdgeComponent({
             ?? getFloatingEdgePath(sourceNode, targetNode, direction, data?.metadata?.routing)
         : undefined;
     const zoomedIn = useStore((store) => store.transform[2] >= ROUTED_LABEL_ZOOM);
+    const exporting = useExporting(useStore((store) => store.domNode));
 
     // The larger presentation label would hide a node it falls on, for example when the edge goes behind that node,
     // so the label moves to just above that node. The hit test is in the selector: it gives a number, which a hover
@@ -115,7 +117,7 @@ function FloatingEdgeComponent({
     const mitigations = aigf?.mitigations || [];
     const risks = aigf?.risks || [];
 
-    const labelShown = !route || selected || lineHovered || isHovered || zoomedIn;
+    const labelShown = !route || selected || lineHovered || isHovered || zoomedIn || exporting;
     const edgeLabel = labelShown ? description || protocol || '' : '';
     const isFlowActive = !!data?.flowActive;
     const flowOpacity = style.opacity ?? 1;
