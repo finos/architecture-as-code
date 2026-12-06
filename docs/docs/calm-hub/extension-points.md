@@ -15,15 +15,15 @@ An extension manifest lists its extension points in `contributes`, and its CLI a
 | Extension point | Used by | Route method | Context |
 |---|---|---|---|
 | [`screen`](#screen) | Hub UI | `GET` | None |
-| [`designer-tab`](#designer-tab) | Hub UI | `GET` | Resource |
+| [`designer-tab`](#designer-tab) | Hub UI | `GET`, or `POST` with `hubData` | Resource |
 | [`landing-card`](#landing-card) | Hub UI | `GET` | None |
-| [`detail-panel`](#detail-panel) | Hub UI | `GET` | Resource and node |
+| [`detail-panel`](#detail-panel) | Hub UI | `GET`, or `POST` with `hubData` | Resource and node |
 | [`action`](#action) | Hub UI | Any | Resource |
 | [`form`](#form) | Hub UI, in a `form` block | `POST`, `PUT` or `PATCH` | None, resource, or resource and node |
 | [`decorator-views`](#decorator-views) | Hub UI | No route | Decorators |
 | [`diagram-lens`](#diagram-lens) | Hub UI | `GET` | Resource |
 | [`search-provider`](#search-provider) | Hub UI search | `POST`, `readOnly` | The query |
-| [`chat`](#chat) | Hub UI, one chat that the operator chooses | `POST` | A resource, only when the user shares it |
+| [`chat`](#chat) | Hub UI, one chat that the operator chooses: a page and a view of the inspector | `POST` | A resource, only when the user shares it |
 | [`commands`](#commands) | CLI and MCP | Any | Command input |
 
 ## Shared fields
@@ -36,8 +36,9 @@ Each extension point, except `decorator-views`, `diagram-lens` and `form`, is a 
 | `title` | Yes | The label that the UI shows. It is the heading of the slot. A blocks reply `title` shows under it. On a `screen`, a reply `heading` replaces it |
 | `route` | Yes | The `id` of a route in `routes` |
 
-CALM Hub does not start if an entry names a route that is not declared, or if a `screen`,
-`designer-tab`, `landing-card` or `detail-panel` names a route that is not `GET`.
+CALM Hub does not start if an entry names a route that is not declared, if a `screen` or
+`landing-card` names a route that is not `GET`, or if a `designer-tab` or `detail-panel` names a route
+that is not `GET` and has no [`hubData`](extension-access.md#let-calm-hub-send-the-data).
 
 The UI calls the route through `/api/calm/extensions/<id>/api/<path>`, with the caller's
 credentials. The route `scope` decides who can call it (see
@@ -138,6 +139,8 @@ A view of the resource in the [inspector](#the-inspector).
 ```
 
 - The route returns blocks. It gets the selected node or relationship, if there is one.
+- The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data):
+  CALM Hub then reads the resource version with the scope of the user and sends it as the body.
 - The UI hides a designer tab whose route path needs a placeholder other than `namespace`,
   `resourceType`, `resourceId`, `version` and `selectedElement`, such as `{resource}`. CALM Hub logs a
   warning for such a tab at start up.
@@ -171,6 +174,8 @@ shows its title and a hint to select a node.
 ```
 
 - The route returns blocks. `selectedElement` is the `unique-id` of the node.
+- The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data),
+  as for a [designer tab](#designer-tab). `selectedElement` stays in the query.
 - Hub calls the route again when you select another node.
 
 ## action
@@ -533,7 +538,8 @@ version, keeps the return points and adds none, as a change of version does.
 
 ## chat
 
-A `chat` entry adds a chat page to the Hub UI, at `/chat`. The operator chooses one chat for the
+A `chat` entry adds a chat page to the Hub UI, at `/chat`, and a chat view to the inspector beside an
+architecture or a pattern. The operator chooses one chat for the
 CALM Hub with `calm.extensions.chat-provider`: `<extension-id>`, or `<extension-id>/<entry-id>`
 when the extension has more than one `chat` entry. With no setting, the UI shows no chat. CALM Hub
 does not start if the setting does not name a `chat` entry of an enabled extension.
@@ -559,6 +565,30 @@ Search sends only the query, never a previous conversation or an architecture. T
 recipient before submission and warns that provider charges and retention policies apply. The menu,
 extension card and Details pane also link to `/chat`, where the user can choose to share an offered
 architecture. The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
+
+### Chat beside a resource
+
+The inspector lists the chat after **Details**, with the entry `title`. The chat view shares the
+version on show and the selected node. It names them and the provider before the first message, and
+the user can turn **Share** off. Each version has its own conversation, in memory only, as on the
+chat page. When the user selects another node, the next message names it as `selectedElement`, in
+the same conversation. A citation to the version on show keeps the open lens (see
+[links that keep the lens](extension-navigation.md#links-that-keep-the-lens)).
+
+### Opening and suggestions
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the architecture", "route": "chat",
+  "opening": "I can explain this architecture and check it against your standards.",
+  "suggestions": ["What does this architecture do?", "Which nodes have no owner?"] }]
+```
+
+| Field | Rule | UI |
+|---|---|---|
+| `opening` | Optional. 1 to 500 characters | Shows as the first assistant message. CALM Hub does not send it to the route as history |
+| `suggestions` | Optional. At most 4, each of 1 to 200 characters | Show as buttons under the opening until the first message. A click sends the text as the user's message |
+
+Only a `chat` entry can have these fields. A CALM Hub that does not know them refuses the manifest.
 
 The route must be a `readOnly` `POST` with no path parameters and no `hubData`. No other entry
 and no command can name it. The UI sends each message to
@@ -613,6 +643,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 |---|---|---|
 | `delta` | `{"text": "..."}` | Adds the text to the reply |
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
+| `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
 | `done` | `{}` | Ends the reply |
 | `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry** |
 
@@ -621,6 +652,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 - CALM Hub drops a `citation` that is not valid, or that names a namespace that the user cannot
   read: the `hub` namespace, or the namespace of the `screen` context. It uses the same check as
   for a [link that Hub passes on](extension-navigation.md#links-that-hub-passes-on).
+- CALM Hub drops a `suggestions` event that breaks its limits.
 - CALM Hub ends the stream with an `error` event when the backend is silent for
   `stream-idle-timeout-seconds`, when the stream is open for `max-stream-seconds`, or when the
   reply is larger than `max-response-bytes`. It sends a comment line every 5 seconds while the

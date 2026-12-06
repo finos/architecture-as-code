@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useId, useMemo } from 'react';
-import { ExtensionContext, ExtensionContribution, ExtensionSummary } from '../model/extensions.js';
+import { ExtensionContext, ExtensionContribution, ExtensionRoute, ExtensionSummary } from '../model/extensions.js';
 import type { FormPoint } from './forms/FormBlock.js';
 import { ExtensionActionButton } from './ExtensionActionButton.js';
 import { Heading, HeadingLevel } from './Heading.js';
@@ -43,6 +43,9 @@ export type ExtensionSlotProps =
 const contextView = ({ namespace, resource, resourceType, resourceId, version, selectedElement }: ExtensionContext) =>
     JSON.stringify([namespace, resource, resourceType, resourceId, version, selectedElement]);
 
+/** A route that a slot may load: a `GET`, or a route that takes its body from Hub (`hubData`), as a lens does. */
+const isBlockRoute = (route: ExtensionRoute) => route.method === 'GET' || (Array.isArray(route.hubData) && route.hubData.length > 0);
+
 function SlotContent({ extension, contribution, context = {}, query, action, headingLevel = 2, placement, point, onHeading }: ExtensionSlotProps) {
     const service = useExtensionService();
     const revision = useExtensionRevision(extension.id);
@@ -57,7 +60,7 @@ function SlotContent({ extension, contribution, context = {}, query, action, hea
     // Filters belong to the data of one context, so another context starts without them.
     const tableState = useTableStateStore(view);
     const load = useMemo(() => {
-        if (action || !active || !route || route.method !== 'GET') return undefined;
+        if (action || !active || !route || !isBlockRoute(route)) return undefined;
         const params = JSON.parse(queryKey) as Record<string, string>;
         return (signal: AbortSignal) =>
             service
@@ -113,8 +116,8 @@ function SlotContent({ extension, contribution, context = {}, query, action, hea
     // A slot keeps its heading in every state, so the outline does not change (on a screen page, it is the h1).
     const state = !route ? (
         <p role="alert">Extension route unavailable.</p>
-    ) : route.method !== 'GET' ? (
-        <p role="alert">Block routes must use GET.</p>
+    ) : !isBlockRoute(route) ? (
+        <p role="alert">Block routes must use GET, or take their data from CALM Hub.</p>
     ) : !result && (failed || retrying) ? (
         // The slot stays mounted while it is hidden, so only Try again loads a failed request again.
         <RetryAlert message="Extension request failed." retrying={retrying} onRetry={retry} />

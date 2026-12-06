@@ -5,7 +5,7 @@ import { useDecoratorViews } from '../../visualizer/overlay/decoratorViews.js';
 import { useOverlayVisibility } from '../../visualizer/overlay/useOverlayVisibility.js';
 import { OverlayLegend } from '../../visualizer/components/reactflow/overlay/OverlayLegend.js';
 import { lensOverlays } from './overlays.js';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { ExtensionContext, ExtensionSummary } from '../../model/extensions.js';
 import type { DiagramLensContribution, LensNode, LensReply } from '../../model/lens.js';
 import { ExtensionCallError } from '../../service/extension-service.js';
@@ -63,6 +63,7 @@ export function DiagramLensView({
     const service = useExtensionService();
     const theme = useResolvedTheme();
     const navigate = useNavigate();
+    const shown = useLocation();
     const here = useContext(ReturnPointContext);
     const [fetched, setFetched] = useState<Fetched>({ status: 'loading' });
     const [laidOut, setLaidOut] = useState<LaidOut>();
@@ -151,7 +152,7 @@ export function DiagramLensView({
             return;
         }
         if (select) onSelectElement(select);
-        const to = link?.hub?.version ? destinationLocation({ hub: { ...link.hub, version: link.hub.version } }) : undefined;
+        const to = link?.hub?.version ? destinationLocation({ hub: { ...link.hub, version: link.hub.version } }, shown) : undefined;
         if (to) navigate(to, { state: linkState(here, to) });
         else if (link?.href) {
             const href = safeHref(link.href);

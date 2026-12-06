@@ -155,7 +155,11 @@ export default function Hub({ storage }: HubProps) {
         setShowsDroppedFile(dropped);
     }, []);
     // Reported by DiagramSection, which fetches them, for the details drawer.
-    const [decorators, setDecorators] = useState<Decorator[]>([]);
+    const [reportedDecorators, setReportedDecorators] = useState<{ decorators: Decorator[]; architectureTarget?: string }>({ decorators: [] });
+    const handleDecoratorsChange = useCallback(
+        (decorators: Decorator[], architectureTarget?: string) => setReportedDecorators({ decorators, architectureTarget }),
+        []
+    );
     // A detail-route load rejected (missing resource, dangling reference). Cleared
     // on every navigation; renders ResourceNotFound instead of an empty pane.
     const [resourceLoadFailed, setResourceLoadFailed] = useState(false);
@@ -477,11 +481,12 @@ export default function Hub({ storage }: HubProps) {
     const placeInspector = useCallback((place: HTMLDivElement | null) => {
         if (place && inspectorNode.parentNode !== place) place.appendChild(inspectorNode);
     }, [inspectorNode]);
-    const [detailsOpen, setDetailsOpen] = useState(false);
+    // Details or the chat, which are in memory only. Null when neither is open.
+    const [memoryTab, setMemoryTab] = useState<Exclude<InspectorTab, 'extensions'> | null>(null);
     const [focusInspector, setFocusInspector] = useState(false);
     const clearFocusInspector = useCallback(() => setFocusInspector(false), []);
-    const inspectorOpen = !!isDiagramView && (linkedExtension !== null || detailsOpen);
-    const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : 'details';
+    const inspectorOpen = !!isDiagramView && (linkedExtension !== null || memoryTab !== null);
+    const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : (memoryTab ?? 'details');
     // The tab and the extension shown last, by a link or by the user, so the inspector opens again on them.
     const [lastInspector, setLastInspector] = useState<{ tab: InspectorTab; extension: string }>({ tab: 'details', extension: '' });
     if (inspectorOpen && (lastInspector.tab !== inspectorTab || (linkedExtension !== null && linkedExtension !== lastInspector.extension))) {
@@ -495,7 +500,8 @@ export default function Hub({ storage }: HubProps) {
     if (openedFor.id !== selectedId || openedFor.selections !== selections || openedFor.linkKey !== linkKey) {
         const opens = openedFor.id !== selectedId || openedFor.selections !== selections || selectedId === linkedNodeId;
         setOpenedFor({ id: selectedId, selections, linkKey });
-        if (opens && selectedId !== undefined && !isMobile) setDetailsOpen(true);
+        // An open chat stays open: the selection goes with its next message.
+        if (opens && selectedId !== undefined && !isMobile) setMemoryTab(memoryTab ?? 'details');
     }
 
     const foreignNavigations = inspectorTrack.foreign;
@@ -545,7 +551,7 @@ export default function Hub({ storage }: HubProps) {
     const selectedView = viewSelection && !selectedItem && viewSelection.data === data ? viewSelection.view : undefined;
     const selectInspectorTab = useCallback(
         (tab: InspectorTab, extension = '') => {
-            setDetailsOpen(tab === 'details');
+            setMemoryTab(tab === 'extensions' ? null : tab);
             setInspectorExtension(tab === 'extensions' ? extension : null);
         },
         [setInspectorExtension]
@@ -574,17 +580,17 @@ export default function Hub({ storage }: HubProps) {
     };
     const closeInspector = () => {
         returnFocus.current = true;
-        setDetailsOpen(false);
+        setMemoryTab(null);
         setInspectorExtension(null);
     };
     const toggleInspector = () => (inspectorOpen ? closeInspector() : openInspector());
 
     const decoratorsState = useMemo(
         (): DecoratorsState => ({
-            decorators,
+            ...reportedDecorators,
             drawnAs: containersOfContainment((data?.data as { relationships?: unknown } | undefined)?.relationships),
         }),
-        [data, decorators]
+        [data, reportedDecorators]
     );
 
     // Mobile node bottom-sheet prev/next steppers (Frame G). The ordered node list
@@ -775,7 +781,7 @@ export default function Hub({ storage }: HubProps) {
             inspector={{ open: inspectorOpen, controls: INSPECTOR_ID, onToggle: toggleInspector }}
             breadcrumbs={breadcrumbs}
             onDisplayNameChange={handleDisplayNameChange}
-            onDecoratorsChange={setDecorators}
+            onDecoratorsChange={handleDecoratorsChange}
             onSelectDecoratorView={handleViewSelect}
             onDroppedFileChange={handleDroppedFileChange}
         />

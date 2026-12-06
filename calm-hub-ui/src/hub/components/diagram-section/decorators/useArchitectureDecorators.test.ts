@@ -7,7 +7,8 @@ import AxiosMockAdapter from 'axios-mock-adapter';
 import { CalmService } from '../../../../service/calm-service.js';
 import { useArchitectureDecorators } from './useArchitectureDecorators.js';
 
-const TARGET = '/api/calm/namespaces/my-namespace/architectures/42/versions/1-0-0';
+const ARCHITECTURE_TARGET = '/api/calm/namespaces/my-namespace/architectures/42';
+const TARGET = `${ARCHITECTURE_TARGET}/versions/1-0-0`;
 const architecture: Data = { name: 'my-namespace', calmType: 'Architectures', id: 'my-arch', version: '1.0.0', data: {} };
 const decorator = (uniqueId: string) => ({ uniqueId, type: 'deployment', target: [], appliesTo: ['n1'], data: {} }) as unknown as Decorator;
 
@@ -19,7 +20,7 @@ function setVisibility(state: DocumentVisibilityState) {
 describe('useArchitectureDecorators', () => {
     const resolve = vi.fn();
     const fetch = vi.fn();
-    const service = { resolveArchitectureVersionTarget: resolve, fetchDecoratorsForTarget: fetch } as unknown as CalmService;
+    const service = { resolveArchitectureTargets: resolve, fetchDecoratorsForTarget: fetch } as unknown as CalmService;
     let errorSpy: ReturnType<typeof vi.spyOn>;
 
     /** Lets pending fetch promises settle and React commit, under fake timers. */
@@ -32,7 +33,7 @@ describe('useArchitectureDecorators', () => {
         vi.useFakeTimers();
         resolve.mockReset();
         resolve.mockImplementation((_ns: string, _id: string, version: string) =>
-            Promise.resolve(TARGET.replace('1-0-0', version.replace(/\./g, '-'))));
+            Promise.resolve({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: TARGET.replace('1-0-0', version.replace(/\./g, '-')) }));
         fetch.mockReset();
         fetch.mockResolvedValue([]);
         setVisibility('visible');
@@ -53,13 +54,13 @@ describe('useArchitectureDecorators', () => {
 
         expect(resolve).toHaveBeenCalledWith('my-namespace', 'my-arch', '1.0.0');
         expect(fetch).toHaveBeenCalledWith('my-namespace', TARGET);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
 
         fetch.mockResolvedValue([decorator('d1'), decorator('d2')]);
         await advance(5000);
 
         expect(fetch).toHaveBeenCalledTimes(2);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1'), decorator('d2')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1'), decorator('d2')], architectureTarget: ARCHITECTURE_TARGET });
     });
 
     it('stops refreshing once unmounted', async () => {
@@ -109,12 +110,12 @@ describe('useArchitectureDecorators', () => {
         const { result } = renderFor(architecture);
         await flush();
         await advance(5000);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('new')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('new')], architectureTarget: ARCHITECTURE_TARGET });
 
         await act(async () => { resolveFirst([decorator('old')]); });
         await flush();
 
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('new')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('new')], architectureTarget: ARCHITECTURE_TARGET });
     });
 
     it('resolves a slug to its version target once, not on every refresh', async () => {
@@ -132,7 +133,7 @@ describe('useArchitectureDecorators', () => {
         expect(result.current).toEqual({ status: 'error', reason: 'unavailable' });
 
         await advance(5000);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
     });
 
     it('fails when the slug cannot be resolved, and tries to resolve it again', async () => {
@@ -144,7 +145,7 @@ describe('useArchitectureDecorators', () => {
 
         await advance(5000);
         expect(resolve).toHaveBeenCalledTimes(2);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [], architectureTarget: ARCHITECTURE_TARGET });
     });
 
     it('shows the error state, not an empty list, when the slug lookup fails before anything loaded', async () => {
@@ -163,7 +164,7 @@ describe('useArchitectureDecorators', () => {
 
         await advance(5000);
         expect(resolve).toHaveBeenCalledTimes(2);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
 
         await advance(5000);
         expect(resolve).toHaveBeenCalledTimes(2);
@@ -201,7 +202,7 @@ describe('useArchitectureDecorators', () => {
         await flush();
         await advance(5000);
         expect(fetch).toHaveBeenCalledTimes(2);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
     });
 
     it('makes no call while the tab is hidden, and loads once when it becomes visible', async () => {
@@ -228,7 +229,7 @@ describe('useArchitectureDecorators', () => {
         rerender({ d: architecture, a: true, on: true });
         await flush();
         expect(fetch).toHaveBeenCalledTimes(1);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
 
         await advance(5000);
         expect(fetch).toHaveBeenCalledTimes(2);
@@ -241,7 +242,7 @@ describe('useArchitectureDecorators', () => {
         rerender({ d: architecture, a: true, on: false });
         await advance(15000);
         expect(fetch).toHaveBeenCalledTimes(1);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
 
         rerender({ d: architecture, a: true, on: true });
         await flush();
@@ -315,7 +316,7 @@ describe('useArchitectureDecorators', () => {
         fetch.mockResolvedValue([decorator('d1')]);
         await advance(5000);
         expect(fetch).toHaveBeenCalledTimes(4);
-        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')] });
+        expect(result.current).toEqual({ status: 'loaded', decorators: [decorator('d1')], architectureTarget: ARCHITECTURE_TARGET });
 
         await advance(5000);
         expect(fetch).toHaveBeenCalledTimes(5);

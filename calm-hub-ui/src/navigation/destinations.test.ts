@@ -23,6 +23,19 @@ describe('destinationLocation', () => {
         );
     });
 
+    it('keeps the open lens and its parameters for the resource version on show, and opens the CALM lens elsewhere', () => {
+        const shown = { pathname: '/northstar.payments/architectures/payments/2.4.0', search: '?lens=c4&level=container&node=old&extension=x&exact=1' };
+        const at = (destination: Destination, current = shown) => {
+            const to = destinationLocation(destination, current);
+            return to && `${to.pathname}${to.search}`;
+        };
+        expect(at({ hub: { ...resource, element: 'api' } })).toBe(
+            '/northstar.payments/architectures/payments/2.4.0?lens=c4&level=container&node=api&exact=1'
+        );
+        expect(at({ hub: { ...resource, version: '2.3.0' } })).toBe('/northstar.payments/architectures/payments/2.3.0?exact=1');
+        expect(at({ hub: resource }, { ...shown, search: '?node=old' })).toBe('/northstar.payments/architectures/payments/2.4.0?exact=1');
+    });
+
     it('encodes each part, so a value cannot add a path segment', () => {
         expect(where({ hub: { ...resource, namespace: 'a/b', id: '..x' } })).toBe('/a%2Fb/architectures/..x/2.4.0?exact=1');
     });

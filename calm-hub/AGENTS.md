@@ -172,6 +172,9 @@ CALM Hub supports pluggable storage backends via CDI Producers:
 - The MCP list and list-versions tools and `searchHub` take an optional `includeArchived` and filter as the resources do
   (`ArchivedItems`, `ResourceMetadataStore`). A tool that lists for another purpose, such as one that looks a document
   up by name, still sees archived items
+- A decorator target of `.../architectures/{id}` with no version applies to every version. A version target
+  (`.../architectures/{id}/versions/{v}`) also finds those decorators; an architecture target finds only them.
+  Both decorator stores match through `DecoratorTargets.matching`, so change the rule there, not in each store
 - `resteasy.patchfilter.disabled=true` is required: for a `PATCH` of `application/merge-patch+json`, RESTEasy
   otherwise calls the `GET` of the same path and gives the patched result to the method, not the patch
 - REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and
@@ -560,8 +563,10 @@ from; it fails if there is none.
   connection fails, also after `close()`. JAX-RS does not call the writer for `HEAD`, so `ExtensionProxyResource`
   closes the stream itself. `ExtensionChat` checks the chat body, reads the
   shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
-  names a namespace the caller cannot read. It parses the citation strictly (no duplicate key, nothing after it),
-  because Hub sends the data on as it came
+  names a namespace the caller cannot read, and a `suggestions` event over the limits of a chat entry's `suggestions`
+  (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
+  as it came. Only a `chat` entry (`RouteContribution`) can have `opening` and `suggestions`: the schema's `chatEntry`
+  allows them, `routeContribution` does not
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
   a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never
@@ -583,6 +588,8 @@ from; it fails if there is none.
 - `ExtensionHubData` builds the body of a `hubData` route, with the scope of the caller: the document, detailed
   architectures in the same namespace only, and conventions only where `permissions.canRead` allows. The proxy
   replaces the caller's body with it before it signs, so `bdh` covers it. Keep both limits (`MAX_*`).
+  `ExtensionManifestLoader` lets a designer tab or a detail panel name a `hubData` route (`RESOURCE_VIEW_POINTS`); a
+  screen and a landing card still need `GET` (`GET_ONLY_POINTS`)
 - `ExtensionDestinations` checks a link that Hub passes on to the UI (a search result, a chat citation) against
   `blocks.schema.json` `$defs/destination` or `$defs/link`, then the limits that the schema cannot express: 8 screen
   params and 12 table keys counted apart, 2048 form-encoded characters to the screen route, no control character

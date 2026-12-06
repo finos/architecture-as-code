@@ -60,7 +60,9 @@ public class ExtensionManifestLoader {
             "Property \".*\" does not match schema|A subschema had errors|Items did not match schema"
                     + "|Property name \".*\" does not match schema");
     private static final Pattern ADDITIONAL_PROPERTY = Pattern.compile("Property \".*\" does not match additional properties schema");
-    private static final Set<String> GET_ONLY_POINTS = Set.of("screen", "designer-tab", "landing-card", "detail-panel");
+    private static final Set<String> GET_ONLY_POINTS = Set.of("screen", "landing-card");
+    /** A resource view can also take the resource from Hub, as a lens does, because the UI sends it a resource. */
+    private static final Set<String> RESOURCE_VIEW_POINTS = Set.of("designer-tab", "detail-panel");
     /** The path parameters that the UI can fill for a designer tab (test resource extensions-test/designer-tab-params.json). */
     static final List<String> DESIGNER_TAB_PARAMS = List.of("namespace", "resourceType", "resourceId", "version",
             "selectedElement");
@@ -371,6 +373,10 @@ public class ExtensionManifestLoader {
                 manifest.route(entry.route()).ifPresentOrElse(route -> {
                     if (GET_ONLY_POINTS.contains(point) && !"GET".equals(route.method())) {
                         problems.add(where + " must name a GET route, but route '" + route.id() + "' is " + route.method());
+                    }
+                    if (RESOURCE_VIEW_POINTS.contains(point) && !"GET".equals(route.method()) && !route.sendsHubData()) {
+                        problems.add(where + " must name a GET route, or a route with hubData, but route '" + route.id()
+                                + "' is " + route.method());
                     }
                     // Hub sends the query as the body, and the search page has no context for a path parameter.
                     if ("search-provider".equals(point) && (!"POST".equals(route.method()) || !route.readOnly()

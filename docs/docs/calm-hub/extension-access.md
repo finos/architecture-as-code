@@ -150,8 +150,10 @@ and no network route back to CALM Hub, so it can run anywhere, also as a hosted 
 | `detailed-architectures` | The detailed architectures that the nodes of the document link to, in the same namespace, at most 50. Needs `document` |
 | `c4-mapping` | The namespace default of that convention type, with each CALM Hub convention that it `extends`, at most 8. CALM Hub leaves out a convention that the user cannot read |
 
-The route must be a `readOnly` `POST` with the `read` scope and `{namespace}/{resourceType}/{resourceId}`
-in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
+A [`diagram-lens`](extension-points.md#diagram-lens), a [`designer-tab`](extension-points.md#designer-tab)
+and a [`detail-panel`](extension-points.md#detail-panel) can use such a route. The UI sends the context
+in the query, as for a `GET`. The route must be a `readOnly` `POST` with the `read` scope and
+`{namespace}/{resourceType}/{resourceId}` in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
 
 ```json
 { "hubApi": 0, "document": { … },

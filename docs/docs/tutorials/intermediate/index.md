@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # 🟡 Intermediate Tutorials
 
-**Prerequisite: Complete the [Beginner Tutorials](../beginner/) section first**
+**Prerequisite: Complete the [Beginner Tutorials](../beginner/index.md) section first**
 
 Welcome to the intermediate tutorials! These thirteen tutorials build on your e-commerce architecture from the Beginner section, introducing controls, flows, documentation generation, AI-assisted design, and governance with Patterns and Standards.
 
@@ -32,7 +32,7 @@ Welcome to the intermediate tutorials! These thirteen tutorials build on your e-
 
 Before starting, ensure you have:
 
-- Completed all **[Beginner Tutorials](../beginner/)**, particularly the capstone [Complete Architecture](../beginner/07-complete-architecture) tutorial
+- Completed all **[Beginner Tutorials](../beginner/index.md)**, particularly the capstone [Complete Architecture](../beginner/07-complete-architecture) tutorial
 - Your `ecommerce-platform.json` architecture file from the Beginner section
 - The CALM CLI installed and verified with `calm --version`
 - VSCode with the CALM Tools extension installed

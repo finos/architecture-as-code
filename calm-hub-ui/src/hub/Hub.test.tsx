@@ -8,7 +8,8 @@ import { CountsService } from '../service/counts-service.js';
 import { PersonalNamespaceService } from '../service/personal-namespace-service.js';
 import type { Data, Adr } from '../model/calm.js';
 import type { ExtensionSummary } from '../model/extensions.js';
-import { ExtensionsContext } from '../extensions/ExtensionsContext.js';
+import { ChatProviderContext, ExtensionsContext } from '../extensions/ExtensionsContext.js';
+import { ChatPanes, ChatPanesContext } from '../extensions/chat/chatPanes.js';
 import { UiConfigContext } from '../components/ui-config/UiConfigContext.js';
 import type { UiNavigation } from '../model/ui-config.js';
 import { ExtensionService } from '../service/extension-service.js';
@@ -1227,6 +1228,38 @@ describe('Hub', () => {
             expect(inspector()).toBeInTheDocument();
             expect(inspectorSelector()).toHaveAccessibleName('Inspector view: Details');
             expect(details().getByText('Node Two')).toBeInTheDocument();
+        });
+
+        it('keeps the chat open when the user selects a node, and opens on it again after a close', () => {
+            const chat = {
+                id: 'knowledge', name: 'Knowledge', hubApi: 0,
+                routes: [{ id: 'chat', method: 'POST', path: '/chat', scope: 'authenticated', readOnly: true }],
+                contributes: { chat: [{ id: 'atlas', title: 'Ask Atlas', route: 'chat' }] },
+            } as ExtensionSummary;
+            render(
+                <ExtensionsContext.Provider value={[chat]}>
+                    <ChatProviderContext.Provider value={{ extension: 'knowledge', contribution: 'atlas' }}>
+                        <ChatPanesContext.Provider value={new ChatPanes()}>
+                            <MemoryRouter initialEntries={['/']}>
+                                <Hub />
+                            </MemoryRouter>
+                        </ChatPanesContext.Provider>
+                    </ChatProviderContext.Provider>
+                </ExtensionsContext.Provider>
+            );
+            loadArchitectureWithNodes();
+            fireEvent.click(toggle());
+            chooseInspectorView('Ask Atlas');
+            expect(inspectorSelector()).toHaveAccessibleName('Inspector view: Ask Atlas');
+
+            fireEvent.click(screen.getByTestId('select-n2'));
+            expect(inspectorSelector()).toHaveAccessibleName('Inspector view: Ask Atlas');
+            expect(screen.getByRole('region', { name: 'Ask Atlas' })).toHaveTextContent('and node n2 with Knowledge');
+
+            fireEvent.click(screen.getByRole('button', { name: 'Close inspector' }));
+            expect(inspector()).not.toBeInTheDocument();
+            fireEvent.click(toggle());
+            expect(inspectorSelector()).toHaveAccessibleName('Inspector view: Ask Atlas');
         });
 
         // The resource stays loaded, so the selection does not change: only the link opens the inspector.

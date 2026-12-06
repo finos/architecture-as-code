@@ -228,13 +228,24 @@ public record ExtensionManifest(
         }
     }
 
-    /** {@code menu} is false for a {@code screen} that only links open: the menu and the home card leave it out. */
+    /**
+     * An entry of a route-based extension point. Only a {@code screen} can have {@code menu}: false keeps a screen that
+     * only links open out of the menu and the home card. Only a {@code chat} entry can have an {@code opening}, the
+     * first assistant message that the chat shows, and {@code suggestions}, replies that the user can send with one
+     * click.
+     */
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "title", "route", "menu"})
-    public record RouteContribution(String id, String title, String route, Boolean menu) {
+    @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions"})
+    public record RouteContribution(String id, String title, String route, Boolean menu, String opening,
+                                    List<String> suggestions) {
+
+        @JsonCreator
+        public RouteContribution {
+            suggestions = suggestions == null ? null : List.copyOf(suggestions);
+        }
 
         public RouteContribution(String id, String title, String route) {
-            this(id, title, route, null);
+            this(id, title, route, null, null, null);
         }
     }
 

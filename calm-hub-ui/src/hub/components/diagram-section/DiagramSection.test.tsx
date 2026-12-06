@@ -21,10 +21,11 @@ const releaseTracker: ExtensionSummary = {
     contributes: { 'designer-tab': [{ id: 'releases', title: 'Releases', route: 'tab' }] },
 };
 
-const DECORATOR_TARGET = '/api/calm/namespaces/arch-namespace/architectures/42/versions/1-0-0';
+const ARCHITECTURE_TARGET = '/api/calm/namespaces/arch-namespace/architectures/42';
+const DECORATOR_TARGET = `${ARCHITECTURE_TARGET}/versions/1-0-0`;
 
 const calmServiceMock = {
-    resolveArchitectureVersionTarget: vi.fn().mockResolvedValue(DECORATOR_TARGET),
+    resolveArchitectureTargets: vi.fn().mockResolvedValue({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: DECORATOR_TARGET }),
     fetchDecoratorsForTarget: vi.fn().mockResolvedValue([]),
     fetchVersionsByCustomId: vi.fn().mockResolvedValue(['1.0.0', '2.0.0']),
     fetchArchitectureTimeline: vi.fn().mockRejectedValue(new Error('no timeline')),
@@ -145,7 +146,7 @@ vi.mock('./timeline/TimelineBar.js', () => ({
 
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () { return {
-        resolveArchitectureVersionTarget: calmServiceMock.resolveArchitectureVersionTarget,
+        resolveArchitectureTargets: calmServiceMock.resolveArchitectureTargets,
         fetchDecoratorsForTarget: calmServiceMock.fetchDecoratorsForTarget,
         fetchVersionsByCustomId: calmServiceMock.fetchVersionsByCustomId,
         fetchArchitectureTimeline: calmServiceMock.fetchArchitectureTimeline,
@@ -216,7 +217,7 @@ const chooseLens = async (user: ReturnType<typeof userEvent.setup>, name: string
 describe('DiagramSection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        calmServiceMock.resolveArchitectureVersionTarget.mockResolvedValue(DECORATOR_TARGET);
+        calmServiceMock.resolveArchitectureTargets.mockResolvedValue({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: DECORATOR_TARGET });
         calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([]);
         calmServiceMock.fetchVersionsByCustomId.mockResolvedValue(['1.0.0', '2.0.0']);
         calmServiceMock.fetchArchitectureTimeline.mockRejectedValue(new Error('no timeline'));
@@ -506,7 +507,7 @@ describe('DiagramSection', () => {
             const onDecoratorsChange = vi.fn();
             const { unmount } = renderArchitecture('/', { onDecoratorsChange });
 
-            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability]));
+            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability], ARCHITECTURE_TARGET));
 
             unmount();
             expect(onDecoratorsChange).toHaveBeenLastCalledWith([]);
@@ -516,11 +517,11 @@ describe('DiagramSection', () => {
             const user = userEvent.setup();
             const onDecoratorsChange = vi.fn();
             renderArchitecture('/', { onDecoratorsChange });
-            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability]));
+            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability], ARCHITECTURE_TARGET));
 
             await user.click(screen.getByText('simulate-file-drop'));
 
-            expect(onDecoratorsChange).toHaveBeenLastCalledWith([]);
+            expect(onDecoratorsChange).toHaveBeenLastCalledWith([], undefined);
         });
 
         it('gives the diagram and the details drawer one polled list, with one request per refresh', async () => {
@@ -530,7 +531,7 @@ describe('DiagramSection', () => {
                 renderArchitecture('/', { onDecoratorsChange });
                 await waitFor(() => expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 obs-1'));
                 // The report is a passive effect, which can run after the commit that waitFor saw.
-                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability]));
+                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability], ARCHITECTURE_TARGET));
                 expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(1);
 
                 const newer = { ...deployment, uniqueId: 'dep-2' };
@@ -539,7 +540,7 @@ describe('DiagramSection', () => {
 
                 expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(2);
                 expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 dep-2');
-                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, newer]));
+                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, newer], ARCHITECTURE_TARGET));
             } finally {
                 vi.useRealTimers();
             }
@@ -638,7 +639,7 @@ describe('DiagramSection', () => {
                 </MemoryRouter>
             );
 
-            await waitFor(() => expect(onDecoratorsChange).toHaveBeenCalledWith([]));
+            await waitFor(() => expect(onDecoratorsChange).toHaveBeenCalledWith([], undefined));
             expect(calmServiceMock.fetchDecoratorsForTarget).not.toHaveBeenCalled();
         });
     });
@@ -822,7 +823,7 @@ describe('DiagramSection', () => {
             await screen.findByTestId('drawer');
 
             await waitFor(() => expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledWith('arch-namespace', DECORATOR_TARGET));
-            expect(calmServiceMock.resolveArchitectureVersionTarget).toHaveBeenCalledWith('arch-namespace', 'test-arch', '1.0.0');
+            expect(calmServiceMock.resolveArchitectureTargets).toHaveBeenCalledWith('arch-namespace', 'test-arch', '1.0.0');
         });
 
     });
