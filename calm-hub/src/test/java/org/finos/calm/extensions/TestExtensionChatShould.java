@@ -136,7 +136,7 @@ class TestExtensionChatShould {
                     + ",\"params\":{\"status\":\"open\"}}}"
     })
     void pass_on_a_citation_that_the_caller_can_open(String data) {
-        assertThat(chat.citations(alice).test(new ExtensionEventStream.Event("citation", data)), is(true));
+        assertThat(chat.events(alice).test(new ExtensionEventStream.Event("citation", data)), is(true));
     }
 
     @ParameterizedTest
@@ -161,21 +161,58 @@ class TestExtensionChatShould {
             "not json"
     })
     void leave_out_a_citation_that_the_caller_cannot_open_or_that_is_not_valid(String data) {
-        assertThat(chat.citations(alice).test(new ExtensionEventStream.Event("citation", data)), is(false));
+        assertThat(chat.events(alice).test(new ExtensionEventStream.Event("citation", data)), is(false));
     }
 
     @Test
     void leave_out_a_citation_with_a_label_longer_than_the_chat_shows() {
         String citation = "{\"label\":\"%s\",\"href\":\"https://a.example.com\"}";
-        Predicate<ExtensionEventStream.Event> filter = chat.citations(alice);
+        Predicate<ExtensionEventStream.Event> filter = chat.events(alice);
 
         assertThat(filter.test(new ExtensionEventStream.Event("citation", citation.formatted("x".repeat(ExtensionChat.MAX_LABEL_CHARS)))), is(true));
         assertThat(filter.test(new ExtensionEventStream.Event("citation", citation.formatted("x".repeat(ExtensionChat.MAX_LABEL_CHARS + 1)))), is(false));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"suggestions\":[\"What does this architecture do?\"]}",
+            "{\"suggestions\":[\"a\",\"b\",\"c\",\"d\"]}"
+    })
+    void pass_on_suggestions_within_the_limits(String data) {
+        assertThat(chat.events(alice).test(new ExtensionEventStream.Event("suggestions", data)), is(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"suggestions\":[]}",
+            "{\"suggestions\":[\"a\",\"b\",\"c\",\"d\",\"e\"]}",
+            "{\"suggestions\":[\" \"]}",
+            "{\"suggestions\":[1]}",
+            "{\"suggestions\":[\"a\\u0007\"]}",
+            "{\"suggestions\":\"a\"}",
+            "{\"suggestions\":[\"a\"],\"suggestions\":[\"b\"]}",
+            "{\"suggestions\":[\"a\"]} {}",
+            "{}",
+            "not json"
+    })
+    void leave_out_suggestions_that_are_not_valid(String data) {
+        assertThat(chat.events(alice).test(new ExtensionEventStream.Event("suggestions", data)), is(false));
+    }
+
+    @Test
+    void count_the_characters_of_a_suggestion_in_code_points() {
+        String suggestions = "{\"suggestions\":[\"%s\"]}";
+        Predicate<ExtensionEventStream.Event> filter = chat.events(alice);
+
+        assertThat(filter.test(new ExtensionEventStream.Event("suggestions",
+                suggestions.formatted("\uD834\uDD1E".repeat(ExtensionChat.MAX_SUGGESTION_CHARS)))), is(true));
+        assertThat(filter.test(new ExtensionEventStream.Event("suggestions",
+                suggestions.formatted("x".repeat(ExtensionChat.MAX_SUGGESTION_CHARS + 1)))), is(false));
+    }
+
     @Test
     void pass_on_every_other_event() {
-        Predicate<ExtensionEventStream.Event> filter = chat.citations(alice);
+        Predicate<ExtensionEventStream.Event> filter = chat.events(alice);
 
         assertThat(filter.test(new ExtensionEventStream.Event("delta", "not checked")), is(true));
         assertThat(filter.test(new ExtensionEventStream.Event("done", "{}")), is(true));

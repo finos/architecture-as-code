@@ -1,6 +1,6 @@
 import type { Path } from 'react-router-dom';
 import { resourcePath, screenRoutePath } from '../hub/routes.js';
-import { EXACT_VERSION_PARAM, EXTENSION_PARAM } from '../hub/components/diagram-section/tabs/diagramTabRegistry.js';
+import { EXACT_VERSION_PARAM, EXTENSION_PARAM, LENS_PARAM } from '../hub/components/diagram-section/tabs/diagramTabRegistry.js';
 import type { Destination, ExtensionContext, HubTarget, ResourceTarget, ScreenTarget } from '../model/extensions.js';
 import { isQueryValue } from '../service/extension-service.js';
 
@@ -162,20 +162,30 @@ const location = (pathname: string, query: URLSearchParams): Path => {
     return { pathname, search: search ? `?${search}` : '', hash: '' };
 };
 
+// The query names of a resource page that a Hub link sets, or that are not part of the lens.
+const NOT_LENS_PARAMS: readonly string[] = ['node', EXTENSION_PARAM, EXACT_VERSION_PARAM, 'tab'];
+
 /**
  * The Hub location of a destination: the only place that maps a typed target to a route. Undefined for an external
- * `href`, and for a destination that is not valid, so a link to it shows as text.
+ * `href`, and for a destination that is not valid, so a link to it shows as text. `current` is the page that shows the
+ * link: a Hub link to the resource version on it keeps its open lens and the lens parameters.
  */
-export function destinationLocation(destination: Destination): Path | undefined {
+export function destinationLocation(destination: Destination, current?: Pick<Path, 'pathname' | 'search'>): Path | undefined {
     if (!isDestination(destination) || destination.href !== undefined) return undefined;
     if (destination.hub) {
         const { element, extension } = destination.hub;
+        const pathname = resourcePath(destination.hub);
         const query = new URLSearchParams();
+        const shown = new URLSearchParams(current?.pathname === pathname ? current.search : '');
+        // A lens change drops the parameters of the lens before, so the other parameters on the page belong to the open lens.
+        if (shown.has(LENS_PARAM)) {
+            for (const [name, value] of shown) if (!NOT_LENS_PARAMS.includes(name)) query.append(name, value);
+        }
         if (element !== undefined) query.set('node', element);
         if (extension !== undefined) query.set(EXTENSION_PARAM, extension);
         // A Hub link names its version, so a timeline must not move it, also when the link is copied.
         query.set(EXACT_VERSION_PARAM, '1');
-        return location(resourcePath(destination.hub), query);
+        return location(pathname, query);
     }
     const { extension, screen, context, params } = destination.screen;
     const query = new URLSearchParams(context ? contextQuery(context) : {});

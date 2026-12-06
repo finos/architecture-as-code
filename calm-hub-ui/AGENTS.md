@@ -265,7 +265,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
 - Architecture: the inspector beside the diagram (`hub/components/inspector/DiagramInspector`, in Hub's `Sidebar` on a
   wide screen and `MobileInspector` on a narrow one). `InspectorHandle` on the right edge of the diagram canvas opens
   it on both widths; do not add a toolbar toggle. Keep the handle in a separate layout column, outside the view's positioned container, so it cannot cover lens notes or tab controls. The handle stays in the page, hidden, while the inspector is open, so
-  focus can go back to it. `InspectorMenu` lists Details first, then individual views grouped by extension name. `resourceExtensions()` decides which extensions show; `inspectorViews()` keeps resource views before node views, in manifest order within each kind. An action-only extension has an Actions entry. `MobileInspector` is a
+  focus can go back to it. `InspectorMenu` lists Details first, then the chosen chat (`ChatPane`), then individual views grouped by extension name. Details and the chat are in memory only (`memoryTab` in `Hub`); a selection keeps an open chat. `resourceExtensions()` decides which extensions show; `inspectorViews()` keeps resource views before node views, in manifest order within each kind. An action-only extension has an Actions entry. `MobileInspector` is a
   `<dialog>` that opens with `showModal()`, so focus stays in it and the page behind it is inert. It stays in the page
   when it closes, so slot state stays. Its `cancel` handler ignores the cancel of a dialog in a slot, which closes only
   that dialog. Hub owns the inspector, so the
@@ -332,7 +332,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   source tables read `useExtensionRevision()` and load again through `useRefreshingRequest`, which keeps the earlier
   value, shows a value only for the view (context, filters) it was loaded for, and drops a late reply. Do not add a
   second refresh store.
-- Chat: one chat page at `/chat` (`extensions/chat/`), for the chat entry that the operator chose
+- Chat: one chat page at `/chat` (`extensions/chat/`), and the same chat as a view of the inspector (`ChatPane`), for the chat entry that the operator chose
   (`calm.extensions.chat-provider`, `useChatProvider()` from the registry `chat`). With no choice there is no chat
   and no link. `SearchChatEntry` names the recipient, charges and retention before submission, without waiting for catalogue results; it is not a chat action. `useSearchNavigation.submitSearch()` calls `startSearch()` before navigating, including for a repeated query. Do not clear the session and let the old search page's effect restart it while Router's transition waits. `SearchAnswer` starts an initial query once, after effect replay; catalogue and provider searches never wait for it. Automatic startup cannot replace an existing conversation or draft, or send after a provider change. Back and Forward reuse a matching session or show Ask for an explicit fresh start. `ChatAnswerText` hides long answer content from keyboard and accessibility navigation until expanded, without a request; keep its toggle and composer mounted while streaming. `ChatEntryLink` is the shared link, labelled with the entry `title` and no fixed prefix. It offers
   the resource of the page in router state, never in the URL, and the user must tick Share for each new resource.
@@ -340,6 +340,12 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   follows a citation and comes back, and goes on a reload. The page is a `{ kind: 'chat' }` return point, so a
   citation page shows **Back to** the chat; `parseCitation` accepts a citation only when `isDestination()` does. Do
   not store history. `sendChatMessage` uses `fetch`, not axios, because it reads the event stream as it arrives.
+  `streamReply()` (`chatReply.ts`) reads the events of a reply for both the page and the pane; add a new event there.
+  The pane keeps one conversation per chat entry and resource version in `ChatPanes`, a store that `ChatSessionProvider`
+  owns, so it stays while Hub unmounts. It shares the version and the selected node until the user turns Share off; the
+  node is not in the key, so a new selection changes only the next message. The entry `opening` and `suggestions`
+  (`chatOpening()`) and the `suggestions` event (`parseSuggestions()`) never go to the provider as history; a
+  suggestion shows only until the next message.
   Stop marks the attempt stopped at once, also while sign-in is pending, then aborts the fetch; the partial reply
   stays. Each callback changes only a streaming turn of its own attempt (`update()`). Retry sends the same
   `messageId` again and replaces the failed reply, so the question shows once. The live status says only the state of
@@ -438,7 +444,8 @@ target is known only on a click, such as a lens node, reads `const here = useCon
 and calls `linkState(here, to)` in the click handler. A typed
 Hub link (`destinationLocation()`) and a return to a resource (`returnPointLocation()`) add `exact=1`
 (`EXACT_VERSION_PARAM`) to the URL, so DiagramSection's timeline redirect (`isExactVersion(location)`) leaves the
-version, also for a copied link. A plain latest-version URL keeps the redirect; a timeline pick still uses
+version, also for a copied link. Pass `destinationLocation()` the location that shows the link: a Hub link to the
+resource version on show keeps `lens` and the other query parameters of the open lens. A plain latest-version URL keeps the redirect; a timeline pick still uses
 `EXACT_VERSION_STATE` in history state. DiagramSection keeps `exact` through tab and lens changes, and a lens param
 cannot take the name. `boundLabel()` shortens a label to 200 code points on write and
 read; a long title never costs the return point. `safeHref()` takes `unknown`: extension data is untyped at run time. Form
