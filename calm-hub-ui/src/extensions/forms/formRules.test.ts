@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { ExtensionForm } from '../../model/extensions.js';
-import { checkValues, FieldValue, formTarget, initialLabels, initialValues, newSubmissionId, own, targetName } from './formRules.js';
+import { ExtensionForm, ExtensionFormField } from '../../model/extensions.js';
+import {
+    checkValues,
+    detectType,
+    FieldValue,
+    formTarget,
+    initialLabels,
+    initialValues,
+    newSubmissionId,
+    own,
+    sizeText,
+    targetName,
+} from './formRules.js';
 // The same cases as TestExtensionFormsShould, so the UI shows the message that Hub would return.
 import SHARED from '../../../../calm-hub/src/test/resources/extensions-test/form-input.json' with { type: 'json' };
 // The strings that TestExtensionFormsShould expects Hub to write as JavaScript does.
@@ -86,6 +97,8 @@ describe('checkValues', () => {
             sequence: '',
             confirm: false,
             team: '',
+            evidence: '',
+            owners: '',
         });
     });
 
@@ -101,6 +114,8 @@ describe('checkValues', () => {
             sequence: '',
             confirm: true,
             team: 'payments-team',
+            evidence: '',
+            owners: '',
         });
         expect(initialLabels(values)).toEqual({ team: 'Payments' });
     });
@@ -114,6 +129,35 @@ describe('checkValues', () => {
     it('checks a saved value that the field refuses, so it never goes unseen', () => {
         const { errors } = checkValues(form, initialValues(form, { priority: 9, note: 'Check the ledger', confirm: true }));
         expect(errors).toEqual({ priority: 'Enter a number from 1 to 5.' });
+    });
+});
+
+describe('file fields', () => {
+    const field: ExtensionFormField = { id: 'evidence', type: 'file', label: 'Evidence', accept: ['application/pdf', 'text/plain'], required: true };
+    const fileForm = { ...form, fields: [field] };
+    const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
+
+    it('needs a file when required, and takes no block value', () => {
+        expect(checkValues(fileForm, initialValues(fileForm, { evidence: 'review.pdf' })).errors).toEqual({ evidence: 'Choose a file.' });
+        expect(checkValues({ ...fileForm, fields: [{ ...field, multiple: true }] }, { evidence: [] }).errors).toEqual({
+            evidence: 'Choose a file.',
+        });
+    });
+
+    it('sends a file as it holds it', () => {
+        const file = { name: 'review.pdf', type: 'application/pdf', size: 9, content: 'JVBERi0xLjcK' };
+        expect(checkValues(fileForm, { evidence: file })).toEqual({ input: { evidence: file }, errors: {} });
+    });
+
+    it('takes the type from the bytes, not from the browser, and keeps the browser type when no accepted type matches', () => {
+        expect(detectType(field, '', bytes('%PDF-1.7'))).toBe('application/pdf');
+        expect(detectType(field, 'application/octet-stream', bytes('%PDF-1.7'))).toBe('application/pdf');
+        expect(detectType(field, 'text/plain', bytes('%PDF-1.7'))).toBe('text/plain');
+        expect(detectType(field, 'image/gif', bytes('GIF89a\x00'))).toBe('image/gif');
+    });
+
+    it('names a size as Hub does', () => {
+        expect([1, 900, 1024, 1536, 5242880, 1153433].map(sizeText)).toEqual(['1 byte', '900 bytes', '1 KB', '1.5 KB', '5 MB', '1 MB']);
     });
 });
 

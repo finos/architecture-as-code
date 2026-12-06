@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  */
 public final class ExtensionForms {
 
-    public static final Set<String> TYPES = Set.of("text", "multiline", "number", "choice", "checkbox");
+    public static final Set<String> TYPES = Set.of("text", "multiline", "number", "choice", "checkbox", "file");
     static final int TEXT_MAX_LENGTH = 1000;
     static final int MULTILINE_MAX_LENGTH = 10000;
     /** The context parameters that each target gives, so the route path can use them. */
@@ -91,6 +91,7 @@ public final class ExtensionForms {
         boolean text = type.equals("text") || type.equals("multiline");
         boolean number = type.equals("number");
         boolean choice = type.equals("choice");
+        boolean file = type.equals("file");
         notFor(where, type, "minLength", field.minLength() != null && !text, problems);
         notFor(where, type, "maxLength", field.maxLength() != null && !text, problems);
         notFor(where, type, "minimum", field.minimum() != null && !number, problems);
@@ -98,6 +99,13 @@ public final class ExtensionForms {
         notFor(where, type, "integer", field.integer() != null && !number, problems);
         notFor(where, type, "options", field.options() != null && !choice, problems);
         notFor(where, type, "optionsFrom", field.optionsFrom() != null && !choice, problems);
+        notFor(where, type, "accept", field.accept() != null && !file, problems);
+        notFor(where, type, "maxBytes", field.maxBytes() != null && !file, problems);
+        notFor(where, type, "multiple", field.multiple() != null && !file, problems);
+        notFor(where, type, "default", field.defaultValue() != null && file, problems);
+        if (file) {
+            ExtensionFormFiles.checkField(where, field, problems);
+        }
         if (choice && (field.options() == null) == (field.optionsFrom() == null)) {
             problems.add(where + " is a choice, so it needs exactly one of options or optionsFrom");
         }
@@ -119,7 +127,7 @@ public final class ExtensionForms {
             checkLimit(where, "minimum", field.minimum(), Boolean.TRUE.equals(field.integer()), problems);
             checkLimit(where, "maximum", field.maximum(), Boolean.TRUE.equals(field.integer()), problems);
         }
-        if (field.defaultValue() != null) {
+        if (field.defaultValue() != null && !file) {
             JsonNode value = toNode(field.defaultValue());
             String error = valueError(field, value);
             if (error != null) {
@@ -272,7 +280,8 @@ public final class ExtensionForms {
         }
         for (FormField field : form.fields()) {
             JsonNode value = input == null ? null : input.get(field.id());
-            boolean empty = value == null || value.isNull() || (value.isTextual() && value.asText().isEmpty());
+            boolean empty = value == null || value.isNull() || (value.isTextual() && value.asText().isEmpty())
+                    || (field.type().equals("file") && ExtensionFormFiles.isEmpty(value));
             if (empty) {
                 if (field.required()) {
                     errors.put(field.id(), requiredMessage(field));
@@ -294,6 +303,7 @@ public final class ExtensionForms {
         return switch (field.type()) {
             case "choice" -> "Choose an option.";
             case "checkbox" -> "Tick this box to continue.";
+            case "file" -> ExtensionFormFiles.REQUIRED_MESSAGE;
             default -> "Enter a value.";
         };
     }
@@ -310,6 +320,7 @@ public final class ExtensionForms {
                     && field.options().stream().anyMatch(option -> option.value().equals(value.asText()))
                     ? null : "Choose one of the options.";
             case "checkbox" -> value.isBoolean() ? null : "Tick the box or leave it clear.";
+            case "file" -> ExtensionFormFiles.error(field, value);
             default -> "This field type is not supported.";
         };
     }
@@ -353,7 +364,7 @@ public final class ExtensionForms {
         return null;
     }
 
-    private static boolean wellFormed(String text) {
+    static boolean wellFormed(String text) {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (Character.isHighSurrogate(c)) {
