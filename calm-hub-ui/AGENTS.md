@@ -525,11 +525,14 @@ the actions also need `canWriteNamespace(namespace)`.
 - `ArchiveService` (`service/`) reads, archives and unarchives with `application/merge-patch+json`. A slug id goes to
   the name-based route, and an ADR uses `revisions` for its versions. It has its own axios instance, so a failure does
   not open the global auth or outage page.
-- `ArchiveControls` (`components/archive/`) is the one place that shows the state and the actions. `SectionHeader`
-  renders it for `isArchivable(typeSegment)` types, and the mobile `DiagramSection`, which has no `SectionHeader`,
-  renders it above the canvas. The badges show to every reader. A failed read shows nothing. A version that is
-  archived only through its document shows "Archived with its document" and has no action of its own. Archiving asks
-  first, unarchiving does not.
+- Archiving is rare, so the page does not show an action for it. `ArchiveProvider` (`components/archive/`) holds the
+  archive state of the document and version on show, and `ArchiveScope` gives it to a page for a type with
+  `isArchivable(typeSegment)`. `SectionHeader` shows `ArchiveMenu` in the title bar (a "⋯" button, only for a user who
+  can write the namespace on a Hub with `capabilities.archive`) and `ArchiveStatusRow` under it. The row appears only
+  when something is archived: the badges show to every reader. The mobile `DiagramSection`, which has no
+  `SectionHeader`, renders `ArchiveControls`: one slim line with the same badges and menu, and nothing when there is
+  neither. A failed read shows nothing. A version that is archived only through its document shows "Archived with its
+  document" and has no action of its own. Archiving asks first, unarchiving does not.
 - `useShowArchived()` keeps the "Show archived" choice (`calmHub.showArchived`) with injected storage. The toggle is on
   the namespace page and the search results only. A list or search entry has `archived: true` only when the request
   had `includeArchived=true`: do not read it for another purpose.

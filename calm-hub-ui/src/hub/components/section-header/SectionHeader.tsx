@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { IoCopyOutline, IoCheckmarkOutline, IoLinkOutline } from 'react-icons/io5';
 import { BreadcrumbItem, isSlug } from '../../../model/calm.js';
 import { BreadcrumbTrail } from './BreadcrumbTrail.js';
-import { ArchiveControls } from '../../../components/archive/ArchiveControls.js';
+import { ArchiveMenu } from '../../../components/archive/ArchiveMenu.js';
+import { ArchiveScope } from '../../../components/archive/ArchiveScope.js';
+import { ArchiveStatusRow } from '../../../components/archive/ArchiveStatusRow.js';
 import { isArchivable } from '../../../model/archive.js';
 
 interface SectionHeaderProps {
@@ -42,7 +44,10 @@ export function SectionHeader({ icon, namespace, id, version, typeSegment, right
         });
     };
 
+    const archivable = isArchivable(typeSegment);
+
     return (
+        <ArchiveScope enabled={archivable} namespace={namespace} typeSegment={typeSegment} id={id} version={version}>
         <div>
             <div className="bg-base-200 px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 border-b border-base-300">
                 <h2 className="text-base sm:text-xl font-semibold flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
@@ -82,11 +87,14 @@ export function SectionHeader({ icon, namespace, id, version, typeSegment, right
                     )}
                     {titleActions}
                 </h2>
-                {rightContent && <div className="shrink-0">{rightContent}</div>}
+                {(rightContent || archivable) && (
+                    <div className="shrink-0 flex items-center gap-2">
+                        {rightContent}
+                        {archivable && <ArchiveMenu />}
+                    </div>
+                )}
             </div>
-            {isArchivable(typeSegment) && (
-                <ArchiveControls namespace={namespace} typeSegment={typeSegment} id={id} version={version} />
-            )}
+            <ArchiveStatusRow />
             {showShareBar && (
                 <div className="bg-base-200 px-4 sm:px-6 py-2 flex items-center gap-2 border-b border-base-300" data-testid="share-bar">
                     <IoLinkOutline className="text-base-content/50 shrink-0" />
@@ -109,5 +117,6 @@ export function SectionHeader({ icon, namespace, id, version, typeSegment, right
                 </div>
             )}
         </div>
+        </ArchiveScope>
     );
 }

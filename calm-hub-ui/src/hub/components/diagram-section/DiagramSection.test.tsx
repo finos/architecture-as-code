@@ -176,6 +176,12 @@ vi.mock('../../../components/archive/ArchiveControls.js', () => ({
     ),
 }));
 
+vi.mock('../../../components/archive/ArchiveScope.js', () => ({
+    ArchiveScope: ({ enabled, typeSegment, id, version, children }: { enabled: boolean; typeSegment: string; id: string; version: string; children: React.ReactNode }) => (
+        <div data-testid="archive-scope">{enabled ? `${typeSegment}/${id}/${version}` : 'off'}{children}</div>
+    ),
+}));
+
 vi.mock('../../../admin/context/UserAccessContext.js', () => ({
     useUserAccess: () => userAccessMock,
 }));
@@ -1459,10 +1465,11 @@ describe('DiagramSection', () => {
                 </MemoryRouter>
             );
 
-        it('shows the archive controls in the section header on desktop', async () => {
+        it('gives the section header the archive state of the pattern on desktop', async () => {
             renderPattern();
 
-            expect(await screen.findByTestId('archive-controls')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            expect(await screen.findByTestId('archive-scope')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            expect(screen.queryByTestId('archive-controls')).not.toBeInTheDocument();
         });
 
         it('shows the archive controls above the canvas on mobile, which has no section header', async () => {

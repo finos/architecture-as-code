@@ -31,18 +31,18 @@ export function ArchiveActions({ document, version, busy, error, onArchive, onUn
 
     const action = (level: ArchiveLevel, archived: boolean) =>
         archived ? (
-            <button type="button" className="btn btn-xs btn-outline" disabled={busy} onClick={() => onUnarchive(level)}>
+            <button type="button" className="btn btn-sm btn-ghost justify-start" disabled={busy} onClick={() => onUnarchive(level)}>
                 Unarchive {WHAT[level]}
             </button>
         ) : (
-            <button type="button" className="btn btn-xs btn-outline" disabled={busy} onClick={() => setConfirming(level)}>
+            <button type="button" className="btn btn-sm btn-ghost justify-start" disabled={busy} onClick={() => setConfirming(level)}>
                 Archive {WHAT[level]}
             </button>
         );
 
     return (
         <div className="flex flex-col gap-2" data-testid="archive-actions">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col items-stretch gap-1">
                 {document && action('document', documentArchived)}
                 {/* Archived only through its document: nothing to do to the version itself. */}
                 {version && (versionArchived || !documentArchived) && action('version', versionArchived)}
@@ -53,7 +53,7 @@ export function ArchiveActions({ document, version, busy, error, onArchive, onUn
                 )}
             </div>
             {confirming && (
-                <div role="group" aria-label={`Confirm archive ${WHAT[confirming]}`} className="flex flex-wrap items-center gap-2 text-sm">
+                <div role="group" aria-label={`Confirm archive ${WHAT[confirming]}`} className="flex flex-wrap items-center gap-2 text-sm border-t border-base-300 pt-2">
                     <span>
                         Archive this {WHAT[confirming]}? It is hidden from lists and search, stays readable by its id,
                         and can be unarchived.

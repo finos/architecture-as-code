@@ -61,34 +61,60 @@ function renderControls(service: ReturnType<typeof serviceWith>, config: UiConfi
     );
 }
 
+async function openMenu() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive options' }));
+}
+
 describe('ArchiveControls', () => {
     it('shows nothing for an active item that the reader cannot change', async () => {
         const service = serviceWith(ACTIVE, ACTIVE);
-        renderControls(service, {}, false);
+        const { container } = renderControls(service, {}, false);
 
         await waitFor(() => expect(service.fetchMetadata).toHaveBeenCalledTimes(2));
 
-        expect(screen.queryByTestId('archive-status')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('archive-actions')).not.toBeInTheDocument();
+        expect(container).toBeEmptyDOMElement();
     });
 
-    it('shows the actions to a namespace writer on a hub that can archive', async () => {
+    it('shows a namespace writer only a small menu button, and the actions only when it is opened', async () => {
         renderControls(serviceWith(ACTIVE, ACTIVE));
 
-        expect(await screen.findByRole('button', { name: 'Archive document' })).toBeInTheDocument();
+        const menu = await screen.findByRole('button', { name: 'Archive options' });
+        expect(menu).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('button', { name: 'Archive document' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('archive-status')).not.toBeInTheDocument();
+
+        fireEvent.click(menu);
+
+        expect(menu).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Archive document' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Archive version' })).toBeInTheDocument();
+    });
+
+    it('closes the menu on Escape, on a click outside it and on the button again', async () => {
+        renderControls(serviceWith(ACTIVE, ACTIVE));
+        await openMenu();
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('button', { name: 'Archive document' })).not.toBeInTheDocument();
+
+        await openMenu();
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByRole('button', { name: 'Archive document' })).not.toBeInTheDocument();
+
+        await openMenu();
+        fireEvent.click(screen.getByRole('button', { name: 'Archive options' }));
+        expect(screen.queryByRole('button', { name: 'Archive document' })).not.toBeInTheDocument();
     });
 
     it.each([
         ['a user who cannot write the namespace', CAN_ARCHIVE, false],
         ['a hub that cannot archive', { capabilities: { writable: true, archive: false } }, true],
         ['a config that did not load', {}, true],
-    ])('hides the actions for %s', async (_name, config, canWrite) => {
-        const service = serviceWith(DOCUMENT_ARCHIVED, ACTIVE);
-        renderControls(service, config as UiConfig, canWrite);
+    ])('shows the archive state but no menu for %s', async (_name, config, canWrite) => {
+        renderControls(serviceWith(DOCUMENT_ARCHIVED, ACTIVE), config as UiConfig, canWrite);
 
         expect(await screen.findByTestId('archive-status')).toBeInTheDocument();
-        expect(screen.queryByTestId('archive-actions')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Archive options' })).not.toBeInTheDocument();
     });
 
     it('shows the archive state to every reader, with who archived and when', async () => {
@@ -102,11 +128,12 @@ describe('ArchiveControls', () => {
         expect(screen.getByTitle('2026-12-02T09:00:00.000Z')).toBeInTheDocument();
     });
 
-    it('asks before it archives, and archives the document when confirmed', async () => {
+    it('asks before it archives, archives the document when confirmed, and closes the menu', async () => {
         const service = serviceWith(ACTIVE, ACTIVE);
         renderControls(service);
+        await openMenu();
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Archive document' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Archive document' }));
 
         expect(service.archive).not.toHaveBeenCalled();
         expect(screen.getByRole('group', { name: 'Confirm archive document' })).toHaveTextContent('stays readable by its id');
@@ -114,14 +141,18 @@ describe('ArchiveControls', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
 
         await waitFor(() => expect(service.archive).toHaveBeenCalledWith({ namespace: 'finos', typeSegment: 'architectures', id: '42' }));
-        expect(await screen.findByRole('button', { name: 'Unarchive document' })).toBeInTheDocument();
+        expect(await screen.findByTestId('archive-status')).toHaveTextContent('Document archived');
+        expect(screen.queryByRole('group')).not.toBeInTheDocument();
+        await openMenu();
+        expect(screen.getByRole('button', { name: 'Unarchive document' })).toBeInTheDocument();
     });
 
     it('does not archive when the confirmation is cancelled', async () => {
         const service = serviceWith(ACTIVE, ACTIVE);
         renderControls(service);
+        await openMenu();
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Archive version' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Archive version' }));
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
         expect(service.archive).not.toHaveBeenCalled();
@@ -131,8 +162,9 @@ describe('ArchiveControls', () => {
     it('unarchives a version without asking', async () => {
         const service = serviceWith(ACTIVE, ARCHIVED);
         renderControls(service);
+        await openMenu();
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Unarchive version' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Unarchive version' }));
 
         await waitFor(() => expect(service.unarchive).toHaveBeenCalledWith(
             { namespace: 'finos', typeSegment: 'architectures', id: '42', version: '1.0.0' }));
@@ -141,24 +173,27 @@ describe('ArchiveControls', () => {
 
     it('gives a version that is archived only through its document no action of its own', async () => {
         renderControls(serviceWith(DOCUMENT_ARCHIVED, VIA_DOCUMENT));
+        await openMenu();
 
-        expect(await screen.findByRole('button', { name: 'Unarchive document' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Unarchive document' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /version/ })).not.toBeInTheDocument();
     });
 
     it('says that a version stays archived until its document is unarchived, when both are archived', async () => {
         renderControls(serviceWith(DOCUMENT_ARCHIVED, ARCHIVED));
+        await openMenu();
 
-        expect(await screen.findByRole('button', { name: 'Unarchive version' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Unarchive version' })).toBeInTheDocument();
         expect(screen.getByText(/stays archived until its document is unarchived/)).toBeInTheDocument();
     });
 
-    it('shows an error and keeps the actions when the change fails', async () => {
+    it('keeps the menu open with an error when the change fails', async () => {
         const service = serviceWith(ACTIVE, ACTIVE);
         service.archive.mockRejectedValueOnce(new Error('403'));
         renderControls(service);
+        await openMenu();
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Archive document' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Archive document' }));
         fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent('The document could not be archived');
