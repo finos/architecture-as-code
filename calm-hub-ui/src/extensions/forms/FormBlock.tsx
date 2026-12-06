@@ -76,7 +76,11 @@ function FormView({
     const key = formDraftKey(extension.id, form.id, `${point}:${contributionId}`);
     const draft = useFormDraft(drafts, key);
     const baseId = useId();
-    const [confirming, setConfirming] = useState<{ target: ExtensionContext; input: FormInput }>();
+    const [confirming, setConfirming] = useState<{
+        target: ExtensionContext;
+        input: FormInput;
+        baseline: Record<string, FormBlockValue>;
+    }>();
     const [asking, setAsking] = useState<'discard' | 'forget'>();
     const [targetError, setTargetError] = useState<string>();
     // A discard or a retarget remounts the fields, so a control drops what the user typed but did not choose.
@@ -123,13 +127,14 @@ function FormView({
         submitButton.current?.focus();
     }, [confirming]);
 
-    const send = (sendTo: ExtensionContext, sent: FormInput) =>
+    const send = (sendTo: ExtensionContext, sent: FormInput, baseline: Record<string, FormBlockValue>) =>
         drafts.submit(key, {
             service,
             extensionId: extension.id,
             formId: form.id,
             target: sendTo,
             input: sent,
+            baseline,
             keepTarget: picks,
             // A readOnly route changed nothing, so the other views stay as they are.
             onSuccess: () => route.readOnly || refresh.refresh(extension.id),
@@ -138,7 +143,8 @@ function FormView({
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
         // From the store, not from this render: an edit can come before the form shows it.
-        const { target, input, checkErrors, pending, held } = read(drafts.get(key));
+        const current = drafts.get(key);
+        const { target, input, checkErrors, pending, held } = read(current);
         if (pending || held) return;
         const missingTarget = target
             ? undefined
@@ -154,8 +160,9 @@ function FormView({
             if (focus) document.getElementById(focus)?.focus();
             return;
         }
-        if (route.readOnly) send(target!, input);
-        else setConfirming({ target: target!, input });
+        const baseline = savedOf(current) ?? {};
+        if (route.readOnly) send(target!, input, baseline);
+        else setConfirming({ target: target!, input, baseline });
     };
 
     const notice = !picks && draft?.target && !sameTarget(draft.target, live);
@@ -200,7 +207,7 @@ function FormView({
                     error={targetError}
                     onChange={(next) => {
                         setTargetError(undefined);
-                        drafts.update(key, (current) => ({ ...current, target: next }));
+                        drafts.update(key, (current) => ({ ...current, target: next, baseline: current.baseline ?? given ?? {} }));
                     }}
                 />
             ) : (
@@ -368,9 +375,9 @@ function FormView({
                     target={confirming.target}
                     onConfirm={() => {
                         returnFocus.current = true;
-                        const { target: sendTo, input: sent } = confirming;
+                        const { target: sendTo, input: sent, baseline } = confirming;
                         setConfirming(undefined);
-                        send(sendTo, sent);
+                        send(sendTo, sent, baseline);
                     }}
                     onCancel={() => {
                         returnFocus.current = true;

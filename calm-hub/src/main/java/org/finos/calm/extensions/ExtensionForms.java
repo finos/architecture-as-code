@@ -33,6 +33,9 @@ public final class ExtensionForms {
             Form.TARGET_NONE, List.of(),
             Form.TARGET_RESOURCE, List.of("namespace", "resourceType", "resourceId", "version"),
             Form.TARGET_ELEMENT, List.of("namespace", "resourceType", "resourceId", "version", "selectedElement"));
+    /** The context names that the UI sends to an optionsFrom route. The typed text must not replace one. */
+    static final List<String> CONTEXT_NAMES = List.of("namespace", "resource", "resourceType", "resourceId", "version",
+            "selectedElement");
     private static final Set<String> BODY_METHODS = Set.of("POST", "PUT", "PATCH");
     // Text takes no control character; multiline takes a tab and line breaks. A lone surrogate is never text.
     private static final Pattern TEXT_FORBIDDEN = Pattern.compile("[\\x00-\\x1f\\x7f]");
@@ -137,6 +140,10 @@ public final class ExtensionForms {
             return;
         }
         String routeId = field.optionsFrom().route();
+        String query = field.optionsFrom().query();
+        if (CONTEXT_NAMES.contains(query)) {
+            problems.add(where + " optionsFrom query '" + query + "' is a context name. Context names: " + CONTEXT_NAMES);
+        }
         manifest.route(routeId).ifPresentOrElse(route -> {
             if (!"GET".equals(route.method()) || !route.readOnly()) {
                 problems.add(where + " optionsFrom must name a GET readOnly route, but route '" + routeId + "' is not one");

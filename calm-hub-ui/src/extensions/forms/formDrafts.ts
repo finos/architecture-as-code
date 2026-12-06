@@ -41,6 +41,8 @@ export interface SubmitRequest {
     formId: string;
     target: ExtensionContext;
     input: FormInput;
+    /** The saved values that `input` started from. Pinned with the target if the draft has no baseline. */
+    baseline: Record<string, FormBlockValue>;
     /** Keep the target after a success: a target that the user chose on a screen, not one from the page. */
     keepTarget: boolean;
     onSuccess: () => void;
@@ -118,7 +120,14 @@ export class FormDrafts {
         // Another payload would get its own id, and the backend could then save both it and the earlier send.
         if (draft.unresolved && draft.unresolved.payload !== payload) return;
         const id = draft.unresolved?.id ?? newSubmissionId();
-        this.set(key, { ...draft, target, phase: 'pending', fieldErrors: {}, message: undefined });
+        this.set(key, {
+            ...draft,
+            target,
+            baseline: draft.baseline ?? request.baseline,
+            phase: 'pending',
+            fieldErrors: {},
+            message: undefined,
+        });
         const outcome = await service
             .submitForm(extensionId, formId, { submission: id, context: target, input })
             .catch(() => ({ kind: 'unknown' as const }));

@@ -672,6 +672,34 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
         expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed' });
     });
 
+    it('keeps the saved values of the target of a send with no edit when the selection changes', async () => {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values:
+                        context.selectedElement === 'api'
+                            ? { team: { value: 'pay', label: 'Payments' } }
+                            : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        expect(await screen.findByLabelText(/Owning team/)).toHaveValue('Payments');
+        await sendOwner();
+        await reply({ kind: 'failed', sent: true, message: 'Try later.' });
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        expect(screen.getByTestId('form-target')).toHaveTextContent('node api');
+        await sendOwner();
+
+        expect(submissions[1].context.selectedElement).toBe('api');
+        expect(submissions[1].input).toEqual({ team: 'pay' });
+    });
+
     it('drops typed search text when the user discards the input', async () => {
         blocks(SAVED);
         await show(<Slot ext={owners} />);

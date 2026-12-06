@@ -260,6 +260,8 @@ A `choice` can get its options from the extension, for a list that is too long f
 - As the user types, the UI calls the route through the proxy with the form target and the text in
   the `query` parameter. The route replies `{ "options": [{ "value": "...", "label": "...", "description": "..." }] }`,
   with at most 50 options. The UI shows the label and the description, and sends the value.
+- `query` must not be a context name: `namespace`, `resource`, `resourceType`, `resourceId`,
+  `version` or `selectedElement`.
 - CALM Hub does not hold the list, so it checks only that the value is one line of text. The
   backend must check it.
 

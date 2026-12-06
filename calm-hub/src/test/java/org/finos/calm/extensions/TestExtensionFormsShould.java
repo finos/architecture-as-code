@@ -155,6 +155,8 @@ class TestExtensionFormsShould {
                             fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "domain-teams");
                         },
                         "field 'reviewType' optionsFrom route 'domain-teams' has {domain} in its path, which target 'resource' does not give"),
+                invalid("optionsFrom with a query that is a context name", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("query", "selectedElement"),
+                        "field 'reviewType' optionsFrom query 'selectedElement' is a context name"),
                 invalid("a choice default that is not an option", m -> field(m, 0).put("default", "cost"),
                         "field 'reviewType' default is not a valid value: Choose one of the options."),
                 invalid("an option value twice", m -> field(m, 0).getJsonArray("options").add(new JsonObject().put("value", "design").put("label", "Again")),
