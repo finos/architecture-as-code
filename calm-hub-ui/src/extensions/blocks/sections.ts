@@ -48,20 +48,29 @@ export interface SectionStateStore {
     setOpen(sectionId: string, open: boolean): void;
 }
 
-/** The open state of the sections of a slot, by section id, so that it stays when the slot loads its reply again. */
-export function useSectionState(): SectionStateStore {
+/**
+ * The open state of the sections of a slot, by section id, so that it stays when the slot loads its reply again. Another
+ * view, such as another record, starts from the `open` of its own reply.
+ */
+export function useSectionState(view: string): SectionStateStore {
     // A Map, not an object: a section id such as `constructor` must not find an Object property.
-    const [open, setOpenState] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+    const [state, setState] = useState<{ view: string; open: ReadonlyMap<string, boolean> }>(() => ({ view, open: new Map() }));
+    const open = state.view === view ? state.open : NO_SECTIONS;
     // The first `open` of each section id: a later reply does not change the state of a section that the user left as it was.
-    const first = useRef(new Map<string, boolean>());
+    const first = useRef({ view, open: new Map<string, boolean>() });
     return useMemo(
         () => ({
             isOpen: (sectionId, initial) => {
-                if (!first.current.has(sectionId)) first.current.set(sectionId, initial);
-                return open.get(sectionId) ?? first.current.get(sectionId)!;
+                if (first.current.view !== view) first.current = { view, open: new Map() };
+                const firstOpen = first.current.open;
+                if (!firstOpen.has(sectionId)) firstOpen.set(sectionId, initial);
+                return open.get(sectionId) ?? firstOpen.get(sectionId)!;
             },
-            setOpen: (sectionId, value) => setOpenState((current) => new Map(current).set(sectionId, value)),
+            setOpen: (sectionId, value) =>
+                setState((current) => ({ view, open: new Map(current.view === view ? current.open : NO_SECTIONS).set(sectionId, value) })),
         }),
-        [open]
+        [open, view]
     );
 }
+
+const NO_SECTIONS: ReadonlyMap<string, boolean> = new Map();

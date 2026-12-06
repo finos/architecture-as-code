@@ -74,8 +74,8 @@ function SlotContent({ extension, contribution, context = {}, query, action, hea
     // Tiles and tables find each other also across sections.
     const leaves = useMemo(() => (result ? leafBlocks(result.blocks) : undefined), [result]);
     const tables = useScopeTables(leaves);
-    // The open state of the sections stays when the slot loads its reply again.
-    const sections = useSectionState();
+    // The open state of the sections stays when the slot loads its reply again, but not in another view.
+    const sections = useSectionState(view);
     const contents = useMemo(() => (result?.contents === true ? replyContents(result.blocks) : []), [result]);
     // Only a screen takes its heading from the reply. While the first reply loads, or after a failed load, the
     // contribution title names it. A refresh of the same view keeps the heading, so it does not flash after a write.

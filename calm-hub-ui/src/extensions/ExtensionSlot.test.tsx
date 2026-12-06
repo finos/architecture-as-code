@@ -630,6 +630,41 @@ describe('ExtensionSlot sections', () => {
         expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('starts the sections of another view from the open state of its own reply', async () => {
+        const record = (risks: boolean, notes: boolean) =>
+            blocks.map((block) =>
+                block.type === 'section'
+                    ? { ...block, open: risks, blocks: block.blocks!.map((inner) => (inner.type === 'section' ? { ...inner, open: notes } : inner)) }
+                    : block
+            );
+        // A refresh of record B closes Risks in the reply: the first open state of the view stays.
+        let replies = 0;
+        vi.spyOn(ExtensionService.prototype, 'call').mockImplementation(async (_id, _route, params) => ({
+            hubApi: 0,
+            blocks: params.record === 'a' ? record(true, false) : record(++replies === 1, true),
+        }));
+        const refresh = new ExtensionRefresh();
+        const slot = (id: string) => (
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} query={{ record: id }} />
+            </ExtensionRefreshContext.Provider>
+        );
+        const view = render(slot('a'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Risks', expanded: true }));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
+
+        view.rerender(slot('b'));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(2));
+        expect(await screen.findByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-expanded', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Notes' }));
+        await act(async () => refresh.refresh(extension.id));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(3));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('lets a stat tile filter a table in a section', async () => {
         vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks });
         render(<ExtensionSlot extension={extension} contribution={contribution} />);
