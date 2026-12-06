@@ -200,6 +200,48 @@ describe('WizardBlock', () => {
         expect(screen.getByLabelText(/Approver/)).toHaveValue('Ana');
     });
 
+    it('keeps the draft of each step and form with its target, and sends to the target whose progress it shows', async () => {
+        const other = { ...API, resourceId: '2' };
+        vi.mocked(ExtensionService.prototype.fetchWizardState).mockImplementation(async (_id, _wizard, target): Promise<WizardState> =>
+            target.resourceId === '2' ? { steps: { owner: { status: 'done', values: { team: 'Platform' } } } } : { steps: {} }
+        );
+        const submitForm = vi.spyOn(ExtensionService.prototype, 'submitForm').mockImplementation(() => new Promise(() => {}));
+        const slot = (context: Record<string, string>) => (
+            <ExtensionsProvider>
+                <MemoryRouter>
+                    <ExtensionSlot extension={extension} contribution={panel} context={context} point="designer-tab" headingLevel={3} />
+                </MemoryRouter>
+            </ExtensionsProvider>
+        );
+        const view = render(slot(API));
+        await act(async () => {});
+        fireEvent.change(screen.getByLabelText(/Owning team/), { target: { value: 'Payments' } });
+        fireEvent.click(stepButton('Risk'));
+        fireEvent.change(screen.getByLabelText(/Rating/), { target: { value: 'High' } });
+
+        view.rerender(slot(other));
+        await act(async () => {});
+        expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+        expect(screen.getByLabelText(/Rating/)).toHaveValue('');
+        fireEvent.change(screen.getByLabelText(/Rating/), { target: { value: 'Low' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        expect(submitForm.mock.calls[0][2].context).toEqual({ ...other, resource: 'architectures/2' });
+
+        fireEvent.click(stepButton('Owner'));
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Platform');
+        expect(screen.queryByTestId('retarget-notice')).not.toBeInTheDocument();
+        await saveConfirmed();
+        expect(saves[0].body.context).toEqual({ ...other, resource: 'architectures/2' });
+        expect(saves[0].body.input).toEqual({ team: 'Platform' });
+
+        view.rerender(slot(API));
+        await act(async () => {});
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        fireEvent.click(stepButton('Risk'));
+        expect(screen.getByLabelText(/Rating/)).toHaveValue('High');
+    });
+
     it('shows the field errors of a refusal on the step', async () => {
         await show();
         fireEvent.change(screen.getByLabelText(/Owning team/), { target: { value: 'x' } });

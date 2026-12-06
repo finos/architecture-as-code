@@ -170,6 +170,7 @@ function WizardView({
                             slot={slot}
                             headingLevel={stepLevel}
                             onSaved={onSaved(step, formReadOnly(formId))}
+                            draftTarget={view}
                         />
                     ))}
                 </div>
@@ -186,6 +187,7 @@ function WizardView({
                 headingLevel={wizardLevel}
                 wizardStep={step.id}
                 onSaved={onSaved(step, route.readOnly)}
+                draftTarget={view}
             />
         );
     };

@@ -283,7 +283,7 @@ cannot change the steps or the target. A wizard shows where a form shows, not in
 
 - The target is the open resource or node. On a `screen`, it is the target of the screen context,
   with no chooser, so each step and the state read use one target.
-- The input of each step stays as a form draft does. A wizard that the manifest does not have, for
+- The input of each step stays as a form draft does, kept apart for each target. A wizard that the manifest does not have, for
   example one with a write save route on a read-only Hub, shows "This wizard is not available on
   this CALM Hub."
 
