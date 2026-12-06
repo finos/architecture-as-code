@@ -144,7 +144,7 @@ const LOOSE = '__loose';
  * The top-level blocks in the order to pack them: rectpacking keeps the order, so each block follows the one it has
  * the most edges with.
  */
-function packOrder(ids: string[], edges: [string, string][]): string[] {
+export function packOrder(ids: string[], edges: [string, string][]): string[] {
     const weight = new Map(ids.map((id) => [id, new Map<string, number>()]));
     for (const [a, b] of edges) {
         weight.get(a)!.set(b, (weight.get(a)!.get(b) ?? 0) + 1);
@@ -239,8 +239,9 @@ export async function layoutWithElk(
     const routable = edges.filter((edge) => elkNodes.has(edge.source) && elkNodes.has(edge.target) && edge.source !== edge.target
         && !contains(edge.source, edge.target) && !contains(edge.target, edge.source));
     const between = packed ? routable.filter((edge) => topOf(edge.source) !== topOf(edge.target)) : [];
+    const crossing = new Set(between);
     for (const edge of routable) {
-        if (between.includes(edge)) continue;
+        if (crossing.has(edge)) continue;
         const elkEdge: ElkExtendedEdge = { id: edge.id, sources: [edge.source], targets: [edge.target] };
         const owner = packed ? (topOf(edge.source) === LOOSE ? loose : elkNodes.get(topOf(edge.source))!) : root;
         owner.edges!.push(elkEdge);
@@ -273,7 +274,7 @@ export async function layoutWithElk(
     if (between.length > 0) {
         const job: RerouteJob = {
             key: 'layout',
-            shapes: nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: containers.has(node.id) ? 'cluster' as const : 'obstacle' as const })),
+            shapes: nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: node.type === 'group' ? 'cluster' as const : 'obstacle' as const })),
             connectors: between.map((edge) => ({ id: edge.id, source: { shape: edge.source }, target: { shape: edge.target } })),
             options: ROUTER_OPTIONS,
         };

@@ -194,6 +194,8 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
 - While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
   decorator badges, lays the diagram out again with the measured size.
 - On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
+- The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
+  positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
 
 - ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
   measures the label in the page font with a canvas. Change both together. The measured sizes correct what it misses.
