@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DecoratorsPanel } from './DecoratorsPanel.js';
 import { CalmService } from '../../../../service/calm-service.js';
+import { startMswServer } from '../../../../test-support/msw-server.js';
 import type { Decorator } from '../../../../visualizer/contracts/contracts.js';
 
 const decorator = (uniqueId: string, type: string): Decorator => ({
@@ -19,6 +20,8 @@ const decorators = [decorator('dep-1', 'deployment'), decorator('obs-1', 'observ
 const loaded = { status: 'loaded' as const, decorators };
 
 const withSchema = (uniqueId: string, type: string, schema: string): Decorator => ({ ...decorator(uniqueId, type), schema });
+
+const { server, requests } = startMswServer();
 
 describe('DecoratorsPanel', () => {
     it('takes focus on mount when asked, and not otherwise', () => {
@@ -202,10 +205,8 @@ describe('DecoratorsPanel', () => {
     });
 
     it('shows the Hub-owned times from a Hub reply', async () => {
-        const ax = axios.create();
-        const mock = new AxiosMockAdapter(ax as never);
         const target = '/api/calm/namespaces/finos/architectures/1/versions/1-0-0';
-        mock.onGet(`/api/calm/namespaces/finos/decorators/values?target=${encodeURIComponent(target)}`).reply(200, {
+        server.use(http.get('/api/calm/namespaces/finos/decorators/values', () => HttpResponse.json({
             values: [
                 {
                     ...decorator('dep-1', 'deployment'),
@@ -214,8 +215,9 @@ describe('DecoratorsPanel', () => {
                 },
                 decorator('legacy-1', 'deployment'),
             ],
-        });
-        const reply = await new CalmService(ax).fetchDecoratorsForTarget('finos', target);
+        })));
+        const reply = await new CalmService(axios.create()).fetchDecoratorsForTarget('finos', target);
+        expect(new URL(requests[0].url).searchParams.get('target')).toBe(target);
 
         render(<DecoratorsPanel state={{ status: 'loaded', decorators: reply }} typeFilter={null} onTypeFilterChange={vi.fn()} />);
 

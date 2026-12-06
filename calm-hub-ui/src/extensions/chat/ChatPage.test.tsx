@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
+import { startMswServer } from '../../test-support/msw-server.js';
 import { ExtensionService } from '../../service/extension-service.js';
 import { authStore } from '../../service/utils/auth-store.js';
 import { getAuthHeaders } from '../../authService.js';
@@ -82,10 +83,18 @@ const review = {
     contributes: { chat: [{ id: 'review', title: 'Ask Review', route: 'ask' }] },
 };
 
+const { server } = startMswServer();
+
+// A table of cases builds its services before any test runs, so each service reads its own origin.
+const registries = new Map<string, object>();
+beforeEach(() => {
+    server.use(http.get('*/api/calm/extensions', ({ request }) => HttpResponse.json(registries.get(new URL(request.url).origin))));
+});
+
 function service(chat: object | null = { extension: 'knowledge', contribution: 'atlas' }, values: object[] = [atlas]) {
-    const ax = axios.create();
-    new AxiosMockAdapter(ax as never).onGet('/api/calm/extensions').reply(200, { values, ...(chat ? { chat } : {}) });
-    return new ExtensionService(ax, fetchFn as unknown as typeof fetch);
+    const origin = `http://registry-${registries.size}.test`;
+    registries.set(origin, { values, ...(chat ? { chat } : {}) });
+    return new ExtensionService(axios.create({ baseURL: origin }), fetchFn as unknown as typeof fetch);
 }
 
 function ArchitecturePage() {

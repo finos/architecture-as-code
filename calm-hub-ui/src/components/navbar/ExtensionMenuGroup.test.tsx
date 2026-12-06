@@ -8,6 +8,10 @@ import { ExtensionService } from '../../service/extension-service.js';
 import { fakeExtension, fakeExtensions, withScreens } from '../../test-support/fake-extensions.js';
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../../test-support/fake-image-assets.js';
 import { ExtensionMenuGroup } from './ExtensionMenuGroup.js';
+import { http, delay } from 'msw';
+import { startMswServer } from '../../test-support/msw-server.js';
+
+const msw = startMswServer();
 
 vi.mock('./Navbar.js', () => ({ Navbar: () => <nav>Navbar</nav> }));
 afterEach(() => vi.restoreAllMocks());
@@ -104,11 +108,11 @@ describe('ExtensionMenuGroup', () => {
 
     it('shows each extension logo at 16 px beside its group name, and the marker while a logo loads, after it fails or without one', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        const assets = fakeImageAssets({
+        const assets = fakeImageAssets(msw, {
             '/api/calm/extensions/ext-1/logo/light': logoSvg('#0f766e'),
             '/api/calm/extensions/ext-2/logo/light': 500,
         });
-        assets.mock.onGet('/api/calm/extensions/ext-3/logo/light').reply(() => new Promise(() => {}));
+        assets.server.use(http.get('/api/calm/extensions/ext-3/logo/light', () => delay('infinite')));
         const logo = { light: 'logo.svg' };
         render(
             assets.wrap(

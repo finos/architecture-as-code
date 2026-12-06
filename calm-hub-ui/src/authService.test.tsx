@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import axios from 'axios';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from './test-support/msw-server.js';
 import {
     checkAuthorityService,
     getToken,
@@ -8,9 +9,9 @@ import {
 } from './authService.js';
 import * as authConfig from './authConfig.js';
 
-vi.mock('axios');
-
 describe('authService', () => {
+    const { server } = startMswServer();
+
     afterEach(() => {
         vi.restoreAllMocks();
     });
@@ -21,13 +22,18 @@ describe('authService', () => {
                 oidc: { enabled: true, authority: 'https://auth.example.com' },
                 databaseMode: 'mongo',
             });
-            vi.mocked(axios.head).mockResolvedValue({ status: 200 });
+            server.use(http.head('https://auth.example.com', () => new HttpResponse(null, { status: 200 })));
             const result = await checkAuthorityService();
             expect(result).toBe(true);
         });
 
         it('should return false when the authority service request fails', async () => {
-            vi.mocked(axios.head).mockRejectedValue(new Error('Network Error'));
+            vi.spyOn(authConfig, 'getAuthConfig').mockReturnValue({
+                oidc: { enabled: true, authority: 'https://auth.example.com' },
+                databaseMode: 'mongo',
+            });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            server.use(http.head('https://auth.example.com', () => HttpResponse.error()));
             const result = await checkAuthorityService();
             expect(result).toBe(false);
         });
