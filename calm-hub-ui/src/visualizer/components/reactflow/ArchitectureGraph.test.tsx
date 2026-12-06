@@ -4,13 +4,14 @@ import { useState, type ReactNode } from 'react';
 import { getViewportForBounds, ReactFlowProvider, type Node, type Viewport } from '@xyflow/react';
 import { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { ArchitectureGraph } from './ArchitectureGraph';
-import { saveNodePositions, clearStoredNodePositions } from '../../services/node-position-service.js';
+import { saveNodePositions, clearStoredNodePositions, loadStoredNodePositions } from '../../services/node-position-service.js';
 import { createPresentationModeStore, PRESENTATION_MODE_KEY, type PresentationModeStore } from '../../../theme/usePresentationMode.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 import { createMotionStore, MOTION_STORAGE_KEY } from '../../../theme/useMotion.js';
 import { useDecisionOverlay, type DecisionOverlay } from '../../context/DecisionOverlayContext.js';
 import { EvaluationOverlayProvider } from '../../../test-support/evaluation-overlay.js';
 import { layoutWithElk } from './utils/elkLayout.js';
+import { FOLD_MS } from './utils/fold.js';
 
 /**
  * Capture the props ReactFlow and MiniMap are rendered with, and render
@@ -91,6 +92,9 @@ vi.mock('./utils/elkLayout.js', async (importOriginal) => ({
 
 /** Waits for the automatic layout, which resolves after the first render. */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+/** Waits for the nodes to reach the places a fold or an open gives them, also when the view moves with them. */
+const finishFold = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, Math.max(FOLD_MS, 900) + 100)));
 
 async function renderGraph(ui: Parameters<typeof render>[0]) {
     const result = render(ui);
@@ -959,7 +963,7 @@ describe('ArchitectureGraph', () => {
 
         describe('drawing the diagram again', () => {
             const nodesShown = () => reactFlowProps()?.nodes as Node[];
-            const edgesShown = () => reactFlowProps()?.edges as { id: string; data: Record<string, unknown>; style?: { opacity?: number } }[];
+            const edgesShown = () => reactFlowProps()?.edges as { id: string; source: string; target: string; data: Record<string, unknown>; style?: { opacity?: number } }[];
             const onNodesChange = (changes: unknown[]) => act(() => (reactFlowProps()?.onNodesChange as (c: unknown[]) => void)(changes));
 
             it('styles a flow step at once, with no new layout', async () => {
@@ -975,6 +979,198 @@ describe('ArchitectureGraph', () => {
 
                 expect(vi.mocked(layoutWithElk).mock.calls.length).toBe(layouts);
                 expect(edgesShown()[0].data.flowActive).toBe(true);
+            });
+
+            it('starts with the containers in initialFolded folded, and lays the diagram out again when one opens', async () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'user', name: 'User', description: 'A user', 'node-type': 'actor' },
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'uses', 'relationship-type': { connects: { source: { node: 'user' }, destination: { node: 'node-1' } } } },
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+                const laidOut = () => vi.mocked(layoutWithElk).mock.lastCall![0].map((n) => n.id).sort();
+                await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={['sys']} />);
+
+                expect(laidOut()).toEqual(['sys', 'user']);
+                expect(edgesShown().map((e) => [e.source, e.target])).toEqual([['user', 'sys']]);
+
+                act(() => (nodesShown().find((n) => n.id === 'sys')!.data.onToggleFold as () => void)());
+                await settle();
+
+                expect(laidOut()).toEqual(['node-1', 'node-2', 'sys', 'user']);
+                expect(nodesShown().find((n) => n.id === 'sys')!.data.folded).toBeUndefined();
+            });
+
+            it('pushes away a node that a container covers when it opens in a saved layout, and keeps the push', async () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'user', name: 'User', description: 'A user', 'node-type': 'actor' },
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+                const saved = [{ id: 'sys', position: { x: 0, y: 0 } }, { id: 'user', position: { x: 300, y: 0 } }];
+                await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={saved} initialFolded={['sys']} />);
+                expect(nodePosition('user')).toEqual({ x: 300, y: 0 });
+
+                act(() => (nodesShown().find((n) => n.id === 'sys')!.data.onToggleFold as () => void)());
+                await settle();
+                // The fold moves the nodes there and hides the edges until they stand still.
+                const pane = screen.getByTestId('react-flow').closest('[data-diagram-folding]')!;
+                expect(pane.getAttribute('data-diagram-folding')).toBe('true');
+                await finishFold();
+                expect(pane.getAttribute('data-diagram-folding')).toBe('false');
+
+                const sys = nodesShown().find((n) => n.id === 'sys')!;
+                expect(sys.position).toEqual({ x: 0, y: 0 });
+                const user = nodePosition('user')!;
+                expect(user.x >= sys.width! || user.y >= sys.height!).toBe(true);
+                expect(loadStoredNodePositions(key)?.find((p) => p.id === 'user')?.position).toEqual(user);
+            });
+
+            it('makes room for a container that a layout stored while it was folded, when it is drawn open', async () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'user', name: 'User', description: 'A user', 'node-type': 'actor' },
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+                const saved = [{ id: 'sys', position: { x: 0, y: 0 } }, { id: 'user', position: { x: 300, y: 0 } }];
+                await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={saved} initialFolded={[]} />);
+                const sys = nodesShown().find((n) => n.id === 'sys')!;
+                const user = nodePosition('user')!;
+                expect(user.x >= sys.width! || user.y >= sys.height!).toBe(true);
+            });
+
+            it('draws a merged edge bold when one of its other relationships is selected', async () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'user', name: 'User', description: 'A user', 'node-type': 'actor' },
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                        { 'unique-id': 'to-1', 'relationship-type': { connects: { source: { node: 'user' }, destination: { node: 'node-1' } } } },
+                        { 'unique-id': 'to-2', 'relationship-type': { connects: { source: { node: 'user' }, destination: { node: 'node-2' } } } },
+                    ],
+                } as CalmArchitectureSchema;
+                await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={['sys']} selectedElement="to-2" />);
+                expect(edgesShown()).toHaveLength(1);
+                expect((edgesShown()[0] as { selected?: boolean }).selected).toBe(true);
+            });
+
+            it('keeps the folds the user made when the diagram is drawn again, as after a refresh', async () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+                const folded = () => nodesShown().find((n) => n.id === 'sys')!.data.folded !== undefined;
+                const first = await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={null} initialFolded={[]} />);
+                expect(folded()).toBe(false);
+                act(() => (nodesShown().find((n) => n.id === 'sys')!.data.onToggleFold as () => void)());
+                await settle();
+                await finishFold();
+                expect(folded()).toBe(true);
+                first.unmount();
+
+                await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={null} initialFolded={[]} />);
+                expect(folded()).toBe(true);
+            });
+
+            describe('a fold with other changes', () => {
+                // user stands outside sys, which holds node-1 and node-2.
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'user', name: 'User', description: 'A user', 'node-type': 'actor' },
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+                const toggle = () => act(() => (nodesShown().find((n) => n.id === 'sys')!.data.onToggleFold as () => void)());
+                const isFolded = () => nodesShown().find((n) => n.id === 'sys')!.data.folded !== undefined;
+                // A drag that ends sends a move while dragging first, as React Flow does.
+                const drag = (id: string, position: { x: number; y: number }, dragging: boolean) => {
+                    onNodesChange([{ type: 'position', id, position, dragging: true }]);
+                    if (!dragging) onNodesChange([{ type: 'position', id, position, dragging: false }]);
+                };
+
+                it('leaves a node that the viewer drags while the nodes move under the pointer', async () => {
+                    await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} />);
+                    toggle();
+                    await settle();
+                    drag('user', { x: 999, y: 555 }, true);
+                    await finishFold();
+                    expect(nodesShown().find((n) => n.id === 'user')!.position).toEqual({ x: 999, y: 555 });
+                });
+
+                it('keeps a selection made while the nodes move', async () => {
+                    const { rerender } = await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} selectedElement={null} />);
+                    toggle();
+                    await settle();
+                    rerender(<ArchitectureGraph jsonData={system} initialFolded={[]} selectedElement="user" />);
+                    await finishFold();
+                    expect(nodesShown().find((n) => n.id === 'user')!.selected).toBe(true);
+                });
+
+                it('keeps the dragged places of a dropped diagram through a fold', async () => {
+                    await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} />);
+                    drag('user', { x: 999, y: 555 }, false);
+                    await settle();
+                    toggle();
+                    await settle();
+                    await finishFold();
+                    expect(isFolded()).toBe(true);
+                    expect(nodesShown().find((n) => n.id === 'user')!.position).toEqual({ x: 999, y: 555 });
+                });
+
+                it('keeps the saved place of a node that a fold hides when the viewer then drags another node', async () => {
+                    await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={null} initialFolded={[]} />);
+                    drag('node-1', { x: 50, y: 60 }, false);
+                    await settle();
+                    const placed = loadStoredNodePositions(key)!.find((p) => p.id === 'node-1')!.position;
+                    toggle();
+                    await settle();
+                    await finishFold();
+                    drag('user', { x: 999, y: 555 }, false);
+                    await settle();
+                    expect(loadStoredNodePositions(key)!.find((p) => p.id === 'node-1')?.position).toEqual(placed);
+                });
+
+                it('keeps the folds when the diagram gets a new click handler', async () => {
+                    const { rerender } = await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} onNodeClick={() => {}} />);
+                    toggle();
+                    await settle();
+                    await finishFold();
+                    rerender(<ArchitectureGraph jsonData={system} initialFolded={[]} onNodeClick={() => {}} />);
+                    await settle();
+                    expect(isFolded()).toBe(true);
+                });
             });
 
             it('keeps the route that a drag gave an edge when a flow step draws the diagram again', async () => {
@@ -1063,6 +1259,86 @@ describe('ArchitectureGraph', () => {
 
                 expect(vi.mocked(layoutWithElk).mock.calls.length).toBe(layouts + 1);
                 expect(vi.mocked(layoutWithElk).mock.lastCall?.[4]?.get('node-1')).toEqual({ width: 220, height: 112 });
+            });
+
+            describe('keeping an opened container in view', () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+
+                /** Opens sys, which the layout puts at `at`, 400 × 300, in an 800 × 600 pane shown at zoom 0.5 from (0, 0). */
+                async function openAt(at: { x: number; y: number }) {
+                    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+                    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+                    await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={['sys']} />);
+                    // Each move of the view, and where the container was drawn when the view started to move.
+                    const moves: { viewport: { x: number; y: number; zoom: number }; options: unknown; from: unknown }[] = [];
+                    const setViewport = vi.fn((viewport: { x: number; y: number; zoom: number }, options: unknown) => {
+                        moves.push({ viewport, options, from: nodesShown().find((n) => n.id === 'sys')?.position });
+                    });
+                    const instance = { fitView: vi.fn(), getViewport: () => ({ x: 0, y: 0, zoom: 0.5 }), getNodes: () => [], getInternalNode: () => undefined, setViewport };
+                    act(() => (reactFlowProps()?.onInit as (i: unknown) => void)(instance));
+                    vi.mocked(layoutWithElk).mockImplementationOnce(async (nodes, edges) => ({
+                        nodes: nodes.map((node) => (node.id === 'sys' ? { ...node, position: at, width: 400, height: 300 } : node)),
+                        edges,
+                    }));
+                    act(() => (nodesShown().find((n) => n.id === 'sys')!.data.onToggleFold as () => void)());
+                    await settle();
+                    await finishFold();
+                    return moves;
+                }
+
+                it('moves the view with the nodes when the container opens past the edge of the pane, so it stays in sight', async () => {
+                    // At zoom 0.5 the container spans x 700 to 900 on screen, past the 800 wide pane.
+                    const moves = await openAt({ x: 1400, y: 0 });
+                    expect(moves).toHaveLength(1);
+                    const [{ viewport: { x, y, zoom }, options, from }] = moves;
+                    expect(from).not.toEqual({ x: 1400, y: 0 });
+                    expect(options).toEqual(expect.objectContaining({ duration: 900 }));
+                    expect(zoom).toBeLessThanOrEqual(0.5);
+                    expect(1400 * zoom + x).toBeGreaterThanOrEqual(0);
+                    expect(1800 * zoom + x).toBeLessThanOrEqual(800);
+                    expect(300 * zoom + y).toBeLessThanOrEqual(600);
+                    expect(nodesShown().find((n) => n.id === 'sys')!.position).toEqual({ x: 1400, y: 0 });
+                });
+
+                it('leaves the view alone when the opened container is in the pane', async () => {
+                    expect(await openAt({ x: 1000, y: 500 })).toEqual([]);
+                });
+            });
+
+            it('lays the diagram out once on a fold, with the sizes the cards were drawn at', async () => {
+                const system = {
+                    nodes: [
+                        ...mockCalmData.nodes!,
+                        { 'unique-id': 'user', name: 'User', description: 'A user', 'node-type': 'actor' },
+                        { 'unique-id': 'sys', name: 'System', description: 'A system', 'node-type': 'system' },
+                    ],
+                    relationships: [
+                        ...mockCalmData.relationships!,
+                        { 'unique-id': 'holds', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['node-1', 'node-2'] } } },
+                    ],
+                } as CalmArchitectureSchema;
+                await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} />);
+                onNodesChange([{ type: 'dimensions', id: 'user', dimensions: { width: 220, height: 112 } }]);
+                await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
+                await settle();
+                const layouts = vi.mocked(layoutWithElk).mock.calls.length;
+
+                act(() => (nodesShown().find((n) => n.id === 'sys')!.data.onToggleFold as () => void)());
+                await settle();
+                await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
+                await settle();
+
+                expect(vi.mocked(layoutWithElk).mock.calls.length).toBe(layouts + 1);
+                expect(vi.mocked(layoutWithElk).mock.lastCall?.[4]?.get('user')).toEqual({ width: 220, height: 112 });
             });
         });
 

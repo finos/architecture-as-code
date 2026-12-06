@@ -209,8 +209,9 @@ export async function layoutWithElk(
                     'elk.padding': PADDING,
                 },
             }
+            // A container with no nodes in it, such as a folded one, keeps the size it has.
             : node.type === 'group'
-                ? { id: node.id, width: GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_WIDTH, height: GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_HEIGHT }
+                ? { id: node.id, width: node.width ?? GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_WIDTH, height: node.height ?? GRAPH_LAYOUT.SYSTEM_NODE_DEFAULT_HEIGHT }
                 : { id: node.id, ...(sizes.get(node.id) ?? cardSize(node, sizing)) });
     }
     const root: ElkNode = {
