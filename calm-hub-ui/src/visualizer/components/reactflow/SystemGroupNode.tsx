@@ -17,7 +17,7 @@ interface SystemGroupNodeProps extends NodeProps {
   presentationStore?: PresentationModeStore;
 }
 
-function SystemGroupNodeComponent({ id, data, textScaleStore, presentationStore }: SystemGroupNodeProps) {
+function SystemGroupNodeComponent({ id, data, selected, textScaleStore, presentationStore }: SystemGroupNodeProps) {
   const { presenting } = usePresentationMode(presentationStore);
   const { scale } = useDiagramTextScale(textScaleStore);
   // The children start 80px down. Above 1.5x the presentation label does not fit in that space.
@@ -36,6 +36,7 @@ function SystemGroupNodeComponent({ id, data, textScaleStore, presentationStore 
         background: THEME.colors.group.background,
         border: outline ? `3px solid ${outline}` : `2px dashed ${THEME.colors.group.border}`,
         borderRadius: '12px',
+        boxShadow: selected ? `0 0 0 3px ${outline ?? THEME.colors.group.border}` : undefined,
         padding: '24px',
         width: '100%',
         height: '100%',

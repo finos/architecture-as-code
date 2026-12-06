@@ -6,6 +6,8 @@ import { CardsBlock } from './CardsBlock.js';
 import { KeyValueBlock } from './KeyValueBlock.js';
 import { LinksBlock } from './LinksBlock.js';
 import { MarkdownBlock } from './MarkdownBlock.js';
+import { SectionBlock } from './SectionBlock.js';
+import { isSection, MAX_SECTION_DEPTH } from './sections.js';
 import { StatsBlock } from './StatsBlock.js';
 import { TableBlock } from './TableBlock.js';
 
@@ -15,9 +17,11 @@ interface BlockRendererProps {
     headingLevel?: HeadingLevel;
     /** The slot that shows the block. Without it, such as in a landing card, a form block does not show. */
     formSlot?: FormSlot;
+    /** The number of sections that hold the block. */
+    depth?: number;
 }
 
-export function BlockRenderer({ block, headingLevel = 2, formSlot }: BlockRendererProps) {
+export function BlockRenderer({ block, headingLevel = 2, formSlot, depth = 0 }: BlockRendererProps) {
     switch (block.type) {
         case 'markdown':
             return <MarkdownBlock text={block.text} headingLevel={headingLevel} />;
@@ -49,6 +53,11 @@ export function BlockRenderer({ block, headingLevel = 2, formSlot }: BlockRender
             ) : (
                 <p className="text-sm text-base-content/50 italic">This place cannot show a form.</p>
             );
+        case 'section':
+            if (isSection(block) && depth < MAX_SECTION_DEPTH) {
+                return <SectionBlock block={block} headingLevel={headingLevel} depth={depth + 1} formSlot={formSlot} />;
+            }
+            return <p className="text-sm text-base-content/50 italic">This screen has a section that this CALM Hub cannot show.</p>;
         default:
             return <p className="text-sm text-base-content/50 italic">This screen has a block type that this CALM Hub cannot show.</p>;
     }

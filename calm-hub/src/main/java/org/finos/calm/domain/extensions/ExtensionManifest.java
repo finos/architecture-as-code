@@ -131,8 +131,9 @@ public record ExtensionManifest(
     }
 
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "method", "path", "scope", "readOnly", "hubData"})
-    public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData) {
+    @JsonbPropertyOrder({"id", "method", "path", "scope", "readOnly", "hubData", "callerPermissions"})
+    public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData,
+                        boolean callerPermissions) {
 
         /** The data that Hub reads and sends as the body of the route: the document, its links, conventions. */
         public static final String DOCUMENT = "document";
@@ -141,6 +142,10 @@ public record ExtensionManifest(
         @JsonCreator
         public Route {
             hubData = hubData == null || hubData.isEmpty() ? null : List.copyOf(hubData);
+        }
+
+        public Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData) {
+            this(id, method, path, scope, readOnly, hubData, false);
         }
 
         public Route(String id, String method, String path, String scope, boolean readOnly) {
@@ -223,9 +228,26 @@ public record ExtensionManifest(
         }
     }
 
+    /**
+     * An entry of a route-based extension point. Only a {@code screen} can have {@code menu}: false keeps a screen that
+     * only links open out of the menu and the home card. Only a {@code chat} entry can have an {@code opening}, the
+     * first assistant message that the chat shows, and {@code suggestions}, replies that the user can send with one
+     * click.
+     */
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "title", "route"})
-    public record RouteContribution(String id, String title, String route) {}
+    @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions"})
+    public record RouteContribution(String id, String title, String route, Boolean menu, String opening,
+                                    List<String> suggestions) {
+
+        @JsonCreator
+        public RouteContribution {
+            suggestions = suggestions == null ? null : List.copyOf(suggestions);
+        }
+
+        public RouteContribution(String id, String title, String route) {
+            this(id, title, route, null, null, null);
+        }
+    }
 
     /**
      * Input that a {@code form} block collects and Hub sends to {@code route}, a POST, PUT or PATCH route that only

@@ -35,6 +35,7 @@ function extractId(item: CalmNodeSchema | CalmRelationshipSchema): string {
 export function Drawer({
     data,
     onItemSelect,
+    selectedElement,
     viewportKeyOverride,
     defaultLayout,
     layoutEpoch,
@@ -264,6 +265,7 @@ export function Drawer({
                                     onNodeClick={handleNodeClick}
                                     onEdgeClick={handleEdgeClick}
                                     onBackgroundClick={closeSidebar}
+                                    selectedElement={selectedElement}
                                     viewportKey={viewportKey}
                                     defaultLayout={effectiveDefaultLayout}
                                     layoutEpoch={effectiveLayoutEpoch}

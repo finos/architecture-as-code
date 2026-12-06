@@ -174,7 +174,7 @@ public class ExtensionProxyService {
             return built;
         };
         return call(identity, request, route.id(), message,
-                new ExtensionEventStream.Policy(chat.citations(identity), ExtensionChat.TERMINAL_EVENTS), shared);
+                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared);
     }
 
     /**
@@ -275,7 +275,7 @@ public class ExtensionProxyService {
             String jti = extension.sendsIdentity() ? UUID.randomUUID().toString() : null;
             String assertion = jti == null ? null : signer.sign(new ExtensionAssertion(identity.getPrincipal().getName(),
                     extension.id(), jti, authMode, extension.manifest().hubApi(), route.id(), route.scope(),
-                    access.namespace(), access.domain(), method, pathAndQuery), body);
+                    access.namespace(), access.domain(), method, pathAndQuery, callerPermissions(identity, access)), body);
             HttpRequest outbound = outboundRequest(request, contentType, method, target, body, limits, assertion);
             outcome = AuditOutcome.UNKNOWN;
             sentJti = jti;
@@ -428,6 +428,29 @@ public class ExtensionProxyService {
             // The loader refuses any other scope at start up; fail closed all the same.
             default -> false;
         };
+    }
+
+    /**
+     * The actions that the caller has on the namespace of the path, for a route with {@code callerPermissions}. The
+     * same rules as the route scope: a global admin has each action. The loader makes sure that the path has
+     * {@code {namespace}}, and the proxy has checked its form.
+     */
+    private ExtensionAssertion.CallerPermissions callerPermissions(SecurityIdentity identity, Access access) {
+        if (!access.route().callerPermissions()) {
+            return null;
+        }
+        String namespace = access.parameters().get("namespace");
+        List<String> actions = new ArrayList<>();
+        if (permissions.canRead(identity, namespace)) {
+            actions.add("read");
+        }
+        if (permissions.canWrite(identity, namespace)) {
+            actions.add("write");
+        }
+        if (permissions.allowNamespaceAdmin(identity, namespace)) {
+            actions.add("admin");
+        }
+        return new ExtensionAssertion.CallerPermissions(namespace, List.copyOf(actions));
     }
 
     private static AuditAction action(String method) {

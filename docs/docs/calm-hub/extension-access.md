@@ -79,6 +79,7 @@ that it signs, in the `X-Calm-Hub-Identity` header. The public keys are at
 | `ns` | The namespace that CALM Hub checked. Only for a `read`, `write` or `admin` route |
 | `dom` | The domain that CALM Hub checked. Only for a `domain_read`, `domain_write` or `domain_admin` route |
 | `bdh` | The base64url SHA-256 of the request body. Only when there is a body |
+| `perm` | The caller's actions on the `{namespace}` of the path. Only for a route with `callerPermissions` (see [Show only what the caller can do](#show-only-what-the-caller-can-do)) |
 
 ### Verify it
 
@@ -149,8 +150,10 @@ and no network route back to CALM Hub, so it can run anywhere, also as a hosted 
 | `detailed-architectures` | The detailed architectures that the nodes of the document link to, in the same namespace, at most 50. Needs `document` |
 | `c4-mapping` | The namespace default of that convention type, with each CALM Hub convention that it `extends`, at most 8. CALM Hub leaves out a convention that the user cannot read |
 
-The route must be a `readOnly` `POST` with the `read` scope and `{namespace}/{resourceType}/{resourceId}`
-in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
+A [`diagram-lens`](extension-points.md#diagram-lens), a [`designer-tab`](extension-points.md#designer-tab)
+and a [`detail-panel`](extension-points.md#detail-panel) can use such a route. The UI sends the context
+in the query, as for a `GET`. The route must be a `readOnly` `POST` with the `read` scope and
+`{namespace}/{resourceType}/{resourceId}` in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
 
 ```json
 { "hubApi": 0, "document": { … },
@@ -159,6 +162,25 @@ in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data 
 ```
 
 A body over `max-request-bytes` gets `413`. A missing resource version gets `404`.
+
+### Show only what the caller can do
+
+A route with `"callerPermissions": true` gets the `perm` claim: the actions that the caller has on
+the `{namespace}` of the path, from `read`, `write` and `admin`. A global admin has all three.
+
+```json
+{ "id": "review", "method": "GET", "path": "/reviews/{namespace}/{id}", "scope": "read", "readOnly": true, "callerPermissions": true }
+```
+
+```json
+"perm": { "namespace": "demo", "actions": ["read", "write"] }
+```
+
+- The route path must have `{namespace}`, and the extension must send identity (`send-identity` is
+  not `false`). CALM Hub does not start otherwise.
+- CALM Hub reads the actions after the route scope check, with the same rules as the scope.
+- Use `perm` to leave out the buttons that the user cannot use. It does not replace a check:
+  CALM Hub checks the scope of each write route, and the backend must still check each write.
 
 ### When the extension calls CALM Hub
 

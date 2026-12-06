@@ -75,7 +75,7 @@ interface DiagramSectionProps {
      * Reports every decorator of the version on screen, so the details drawer can list those of the selected element.
      * Called with an empty list on unmount. Must be identity-stable.
      */
-    onDecoratorsChange?: (decorators: Decorator[]) => void;
+    onDecoratorsChange?: (decorators: Decorator[], architectureTarget?: string) => void;
     /** Selects a decorator view from the overlay legend, so the details panel lists its decorators. */
     onSelectDecoratorView?: (view: DecoratorView) => void;
     onDroppedFileChange?: (dropped: boolean) => void;
@@ -502,9 +502,10 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
     }, [isArchitecture, calmService, data.name, data.id, resourceKey]);
 
     const drawerDecorators = showsDroppedFile ? NO_DECORATORS : allDecorators;
+    const architectureTarget = !showsDroppedFile && decoratorsState.status === 'loaded' ? decoratorsState.architectureTarget : undefined;
     useEffect(() => {
-        onDecoratorsChange?.(drawerDecorators);
-    }, [drawerDecorators, onDecoratorsChange]);
+        onDecoratorsChange?.(drawerDecorators, architectureTarget);
+    }, [drawerDecorators, architectureTarget, onDecoratorsChange]);
     useEffect(() => () => onDecoratorsChange?.(NO_DECORATORS), [onDecoratorsChange]);
 
     // When an architecture has an explicit timeline, landing on the latest
@@ -569,6 +570,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
             <Drawer
                 data={data}
                 onItemSelect={onItemSelect}
+                selectedElement={selectedElement ?? null}
                 viewportKeyOverride={defaultLayoutState.viewportKey}
                 defaultLayout={defaultLayoutState.defaultLayout}
                 layoutEpoch={defaultLayoutState.layoutEpoch}

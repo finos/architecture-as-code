@@ -4,6 +4,12 @@ export interface ExtensionContribution {
     id: string;
     title: string;
     route: string;
+    /** A `screen` with `false` does not show in the menu or on the home card. A link still opens it. */
+    menu?: boolean;
+    /** Only on a `chat` entry: the first assistant message of a conversation. */
+    opening?: string;
+    /** Only on a `chat` entry: replies that the user can send with one click, under the opening. */
+    suggestions?: string[];
 }
 export interface ExtensionRoute {
     id: string;
@@ -11,6 +17,8 @@ export interface ExtensionRoute {
     path: string;
     scope: string;
     readOnly: boolean;
+    /** The data that Hub reads for the user and sends as the body. Hub allows it only on a `readOnly` `POST`. */
+    hubData?: string[];
 }
 export type ExtensionPoint = 'screen' | 'designer-tab' | 'landing-card' | 'detail-panel' | 'action' | 'search-provider' | 'chat';
 /** The logo files that the manifest declares. Hub serves them at `/api/calm/extensions/<id>/logo/<light|dark>`. */
@@ -170,11 +178,27 @@ export type ScreenBlock =
     | { type: 'cards'; items: { title: string; subtitle?: string; link?: ScreenLinkValue }[] }
     | { type: 'alert'; tone?: Tone; text: string }
     | { type: 'links'; items: ScreenLinkValue[] }
-    | { type: 'form'; form: string; values?: Record<string, FormBlockValue>; fixedTarget?: boolean };
+    | { type: 'form'; form: string; values?: Record<string, FormBlockValue>; fixedTarget?: boolean }
+    | SectionBlockValue;
+
+/** Blocks under a heading that the user can open and close. Sections nest at most 2 levels. */
+export interface SectionBlockValue {
+    type: 'section';
+    /** Unique in the reply. The open state of the section stays by id when the slot loads again. */
+    id: string;
+    title: string;
+    /** The first state. The default is open. */
+    open?: boolean;
+    blocks: ScreenBlock[];
+}
 
 export interface ExtensionScreen {
     hubApi: number;
+    /** On a screen, the page heading and the browser tab title in place of the contribution title. */
+    heading?: string;
     title?: string;
+    /** Shows a contents list of the sections above the blocks. */
+    contents?: boolean;
     blocks: ScreenBlock[];
 }
 

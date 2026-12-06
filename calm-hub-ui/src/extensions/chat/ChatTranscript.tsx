@@ -11,6 +11,26 @@ interface ChatTranscriptProps {
     onRetry: () => void;
     /** Search already names the first question and the provider above the answer. */
     searchAnswer?: boolean;
+    /** The first assistant message of the chat entry. It is not part of the conversation that goes to the provider. */
+    opening?: string;
+    /** The suggestions of the chat entry. They show until the first message. */
+    suggestions?: readonly string[];
+    /** Sends a suggestion as the user's message. Without it, no suggestion shows. */
+    onSuggestion?: (text: string) => void;
+}
+
+function Suggestions({ suggestions, onSuggestion }: { suggestions: readonly string[]; onSuggestion: (text: string) => void }) {
+    return (
+        <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Suggested replies">
+            {suggestions.map((text) => (
+                <li key={text}>
+                    <button type="button" className="btn btn-sm btn-outline normal-case h-auto py-1 text-left wrap-anywhere" onClick={() => onSuggestion(text)}>
+                        {text}
+                    </button>
+                </li>
+            ))}
+        </ul>
+    );
 }
 
 function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; onRetry: () => void }) {
@@ -42,9 +62,21 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
 }
 
 /** The questions and replies. A reply shows while it arrives; a stopped or failed reply keeps the part that came. */
-export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false }: ChatTranscriptProps) {
+export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false, opening, suggestions = [], onSuggestion }: ChatTranscriptProps) {
+    const openingSuggestions = onSuggestion && turns.length === 0 ? suggestions : [];
     return (
         <ol className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
+            {(opening || openingSuggestions.length > 0) && (
+                <li className="flex flex-col gap-3">
+                    <article className="rounded-xl border border-base-300 bg-base-100 px-4 py-3 flex flex-col gap-2" data-testid="chat-opening">
+                        <p className="text-xs m-0 text-base-content/70">
+                            <ChatProviderLabel extension={extension} />
+                        </p>
+                        {opening && <p className="whitespace-pre-wrap wrap-anywhere m-0">{opening}</p>}
+                        {openingSuggestions.length > 0 && <Suggestions suggestions={openingSuggestions} onSuggestion={onSuggestion!} />}
+                    </article>
+                </li>
+            )}
             {turns.map((turn, index) => (
                 <li key={turn.id} className="flex flex-col gap-3">
                     {(!searchAnswer || index > 0) && (
@@ -85,6 +117,9 @@ export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false
                             </ul>
                         )}
                         <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={onRetry} />
+                        {onSuggestion && turn.status === 'done' && index === turns.length - 1 && turn.suggestions?.length ? (
+                            <Suggestions suggestions={turn.suggestions} onSuggestion={onSuggestion} />
+                        ) : null}
                     </article>
                 </li>
             ))}

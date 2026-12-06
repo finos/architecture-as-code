@@ -7,7 +7,7 @@ on:
     workflow_dispatch: {}
     push:
         branches: ['main']
-        paths: ['docs/**']
+        paths: ['docs/**', 'scripts/add-llms-directive.mjs']
 
 jobs:
     sync-to-s3:
@@ -44,6 +44,12 @@ jobs:
             - name: Sync docs to S3
               run: |
                   aws s3 sync build s3://calm.finos.org/ --delete --include "*" --exclude "advent/*" --exclude "draft/*" --exclude "interfaces/*" --exclude "release/*" --exclude "samples/*" --exclude "standards/*" --exclude "video/*" --exclude "workshop/*"
+              working-directory: "docs"
+
+            - name: Set content types of the files for AI agents
+              run: |
+                  aws s3 cp build s3://calm.finos.org/ --recursive --exclude "*" --include "*.md" --content-type "text/markdown; charset=utf-8"
+                  aws s3 cp build s3://calm.finos.org/ --recursive --exclude "*" --include "llms.txt" --include "llms-full.txt" --content-type "text/plain; charset=utf-8"
               working-directory: "docs"
 
             - name: Invalidate CloudFront cache

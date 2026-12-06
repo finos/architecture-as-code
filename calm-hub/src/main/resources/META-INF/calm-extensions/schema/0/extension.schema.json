@@ -64,7 +64,7 @@
         "screen": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/routeContribution"
+            "$ref": "#/$defs/screenContribution"
           }
         },
         "designer-tab": {
@@ -100,7 +100,7 @@
         "chat": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/routeContribution"
+            "$ref": "#/$defs/chatEntry"
           }
         },
         "decorator-views": {
@@ -184,6 +184,11 @@
           },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "callerPermissions": {
+          "description": "When true, CALM Hub adds the perm claim to the identity assertion: the actions (read, write, admin) that the caller has on the {namespace} of the path. The path must have {namespace}, and the extension must send identity.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -395,6 +400,73 @@
         "id",
         "type",
         "label"
+      ],
+      "additionalProperties": false
+    },
+    "screenContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "menu": {
+          "description": "When false, the side menu and the home page card leave out the screen. A link to it still opens it.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "route"
+      ],
+      "additionalProperties": false
+    },
+    "chatEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "opening": {
+          "description": "The first assistant message that the chat shows. Hub does not send it to the backend.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "suggestions": {
+          "description": "Replies that the user can send with one click, under the opening.",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "route"
       ],
       "additionalProperties": false
     },

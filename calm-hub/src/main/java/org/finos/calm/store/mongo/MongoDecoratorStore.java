@@ -24,6 +24,7 @@ import org.finos.calm.domain.exception.DecoratorNotFoundException;
 import org.finos.calm.domain.exception.DecoratorSupersededException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.DecoratorStore;
+import org.finos.calm.store.DecoratorTargets;
 import org.finos.calm.store.util.DecoratorHistoryChain;
 import org.finos.calm.store.util.DecoratorJson;
 import org.finos.calm.store.util.WriteStamp;
@@ -426,12 +427,15 @@ public class MongoDecoratorStore implements DecoratorStore {
         return Filters.and(byId(namespace, id), Filters.exists(SUPERSEDED_BY_FIELD, false));
     }
 
-    /** {@code target} is an array, so {@code eq} matches when any element equals the value. */
+    /**
+     * {@code target} is an array, so {@code in} matches when any element equals one of the values. A version target
+     * also matches the decorators of every version of its architecture ({@link DecoratorTargets}).
+     */
     private static Bson currentFilterFor(String namespace, String target, String type) {
         List<Bson> filters = new ArrayList<>();
         filters.add(Filters.eq(NAMESPACE_FIELD, namespace));
         if (target != null && !target.isBlank()) {
-            filters.add(Filters.eq(TARGET_FIELD, target));
+            filters.add(Filters.in(TARGET_FIELD, DecoratorTargets.matching(target)));
         }
         if (type != null && !type.isEmpty()) {
             filters.add(Filters.eq(TYPE_FIELD, type));
