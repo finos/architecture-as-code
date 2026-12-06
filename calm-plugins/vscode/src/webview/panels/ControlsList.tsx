@@ -2,10 +2,11 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import type { RequirementPropertyDef } from '../../extension/services/requirement-parser';
 import { isControlCurie } from '../../extension/services/control-curie';
 import { notifyOpenControlInHub } from '../stores/sync-bridge';
+import { useCanvasStore } from '../stores/canvas-store';
 import {
     type ControlEntry,
-    isNewControlMetadata,
     getPropertyValue,
+    getRequirementUrl,
     setPropertyValue,
     hasConfigUrl,
 } from './control-metadata';
@@ -35,6 +36,7 @@ export function coerceValue(def: RequirementPropertyDef, raw: string): unknown {
 
 export function ControlsList({ controls, onUpdate, readonly = false, expandControl = null, onBrowseControls }: ControlsListProps) {
     const [sectionExpanded, setSectionExpanded] = useState(false);
+    const resolvedRequirements = useCanvasStore((s) => s.resolvedRequirements);
     const [expandedControls, setExpandedControls] = useState<Set<string>>(new Set());
     const valueTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
     const controlsRef = useRef(controls);
@@ -102,16 +104,16 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     };
 
     const getConfigValue = (ctrl: ControlEntry): string => (ctrl?.requirements?.[0]?.config?.value as string) ?? '';
-    const getValidation = (ctrl: ControlEntry) => ctrl?.metadata?.validation ?? null;
+    const getResolved = (ctrl: ControlEntry) => {
+        const ref = getRequirementUrl(ctrl);
+        return ref ? resolvedRequirements[ref] : undefined;
+    };
     const getDisplayName = (ctrl: ControlEntry, key: string): string => {
-        const v = ctrl?.metadata?.validation;
-        if (isNewControlMetadata(v) && v.identity?.name && v.identity.name !== key) return v.identity.name;
-        return key;
+        const name = getResolved(ctrl)?.identity.name;
+        return name && name !== key ? name : key;
     };
-    const getProperties = (ctrl: ControlEntry): Record<string, RequirementPropertyDef> | null => {
-        const v = ctrl?.metadata?.validation;
-        return isNewControlMetadata(v) ? v.properties : null;
-    };
+    const getProperties = (ctrl: ControlEntry): Record<string, RequirementPropertyDef> | null =>
+        getResolved(ctrl)?.properties ?? null;
 
     const handlePropInput = useCallback((key: string, propName: string, def: RequirementPropertyDef, raw: string, immediate = false) => {
         const timerKey = `${key}:${propName}`;
@@ -139,7 +141,6 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                 <div style={{ padding: '0 14px 10px' }}>
                     {entries.length === 0 && <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', fontStyle: 'italic' }}>No controls defined</p>}
                     {entries.map(([key, control]) => {
-                        const validation = getValidation(control);
                         const properties = getProperties(control);
                         const configUrlLocked = hasConfigUrl(control);
                         const isExpanded = expandedControls.has(key);
@@ -188,13 +189,8 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                                 <span style={fieldLabelStyle}>Value</span>
                                                 {readonly ? (
                                                     <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0 }}>{getConfigValue(control) || '— not configured —'}</p>
-                                                ) : legacyAllowedValues(validation) ? (
-                                                    <select defaultValue={getConfigValue(control)} onChange={(e) => handleValueInput(key, e.target.value, true)} style={ctrlInputStyle}>
-                                                        <option value="">— Select —</option>
-                                                        {legacyAllowedValues(validation)!.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                                    </select>
                                                 ) : (
-                                                    <input type="text" defaultValue={getConfigValue(control)} onChange={(e) => handleValueInput(key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder={legacyExample(validation) ?? 'Enter value...'} style={ctrlInputStyle} />
+                                                    <input type="text" defaultValue={getConfigValue(control)} onChange={(e) => handleValueInput(key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="Enter value..." style={ctrlInputStyle} />
                                                 )}
                                             </div>
                                         )}
@@ -274,22 +270,6 @@ function PropertyField({ controlKey, propName, def, value, readonly, onPropInput
             {def.description && <p style={helpTextStyle}>{def.description}</p>}
         </div>
     );
-}
-
-function legacyAllowedValues(v: unknown): string[] | undefined {
-    if (v && typeof v === 'object' && 'allowed-values' in v) {
-        const a = (v as Record<string, unknown>)['allowed-values'];
-        return Array.isArray(a) ? (a as string[]) : undefined;
-    }
-    return undefined;
-}
-
-function legacyExample(v: unknown): string | undefined {
-    if (v && typeof v === 'object' && 'example' in v) {
-        const e = (v as Record<string, unknown>).example;
-        return typeof e === 'string' ? e : undefined;
-    }
-    return undefined;
 }
 
 const toggleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '10px 14px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg)' };
