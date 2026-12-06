@@ -198,7 +198,8 @@ function placeNewChildren(nodes: Node[], positionsById: Map<string, StoredNodePo
 
     if (affected.size === 0) return nodes;
 
-    const padding = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+    const top = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+    const side = GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING;
     const placed = new Set(positionsById.keys());
     // Cards no longer get stored size applied in applyPositions, so a placed
     // sibling's width/height come from positionsById. Prefer a size already on
@@ -212,11 +213,11 @@ function placeNewChildren(nodes: Node[], positionsById: Map<string, StoredNodePo
         for (const child of children.filter((n) => !placed.has(n.id))) {
             const below = children.filter((n) => placed.has(n.id))
                 .reduce((y, n) => Math.max(y, n.position.y + heightOf(n)), 0);
-            child.position = { x: padding, y: below + padding };
+            child.position = { x: side, y: below + (below ? side : top) };
             placed.add(child.id);
         }
-        const width = Math.max(widthOf(container), ...children.map((n) => n.position.x + widthOf(n) + padding));
-        const height = Math.max(heightOf(container), ...children.map((n) => n.position.y + heightOf(n) + padding));
+        const width = Math.max(widthOf(container), ...children.map((n) => n.position.x + widthOf(n) + side));
+        const height = Math.max(heightOf(container), ...children.map((n) => n.position.y + heightOf(n) + side));
         Object.assign(container, { width, height, style: { ...container.style, width, height } });
     }
     return working;

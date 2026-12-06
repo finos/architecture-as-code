@@ -36,6 +36,11 @@ export interface DrawerProps {
     data?: Data;
     onItemSelect?: (item: SelectedItem) => void;
     /**
+     * The unique-id of the selected node or relationship, which the diagram draws bold. `null` when nothing is selected.
+     * Without it, the diagram keeps React Flow's own selection.
+     */
+    selectedElement?: string | null;
+    /**
      * Every decorator of the architecture version in `data`, kept current by its owner. The overlays draw from it; they
      * are not drawn for a pattern or a dropped file.
      */
@@ -100,6 +105,11 @@ export interface ReactFlowVisualizerProps {
     onNodeClick?: (nodeData: CalmNodeSchema) => void;
     onEdgeClick?: (edgeData: CalmRelationshipSchema) => void;
     onBackgroundClick?: () => void;
+    /**
+     * The unique-id of the selected node or relationship, which the diagram draws bold. `null` when nothing is selected.
+     * Without it, the diagram keeps React Flow's own selection.
+     */
+    selectedElement?: string | null;
     /** Identifies the diagram (namespace/id) so its viewport can be remembered. */
     viewportKey?: string;
     /** Server-stored default layout for an architecture. undefined = loading, null = none stored. */
@@ -116,6 +126,11 @@ export interface ArchitectureGraphProps {
     jsonData: CalmArchitectureSchema;
     onNodeClick?: (node: CalmNodeSchema) => void;
     onEdgeClick?: (edge: CalmRelationshipSchema) => void;
+    /**
+     * The unique-id of the selected node or relationship, which the diagram draws bold. `null` when nothing is selected.
+     * Without it, the diagram keeps React Flow's own selection.
+     */
+    selectedElement?: string | null;
     /** Identifies the diagram (namespace/id) so its viewport can be remembered. */
     viewportKey?: string;
     /** Server-stored default layout for an architecture. undefined = loading, null = none stored. */

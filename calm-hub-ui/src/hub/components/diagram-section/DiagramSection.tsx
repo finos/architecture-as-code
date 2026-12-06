@@ -569,6 +569,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
             <Drawer
                 data={data}
                 onItemSelect={onItemSelect}
+                selectedElement={selectedElement ?? null}
                 viewportKeyOverride={defaultLayoutState.viewportKey}
                 defaultLayout={defaultLayoutState.defaultLayout}
                 layoutEpoch={defaultLayoutState.layoutEpoch}

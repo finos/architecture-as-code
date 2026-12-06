@@ -236,6 +236,19 @@ describe('CustomNode — external URL support', () => {
             expect(nodeDiv.style.borderColor).toBe(normalisedColor(BLOCK_BLUE));
         });
 
+        it('draws a selected node with a ring of its border colour, and keeps its border, so its size does not change', () => {
+            const card = (selected: boolean) => {
+                const { container } = renderNode({ ...makeNodeProps(undefined, { metadata: { 'standard-node-style': { background: BLOCK_BLUE } } }), selected });
+                return container.querySelector('[data-testid="custom-node"] > div') as HTMLElement;
+            };
+            const plain = card(false);
+            const selected = card(true);
+
+            expect(selected.style.border).toBe(plain.style.border);
+            expect(plain.style.boxShadow).not.toContain('0px 0px 0px 3px');
+            expect(selected.style.boxShadow).toContain(`${normalisedColor(BLOCK_BLUE)} 0px 0px 0px 3px`);
+        });
+
         it('keeps the AIGF risk colour as the border when a block style is also set', () => {
             const nodeDiv = renderStyled({
                 'standard-node-style': { background: BLOCK_BLUE },
