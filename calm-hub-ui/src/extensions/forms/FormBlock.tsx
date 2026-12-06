@@ -33,9 +33,11 @@ interface FormBlockProps {
     headingLevel: HeadingLevel;
     /** Runs after a 2xx, with the key of the draft that holds the reply message and `next`. A wizard moves on from it. */
     onSaved?: (draftKey: string) => void;
+    /** The target of a wizard: it keeps a draft for each target, so a step never sends to a target whose progress it does not show. */
+    draftTarget?: string;
 }
 
-export function FormBlock({ formId, values, fixedTarget, slot, headingLevel, onSaved }: FormBlockProps) {
+export function FormBlock({ formId, values, fixedTarget, slot, headingLevel, onSaved, draftTarget }: FormBlockProps) {
     const form = slot.extension.contributes.form?.find((entry) => entry.id === formId);
     const route = form && slot.extension.routes.find((entry) => entry.id === form.route);
     // A read-only Hub leaves out a write form, and a newer backend can name a form that this manifest does not have.
@@ -55,6 +57,7 @@ export function FormBlock({ formId, values, fixedTarget, slot, headingLevel, onS
             slot={slot}
             headingLevel={headingLevel}
             onSaved={onSaved}
+            draftTarget={draftTarget}
         />
     );
 }
@@ -73,6 +76,7 @@ export function FormView({
     slot,
     headingLevel,
     onSaved,
+    draftTarget,
     wizardStep,
 }: {
     form: ExtensionForm;
@@ -85,7 +89,12 @@ export function FormView({
     const refresh = useExtensionRefresh();
     const drafts = useFormDrafts();
     // A colon is not valid in an id, so a step draft never takes the key of a form.
-    const key = formDraftKey(extension.id, wizardStep ? `wizard:${form.id}:${wizardStep}` : form.id, `${point}:${contributionId}`);
+    const key = formDraftKey(
+        extension.id,
+        wizardStep ? `wizard:${form.id}:${wizardStep}` : form.id,
+        `${point}:${contributionId}`,
+        draftTarget
+    );
     const draft = useFormDraft(drafts, key);
     const baseId = useId();
     const [confirming, setConfirming] = useState<{

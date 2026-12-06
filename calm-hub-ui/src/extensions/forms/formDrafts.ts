@@ -182,8 +182,9 @@ export class FormDrafts {
 
 export const FormDraftsContext = createContext<FormDrafts | null>(null);
 
-/** `placement` names the slot that shows the form, as `<extension point>:<contribution id>`. */
-export const formDraftKey = (extensionId: string, formId: string, placement: string) => JSON.stringify([extensionId, formId, placement]);
+/** `placement` names the slot that shows the form, as `<extension point>:<contribution id>`. A wizard adds its `target`. */
+export const formDraftKey = (extensionId: string, formId: string, placement: string, target?: string) =>
+    JSON.stringify(target === undefined ? [extensionId, formId, placement] : [extensionId, formId, placement, target]);
 
 /** The provider's drafts. Outside a provider, such as in a test, each component gets its own. */
 export function useFormDrafts(): FormDrafts {
