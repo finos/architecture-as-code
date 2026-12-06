@@ -53,9 +53,9 @@ function crosses(route: EdgeRoute, source: Box, card: Box): boolean {
     return route.points.some((point, i) => {
         const next = route.points[i + 1];
         if (!next) return false;
-        const [x1, x2] = [point.x + dx, next.x + dx].sort((a, b) => a - b);
-        const [y1, y2] = [point.y + dy, next.y + dy].sort((a, b) => a - b);
-        return x1 < right && x2 > left && y1 < bottom && y2 > top;
+        // This runs for each segment, card and edge on every change of the nodes, so it allocates nothing.
+        return Math.min(point.x, next.x) + dx < right && Math.max(point.x, next.x) + dx > left
+            && Math.min(point.y, next.y) + dy < bottom && Math.max(point.y, next.y) + dy > top;
     });
 }
 
@@ -86,6 +86,20 @@ export function rerouteJob(nodes: Node[], edges: Edge[]): RerouteJob | undefined
         shapes.map(({ id, x, y, width, height, kind }) => [id, x, y, width, height, kind]),
     ]);
     return { key, shapes, connectors, options: ROUTER_OPTIONS };
+}
+
+/**
+ * The edges drawn again, with the route that each edge drawn before had, when it joins the same nodes. A redraw of
+ * the same diagram, such as a flow step, then keeps the routes that orthogonal-router gave after a drag.
+ */
+export function keepRoutes(drawn: Edge[], next: Edge[]): Edge[] {
+    const before = new Map(drawn.map((edge) => [edge.id, edge]));
+    return next.map((edge) => {
+        const old = before.get(edge.id);
+        const route = (old?.data as { route?: EdgeRoute } | undefined)?.route;
+        if (!route || old!.source !== edge.source || old!.target !== edge.target) return edge;
+        return { ...edge, data: { ...edge.data, route } };
+    });
 }
 
 /** A job in progress. `cancel` stops its worker and rejects `routes` with a `RerouteCancelled`. */
