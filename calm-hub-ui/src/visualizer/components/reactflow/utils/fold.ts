@@ -25,6 +25,21 @@ function childrenOf(nodes: Node[]): Map<string, string[]> {
 }
 
 /**
+ * The drawn node that shows each of `ids`: the node itself, or the outermost folded container that hides it.
+ */
+export function shownAs(nodes: Node[], folded: ReadonlySet<string>, ids: ReadonlySet<string>): Set<string> {
+    if (folded.size === 0) return new Set(ids);
+    const parentOf = new Map(nodes.map((node) => [node.id, node.parentId]));
+    return new Set([...ids].map((id) => {
+        let shown = id;
+        for (let parent = parentOf.get(id); parent; parent = parentOf.get(parent)) {
+            if (folded.has(parent)) shown = parent;
+        }
+        return shown;
+    }));
+}
+
+/**
  * The containers that start folded: a container below the top level with more than `FOLD_CHILDREN` children, when
  * another container stands beside it in the same parent. A container that is alone in its domain, as in an
  * architecture that puts all its nodes in one system, stays open.
@@ -180,11 +195,10 @@ export function makeRoom(nodes: Node[], opened: ReadonlySet<string>, measured: R
 }
 
 /**
- * The places and sizes of an animation frame on the nodes as they are drawn now, so that what changed while the nodes
- * move, such as the selection or the search, stays. A node that a drag holds keeps its place. A node that the frame
- * fades in or out, as listed in `fading`, takes its opacity from the frame.
+ * An animation frame on the nodes as they are drawn now, so that a selection made while the nodes move stays. A node
+ * that a drag holds keeps its place. The frame gives the opacity, so it must carry the search that shows now.
  */
-export function onDrawn(drawn: Node[], frame: Node[], fading: ReadonlySet<string>): Node[] {
+export function onDrawn(drawn: Node[], frame: Node[]): Node[] {
     const now = new Map(drawn.map((node) => [node.id, node]));
     return frame.map((node) => {
         const shown = now.get(node.id);
@@ -194,7 +208,6 @@ export function onDrawn(drawn: Node[], frame: Node[], fading: ReadonlySet<string
             selected: shown.selected,
             position: shown.dragging ? shown.position : node.position,
             dragging: shown.dragging,
-            style: fading.has(node.id) ? node.style : { ...node.style, opacity: shown.style?.opacity },
         };
     });
 }

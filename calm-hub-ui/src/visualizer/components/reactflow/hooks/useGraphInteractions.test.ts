@@ -86,7 +86,7 @@ describe('useGraphInteractions persistence', () => {
             const onPositionsChange = vi.fn();
             const { result } = setup('ns/id', onPositionsChange);
             result.current.onNodesChange([dragEnd]);
-            expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(sized));
+            expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(sized), undefined);
         });
 
         it.each([
@@ -106,7 +106,7 @@ describe('useGraphInteractions persistence', () => {
             expect(refitted[0].width).toBeUndefined();
             expect(refitted[0].height).toBeUndefined();
             expect(refitted[0].measured).toBeUndefined();
-            expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(refitted));
+            expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(refitted), undefined);
         });
 
         it('keeps container sizes, fitted to the standard node size, so new children are still placed below their siblings', async () => {
@@ -144,7 +144,7 @@ describe('useGraphInteractions persistence', () => {
     it('persists positions on drag-end when a persistKey is provided', () => {
         const { result } = setup('ns/id');
         result.current.onNodesChange([dragEnd]);
-        expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(currentNodes));
+        expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(currentNodes), undefined);
     });
 
     it('persists the post-reflow positions, not the pre-reflow ones', () => {
@@ -160,8 +160,8 @@ describe('useGraphInteractions persistence', () => {
         const { result } = setup('ns/id');
         result.current.onNodesChange([dragEnd]);
 
-        expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(reflowedNodes));
-        expect(saveStoredPositions).not.toHaveBeenCalledWith('ns/id', toStoredPositions(currentNodes));
+        expect(saveStoredPositions).toHaveBeenCalledWith('ns/id', toStoredPositions(reflowedNodes), undefined);
+        expect(saveStoredPositions).not.toHaveBeenCalledWith('ns/id', toStoredPositions(currentNodes), undefined);
     });
 
     it('does not persist mid-drag (dragging still true)', () => {

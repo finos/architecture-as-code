@@ -85,31 +85,6 @@ export function toStoredPositions(nodes: Node[]): StoredNodePosition[] {
     });
 }
 
-/** Persist the current positions of every node for the given diagram key. */
-export function saveNodePositions(key: string, nodes: Node[], storage: Storage = localStorage) {
-    saveStoredPositions(key, toStoredPositions(nodes), storage);
-}
-
-/** Persist the given positions for the given diagram key. */
-export function saveStoredPositions(key: string, positions: StoredNodePosition[], storage: Storage = localStorage) {
-    try {
-        storage.setItem(storageKeyFor(key), JSON.stringify(positions));
-    } catch (err) {
-        console.error('Failed to save node positions:', err);
-    }
-}
-
-/** Remove any stored positions for the given diagram key. */
-export function clearStoredNodePositions(key: string, storage: Storage = localStorage) {
-    try {
-        storage.removeItem(storageKeyFor(key));
-    } catch (err) {
-        console.error('Failed to clear node positions:', err);
-    }
-}
-
-const FOLDS_PREFIX = 'calm-hub:folded:';
-
 /** Reading the `localStorage` global itself throws when site data is blocked. */
 function defaultStorage(): Storage | undefined {
     try {
@@ -118,6 +93,31 @@ function defaultStorage(): Storage | undefined {
         return undefined;
     }
 }
+
+/** Persist the current positions of every node for the given diagram key. */
+export function saveNodePositions(key: string, nodes: Node[], storage = defaultStorage()) {
+    saveStoredPositions(key, toStoredPositions(nodes), storage);
+}
+
+/** Persist the given positions for the given diagram key. */
+export function saveStoredPositions(key: string, positions: StoredNodePosition[], storage = defaultStorage()) {
+    try {
+        storage?.setItem(storageKeyFor(key), JSON.stringify(positions));
+    } catch (err) {
+        console.error('Failed to save node positions:', err);
+    }
+}
+
+/** Remove any stored positions for the given diagram key. */
+export function clearStoredNodePositions(key: string, storage = defaultStorage()) {
+    try {
+        storage?.removeItem(storageKeyFor(key));
+    } catch (err) {
+        console.error('Failed to clear node positions:', err);
+    }
+}
+
+const FOLDS_PREFIX = 'calm-hub:folded:';
 
 /** Remembers which containers the user folded, so that a refresh shows the diagram as they left it. */
 export function saveFolds(key: string, folded: ReadonlySet<string>, storage = defaultStorage()) {
@@ -156,8 +156,9 @@ export function clearFolds(key: string, storage = defaultStorage()) {
  * architecture/pattern id collision under the old key can't resurface it for
  * the wrong diagram later.
  */
-export function loadStoredNodePositions(key: string, storage: Storage = localStorage): StoredNodePosition[] | null {
+export function loadStoredNodePositions(key: string, storage = defaultStorage()): StoredNodePosition[] | null {
     try {
+        if (!storage) return null;
         const data = storage.getItem(storageKeyFor(key));
         if (data) return parseStoredPositions(data);
 
@@ -277,6 +278,6 @@ function placeNewChildren(nodes: Node[], positionsById: Map<string, StoredNodePo
  * nodes unchanged when nothing is stored, so callers fall back to the
  * auto-layout.
  */
-export function applyStoredPositions(key: string, nodes: Node[], storage: Storage = localStorage): Node[] {
+export function applyStoredPositions(key: string, nodes: Node[], storage = defaultStorage()): Node[] {
     return applyPositions(nodes, loadStoredNodePositions(key, storage));
 }

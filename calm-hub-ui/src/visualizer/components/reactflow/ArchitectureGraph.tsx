@@ -39,7 +39,7 @@ import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
-import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn } from './utils/fold.js';
+import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn, shownAs } from './utils/fold.js';
 import { keepRoutes } from './utils/reroute.js';
 import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
@@ -178,6 +178,7 @@ export function ArchitectureGraph({
     fitToPane,
     presentationStore,
     storage = defaultSessionStorage(),
+    layoutStorage,
     motionStore,
 }: ArchitectureGraphProps) {
     const isMobile = useIsMobile();
@@ -321,7 +322,7 @@ export function ArchitectureGraph({
     const [foldState, setFoldState] = useState<{ scope: string; folded: ReadonlySet<string> }>();
     let folded = foldState?.folded;
     if (!folded || foldState?.scope !== foldScope) {
-        folded = (viewportKey ? loadFolds(viewportKey) : null)
+        folded = (viewportKey ? loadFolds(viewportKey, layoutStorage) : null)
             ?? (initialKey === undefined ? defaultFolded(parsed) : new Set(initialKey ? initialKey.split('\u0000') : []));
         setFoldState({ scope: foldScope, folded });
     }
@@ -334,7 +335,13 @@ export function ArchitectureGraph({
     // The frame of a fold or open in progress. While it runs, the edges are hidden, nothing is routed again and the
     // view does not move: the drawn positions are not the ones the routes fit.
     const folding = useRef<number>(undefined);
+    // Where a fold or open in progress puts the nodes. A layout during the move takes the positions from here.
+    const foldTarget = useRef<Node[]>([]);
     const [foldingShown, setFoldingShown] = useState(false);
+    const foldedRef = useRef(folded);
+    useEffect(() => {
+        foldedRef.current = folded;
+    });
     const toggleFold = useCallback((id: string) => {
         toggled.current = id;
         setFoldState((state) => {
@@ -342,10 +349,10 @@ export function ArchitectureGraph({
             const next = new Set(state.folded);
             if (next.delete(id)) justOpened.current.add(id);
             else next.add(id);
-            if (viewportKey) saveFolds(viewportKey, next);
+            if (viewportKey) saveFolds(viewportKey, next, layoutStorage);
             return { scope: state.scope, folded: next };
         });
-    }, [viewportKey, setFoldState]);
+    }, [viewportKey, setFoldState, layoutStorage]);
     const drawn = useMemo(() => {
         const graph = foldGraph(parsed, folded);
         const containers = new Set(graph.nodes.flatMap((node) => (node.parentId ? [node.parentId] : [])));
@@ -400,6 +407,7 @@ export function ArchitectureGraph({
         persistKey: viewportKey,
         onPositionsChange: reportPositions,
         withHidden,
+        storage: layoutStorage,
     });
 
     // Still fetching the server default for this diagram: hold off applying
@@ -455,21 +463,23 @@ export function ArchitectureGraph({
             remembered.current = new Map();
         }
         const { nodes: parsedNodes, edges: parsedEdges } = withGeometry(drawn, geometry);
-        sourceNodesRef.current = parsedNodes;
+        // Search matches against the model, so that it finds a node that a fold hides.
+        sourceNodesRef.current = parsed.nodes;
 
         // Precedence: the viewer's drags, then a provided default layout (from document _layout or
         // server-saved) over stale localStorage scratch, so the document's
         // authoritative positions are always applied on page load. Scratch only
         // applies when there is no default — i.e. a fresh architecture with
         // neither a document _layout nor a server-saved layout.
-        const localPositions = viewportKey ? loadStoredNodePositions(viewportKey) : null;
+        const localPositions = viewportKey ? loadStoredNodePositions(viewportKey, layoutStorage) : null;
         const effectivePositions = dragged.current
-            ? withHidden(toStoredPositions(nodesRef.current))
+            ? withHidden(toStoredPositions(folding.current === undefined ? nodesRef.current : foldTarget.current))
             : localPositions ?? defaultLayout ?? null;
         effectivePositions?.forEach((position) => remembered.current.set(position.id, position));
         followsLayout.current = !effectivePositions;
-        const opened = justOpened.current;
+        const userOpened = justOpened.current;
         justOpened.current = new Set();
+        const opened = new Set(userOpened);
         toDisclose.current = toggled.current;
         toggled.current = undefined;
         const placed = applyPositions(parsedNodes, effectivePositions);
@@ -486,9 +496,11 @@ export function ArchitectureGraph({
         const positionedNodes = effectivePositions && opened.size > 0 ? makeRoom(placed, opened, measured) : placed;
         const positions = withHidden(toStoredPositions(positionedNodes));
         positions.forEach((position) => remembered.current.set(position.id, position));
-        // The pushed nodes stay where they went, as after a drag.
-        if (positionedNodes !== placed && viewportKey) saveStoredPositions(viewportKey, positions);
-        const shown = dimmedBySearch(positionedNodes, parsedEdges, searchRef.current.searchTerm, searchRef.current.typeFilter);
+        // The nodes that an open by the viewer pushed stay where they went, as after a drag. A push for a container that
+        // the stored layout holds without a size is not saved: a saved layout must not turn into local positions.
+        if (positionedNodes !== placed && userOpened.size > 0 && viewportKey) saveStoredPositions(viewportKey, positions, layoutStorage);
+        const matches = () => searchMatches(parsed.nodes, folded, searchRef.current.searchTerm, searchRef.current.typeFilter);
+        const shown = dimmedBySearch(positionedNodes, parsedEdges, matches());
 
         const selected = searchRef.current.selectedElement;
         const finalNodes = selected === undefined ? shown.nodes : withSelection(shown.nodes, selected);
@@ -510,9 +522,6 @@ export function ArchitectureGraph({
             // the animation.
             // Each frame lands on the nodes as they are drawn, so a selection or a search made meanwhile stays. A drag
             // ends the animation, and the dragged node stays under the pointer.
-            const before = new Set(from.map((node) => node.id));
-            const after = new Set(finalNodes.map((node) => node.id));
-            const fading = new Set([...before, ...after].filter((id) => !before.has(id) || !after.has(id)));
             let start: number | undefined;
             const step = (now: number) => {
                 if (start === undefined) {
@@ -521,14 +530,17 @@ export function ArchitectureGraph({
                 }
                 const t = nodesRef.current.some((node) => node.dragging) ? 1 : Math.min(1, (now - start) / duration);
                 folding.current = t < 1 ? requestAnimationFrame(step) : undefined;
-                const frame = t < 1 ? foldFrame(from, finalNodes, t, ease) : finalNodes;
-                setNodes((drawnNodes) => onDrawn(drawnNodes, frame, fading));
+                // The search can change while the nodes move, so each frame takes the dimming of the search now.
+                const target = withSearchOpacity(finalNodes, matches());
+                const frame = t < 1 ? foldFrame(from, target, t, ease) : target;
+                setNodes((drawnNodes) => onDrawn(drawnNodes, frame));
                 if (t === 1) setFoldingShown(false);
             };
+            foldTarget.current = finalNodes;
             setFoldingShown(true);
             folding.current = requestAnimationFrame(() => (folding.current = requestAnimationFrame(step)));
             const first = foldFrame(from, finalNodes, 0, ease);
-            setNodes((drawnNodes) => onDrawn(drawnNodes, first, fading));
+            setNodes((drawnNodes) => onDrawn(drawnNodes, first));
         } else {
             setFoldingShown(false);
             setNodes(finalNodes);
@@ -537,7 +549,7 @@ export function ArchitectureGraph({
         // Where the cards do not stand at the layout's places, the layout's routes do not fit them, so the edges keep
         // the routes they were given after a drag.
         setEdges((drawnEdges) => (sameScope && effectivePositions ? keepRoutes(drawnEdges, nextEdges) : nextEdges));
-        setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
+        setAvailableNodeTypes(getUniqueNodeTypes(parsed.nodes));
         reportPositions(positions);
         // layoutEpoch has no direct use in the body — it exists purely as a
         // dependency so "reset to default layout" (which bumps it) forces this
@@ -545,6 +557,8 @@ export function ArchitectureGraph({
         // real dependency that happens to be identity-stable (see its definition
         // above), so a fresh onPositionsChange from the caller never re-runs this.
     }, [
+        parsed,
+        folded,
         drawn,
         geometry,
         ready,
@@ -559,6 +573,7 @@ export function ArchitectureGraph({
         reportPositions,
         modelKey,
         withHidden,
+        layoutStorage,
     ]);
 
     // Without the fold animation, as with reduced motion, a container that a fold or an open moved out of the pane
@@ -588,8 +603,7 @@ export function ArchitectureGraph({
             setEdges((eds) => eds.map((e) => ({ ...e, style: { ...e.style, opacity: undefined } })));
             return;
         }
-        const srcNodes = sourceNodesRef.current;
-        const matchingIds = getMatchingNodeIds(srcNodes, searchTerm, typeFilter);
+        const matchingIds = searchMatches(sourceNodesRef.current, foldedRef.current, searchTerm, typeFilter) ?? new Set<string>();
         setNodes((nds) =>
             nds.map((n) => ({
                 ...n,
@@ -918,11 +932,27 @@ function withSelection<T extends Node | Edge>(elements: T[], selected: string | 
     });
 }
 
-function dimmedBySearch(nodes: Node[], edges: Edge[], searchTerm: string, typeFilter: string) {
-    if (searchTerm === '' && typeFilter === '') return { nodes, edges };
-    const matchingIds = getMatchingNodeIds(nodes, searchTerm, typeFilter);
+/**
+ * The drawn nodes that show a match of the search: each match, or the folded container that hides it. An open container
+ * always matches, so that its matches stay readable. A folded one matches only for a node that it hides. Undefined
+ * with no search.
+ */
+function searchMatches(model: Node[], folded: ReadonlySet<string>, searchTerm: string, typeFilter: string): Set<string> | undefined {
+    if (searchTerm === '' && typeFilter === '') return undefined;
+    const matches = getMatchingNodeIds(model.filter((node) => node.type !== 'group'), searchTerm, typeFilter);
+    const ids = new Set(model.map((node) => node.id));
+    const openContainers = model.filter((node) => node.type === 'group' && shownAs(model, folded, new Set([node.id])).has(node.id) && !folded.has(node.id));
+    return new Set([...shownAs(model, folded, matches), ...openContainers.map((node) => node.id)].filter((id) => ids.has(id)));
+}
+
+function withSearchOpacity(nodes: Node[], matches: ReadonlySet<string> | undefined): Node[] {
+    return nodes.map((n) => ({ ...n, style: { ...n.style, opacity: matches ? (matches.has(n.id) ? 1 : 0.15) : undefined } }));
+}
+
+function dimmedBySearch(nodes: Node[], edges: Edge[], matches: ReadonlySet<string> | undefined) {
+    if (!matches) return { nodes, edges };
     return {
-        nodes: nodes.map((n) => ({ ...n, style: { ...n.style, opacity: matchingIds.has(n.id) ? 1 : 0.15 } })),
-        edges: edges.map((e) => ({ ...e, style: { ...e.style, opacity: isEdgeVisible(e, matchingIds) ? 1 : 0.1 } })),
+        nodes: withSearchOpacity(nodes, matches),
+        edges: edges.map((e) => ({ ...e, style: { ...e.style, opacity: isEdgeVisible(e, matches as Set<string>) ? 1 : 0.1 } })),
     };
 }

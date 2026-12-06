@@ -156,6 +156,8 @@ export interface ArchitectureGraphProps {
     motionStore?: MotionStore;
     /** Where the decision overlay choice is kept for the session. Injected for tests; defaults to `sessionStorage`. */
     storage?: Storage;
+    /** Where the viewer's drags and folds are kept. Injected for tests; defaults to `localStorage`. */
+    layoutStorage?: Storage;
 }
 
 /**

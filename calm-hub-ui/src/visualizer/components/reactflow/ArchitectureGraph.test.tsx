@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { getViewportForBounds, ReactFlowProvider, type Node, type Viewport } from '@xyflow/react';
 import { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { ArchitectureGraph } from './ArchitectureGraph';
-import { saveNodePositions, clearStoredNodePositions, loadStoredNodePositions } from '../../services/node-position-service.js';
+import { saveNodePositions, clearStoredNodePositions, loadFolds, loadStoredNodePositions } from '../../services/node-position-service.js';
 import { createPresentationModeStore, PRESENTATION_MODE_KEY, type PresentationModeStore } from '../../../theme/usePresentationMode.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 import { createMotionStore, MOTION_STORAGE_KEY } from '../../../theme/useMotion.js';
@@ -1051,10 +1051,13 @@ describe('ArchitectureGraph', () => {
                     ],
                 } as CalmArchitectureSchema;
                 const saved = [{ id: 'sys', position: { x: 0, y: 0 } }, { id: 'user', position: { x: 300, y: 0 } }];
-                await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={saved} initialFolded={[]} />);
+                const layoutStorage = createMemoryStorage();
+                await renderGraph(<ArchitectureGraph jsonData={system} viewportKey={key} defaultLayout={saved} initialFolded={[]} layoutStorage={layoutStorage} />);
                 const sys = nodesShown().find((n) => n.id === 'sys')!;
                 const user = nodePosition('user')!;
                 expect(user.x >= sys.width! || user.y >= sys.height!).toBe(true);
+                // Only viewing the saved layout stores no local positions, so a later saved layout still shows.
+                expect(loadStoredNodePositions(key, layoutStorage)).toBeNull();
             });
 
             it('draws a merged edge bold when one of its other relationships is selected', async () => {
@@ -1119,6 +1122,60 @@ describe('ArchitectureGraph', () => {
                     onNodesChange([{ type: 'position', id, position, dragging: true }]);
                     if (!dragging) onNodesChange([{ type: 'position', id, position, dragging: false }]);
                 };
+
+                it('finds a node that a fold hides, and shows the match on its folded container', async () => {
+                    await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={['sys']} />);
+                    fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'Database' } });
+                    expect(nodesShown().find((n) => n.id === 'sys')?.style?.opacity).toBe(1);
+                    expect(nodesShown().find((n) => n.id === 'user')?.style?.opacity).toBe(0.15);
+
+                    fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'User' } });
+                    expect(nodesShown().find((n) => n.id === 'sys')?.style?.opacity).toBe(0.15);
+                    expect(nodesShown().find((n) => n.id === 'user')?.style?.opacity).toBe(1);
+                });
+
+                it('keeps the match of a search made before a fold on the folded container', async () => {
+                    await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} />);
+                    fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'Database' } });
+                    toggle();
+                    await settle();
+                    await finishFold();
+                    expect(isFolded()).toBe(true);
+                    expect(nodesShown().find((n) => n.id === 'sys')?.style?.opacity).toBe(1);
+                    expect(nodesShown().find((n) => n.id === 'user')?.style?.opacity).toBe(0.15);
+                });
+
+                it('takes the finished places, not a frame of the move, when the viewer folds again during it', async () => {
+                    // user stands where sys covers it once open, so the open pushes it away over the move.
+                    const openOver = async (foldDuringMove: boolean) => {
+                        const view = await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={['sys']} />);
+                        const at = nodesShown().find((n) => n.id === 'sys')!.position;
+                        drag('user', { x: at.x + 40, y: at.y + 20 }, false);
+                        await settle();
+                        toggle();
+                        await settle();
+                        if (foldDuringMove) {
+                            await act(() => new Promise<void>((resolve) => setTimeout(resolve, FOLD_MS / 2)));
+                            toggle();
+                            await settle();
+                        }
+                        await finishFold();
+                        const user = nodesShown().find((n) => n.id === 'user')!.position;
+                        view.unmount();
+                        return user;
+                    };
+                    const pushed = await openOver(false);
+                    expect(await openOver(true)).toEqual(pushed);
+                });
+
+                it('keeps the folds in the layout storage it is given', async () => {
+                    const layoutStorage = createMemoryStorage();
+                    await renderGraph(<ArchitectureGraph jsonData={system} viewportKey="ns/folds" defaultLayout={null} initialFolded={[]} layoutStorage={layoutStorage} />);
+                    toggle();
+                    await settle();
+                    expect(loadFolds('ns/folds', layoutStorage)).toEqual(new Set(['sys']));
+                    expect(loadFolds('ns/folds')).toBeNull();
+                });
 
                 it('leaves a node that the viewer drags while the nodes move under the pointer', async () => {
                     await renderGraph(<ArchitectureGraph jsonData={system} initialFolded={[]} />);

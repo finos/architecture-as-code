@@ -22,6 +22,8 @@ interface UseGraphInteractionsOptions {
     onPositionsChange?: (positions: StoredNodePosition[]) => void;
     /** Adds the positions of the nodes that are not drawn, such as those a fold hides, to the drawn ones. */
     withHidden?: (positions: StoredNodePosition[]) => StoredNodePosition[];
+    /** Where the layout is persisted; defaults to `localStorage`. */
+    storage?: Storage;
 }
 
 export function useGraphInteractions({
@@ -34,6 +36,7 @@ export function useGraphInteractions({
     persistKey,
     onPositionsChange,
     withHidden,
+    storage,
 }: UseGraphInteractionsOptions) {
     // Positions computed at drag-end inside the setNodes updater, reported after
     // the render that applies them. Calling onPositionsChange from the updater
@@ -107,7 +110,7 @@ export function useGraphInteractions({
                     // latest state; the write is idempotent so StrictMode's
                     // double-invoke is harmless.
                     const positions = dragEnded ? (withHidden?.(toStoredPositions(toKeep)) ?? toStoredPositions(toKeep)) : undefined;
-                    if (positions && persistKey) saveStoredPositions(persistKey, positions);
+                    if (positions && persistKey) saveStoredPositions(persistKey, positions, storage);
                     // Report at drag-end only (not every position change during
                     // the drag) so "Save as default layout" always reflects the
                     // latest settled arrangement without re-rendering on every
@@ -118,7 +121,7 @@ export function useGraphInteractions({
                 });
             }
         },
-        [onNodesChangeBase, setNodes, persistKey, keepSizes, withHidden]
+        [onNodesChangeBase, setNodes, persistKey, keepSizes, withHidden, storage]
     );
 
     const handleNodeClick = useCallback(

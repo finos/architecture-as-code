@@ -195,10 +195,15 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   skips the move. In a saved or dragged layout, a container that opens
   stays where it is, and `makeRoom()` pushes each node that it covers right or down and grows the containers around
   them. A container that the stored positions hold without a size, as one saved while folded, makes room in the
-  same way when it is drawn open. The pushed positions are saved as a drag is. When the drawn container is not wholly in the pane, the view
+  same way when it is drawn open. The positions that an open by the viewer pushed are saved as a drag is; a push for a
+  stored container with no size is not saved, so a saved layout does not turn into local positions. A layout during
+  the move takes the positions where the move ends (`foldTarget`), not a frame of it. When the drawn container is not wholly in the pane, the view
   centres it with `fitView`, at the current zoom or lower, in a slow eased move (`RECENTRE_MS`), or at once
   with reduced motion. A folded container stores no size, and ignores a
   stored size, so that it opens at the size of its nodes.
+- Search matches the model, not the drawn nodes: a match that a fold hides shows on the outermost folded container
+  that holds it (`shownAs()`). An open container always matches; a folded one only for a node that it hides.
+- The folds and the drags are kept in `layoutStorage` (default `localStorage`). Pass a `createMemoryStorage()` in tests.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
   row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
