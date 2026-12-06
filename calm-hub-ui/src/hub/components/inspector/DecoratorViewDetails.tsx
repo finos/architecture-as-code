@@ -9,7 +9,7 @@ import { matchesView, viewTitle } from '../../../visualizer/overlay/overlayEngin
  * the ones whose `applies-to` names no element on the diagram, which no badge shows.
  */
 export function DecoratorViewDetails({ view }: { view: DecoratorView }) {
-    const { decorators } = useDecorators();
+    const { decorators, architectureTarget } = useDecorators();
     const matching = useMemo(() => decorators.filter((decorator) => matchesView(view, decorator)), [decorators, view]);
     const keys = useMemo(() => decoratorKeys(matching), [matching]);
     return (
@@ -21,7 +21,7 @@ export function DecoratorViewDetails({ view }: { view: DecoratorView }) {
                     : `${matching.length} ${matching.length === 1 ? 'decorator' : 'decorators'} of this version, also the ones that no badge shows.`}
             </p>
             {matching.map((decorator, index) => (
-                <DecoratorCard key={keys[index]} decorator={decorator} />
+                <DecoratorCard key={keys[index]} decorator={decorator} architectureTarget={architectureTarget} />
             ))}
         </div>
     );

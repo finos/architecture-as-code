@@ -1,8 +1,9 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatContext } from '../../model/extensions.js';
-import { ChatCallError } from '../../service/extension-service.js';
 import { useChatProvider, useExtensionService } from '../ExtensionsContext.js';
-import { ChatTurn, chatMessages, eventText, MAX_CITATIONS, parseCitation, sameContext } from './chatSession.js';
+import { ChatPanes, ChatPanesContext } from './chatPanes.js';
+import { streamReply } from './chatReply.js';
+import { ChatTurn, chatMessages, newId, sameContext } from './chatSession.js';
 
 export interface ChatSession {
     turns: ChatTurn[];
@@ -25,11 +26,6 @@ export interface ChatSession {
 }
 
 const ChatSessionContext = createContext<ChatSession | null>(null);
-
-const newId = () =>
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 /**
  * The conversation with the operator's chat provider. It lives above the router, in memory only, so it stays while the
@@ -67,57 +63,15 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             const controller = new AbortController();
             const flight = { attempt: turn.attempt, controller };
             inFlight.current = flight;
-            // A terminal event ends the request, so the stream does not stay open and hold a stream slot in Hub.
-            const finish = (change: (t: ChatTurn) => ChatTurn) => {
-                update(turn.attempt, change);
-                controller.abort();
-            };
             const request = {
                 conversationId: conversationId.current,
                 messageId: turn.id,
                 messages: chatMessages(earlier, turn.question),
                 ...(turn.context ? { context: turn.context } : {}),
             };
-            service
-                .sendChatMessage(
-                    provider.extension,
-                    provider.contribution.id,
-                    request,
-                    (event) => {
-                        if (controller.signal.aborted) return;
-                        if (event.name === 'delta') {
-                            const text = eventText(event.data, 'text');
-                            if (text) update(turn.attempt, (t) => ({ ...t, reply: t.reply + text }));
-                        } else if (event.name === 'citation') {
-                            const citation = parseCitation(event.data);
-                            if (citation)
-                                update(turn.attempt, (t) =>
-                                    t.citations.length >= MAX_CITATIONS ||
-                                    t.citations.some((c) => JSON.stringify(c) === JSON.stringify(citation))
-                                        ? t
-                                        : { ...t, citations: [...t.citations, citation] }
-                                );
-                        } else if (event.name === 'done') {
-                            finish((t) => ({ ...t, status: 'done' }));
-                        } else if (event.name === 'error') {
-                            const message = eventText(event.data, 'message') ?? 'The chat provider failed';
-                            finish((t) => ({ ...t, status: 'failed', error: message }));
-                        }
-                    },
-                    controller.signal
-                )
-                .then(() => update(turn.attempt, (t) => ({ ...t, status: 'failed', error: 'The reply ended before it was complete' })))
-                .catch((error: unknown) => {
-                    if (controller.signal.aborted) {
-                        update(turn.attempt, (t) => ({ ...t, status: 'stopped' }));
-                    } else {
-                        const message = error instanceof ChatCallError ? error.message : 'The reply could not be read';
-                        update(turn.attempt, (t) => ({ ...t, status: 'failed', error: message }));
-                    }
-                })
-                .finally(() => {
-                    if (inFlight.current === flight) inFlight.current = null;
-                });
+            void streamReply(service, provider, request, controller, (change) => update(turn.attempt, change)).finally(() => {
+                if (inFlight.current === flight) inFlight.current = null;
+            });
         },
         [provider, service, update]
     );
@@ -150,7 +104,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         const current = turnsRef.current;
         const last = current[current.length - 1];
         if (!last || (last.status !== 'failed' && last.status !== 'stopped')) return;
-        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], status: 'streaming', error: undefined };
+        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, status: 'streaming', error: undefined };
         turnsRef.current = [...current.slice(0, -1), again];
         setTurns(turnsRef.current);
         run(again, current.slice(0, -1));
@@ -230,14 +184,18 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         searchQueryRef.current = undefined;
     }, [providerKey]);
 
+    // The conversations of the inspector chat, per resource version. They live here, above the router, for the same reason.
+    const [panes] = useState(() => new ChatPanes());
+
     // A reply of the earlier provider stops with its conversation, and every reply stops on unmount.
     useEffect(() => {
         const flight = inFlight;
         return () => {
             flight.current?.controller.abort();
             flight.current = null;
+            panes.reset();
         };
-    }, [providerKey]);
+    }, [providerKey, panes]);
 
     const value = useMemo(
         (): ChatSession => ({
@@ -258,7 +216,11 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         }),
         [turns, draft, offeredContext, shareContext, busy, send, stop, retry, newConversation, startSearch, searchQuery, offerContext]
     );
-    return <ChatSessionContext.Provider value={value}>{children}</ChatSessionContext.Provider>;
+    return (
+        <ChatPanesContext.Provider value={panes}>
+            <ChatSessionContext.Provider value={value}>{children}</ChatSessionContext.Provider>
+        </ChatPanesContext.Provider>
+    );
 }
 
 export function useChatSession(): ChatSession {

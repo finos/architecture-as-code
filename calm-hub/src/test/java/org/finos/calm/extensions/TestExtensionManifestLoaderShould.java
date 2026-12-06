@@ -594,6 +594,38 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void read_the_opening_and_the_suggestions_of_a_chat_entry() {
+        JsonObject m = withChat();
+        m.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)
+                .put("opening", "I can explain this architecture.")
+                .put("suggestions", new JsonArray().add("What does it do?").add("Which nodes have no owner?"));
+
+        ExtensionManifest.RouteContribution chat = loader.parse(m.encode(), ID, "test").contributes().chat().get(0);
+
+        assertThat(chat.opening(), equalTo("I can explain this architecture."));
+        assertThat(chat.suggestions(), equalTo(List.of("What does it do?", "Which nodes have no owner?")));
+    }
+
+    @Test
+    void refuse_chat_suggestions_over_the_limits_and_an_opening_on_another_entry() {
+        JsonObject tooMany = withChat();
+        tooMany.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)
+                .put("suggestions", new JsonArray().add("a").add("b").add("c").add("d").add("e"));
+        JsonObject tooLong = withChat();
+        tooLong.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("opening", "x".repeat(501));
+        JsonObject empty = withChat();
+        empty.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)
+                .put("suggestions", new JsonArray().add(""));
+        JsonObject screen = valid();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("opening", "Hello");
+
+        for (JsonObject manifest : List.of(tooMany, tooLong, empty, screen)) {
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(manifest.encode(), ID, "test"));
+            assertThat(e.getMessage(), containsString("Invalid extension manifest test"));
+        }
+    }
+
+    @Test
     void refuse_a_chat_route_that_can_write_has_path_parameters_or_has_hub_data() {
         JsonObject writes = withChat();
         writes.getJsonArray("routes").getJsonObject(4).remove("readOnly");
@@ -795,6 +827,55 @@ class TestExtensionManifestLoaderShould {
         var manifests = loader.loadClasspath(getClass().getClassLoader(), ExtensionManifestLoader.BUILTIN_BASE);
         assertThat(manifests.stream().map(ExtensionManifest::id).toList(), contains("control-evaluation", "deployment"));
         assertThat(manifests.getFirst().contributes().decoratorViews().getFirst().overlay().hide(), contains("not-applicable"));
+    }
+
+    @Test
+    void accept_a_designer_tab_and_a_detail_panel_on_a_route_that_takes_its_body_from_hub() {
+        JsonObject manifest = valid();
+        manifest.getJsonArray("routes").add(route("hub-view", "POST", "/views/{namespace}/{resourceType}/{resourceId}", "read")
+                .put("readOnly", true).put("hubData", new JsonArray().add("document")));
+        manifest.getJsonObject("contributes")
+                .put("designer-tab", new JsonArray().add(contribution("tab", "hub-view")))
+                .put("detail-panel", new JsonArray().add(contribution("panel", "hub-view")));
+
+        ExtensionManifest loaded = loader.parse(manifest.encode(), ID, "test");
+
+        assertThat(loaded.contributes().designerTab(), hasSize(1));
+        assertThat(loaded.contributes().detailPanel(), hasSize(1));
+    }
+
+    @Test
+    void reject_a_designer_tab_or_a_detail_panel_on_a_post_route_without_hub_data_and_a_screen_on_a_hub_data_route() {
+        JsonObject manifest = valid();
+        manifest.getJsonArray("routes").add(route("hub-view", "POST", "/views/{namespace}/{resourceType}/{resourceId}", "read")
+                .put("readOnly", true).put("hubData", new JsonArray().add("document")));
+        manifest.getJsonObject("contributes")
+                .put("designer-tab", new JsonArray().add(contribution("tab", "add-service")))
+                .put("detail-panel", new JsonArray().add(contribution("panel", "add-service")))
+                .put("landing-card", new JsonArray().add(contribution("card", "hub-view")));
+        manifest.getJsonObject("contributes").getJsonArray("screen").add(contribution("page", "hub-view"));
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(manifest.encode(), ID, "test"));
+
+        assertThat(e.getMessage(), containsString("designer-tab 'tab' must name a GET route, or a route with hubData, but route 'add-service' is POST"));
+        assertThat(e.getMessage(), containsString("detail-panel 'panel' must name a GET route, or a route with hubData, but route 'add-service' is POST"));
+        assertThat(e.getMessage(), containsString("screen 'page' must name a GET route, but route 'hub-view' is POST"));
+        assertThat(e.getMessage(), containsString("landing-card 'card' must name a GET route, but route 'hub-view' is POST"));
+    }
+
+    @Test
+    void reject_a_designer_tab_or_a_detail_panel_on_a_read_only_post_route_without_hub_data() {
+        JsonObject manifest = valid();
+        manifest.getJsonArray("routes").add(route("read-post", "POST", "/views/{namespace}/{resourceType}/{resourceId}", "read")
+                .put("readOnly", true));
+        manifest.getJsonObject("contributes")
+                .put("designer-tab", new JsonArray().add(contribution("tab", "read-post")))
+                .put("detail-panel", new JsonArray().add(contribution("panel", "read-post")));
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(manifest.encode(), ID, "test"));
+
+        assertThat(e.getMessage(), containsString("designer-tab 'tab' must name a GET route, or a route with hubData, but route 'read-post' is POST"));
+        assertThat(e.getMessage(), containsString("detail-panel 'panel' must name a GET route, or a route with hubData, but route 'read-post' is POST"));
     }
 
     @Test

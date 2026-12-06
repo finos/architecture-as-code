@@ -4,6 +4,10 @@ export interface ExtensionContribution {
     id: string;
     title: string;
     route: string;
+    /** Only on a `chat` entry: the first assistant message of a conversation. */
+    opening?: string;
+    /** Only on a `chat` entry: replies that the user can send with one click, under the opening. */
+    suggestions?: string[];
 }
 export interface ExtensionRoute {
     id: string;
@@ -11,6 +15,8 @@ export interface ExtensionRoute {
     path: string;
     scope: string;
     readOnly: boolean;
+    /** The data that Hub reads for the user and sends as the body. Hub allows it only on a `readOnly` `POST`. */
+    hubData?: string[];
 }
 export type ExtensionPoint = 'screen' | 'designer-tab' | 'landing-card' | 'detail-panel' | 'action' | 'search-provider' | 'chat';
 /** The logo files that the manifest declares. Hub serves them at `/api/calm/extensions/<id>/logo/<light|dark>`. */
