@@ -20,6 +20,7 @@ An extension manifest lists its extension points in `contributes`, and its CLI a
 | [`detail-panel`](#detail-panel) | Hub UI | `GET` | Resource and node |
 | [`action`](#action) | Hub UI | Any | Resource |
 | [`form`](#form) | Hub UI, in a `form` block | `POST`, `PUT` or `PATCH` | None, resource, or resource and node |
+| [`wizard`](#wizard) | Hub UI, in a `wizard` block | `GET` `readOnly` state, and a `POST`, `PUT` or `PATCH` save | As for a form |
 | [`decorator-views`](#decorator-views) | Hub UI | No route | Decorators |
 | [`diagram-lens`](#diagram-lens) | Hub UI | `GET` | Resource |
 | [`search-provider`](#search-provider) | Hub UI search | `POST`, `readOnly` | The query |
@@ -318,6 +319,87 @@ check the backend and then forget the earlier submission. After that, the change
 id. If Hub refuses a **Send again** before it sends it, for example because the extension is busy,
 the outcome of the first send stays unknown and the id stays the same. Hub never sends a form again
 by itself.
+
+## wizard
+
+A guided flow: an ordered list of steps, each a set of fields or forms. A `screen`, `designer-tab`
+or `detail-panel` reply places it with a [`wizard` block](extension-blocks.md#wizard). The
+extension keeps the data. Hub draws the steps and their progress, fills the saved values, saves a
+step and moves the user to the next one.
+
+```json
+"routes": [
+  { "id": "onboarding-state", "method": "GET", "path": "/onboarding/{namespace}/{resourceType}/{resourceId}", "scope": "read", "readOnly": true },
+  { "id": "onboarding-save", "method": "PUT", "path": "/onboarding/{namespace}/{resourceType}/{resourceId}", "scope": "write" }
+],
+"contributes": {
+  "wizard": [{
+    "id": "onboard-service",
+    "title": "Onboard a service",
+    "target": "resource",
+    "state": "onboarding-state",
+    "route": "onboarding-save",
+    "steps": [
+      { "id": "owner", "title": "Owner", "fields": [{ "id": "team", "type": "text", "label": "Owning team", "required": true }] },
+      { "id": "risk", "title": "Risk", "forms": ["risk-rating"] },
+      { "id": "confirm", "title": "Confirm", "description": "Send the service for approval.", "fields": [] }
+    ]
+  }]
+}
+```
+
+| Field | Required | Rule |
+|---|---|---|
+| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form) |
+| `state` | Yes | A `GET` `readOnly` route that returns the progress and the saved values |
+| `route` | Yes | A `POST`, `PUT` or `PATCH` route, without `hubData`, that saves a step |
+| `steps` | Yes | 1 to 20 steps, in order. Each has an `id`, a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
+
+- The paths of both routes can use only the [context](#context) names that the target gives.
+- Both routes are dedicated: no command, other contribution, the generic proxy or MCP can call them.
+- A read-only Hub leaves out a wizard whose save route is not `readOnly`.
+- CALM Hub does not start if a wizard breaks these rules.
+
+### Progress and saved values
+
+The UI reads the state through `GET /api/calm/extensions/<id>/wizards/<wizard>/state`, with the
+target in the query. Hub calls the `state` route with the target in its path and query, and
+expects:
+
+```json
+{
+  "steps": {
+    "owner": { "status": "done", "values": { "team": "Payments" } },
+    "risk": { "status": "blocked", "message": "Waiting for the owner" }
+  },
+  "current": "risk"
+}
+```
+
+- `status` is `todo`, `done` or `blocked`, with an optional `message`. A step with no entry is `todo`.
+- Hub drops the steps, `values` and `current` that the wizard does not have, and refuses a reply
+  whose `steps` or `status` it cannot read (`502`). A value that its field refuses shows with its error.
+- The UI opens `current`, or else the first step that is not `done`. The user can open any step
+  that is not `blocked`.
+- A step with `forms` shows each form, which saves through the form endpoint. The step status still
+  comes from `state`.
+
+### Saving a step
+
+The UI sends a step with fields to `POST /api/calm/extensions/<id>/wizards/<wizard>/steps/<step>`.
+Hub checks the target and the input with the step fields, then calls the save route with the rules,
+confirmation, audit and [replies](#replies) of a form. The body has the step id:
+
+```json
+{ "submission": "6f1c...", "step": "owner", "context": { "namespace": "demo", "resource": "architectures/1", "resourceType": "architectures", "resourceId": "1", "version": "1.0.0" }, "input": { "team": "Payments" } }
+```
+
+- After a `2xx`, the UI loads `state` again and opens the next step that is not `done`. A step with
+  no fields shows only its button.
+- When every step is `done`, the UI shows the wizard as complete, with the `message` and the
+  `next` link of the last save.
+- Input that the user has not saved stays in memory for each step, as a form draft does. It never
+  goes in the URL, history state or `localStorage`.
 
 ## decorator-views
 

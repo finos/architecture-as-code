@@ -1,5 +1,6 @@
 import { ScreenBlock } from '../../model/extensions.js';
 import { FormBlock, FormSlot } from '../forms/FormBlock.js';
+import { WizardBlock } from '../forms/WizardBlock.js';
 import type { HeadingLevel } from '../Heading.js';
 import { alertClass } from '../tone.js';
 import { CardsBlock } from './CardsBlock.js';
@@ -13,7 +14,7 @@ interface BlockRendererProps {
     block: ScreenBlock;
     /** The level of the slot title: headings in the block go below it. */
     headingLevel?: HeadingLevel;
-    /** The slot that shows the block. Without it, such as in a landing card, a form block does not show. */
+    /** The slot that shows the block. Without it, such as in a landing card, a form or wizard block does not show. */
     formSlot?: FormSlot;
 }
 
@@ -48,6 +49,12 @@ export function BlockRenderer({ block, headingLevel = 2, formSlot }: BlockRender
                 />
             ) : (
                 <p className="text-sm text-base-content/50 italic">This place cannot show a form.</p>
+            );
+        case 'wizard':
+            return formSlot ? (
+                <WizardBlock wizardId={block.wizard} slot={formSlot} headingLevel={headingLevel} />
+            ) : (
+                <p className="text-sm text-base-content/50 italic">This place cannot show a wizard.</p>
             );
         default:
             return <p className="text-sm text-base-content/50 italic">This screen has a block type that this CALM Hub cannot show.</p>;
