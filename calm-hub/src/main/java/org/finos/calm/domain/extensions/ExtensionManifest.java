@@ -223,9 +223,23 @@ public record ExtensionManifest(
         }
     }
 
+    /**
+     * An entry of a route-based extension point. Only a {@code chat} entry can have an {@code opening}, the first
+     * assistant message that the chat shows, and {@code suggestions}, replies that the user can send with one click.
+     */
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "title", "route"})
-    public record RouteContribution(String id, String title, String route) {}
+    @JsonbPropertyOrder({"id", "title", "route", "opening", "suggestions"})
+    public record RouteContribution(String id, String title, String route, String opening, List<String> suggestions) {
+
+        @JsonCreator
+        public RouteContribution {
+            suggestions = suggestions == null ? null : List.copyOf(suggestions);
+        }
+
+        public RouteContribution(String id, String title, String route) {
+            this(id, title, route, null, null);
+        }
+    }
 
     /**
      * Input that a {@code form} block collects and Hub sends to {@code route}, a POST, PUT or PATCH route that only

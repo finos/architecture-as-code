@@ -1,13 +1,15 @@
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IoChevronBackOutline } from 'react-icons/io5';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import type { Data } from '../../../model/calm.js';
 import type { ExtensionContext } from '../../../model/extensions.js';
-import { useExtensions, useExtensionsStatus } from '../../../extensions/ExtensionsContext.js';
+import { useChatProvider, useExtensions, useExtensionsStatus } from '../../../extensions/ExtensionsContext.js';
 import { resourceExtensions } from '../../../extensions/contributions.js';
 import { ExtensionInspector } from '../../../extensions/inspector/ExtensionInspector.js';
 import { inspectorViews } from '../../../extensions/inspector/inspectorViews.js';
 import { ChatEntryLink } from '../../../extensions/chat/ChatEntryLink.js';
+import { ChatPane } from '../../../extensions/chat/ChatPane.js';
+import { ChatPanesContext } from '../../../extensions/chat/chatPanes.js';
 import { ElementDetails } from '../../../visualizer/components/sidebar/ElementDetails.js';
 import { isCALMNode } from '../../../visualizer/components/sidebar/calm-type-guards.js';
 import { CloseButton } from '../../../visualizer/components/sidebar/CloseButton.js';
@@ -49,7 +51,7 @@ function selectionName(selected: CalmNodeSchema | CalmRelationshipSchema) {
  * stays mounted while the inspector opens and closes, so its viewport and selection stay.
  */
 export function DiagramInspector(props: DiagramInspectorProps) {
-    const { data, displayName, selected, selectedView, context, open, tab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
+    const { data, displayName, selected, selectedView, context, open, tab: chosenTab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
         props;
     const status = useExtensionsStatus();
     const entries = resourceExtensions(useExtensions(), context ?? {});
@@ -60,6 +62,12 @@ export function DiagramInspector(props: DiagramInspectorProps) {
     const view = views.find((item) => item.id === viewIds.get(active!.extension.id)) ?? views[0];
     const selectedRef = useRef<HTMLButtonElement>(null);
     const selectedNode = selected && isCALMNode(selected) ? selected['unique-id'] : undefined;
+    // The chat view needs a resource and the conversation store of the chat session.
+    const chat = useChatProvider();
+    const panes = useContext(ChatPanesContext);
+    const chatShown = !!chat && !!context && !!panes;
+    // The chat goes when the operator removes it or the resource has none, such as a dropped file.
+    const tab = chosenTab === 'chat' && !chatShown ? 'details' : chosenTab;
 
     useEffect(() => {
         if (!focusOnOpen || !open) return;
@@ -101,6 +109,7 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                         entries={shown}
                         active={active}
                         view={view}
+                        chatTitle={chatShown ? chat?.contribution.title : undefined}
                         selectedRef={selectedRef}
                         onSelect={(next, id, viewId) => {
                             if (id && viewId) setViewIds((current) => new Map(current).set(id, viewId));
@@ -148,6 +157,11 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                             <ResourceDetails data={data} displayName={displayName} dropped={!context} />
                         )}
                         {context && <div className="px-4 pb-4"><ChatEntryLink context={context} className="btn btn-outline btn-sm gap-2" /></div>}
+                    </div>
+                )}
+                {open && tab === 'chat' && chatShown && context && (
+                    <div id={inspectorPanelId('chat')} role="region" aria-label={chat?.contribution.title}>
+                        <ChatPane context={context} />
                     </div>
                 )}
                 {extensionPanel}
