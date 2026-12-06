@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlow, ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import { DecoratorOverlayContext } from '../../../context/DecoratorOverlayContext.js';
+import { DecoratorsContext } from '../../../context/DecoratorsContext.js';
 import { fakeDecorator, fakeView } from '../../../../test-support/fake-overlays.js';
 import { extensionMarkerColour } from '../../../../extensions/extensionIdentity.js';
 import { OverlayBadge, OverlayEdgeBadge } from './OverlayBadge.js';
@@ -137,6 +138,31 @@ describe('OverlayBadge details', () => {
         expect(entries[1]).toHaveTextContent('Low → OK');
         expect(onNodeClick).not.toHaveBeenCalled();
         expect(screen.getByTestId('overlay-badge')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('marks an entry whose decorator applies to every version of the architecture on display', () => {
+        const architectureTarget = '/api/calm/namespaces/finos/architectures/42';
+        const shown = {
+            view,
+            overlay: {
+                ...riskShown.overlay,
+                entries: [
+                    { ...entry('d1', 'high', 'error'), decorator: { ...fakeDecorator('d1', {}), target: [architectureTarget] } },
+                    { ...entry('d2', 'low', 'ok'), decorator: { ...fakeDecorator('d2', {}), target: [`${architectureTarget}/versions/1-0-0`] } },
+                ],
+            },
+        };
+        render(
+            <Flow>
+                <DecoratorsContext.Provider value={{ decorators: [], drawnAs: new Map(), architectureTarget }}>
+                    <OverlayBadge shown={shown} presenting={false} scale={1} />
+                </DecoratorsContext.Provider>
+            </Flow>
+        );
+        fireEvent.click(screen.getByTestId('overlay-badge'));
+        const entries = screen.getAllByTestId('overlay-badge-entry');
+        expect(entries[0]).toHaveTextContent('All versions');
+        expect(entries[1]).not.toHaveTextContent('All versions');
     });
 
     it('has no link to a list of the view', () => {

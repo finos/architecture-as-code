@@ -212,6 +212,10 @@ a `PUT`. Hub has no page or tab that lists all decorators of a version. A decora
 the inspector opens on Details with `DecoratorViewDetails`. A view selection is separate from `selectedItem`. Selecting an
 element clears it, and it holds through the same view-only URL changes as an element selection. The old `?tab=decorators`
 and `?tab=deployments` links open the Diagram tab without their filters (`DIAGRAM_TAB_REDIRECTS`).
+A decorator whose target names the architecture on display with no version shows "All versions" on its card, in the
+badge details, in the Evaluations panel and in a node's hover list of control evaluations (`appliesToEveryVersion`). `useArchitectureDecorators` gives that `architectureTarget` with the list, and Hub
+passes it on through `DecoratorsContext`. Do not mark a decorator by the shape of its targets alone: a decorator can name
+another architecture with no version.
 
 ### Decorator overlays
 

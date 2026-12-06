@@ -172,6 +172,9 @@ CALM Hub supports pluggable storage backends via CDI Producers:
 - The MCP list and list-versions tools and `searchHub` take an optional `includeArchived` and filter as the resources do
   (`ArchivedItems`, `ResourceMetadataStore`). A tool that lists for another purpose, such as one that looks a document
   up by name, still sees archived items
+- A decorator target of `.../architectures/{id}` with no version applies to every version. A version target
+  (`.../architectures/{id}/versions/{v}`) also finds those decorators; an architecture target finds only them.
+  Both decorator stores match through `DecoratorTargets.matching`, so change the rule there, not in each store
 - `resteasy.patchfilter.disabled=true` is required: for a `PATCH` of `application/merge-patch+json`, RESTEasy
   otherwise calls the `GET` of the same path and gives the patched result to the method, not the patch
 - REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and

@@ -30,6 +30,8 @@ import { OverlayBadge } from './overlay/OverlayBadge.js';
 import { overlayOutline } from './overlay/overlayStyle.js';
 import { viewKey, worstStatus } from '../../overlay/overlayEngine.js';
 import { useDecisionOverlay } from '../../context/DecisionOverlayContext.js';
+import { useDecorators } from '../../context/DecoratorsContext.js';
+import { appliesToEveryVersion } from '../../../decorator-renderer/index.js';
 import { decisionSummary } from './utils/decisionSummary.js';
 import { DecisionCallout } from './DecisionCallout.js';
 
@@ -151,6 +153,7 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
     const overlays = useElementOverlays(data['unique-id']);
     const outline = overlayOutline(worstStatus(overlays.map(({ overlay }) => overlay.status)));
     const evaluation = useElementEvaluation(data['unique-id']);
+    const { architectureTarget } = useDecorators();
     const { showDecisions, subjectLabels } = useDecisionOverlay();
     const summary = showDecisions && evaluation
         ? decisionSummary(evaluation, { elementId: data['unique-id'], subjectLabel: (id) => subjectLabels.get(id) })
@@ -427,6 +430,9 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
                       <span style={controlId ? { color: THEME.colors.muted } : { fontWeight: 600, color: THEME.colors.foreground }}>
                         {d.data.control['unique-id']}
                       </span>
+                      {appliesToEveryVersion(d, architectureTarget) && (
+                        <span style={{ color: THEME.colors.muted }}> · All versions</span>
+                      )}
                     </div>
                     {finding && (
                       <div data-testid="evaluation-finding" style={{ color: THEME.colors.foreground, marginLeft: '14px' }}>
