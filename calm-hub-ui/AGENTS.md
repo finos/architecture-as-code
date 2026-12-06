@@ -170,8 +170,12 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 
 ### CALM diagram layout
 
-`ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`): one
-layered pass over the whole hierarchy, in the shared web worker (`src/utils/elk.ts`). Each routed edge gets its route
+`ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`), in the
+shared web worker (`src/utils/elk.ts`). With one top-level container or none, one layered pass lays out the whole
+hierarchy. With more, each top-level container, and the nodes outside every container as one block that is not
+drawn, gets its own layered pass, and `rectpacking` packs the blocks into a near-square. Each block follows the block
+it has the most edges with (`packOrder()`). `orthogonal-router` routes the edges between blocks, in the reroute
+worker, as it routes edges after a drag. Each routed edge gets its route
 in `data.route`, in absolute coordinates, with the boxes of its ends. `FloatingEdge` draws the route while both ends
 stay where the layout put them, moves it when they move together, and draws its floating curve when one end moves.
 A saved or dragged layout wins over the ELK positions, also when the diagram is laid out again. When no node is being
@@ -182,11 +186,16 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
 `parseCALMData()`.
 
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
+- The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
+  row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
+  the router keep its buffer.
 - `useElkLayout` runs ELK again only when `layoutKey()` (the structure and what sets a card's size), presentation mode
   or the text size changes. A flow step changes only the styling, so it shows at once.
 - While the cards stand at their ELK positions, a card that React Flow measures at another size, for example with
   decorator badges, lays the diagram out again with the measured size.
 - On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
+- The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
+  positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
 
 - ELK needs the card sizes before React Flow draws the cards. `cardSize()` copies the sizes in `CustomNode`, and
   measures the label in the page font with a canvas. Change both together. The measured sizes correct what it misses.
