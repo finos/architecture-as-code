@@ -275,7 +275,7 @@ public record ExtensionManifest(
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "type", "label", "help", "required", "defaultValue", "minLength", "maxLength", "minimum",
-            "maximum", "integer", "options"})
+            "maximum", "integer", "options", "optionsFrom"})
     public record FormField(
             String id,
             String type,
@@ -288,7 +288,8 @@ public record ExtensionManifest(
             BigDecimal minimum,
             BigDecimal maximum,
             Boolean integer,
-            List<FormOption> options
+            List<FormOption> options,
+            OptionsFrom optionsFrom
     ) {
         /** Reads a decimal default as written, not as its nearest double, so that the form checks see the author's number. */
         @RegisterForReflection
@@ -304,6 +305,11 @@ public record ExtensionManifest(
     @RegisterForReflection
     @JsonbPropertyOrder({"value", "label"})
     public record FormOption(String value, String label) {}
+
+    /** The options of a choice from a {@code GET} {@code readOnly} route, which the UI calls with the typed text in {@code query}. */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"route", "query"})
+    public record OptionsFrom(String route, String query) {}
 
     /** Hub draws this view from decorators, with no extension code. Shared with the overlay engine. */
     @RegisterForReflection

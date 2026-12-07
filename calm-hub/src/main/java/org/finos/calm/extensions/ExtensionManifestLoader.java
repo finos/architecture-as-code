@@ -214,8 +214,12 @@ public class ExtensionManifestLoader {
                     users.computeIfAbsent(lens.route(), r -> new ArrayList<>()).add("diagram-lens '" + lens.id() + "'"));
         }
         if (manifest.contributes().form() != null) {
-            manifest.contributes().form().forEach(form ->
-                    users.computeIfAbsent(form.route(), r -> new ArrayList<>()).add("form '" + form.id() + "'"));
+            manifest.contributes().form().forEach(form -> {
+                users.computeIfAbsent(form.route(), r -> new ArrayList<>()).add("form '" + form.id() + "'");
+                form.fields().stream().filter(field -> field.optionsFrom() != null).forEach(field ->
+                        users.computeIfAbsent(field.optionsFrom().route(), r -> new ArrayList<>())
+                                .add("form '" + form.id() + "' field '" + field.id() + "'"));
+            });
         }
         manifest.dedicatedRoutes().stream().sorted().forEach(route -> {
             List<String> names = users.getOrDefault(route, List.of());

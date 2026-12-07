@@ -286,6 +286,7 @@ describe('form submissions', () => {
 
     it.each([
         ['a 2xx', 201, sent, { message: 'Review 12 opened.' }, { kind: 'success', message: 'Review 12 opened.' }],
+        ['a 2xx with a next link', 200, sent, { next: { label: 'Open', href: 'https://example.org' } }, { kind: 'success', next: { label: 'Open', href: 'https://example.org' } }],
         ['Hub busy before it sent the call', 503, notSent, { error: 'The extension is busy' }, { kind: 'failed', sent: false, message: 'The extension is busy' }],
         // A backend can copy the body of a Hub refusal. Only the header, which Hub sets, says that Hub did not send it.
         ['a backend 503 with the body of a Hub refusal', 503, sent, { error: 'The extension is busy' }, { kind: 'unknown' }],

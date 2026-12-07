@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -63,7 +64,8 @@ class TestExtensionFormsShould {
 
     static JsonObject withForm(JsonObject form) {
         JsonObject manifest = valid();
-        manifest.getJsonArray("routes").add(route("request-review", "POST", "/namespaces/{namespace}/reviews", "write"));
+        manifest.getJsonArray("routes").add(route("request-review", "POST", "/namespaces/{namespace}/reviews", "write"))
+                .add(route("find-teams", "GET", "/namespaces/{namespace}/teams", "read").put("readOnly", true));
         manifest.getJsonObject("contributes").put("form", new JsonArray().add(form));
         return manifest;
     }
@@ -106,9 +108,55 @@ class TestExtensionFormsShould {
         assertThat(loader.parse(manifest.encode(), ID, "test").form("feedback").orElseThrow().target(), is("none"));
     }
 
+    /** The review type field with its options from the find-teams route. */
+    private static JsonObject fromRoute(JsonObject field) {
+        field.remove("options");
+        field.remove("default");
+        return field.put("optionsFrom", new JsonObject().put("route", "find-teams").put("query", "q"));
+    }
+
+    @Test
+    void read_a_choice_whose_options_come_from_a_get_read_only_route() {
+        JsonObject manifest = withForm(reviewForm());
+        fromRoute(field(manifest, 0));
+
+        ExtensionManifest.FormField field = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow()
+                .fields().get(0);
+
+        assertThat(field.optionsFrom(), equalTo(new ExtensionManifest.OptionsFrom("find-teams", "q")));
+    }
+
+    @Test
+    void accept_a_form_with_no_fields_for_a_write_that_needs_only_a_confirmation() {
+        JsonObject manifest = withForm(reviewForm());
+        form(manifest).put("fields", new JsonArray());
+
+        assertThat(loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow().fields(), is(List.of()));
+    }
+
     static Stream<Arguments> invalidForms() {
         return Stream.of(
-                invalid("a choice with no options", m -> field(m, 0).remove("options"), "field 'reviewType' is a choice, so it needs options"),
+                invalid("a choice with no options", m -> field(m, 0).remove("options"),
+                        "field 'reviewType' is a choice, so it needs exactly one of options or optionsFrom"),
+                invalid("a choice with options and optionsFrom", m -> field(m, 0).put("optionsFrom",
+                                new JsonObject().put("route", "find-teams").put("query", "q")),
+                        "field 'reviewType' is a choice, so it needs exactly one of options or optionsFrom"),
+                invalid("optionsFrom on a text field", m -> field(m, 2).put("optionsFrom",
+                                new JsonObject().put("route", "find-teams").put("query", "q")),
+                        "field 'title' is a text field, so it cannot have optionsFrom"),
+                invalid("optionsFrom with a route that is not declared", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "missing"),
+                        "field 'reviewType' optionsFrom names route 'missing', which is not declared"),
+                invalid("optionsFrom with a GET route that is not readOnly", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "services"),
+                        "field 'reviewType' optionsFrom must name a GET readOnly route, but route 'services' is not one"),
+                invalid("optionsFrom with the form route", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "request-review"),
+                        "route 'request-review' is named by form 'request-review', form 'request-review' field 'reviewType'"),
+                invalid("optionsFrom with a path parameter that the target does not give", m -> {
+                            m.getJsonArray("routes").add(route("domain-teams", "GET", "/domains/{domain}/teams", "domain_read").put("readOnly", true));
+                            fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "domain-teams");
+                        },
+                        "field 'reviewType' optionsFrom route 'domain-teams' has {domain} in its path, which target 'resource' does not give"),
+                invalid("optionsFrom with a query that is a context name", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("query", "selectedElement"),
+                        "field 'reviewType' optionsFrom query 'selectedElement' is a context name"),
                 invalid("a choice default that is not an option", m -> field(m, 0).put("default", "cost"),
                         "field 'reviewType' default is not a valid value: Choose one of the options."),
                 invalid("an option value twice", m -> field(m, 0).getJsonArray("options").add(new JsonObject().put("value", "design").put("label", "Again")),
@@ -130,7 +178,6 @@ class TestExtensionFormsShould {
                 invalid("a checkbox default that is not a boolean", m -> field(m, 4).put("default", "yes"), "field 'confirm' default is not a valid value"),
                 invalid("a field id twice", m -> field(m, 2).put("id", "note"), "field 'note' is declared more than once"),
                 invalid("an unknown field type", m -> field(m, 2).put("type", "date"), "/contributes/form/0/fields/2/type"),
-                invalid("no fields", m -> form(m).put("fields", new JsonArray()), "/contributes/form/0/fields"),
                 invalid("a form id twice", m -> m.getJsonObject("contributes").getJsonArray("form").add(reviewForm()),
                         "form 'request-review' is declared more than once"),
                 invalid("a route that is not declared", m -> form(m).put("route", "missing"), "form 'request-review' names route 'missing', which is not declared"),

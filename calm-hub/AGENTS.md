@@ -525,6 +525,10 @@ from; it fails if there is none.
   input. `authorise(..., dedicatedRoute)` refuses it on the generic proxy and MCP with a 404, and
   `checkDedicatedRoutes` in the loader refuses a command or another contribution that names it. A new endpoint
   of this kind adds its routes to `dedicatedRoutes()` and calls the proxy with its route id
+- A form `choice` with `optionsFrom` names a `GET` `readOnly` route that the UI calls through the generic proxy, so it
+  is not a dedicated route. Hub does not hold its options and checks the value as one line of text. `ExtensionFormService`
+  checks the `next` link of a `2xx` JSON reply with `ExtensionDestinations.link` and the caller's read access, as
+  `ExtensionSearch` does, and removes it when it fails
 - `ExtensionForms` holds the form rules. `calm-hub-ui/src/extensions/forms/formRules.ts` copies its messages, and
   `extensions-test/form-input.json` holds the cases that both test. Change both, and the cases, together. An `integer`
   field takes only whole numbers that JavaScript holds exactly (`MAX_SAFE_INTEGER`), and the loader refuses limits and
