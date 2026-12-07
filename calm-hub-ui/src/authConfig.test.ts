@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import axios from 'axios';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from './test-support/msw-server.js';
 import { getAuthConfig, isOidcEnabled, isGitHubMode } from './authConfig.js';
 
-vi.mock('axios');
-
 describe('authConfig', () => {
+    const { server } = startMswServer();
+
     beforeEach(() => {
         vi.resetModules();
     });
@@ -19,7 +20,7 @@ describe('authConfig', () => {
                 oidc: { enabled: true, provider: 'entra-id', authority: 'https://login.microsoft.com/tenant', clientId: 'client-123', scopes: ['openid', 'profile'] },
                 databaseMode: 'github',
             };
-            vi.mocked(axios.get).mockResolvedValue({ data: mockConfig });
+            server.use(http.get('/api/calm/auth/config', () => HttpResponse.json(mockConfig)));
 
             const { fetchAuthConfig: fetch } = await import('./authConfig.js');
             const result = await fetch();
@@ -34,9 +35,10 @@ describe('authConfig', () => {
                 oidc: { enabled: true, provider: 'generic-oidc' },
                 databaseMode: 'mongo',
             };
-            vi.mocked(axios.get)
-                .mockRejectedValueOnce(new Error('Network error'))
-                .mockResolvedValueOnce({ data: mockConfig });
+            server.use(
+                http.get('/api/calm/auth/config', () => HttpResponse.error(), { once: true }),
+                http.get('/api/calm/auth/config', () => HttpResponse.json(mockConfig)),
+            );
 
             const { fetchAuthConfig: fetch } = await import('./authConfig.js');
             const result = await fetch();
@@ -45,7 +47,7 @@ describe('authConfig', () => {
         });
 
         it('should throw when both attempts fail', async () => {
-            vi.mocked(axios.get).mockRejectedValue(new Error('Network error'));
+            server.use(http.get('/api/calm/auth/config', () => HttpResponse.error()));
 
             const { fetchAuthConfig: fetch } = await import('./authConfig.js');
 

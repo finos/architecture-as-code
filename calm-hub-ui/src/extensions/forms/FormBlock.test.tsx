@@ -1,14 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionContext, ExtensionForm, ExtensionSummary } from '../../model/extensions.js';
 import { CalmService } from '../../service/calm-service.js';
 import { ExtensionService, FormOutcome, FormSubmission } from '../../service/extension-service.js';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
-import { useExtensionRevision } from '../extensionRefresh.js';
+import { useExtensionRefresh, useExtensionRevision } from '../extensionRefresh.js';
 import { FormPoint } from './FormBlock.js';
 import { FormDrafts, FormDraftsContext } from './formDrafts.js';
+import { FormFile } from './formRules.js';
 
 const REVIEW: ExtensionForm = {
     id: 'request-review',
@@ -65,6 +67,16 @@ function Revision() {
     return <output data-testid="revision">{useExtensionRevision('release-tracker')}</output>;
 }
 
+/** Loads the slots again, as a confirmed write of another form does. */
+function Reload() {
+    const refresh = useExtensionRefresh();
+    return (
+        <button type="button" onClick={() => refresh.refresh('release-tracker')}>
+            Reload
+        </button>
+    );
+}
+
 interface SlotProps {
     context?: ExtensionContext;
     point?: FormPoint;
@@ -77,6 +89,7 @@ function Slot({ context = API, point = 'detail-panel', ext = extension, shown = 
         <ExtensionsProvider>
             {shown && <ExtensionSlot extension={ext} contribution={panel} context={context} point={point} headingLevel={3} />}
             <Revision />
+            <Reload />
         </ExtensionsProvider>
     );
 }
@@ -397,7 +410,10 @@ describe('FormBlock', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const { rerender } = await show(<Slot />);
         await fill();
-        vi.mocked(ExtensionService.prototype.call).mockResolvedValueOnce({ hubApi: 0, blocks: [{ type: 'table', columns: 'bad', rows: [] } as never] });
+        vi.mocked(ExtensionService.prototype.call).mockResolvedValueOnce({
+            hubApi: 0,
+            blocks: [{ type: 'table', columns: 'bad', rows: [] } as never],
+        });
         await rerender(<Slot context={DB} />);
         expect(await screen.findByRole('alert')).toHaveTextContent('cannot show');
 
@@ -589,5 +605,446 @@ describe('FormBlock', () => {
             version: '1.0.0',
             selectedElement: 'ledger',
         });
+    });
+});
+
+describe('FormBlock with saved values, a fixed target, a next link, options from a route and no fields', () => {
+    const OWNER: ExtensionForm = {
+        id: 'set-owner',
+        title: 'Set owner',
+        route: 'set-owner',
+        target: 'element',
+        fields: [
+            { id: 'team', type: 'choice', label: 'Owning team', required: true, optionsFrom: { route: 'find-teams', query: 'q' } },
+            { id: 'note', type: 'text', label: 'Note' },
+        ],
+    };
+    const CONFIRM: ExtensionForm = { id: 'confirm', title: 'Request approval', route: 'set-owner', target: 'resource', fields: [] };
+    const owners: ExtensionSummary = {
+        ...extension,
+        routes: [
+            ...extension.routes,
+            { id: 'set-owner', method: 'PUT', path: '/owners/{namespace}', scope: 'write', readOnly: false },
+            { id: 'find-teams', method: 'GET', path: '/teams/{namespace}', scope: 'read', readOnly: true },
+        ],
+        contributes: { form: [OWNER, CONFIRM] },
+    };
+    const SAVED = { type: 'form', form: 'set-owner', values: { team: { value: 'pay', label: 'Payments' }, note: 'Agreed in Q3' } };
+    const teamQueries: string[] = [];
+
+    function blocks(...entries: unknown[]) {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, route, context) => {
+            if (route.id === 'find-teams') {
+                teamQueries.push(String(context.q));
+                return { options: [{ value: 'ledger', label: 'Ledger team', description: 'Owns the ledger' }, { value: 3 }] };
+            }
+            return { hubApi: 0, blocks: entries };
+        });
+    }
+
+    beforeEach(() => {
+        teamQueries.length = 0;
+    });
+
+    async function sendOwner() {
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await act(async () => {});
+    }
+
+    it('opens with the saved values, shows the label of a saved option, and sends the saved value', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        expect(await screen.findByLabelText(/Owning team/)).toHaveValue('Payments');
+        expect(screen.getByLabelText(/Note/)).toHaveValue('Agreed in Q3');
+
+        await sendOwner();
+
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('keeps the saved values of the pinned target when a reply for another node arrives', async () => {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values: context.selectedElement === 'api' ? { team: { value: 'pay', label: 'Payments' } } : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Agreed' } });
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        await sendOwner();
+
+        expect(submissions[0].context.selectedElement).toBe('api');
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed' });
+    });
+
+    it('keeps the saved values of the target of a send with no edit when the selection changes', async () => {
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values:
+                        context.selectedElement === 'api'
+                            ? { team: { value: 'pay', label: 'Payments' } }
+                            : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        expect(await screen.findByLabelText(/Owning team/)).toHaveValue('Payments');
+        await sendOwner();
+        await reply({ kind: 'failed', sent: true, message: 'Try later.' });
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        expect(screen.getByTestId('form-target')).toHaveTextContent('node api');
+        await sendOwner();
+
+        expect(submissions[1].context.selectedElement).toBe('api');
+        expect(submissions[1].input).toEqual({ team: 'pay' });
+    });
+
+    it('changes the fields that the user did not edit when the slot reloads for the same target, and keeps them after a change of selection', async () => {
+        let team = { value: 'pay', label: 'Payments' };
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values: context.selectedElement === 'api' ? { team, note: 'Agreed in Q3' } : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Agreed' } });
+
+        // Another form saves a new team, and the slot loads again.
+        team = { value: 'data-team', label: 'Data team' };
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reload' })));
+        await waitFor(() => expect(screen.getByLabelText(/Owning team/)).toHaveValue('Data team'));
+        expect(screen.getByLabelText(/Note/)).toHaveValue('Agreed');
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Data team');
+        await sendOwner();
+
+        expect(submissions[0].context.selectedElement).toBe('api');
+        expect(submissions[0].input).toEqual({ team: 'data-team', note: 'Agreed' });
+    });
+
+    it('opens a target that the user picks with the field defaults, not the saved values of the context target', async () => {
+        vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([
+            { id: '1', name: 'Payments' },
+            { id: '2', name: 'Ledger' },
+        ] as never);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureVersions').mockResolvedValue(['1.0.0']);
+        const resourceOwner = { ...owners, contributes: { form: [{ ...OWNER, target: 'resource' as const }] } };
+        blocks(SAVED);
+        await show(<Slot ext={resourceOwner} point="screen" context={{ ...API, resource: 'architectures/1', selectedElement: undefined }} />);
+        expect(await screen.findByLabelText(/Owning team/)).toHaveValue('Payments');
+
+        await choose('Architecture', '2');
+        await choose('Version', '1.0.0');
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('');
+        expect(screen.getByLabelText(/Note/)).toHaveValue('');
+
+        // The context target again: its saved values.
+        await choose('Architecture', '1');
+        await choose('Version', '1.0.0');
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        expect(screen.getByLabelText(/Note/)).toHaveValue('Agreed in Q3');
+    });
+
+    it('shows the chosen value again when the user leaves the option box without a pick', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        const team = await screen.findByLabelText(/Owning team/);
+        fireEvent.change(team, { target: { value: 'Pay' } });
+        fireEvent.blur(team);
+
+        expect(team).toHaveValue('Payments');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('shows the chosen value again on Escape before the options load', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        const team = await screen.findByLabelText(/Owning team/);
+        fireEvent.change(team, { target: { value: 'Pay' } });
+        fireEvent.keyDown(team, { key: 'Escape' });
+
+        expect(team).toHaveValue('Payments');
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('does not say that no option matches before the search for the typed text has run', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'led' } });
+
+        expect(screen.queryByText('No options match.')).not.toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: /Ledger team/ })).toBeInTheDocument();
+    });
+
+    it('drops typed search text when the user discards the input', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Changed' } });
+        fireEvent.change(screen.getByLabelText(/Owning team/), { target: { value: 'different team' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('shows the error of a saved value that its field refuses when the form opens', async () => {
+        blocks({ ...SAVED, values: { ...SAVED.values, note: 'Line one\nLine two' } });
+        await show(<Slot ext={owners} />);
+        expect(await screen.findByLabelText(/Note/)).toHaveAccessibleDescription('Enter one line of text.');
+
+        fireEvent.change(screen.getByLabelText(/Note/), { target: { value: 'One line' } });
+        expect(screen.getByLabelText(/Note/)).not.toHaveAccessibleDescription('Enter one line of text.');
+    });
+
+    it('loads options from the route with the typed text and the target, and sends the chosen value', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'led' } });
+
+        fireEvent.click(await screen.findByRole('button', { name: /Ledger team/ }));
+
+        expect(teamQueries).toEqual(['led']);
+        expect(ExtensionService.prototype.call).toHaveBeenCalledWith(
+            'release-tracker',
+            expect.objectContaining({ id: 'find-teams' }),
+            expect.objectContaining({ namespace: 'finos', q: 'led' }),
+            expect.anything()
+        );
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Ledger team');
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'ledger', note: 'Agreed in Q3' });
+    });
+
+    it('shows a fixed target on a screen as text with no chooser, and no button without a target', async () => {
+        blocks({ ...SAVED, fixedTarget: true });
+        const view = await show(<Slot ext={owners} point="screen" />);
+        expect(await screen.findByTestId('form-target')).toHaveTextContent('finos architectures/1 1.0.0');
+        expect(screen.queryByRole('group', { name: 'Target' })).not.toBeInTheDocument();
+
+        view.unmount();
+        await show(<Slot ext={owners} point="screen" context={{}} />);
+        expect(await screen.findByText('This form needs a target.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Submit/ })).not.toBeInTheDocument();
+    });
+
+    it('sends a form with no fields after a confirmation, and shows a valid next link but not one that is not valid', async () => {
+        blocks({ type: 'form', form: 'confirm' });
+        render(
+            <MemoryRouter>
+                <Slot ext={owners} />
+            </MemoryRouter>
+        );
+        await act(async () => {});
+        expect(screen.queryByRole('group')).not.toBeInTheDocument();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        expect(submissions[0].input).toEqual({});
+        await reply({ kind: 'success', next: { label: 'Open the review', href: 'https://example.org/r/42' } });
+        expect(within(screen.getByTestId('form-success')).getByRole('link', { name: /Open the review/ })).toHaveAttribute(
+            'href',
+            'https://example.org/r/42'
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await reply({ kind: 'success', next: { label: 'Bad', href: 'javascript:alert(1)' } });
+        expect(within(screen.getByTestId('form-success')).queryByRole('link')).not.toBeInTheDocument();
+    });
+});
+
+describe('FormBlock with a file field', () => {
+    const EVIDENCE: ExtensionForm = {
+        id: 'attach',
+        title: 'Attach evidence',
+        route: 'attach',
+        target: 'resource',
+        fields: [
+            { id: 'evidence', type: 'file', label: 'Evidence', required: true, accept: ['application/pdf', 'image/png'], maxBytes: 20 },
+            { id: 'owners', type: 'file', label: 'Owners', accept: ['text/csv'], multiple: true, maxBytes: 100 },
+        ],
+    };
+    const files: ExtensionSummary = {
+        ...extension,
+        routes: [...extension.routes, { id: 'attach', method: 'POST', path: '/evidence/{namespace}', scope: 'write', readOnly: false }],
+        contributes: { form: [EVIDENCE] },
+    };
+    const pdf = () => new File(['%PDF-1.7\n'], 'review.pdf', { type: 'application/pdf' });
+
+    beforeEach(() => {
+        vi.mocked(ExtensionService.prototype.call).mockResolvedValue({ hubApi: 0, blocks: [{ type: 'form', form: 'attach' }] });
+    });
+
+    async function pick(label: RegExp, ...chosen: File[]) {
+        await act(async () => {
+            fireEvent.change(screen.getByLabelText(label), { target: { files: chosen } });
+        });
+    }
+
+    async function send() {
+        fireEvent.click(screen.getByRole('button', { name: /Submit|Send again/ }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await act(async () => {});
+    }
+
+    it('reads a chosen file into the input with its type from the bytes, and sends the same file again with the same id', async () => {
+        await show(<Slot ext={files} />);
+        expect(await screen.findByLabelText(/^Evidence/)).toHaveAttribute('accept', 'application/pdf,image/png');
+        // The browser gives no type: the form takes it from the bytes.
+        await pick(/^Evidence/, new File(['%PDF-1.7\n'], 'review.pdf'));
+        expect(screen.getByRole('list', { name: 'Chosen files for Evidence' })).toHaveTextContent('review.pdf9 bytes');
+
+        await send();
+        expect(submissions[0].input).toEqual({
+            evidence: { name: 'review.pdf', type: 'application/pdf', size: 9, content: 'JVBERi0xLjcK' },
+        });
+        await reply({ kind: 'unknown' });
+
+        expect(screen.getByRole('button', { name: 'Send again' })).toBeInTheDocument();
+        await send();
+        expect(submissions[1]).toEqual(submissions[0]);
+    });
+
+    it('shows the messages of Hub for a file over maxBytes or of a type that the field does not take, before it sends', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Evidence/, new File(['x'.repeat(21)], 'big.pdf', { type: 'application/pdf' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByLabelText(/^Evidence/)).toHaveAccessibleDescription('Choose a file of at most 20 bytes.');
+
+        await pick(/^Evidence/, new File(['GIF89a'], 'logo.pdf', { type: 'application/pdf' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByLabelText(/^Evidence/)).toHaveAccessibleDescription('Choose a PDF or PNG file.');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(submissions).toHaveLength(0);
+    });
+
+    it('takes dropped files, lists each with a remove button, and needs a required file again after a remove', async () => {
+        await show(<Slot ext={files} />);
+        const owners = within(screen.getAllByTestId('file-drop')[1]);
+        await act(async () => {
+            fireEvent.drop(owners.getByText(/or drop up to 5 files here/), {
+                dataTransfer: {
+                    files: [new File(['a,b\n'], 'one.csv', { type: 'text/csv' }), new File(['c,d\n'], 'two.csv', { type: 'text/csv' })],
+                },
+            });
+        });
+        const list = screen.getByRole('list', { name: 'Chosen files for Owners' });
+        expect(within(list).getAllByRole('listitem').map((item) => item.firstChild?.textContent)).toEqual(['one.csv', 'two.csv']);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove one.csv' }));
+        expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+
+        await pick(/^Evidence/, pdf());
+        fireEvent.click(screen.getByRole('button', { name: 'Remove review.pdf' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByLabelText(/^Evidence/)).toHaveAccessibleDescription('Choose a file.');
+
+        await pick(/^Evidence/, pdf());
+        await send();
+        expect(submissions[0].input).toEqual({
+            evidence: { name: 'review.pdf', type: 'application/pdf', size: 9, content: 'JVBERi0xLjcK' },
+            owners: [{ name: 'two.csv', type: 'text/csv', size: 4, content: 'YyxkCg==' }],
+        });
+    });
+
+    /** A file whose read ends only when the test releases it. */
+    function slowFile(text: string, name: string, type: string) {
+        const file = new File([text], name, { type });
+        let release!: () => void;
+        const ready = new Promise<void>((resolve) => (release = resolve));
+        const read = file.arrayBuffer.bind(file);
+        Object.defineProperty(file, 'arrayBuffer', { value: () => ready.then(read) });
+        return { file, release: () => act(async () => release()) };
+    }
+
+    const listed = (label: string) =>
+        screen.queryByRole('list', { name: `Chosen files for ${label}` })
+            ? within(screen.getByRole('list', { name: `Chosen files for ${label}` }))
+                  .getAllByRole('listitem')
+                  .map((item) => item.firstChild?.textContent)
+            : [];
+
+    it('keeps the latest choice of a single file when an earlier read ends last', async () => {
+        await show(<Slot ext={files} />);
+        const old = slowFile('%PDF-1.4\n', 'old.pdf', 'application/pdf');
+        const latest = slowFile('%PDF-1.7\n', 'latest.pdf', 'application/pdf');
+        await pick(/^Evidence/, old.file);
+        await pick(/^Evidence/, latest.file);
+
+        await latest.release();
+        await old.release();
+
+        expect(listed('Evidence')).toEqual(['latest.pdf']);
+    });
+
+    it('does not bring back a file that the user removed while another file was reading', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Owners/, new File(['a,b\n'], 'one.csv', { type: 'text/csv' }));
+        const slow = slowFile('c,d\n', 'two.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Remove one.csv' }));
+        await slow.release();
+
+        // The remove makes the read obsolete too.
+        expect(listed('Owners')).toEqual([]);
+    });
+
+    it('keeps no file that the user dropped, or that ended its read, while a submission was pending', async () => {
+        await show(<Slot ext={files} />);
+        const csv = (name: string) => new File(['a,b\n'], name, { type: 'text/csv' });
+        await pick(/^Owners/, csv('one.csv'));
+        const slow = slowFile('c,d\n', 'slow.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+        await pick(/^Evidence/, pdf());
+        await send();
+
+        await act(async () => {
+            fireEvent.drop(screen.getAllByTestId('file-drop')[1], { dataTransfer: { files: [csv('ignored.csv')] } });
+        });
+        await slow.release();
+        await reply({ kind: 'failed', sent: true, message: 'Refused' });
+        await pick(/^Owners/, csv('next.csv'));
+        await send();
+
+        expect((submissions[1].input.owners as FormFile[]).map((file) => file.name)).toEqual(['one.csv', 'next.csv']);
+    });
+
+    it('drops a file that was reading when the user discarded the input', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Owners/, new File(['a,b\n'], 'one.csv', { type: 'text/csv' }));
+        const slow = slowFile('c,d\n', 'two.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+        await slow.release();
+
+        expect(listed('Owners')).toEqual([]);
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
     });
 });

@@ -75,7 +75,6 @@
         "@vitest/coverage-v8": "^5.0.5",
         "@vitest/ui": "^5.0.5",
         "ajv": "^8.18.0",
-        "axios-mock-adapter": "^2.1.0",
         "calm-schema-1.0": "npm:@finos/calm-schema@1.0.0",
         "calm-schema-1.1": "npm:@finos/calm-schema@1.1.0",
         "calm-schema-1.2": "npm:@finos/calm-schema@1.2.0",

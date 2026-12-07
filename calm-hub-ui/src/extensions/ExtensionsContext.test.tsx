@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     ExtensionsProvider,
@@ -12,6 +12,7 @@ import {
 } from './ExtensionsContext.js';
 import { ExtensionRegistryError, ExtensionService } from '../service/extension-service.js';
 import { authStore } from '../service/utils/auth-store.js';
+import { startMswServer } from '../test-support/msw-server.js';
 
 vi.mock('../authService.js', () => ({ getAuthHeaders: vi.fn().mockResolvedValue({}) }));
 
@@ -29,10 +30,7 @@ function Consumer() {
 const registry = (values: unknown[]) => ({ values });
 const entry = (id: string, hubApi = 0) => ({ id, name: id, hubApi, routes: [], contributes: {} });
 
-function mockedService() {
-    const ax = axios.create();
-    return { service: new ExtensionService(ax), mock: new AxiosMockAdapter(ax as never) };
-}
+const { server, requests } = startMswServer();
 
 afterEach(() => {
     vi.useRealTimers();
@@ -42,8 +40,8 @@ afterEach(() => {
 
 describe('ExtensionsProvider', () => {
     it('sends one registry request when StrictMode replays effects, and skips unsupported contracts', async () => {
-        const { service, mock } = mockedService();
-        mock.onGet('/api/calm/extensions').reply(200, registry([entry('Test'), entry('Future', 1)]));
+        const service = new ExtensionService(axios.create());
+        server.use(http.get('/api/calm/extensions', () => HttpResponse.json(registry([entry('Test'), entry('Future', 1)]))));
         render(
             <StrictMode>
                 <ExtensionsProvider service={service}>
@@ -53,7 +51,7 @@ describe('ExtensionsProvider', () => {
         );
         expect(await screen.findByText('Test')).toBeInTheDocument();
         expect(screen.getByTestId('status')).toHaveTextContent('loaded');
-        expect(mock.history.get).toHaveLength(1);
+        expect(requests).toHaveLength(1);
         expect(screen.queryByText(/Future/)).not.toBeInTheDocument();
     });
 
@@ -113,8 +111,8 @@ describe('ExtensionsProvider', () => {
 
     it('opens the sign-in prompt on a registry 401, and does not try again', async () => {
         vi.useFakeTimers();
-        const { service, mock } = mockedService();
-        mock.onGet('/api/calm/extensions').reply(401);
+        const service = new ExtensionService(axios.create());
+        server.use(http.get('/api/calm/extensions', () => new HttpResponse(null, { status: 401 })));
         render(
             <ExtensionsProvider service={service}>
                 <Consumer />
@@ -125,7 +123,7 @@ describe('ExtensionsProvider', () => {
         expect(screen.getByTestId('status')).toHaveTextContent('signed-out');
         expect(authStore.getAuthError()).toBe(401);
         await act(async () => vi.advanceTimersByTime(REGISTRY_RETRY_MS * 20));
-        expect(mock.history.get).toHaveLength(1);
+        expect(requests).toHaveLength(1);
     });
 
     it('is loading until the registry settles', () => {
@@ -186,10 +184,7 @@ describe('ExtensionsProvider', () => {
     });
 
     it('sends one registry request with the default service', async () => {
-        const ax = axios.create();
-        vi.spyOn(axios, 'create').mockReturnValue(ax);
-        const mock = new AxiosMockAdapter(ax as never);
-        mock.onGet('/api/calm/extensions').reply(200, registry([entry('Default')]));
+        server.use(http.get('/api/calm/extensions', () => HttpResponse.json(registry([entry('Default')]))));
         render(
             <StrictMode>
                 <ExtensionsProvider>
@@ -198,12 +193,12 @@ describe('ExtensionsProvider', () => {
             </StrictMode>
         );
         expect(await screen.findByText('Default')).toBeInTheDocument();
-        expect(mock.history.get).toHaveLength(1);
+        expect(requests).toHaveLength(1);
     });
 
     it('marks a registry 401 as signed out in the error it gives', async () => {
-        const { service, mock } = mockedService();
-        mock.onGet('/api/calm/extensions').reply(401);
+        const service = new ExtensionService(axios.create());
+        server.use(http.get('/api/calm/extensions', () => new HttpResponse(null, { status: 401 })));
         const error = await service.fetchExtensions().catch((e: unknown) => e);
         expect(error).toBeInstanceOf(ExtensionRegistryError);
         expect((error as ExtensionRegistryError).signedOut).toBe(true);

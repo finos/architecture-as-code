@@ -279,7 +279,7 @@
           "items": {
             "$ref": "#/$defs/formField"
           },
-          "minItems": 1,
+          "minItems": 0,
           "maxItems": 20
         }
       },
@@ -305,7 +305,8 @@
             "multiline",
             "number",
             "choice",
-            "checkbox"
+            "checkbox",
+            "file"
           ]
         },
         "label": {
@@ -374,6 +375,47 @@
           },
           "minItems": 1,
           "maxItems": 50
+        },
+        "optionsFrom": {
+          "description": "For a choice, in place of options: a GET readOnly route that the UI calls through the proxy as the user types, with the text in the query parameter. It replies {options: [{value, label, description}]}.",
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "query": {
+              "description": "The query parameter that takes the typed text. It must not be a context name: namespace, resource, resourceType, resourceId, version or selectedElement.",
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          },
+          "required": [
+            "route",
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        "accept": {
+          "description": "For a file, and required: the media types that it takes, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types that it can detect.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+          },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "maxBytes": {
+          "description": "For a file: the largest file in bytes. The files of a form, as base64, must fit in the extension's max-request-bytes, less room for the rest of the body. With no value, CALM Hub sets the most that fits.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "multiple": {
+          "description": "For a file: take up to 5 files. The default is one.",
+          "type": "boolean"
         }
       },
       "required": [

@@ -531,10 +531,18 @@ from; it fails if there is none.
   input. `authorise(..., dedicatedRoute)` refuses it on the generic proxy and MCP with a 404, and
   `checkDedicatedRoutes` in the loader refuses a command or another contribution that names it. A new endpoint
   of this kind adds its routes to `dedicatedRoutes()` and calls the proxy with its route id
+- A form `choice` with `optionsFrom` names a `GET` `readOnly` route that the UI calls through the generic proxy, so it
+  is not a dedicated route. Hub does not hold its options and checks the value as one line of text. `ExtensionFormService`
+  checks the `next` link of a `2xx` JSON reply with `ExtensionDestinations.link` and the caller's read access, as
+  `ExtensionSearch` does, and removes it when it fails
 - `ExtensionForms` holds the form rules. `calm-hub-ui/src/extensions/forms/formRules.ts` copies its messages, and
   `extensions-test/form-input.json` holds the cases that both test. Change both, and the cases, together. An `integer`
   field takes only whole numbers that JavaScript holds exactly (`MAX_SAFE_INTEGER`), and the loader refuses limits and
   defaults outside that range
+- `ExtensionFormFiles` holds the `file` field rules: the types it detects from the bytes (`TYPES`; the loader refuses an
+  `accept` type that is not one), canonical base64, the name and the size. `ExtensionRegistry` sets each `maxBytes` that
+  the manifest leaves out, and refuses files that do not fit in `max-request-bytes` as base64. The audit entry gets
+  only `files` (`field:type:size`). Never log or store a file's name or content
 - The loader reads the manifest records from the text, not from the Vert.x `JsonObject`, which holds each decimal as
   a double. So a form `minimum`, `maximum` and `default` keep their digits, and the loader refuses a number that
   JavaScript would read as another number. The schema still validates the `JsonObject`

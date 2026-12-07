@@ -237,7 +237,7 @@ it with a [`form` block](extension-blocks.md#form). No extension code runs in th
 | `description` | No | Shows under the title |
 | `target` | No | `none` (the default), `resource` or `element`. A route path can use only the [context](#context) names that the target gives: none, `namespace`, `resourceType`, `resourceId` and `version`, and also `selectedElement` for `element` |
 | `submitLabel` | No | The label of the send button. The default is `Submit` |
-| `fields` | Yes | 1 to 20 fields |
+| `fields` | Yes | 0 to 20 fields. A form with no fields shows its title, description, target and button, and sends `"input": {}`. Use it for a write that needs only a confirmation |
 
 Each field has an `id` (a letter, then up to 63 letters, digits, `_` or `-`), a `type` and a
 `label`. `help`, `required` and `default` are optional. The other rules depend on the type:
@@ -247,11 +247,62 @@ Each field has an `id` (a letter, then up to 63 letters, digits, `_` or `-`), a 
 | `text` | One line | `minLength`, `maxLength`, at most 1000 | A string with no control character |
 | `multiline` | A text area | `minLength`, `maxLength`, at most 10000 | A string. Tab and line breaks are allowed |
 | `number` | A number box | `minimum`, `maximum`, `integer` | A JSON number. With `integer`, a whole number from -9007199254740991 to 9007199254740991, the range that JavaScript holds exactly. The limits and the `default` must be in this range too. Each limit and `default` must be the number that JavaScript writes for it, so that the UI and CALM Hub check one number: CALM Hub refuses `0.30000000000000001`, which JavaScript writes as `0.3`, and `4.9e-324`, which it writes as `5e-324` |
-| `choice` | A list | `options`: 1 to 50 `{ value, label }`, each value once | One of the option values |
+| `choice` | A list, or a search box with `optionsFrom` | Exactly one of `options`: 1 to 50 `{ value, label }`, each value once, or [`optionsFrom`](#options-from-a-route) | One of the option values. With `optionsFrom`, one line of text of at most 1000 characters |
 | `checkbox` | A check box | None. `required` means the box must be ticked | `true` or `false` |
+| `file` | A [file picker](#files) | `accept` (required), `maxBytes`, `multiple`. No `default` | `{ name, type, size, content }`, or a list of them with `multiple` |
 
 CALM Hub does not start if a form breaks these rules, for example a rule that does not fit its
 type, a `minimum` above the `maximum`, or a `default` that the field refuses.
+
+### Files
+
+```json
+{ "id": "evidence", "type": "file", "label": "Evidence", "required": true,
+  "accept": ["application/pdf", "image/png"], "maxBytes": 524288 }
+```
+
+| Rule | Meaning |
+|---|---|
+| `accept` | Required. 1 to 10 media types, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types it can detect: `application/pdf`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `text/plain` and `text/csv`. Text must be UTF-8 with no control character but a tab and line breaks |
+| `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less a reserve for the rest of the body: 8 KiB, 3 bytes for each character that a `text`, `multiline` or `choice` field can hold, and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `multiple` | Optional. The field takes up to 5 files. The default is one |
+
+The form endpoint stays JSON. The UI reads each file and sends it in the input, and Hub sends it on
+in the same shape: `"evidence": { "name": "review.pdf", "type": "application/pdf", "size": 48213, "content": "<base64>" }`.
+
+- Hub checks the base64, the size and the type from the bytes, not from the name or the browser.
+  The name must be one line of at most 255 characters, with no folder, `:` or bidi control.
+- The extension must use the file name only as untrusted display text, never as a path.
+- Hub never stores a file or puts it in a log. The audit record names only the field, the type and
+  the size of each file (`files`).
+- The draft holds a file in memory only. After a reload the user picks it again.
+- Base64 makes the body about a third larger, so the default `max-request-bytes` (1 MiB) takes a
+  file of about 750 KB, less for a form with long text fields. An operator raises it for an
+  extension that takes larger files.
+
+### Options from a route
+
+A `choice` can get its options from the extension, for a list that is too long for the manifest:
+
+```json
+"routes": [{ "id": "find-teams", "method": "GET", "path": "/teams/{namespace}", "scope": "read", "readOnly": true }],
+"fields": [
+  { "id": "team", "type": "choice", "label": "Owning team", "required": true,
+    "optionsFrom": { "route": "find-teams", "query": "q" } }
+]
+```
+
+- The route must be a `GET` with `readOnly`. Its path can use only the context names that the form
+  target gives. A form route and other dedicated routes cannot be an `optionsFrom` route.
+- As the user types, the UI calls the route through the proxy with the form target and the text in
+  the `query` parameter. The route replies `{ "options": [{ "value": "...", "label": "...", "description": "..." }] }`,
+  with at most 50 options. The UI shows the label and the description, and sends the value.
+  Typed text does not change the value: only a pick does. When the user leaves the box or presses
+  Escape, it shows the chosen value again.
+- `query` must not be a context name: `namespace`, `resource`, `resourceType`, `resourceId`,
+  `version` or `selectedElement`.
+- CALM Hub does not hold the list, so it checks only that the value is one line of text. The
+  backend must check it.
 
 ### What the backend gets
 
@@ -286,10 +337,16 @@ route that is not `readOnly`, it then loads the other contributions of the exten
 
 | Reply | The UI shows | Input |
 |---|---|---|
-| `2xx` | "Sent", and `message` | Cleared |
+| `2xx` | "Sent", `message`, and the `next` link | Cleared |
 | `4xx`, with `title` or `error`, and `detail` | "Not saved", and the message | Kept |
 | `422` with `fields`, for example `{ "fields": { "note": "Name the release." } }` | Each message on its field | Kept |
 | `5xx`, a timeout, or no reply | "It may have been saved". The button changes to **Send again** | Kept |
+
+A `2xx` JSON reply can name the next page in `next`, a [link](extension-navigation.md) with a
+`label`, for example `{ "message": "Review requested.", "next": { "label": "Open the review", "screen": { "extension": "reviews", "screen": "review", "params": { "id": "r-42" } } } }`.
+CALM Hub checks it as it checks a search result, and leaves it out when it is not valid or names a
+namespace that the user cannot read. The UI shows it as a link after "Sent" and does not open it
+by itself.
 
 Hub sets the `Calm-Extension-Dispatch` header on each reply: `not-sent` when Hub refused the call,
 `sent` for a backend reply, and `unknown` when the backend failed or did not reply in time. A

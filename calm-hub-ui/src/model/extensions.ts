@@ -40,7 +40,7 @@ export interface ExtensionSummary {
     };
 }
 
-export type FormFieldType = 'text' | 'multiline' | 'number' | 'choice' | 'checkbox';
+export type FormFieldType = 'text' | 'multiline' | 'number' | 'choice' | 'checkbox' | 'file';
 
 /** One labelled input of a form. Hub checked the rules at start-up, and checks each submission with the same rules. */
 export interface ExtensionFormField {
@@ -56,7 +56,18 @@ export interface ExtensionFormField {
     maximum?: number;
     integer?: boolean;
     options?: { value: string; label: string }[];
+    /** A GET `readOnly` route that gives the options of a choice as the user types, with the text in `query`. */
+    optionsFrom?: { route: string; query: string };
+    /** For a file: the media types that it takes. Hub checks the type from the bytes. */
+    accept?: string[];
+    /** For a file: the largest file in bytes. Hub always sets it, to what the extension's request limit can carry. */
+    maxBytes?: number;
+    /** For a file: take up to 5 files. */
+    multiple?: boolean;
 }
+
+/** A value that a form block gives a field when the form opens. A choice from a route takes its label too. */
+export type FormBlockValue = string | number | boolean | { value: string; label: string };
 
 /** The context that a form sends: none, a resource version, or a node of a resource version. */
 export type FormTarget = 'none' | 'resource' | 'element';
@@ -173,7 +184,7 @@ export type ScreenBlock =
     | { type: 'cards'; items: { title: string; subtitle?: string; link?: ScreenLinkValue }[] }
     | { type: 'alert'; tone?: Tone; text: string }
     | { type: 'links'; items: ScreenLinkValue[] }
-    | { type: 'form'; form: string }
+    | { type: 'form'; form: string; values?: Record<string, FormBlockValue>; fixedTarget?: boolean }
     | SectionBlockValue;
 
 /** Blocks under a heading that the user can open and close. Sections nest at most 2 levels. */

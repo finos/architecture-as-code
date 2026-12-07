@@ -260,6 +260,27 @@ the form `id`, so a reply cannot change the fields or the target. A form shows i
 - A form that the manifest does not have, for example a write form on a read-only Hub, shows
   "This form is not available on this CALM Hub."
 
+A reply can fill the form with the values that are saved now, so that a form over saved data does
+not open blank, and can fix the target on a screen:
+
+```json
+{ "type": "form", "form": "set-owner", "fixedTarget": true,
+  "values": { "team": { "value": "payments", "label": "Payments" }, "note": "Agreed in Q3" } }
+```
+
+- `values` gives a field its value when the form opens, in place of the field `default`. A value for
+  a [choice from a route](extension-points.md#options-from-a-route) is `{ value, label }`, so the UI
+  can show the label before it calls the route. Input that the user has not sent stays when the
+  slot reloads, and the other fields show the new `values`. The values belong to the target of the
+  slot context: a target that the user chooses on a screen opens with the field defaults. A value
+  that the field refuses shows with its error, and the form does not send it until the user
+  corrects it. A `file` field ignores its value: the user always picks the file.
+- `fixedTarget: true` on a `screen` sends the form to the target of the screen context and shows
+  that target as text, with no target chooser, so the user cannot point the form at another
+  resource. A screen with no context, or a context without what the target needs, shows "This form
+  needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
+  resource.
+
 ### section
 
 ```json

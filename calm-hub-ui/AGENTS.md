@@ -50,8 +50,7 @@ src/
 │       ├── diagram-section/
 │       ├── json-renderer/
 │       ├── adr-renderer/
-│       ├── section-header/
-│       └── value-table/
+│       └── section-header/
 ├── visualizer/           # Architecture visualiser (largest subtree)
 │   ├── components/       # UI: reactflow/, sidebar/, drawer/
 │   ├── contracts/        # Typed *-contracts.ts interface definitions
@@ -115,24 +114,30 @@ Key rules:
 
 ### Service Testing Pattern
 
-Tests use `AxiosMockAdapter` on a test axios instance:
+Tests mock HTTP with `msw`. Call `startMswServer()` (`src/test-support/msw-server.ts`) in the spec: it starts a
+server for the file, fails a test that sends a request without a handler, and records the requests in `requests`.
+Add handlers for a test with `server.use(...)`. Do not use `axios-mock-adapter`.
 
 ```typescript
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from '../test-support/msw-server.js';
 
-const ax = axios.create();
-const mock = new AxiosMockAdapter(ax);
-const service = new MyService(ax);
-
-afterEach(() => mock.reset());
+const { server, requests } = startMswServer();
+const service = new MyService(axios.create());
 
 it('fetches items', async () => {
-    mock.onGet('/api/items').reply(200, ['item1']);
+    server.use(http.get('/api/items', () => HttpResponse.json(['item1'])));
     const result = await service.fetchItems();
     expect(result).toEqual(['item1']);
 });
 ```
+
+- Write handler paths without a query string; msw ignores it. Assert the query on `requests[0].url`.
+- The first handler that `server.use` gets wins. Put a specific route before a catch-all.
+- `vitest.setup.ts` sets the Axios adapter to `http`: msw cannot complete a jsdom `XMLHttpRequest`.
+- A table of cases (`it.each`) builds its fixtures before any test runs, and `server.use` handlers are
+  cleared after each test. Register the handler in a `beforeEach` (see `ChatPage.test.tsx`).
 
 ### Component Decomposition
 
@@ -399,7 +404,14 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   or put asset bytes in markup: an SVG opened from a `blob:` URL as a page runs with Hub's origin. Tests inject a
   loader with `ImageAssetContext` (`test-support/fake-image-assets.tsx`).
 - Forms: a `form` block draws `FormBlock` (`extensions/forms/`) from `contributes.form`. It shows only in a slot
-  that passes its `point` (`screen`, `designer-tab`, `detail-panel`), not in a landing card. The draft lives in the
+  that passes its `point` (`screen`, `designer-tab`, `detail-panel`), not in a landing card. Block `values` (the saved data) take the
+  place of the field defaults; a draft holds only the fields that the user changed, so a reload with new `values` changes
+  only the others. The form shows the draft `baseline` only while the pinned target is not the context target, and a
+  reload for the pinned target updates it. A target that the user picks on a screen gets `{}` (the defaults). A saved value that its field refuses shows its error until the user edits it. `fixedTarget` on a
+  screen shows the context target as text, with no picker. A `choice` with `optionsFrom` is `RouteOptionsInput`: it
+  calls its `GET` `readOnly` route through `ExtensionService.call` with the target and the typed text, and the draft
+  keeps the chosen label (`labels`). Only a pick (or an empty box) changes its value; blur and Escape show the chosen
+  value again. A success reply's `next` link shows only if `isDestination()` accepts it. The draft lives in the
   provider's `FormDrafts`, keyed by extension, form and `<point>:<contribution id>`, so a remount, a closed section or
   a page change keeps the input and a submission in flight. Never put form values in the URL, history state or
   `localStorage`. The first edit pins the target: a change of selection shows a notice and never retargets by
@@ -413,7 +425,9 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   screen form fills its target picker from the slot context. The picker lists a pattern's nodes with `getPrefixItems()`
   (`patternTransformer.ts`), so it finds them where the diagram does: at the root, else in the first `allOf` branch
   that declares them. Call `useExtensionRefresh().refresh(id)` only after a 2xx. `formRules.ts` copies the messages of
-  `ExtensionForms` in calm-hub, and `formRules.test.ts` reads the shared cases.
+  `ExtensionForms` and `ExtensionFormFiles` in calm-hub, and `formRules.test.ts` reads the shared cases. A `file` field
+  (`FileFieldInput`) holds the `{name, type, size, content}` that it sends, so a draft keeps a file in memory only and
+  **Send again** sends the same bytes. It takes the type from the bytes (`detectType`), as Hub does.
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
   that, also while the inspector is closed, so slot state stays. `SlotActiveContext` is false for a hidden slot:
   `ExtensionSlot` and its `SourceTable`s then pass no `load` to `useRefreshingRequest`, so they send no request, and

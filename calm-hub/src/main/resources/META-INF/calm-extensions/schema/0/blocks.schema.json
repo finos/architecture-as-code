@@ -299,6 +299,52 @@
               "type": "string",
               "pattern": "^[a-z][a-z0-9-]*$",
               "description": "The id of a form in contributes.form of the same extension."
+            },
+            "values": {
+              "type": "object",
+              "description": "The values that the fields show when the form opens, by field id, in place of the field defaults. A choice with optionsFrom takes {value, label}, so the UI can show the label.",
+              "maxProperties": 20,
+              "propertyNames": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+              },
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "fixedTarget": {
+              "type": "boolean",
+              "description": "On a screen, the form sends to the target of the screen context and shows it as text, with no target chooser."
             }
           },
           "required": [
