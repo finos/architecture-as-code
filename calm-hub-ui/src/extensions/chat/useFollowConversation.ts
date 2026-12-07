@@ -1,4 +1,6 @@
 import { RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { useSlotHost } from '../slotActivity.js';
+import { ChatTurn } from './chatSession.js';
 
 /** A reader this close to the end still counts as at the end, so a rounding of the scroll position does not stop following. */
 const NEAR_END = 32;
@@ -14,12 +16,15 @@ function scrollBox(element: HTMLElement): Element {
 const atEnd = (box: Element) => box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_END;
 
 /**
- * Keeps the end of the conversation in view, as chat apps do. A new question always goes to the end. A reply follows
- * while it arrives only if the reader was at the end, so a reader who scrolled up to read is not pulled down.
+ * Keeps the end of the conversation in view, as chat apps do. A send or a retry always goes to the end. Anything else
+ * that changes the height, such as a reply that arrives or a move of the inspector to another host, follows only if the
+ * reader was at the end, so a reader who scrolled up to read is not pulled down.
  */
-export function useFollowConversation(anchor: RefObject<HTMLElement | null>, turns: readonly unknown[], enabled: boolean) {
+export function useFollowConversation(anchor: RefObject<HTMLElement | null>, turns: readonly ChatTurn[], enabled: boolean) {
     const following = useRef(true);
-    const count = useRef<number | undefined>(undefined);
+    const lastAttempt = useRef<string | undefined>(undefined);
+    // A new host moves the conversation to another scroll box, which starts at the top. This renders the transcript again.
+    useSlotHost();
 
     useEffect(() => {
         const element = anchor.current;
@@ -35,14 +40,17 @@ export function useFollowConversation(anchor: RefObject<HTMLElement | null>, tur
         return () => document.removeEventListener('scroll', onScroll, { capture: true });
     }, [anchor, enabled]);
 
+    // After every render: what changes the height is not only the turns, but also the opening and the suggestions.
     useLayoutEffect(() => {
         const element = anchor.current;
         if (!enabled || !element) return;
-        const asked = count.current !== undefined && turns.length > count.current;
-        count.current = turns.length;
-        if (!asked && !following.current) return;
+        const attempt = turns.at(-1)?.attempt;
+        if (attempt !== lastAttempt.current) {
+            lastAttempt.current = attempt;
+            following.current = true;
+        }
+        if (!following.current) return;
         const box = scrollBox(element);
         box.scrollTop = box.scrollHeight;
-        following.current = true;
-    }, [anchor, turns, enabled]);
+    });
 }
