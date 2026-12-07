@@ -47,11 +47,13 @@ function FloatingEdgeComponent({
     const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
     const [lineHovered, setLineHovered] = useState(false);
     const direction = data?.direction;
-    const overlays = useElementOverlays(data?.['unique-id']);
+    // A merged edge of a folded container stands for all its relationships.
+    const ids = (data?.relationshipIds as string[] | undefined) ?? data?.['unique-id'];
+    const overlays = useElementOverlays(ids);
     // Only views that need attention mark an edge: see OverlayEdgeBadge.
     const flagged = overlays.filter(({ overlay }) => overlayOutline(overlay.status));
     const outline = overlayOutline(worstStatus(flagged.map(({ overlay }) => overlay.status)));
-    const evaluation = useElementEvaluation(data?.['unique-id']);
+    const evaluation = useElementEvaluation(ids);
 
     // reactflow gives every node a new object on each node change, for example the z-index change on a hover. Only
     // the geometry is compared, so such a change does not render every edge again.

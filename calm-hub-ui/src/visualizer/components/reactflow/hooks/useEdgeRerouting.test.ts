@@ -55,6 +55,12 @@ describe('useEdgeRerouting', () => {
         expect(routeJob).toHaveBeenCalledTimes(1);
     });
 
+    it('routes nothing while an animation moves the nodes', () => {
+        const setEdges = vi.fn();
+        renderHook(() => useEdgeRerouting(moved, edges, setEdges, { current: 1 }));
+        expect(routeJob).not.toHaveBeenCalled();
+    });
+
     it('cancels the job in progress on unmount and drops its late routes', async () => {
         const run = pendingRun();
         const setEdges = vi.fn();

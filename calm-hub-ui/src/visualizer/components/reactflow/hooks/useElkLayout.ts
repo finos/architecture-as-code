@@ -80,10 +80,12 @@ export function useElkLayout(
     followsLayout: RefObject<boolean>,
 ) {
     const structure = useMemo(() => layoutKey(parsed), [parsed]);
-    const sizingKey = `${structure}|${presenting}|${scale}`;
+    // The measured sizes outlive a change of structure, such as a fold, so that the layout after it uses them at once
+    // instead of laying the diagram out a second time when React Flow measures the cards again.
+    const sizingKey = `${presenting}|${scale}`;
     const [measured, setMeasured] = useState<{ key: string; version: number; sizes: Map<string, Size> }>();
     const measuredSizes = measured?.key === sizingKey ? measured.sizes : undefined;
-    const request = `${sizingKey}|${measuredSizes ? measured!.version : 0}`;
+    const request = `${structure}|${sizingKey}|${measuredSizes ? measured!.version : 0}`;
 
     const parsedRef = useRef(parsed);
     useEffect(() => {

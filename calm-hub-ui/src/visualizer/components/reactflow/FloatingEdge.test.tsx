@@ -517,6 +517,18 @@ describe('FloatingEdge with extension overlays', () => {
         error.mockRestore();
     });
 
+    it('flags a merged edge when any of its relationships needs attention, not only the first', () => {
+        const overlays = [{ view: fakeView('ext-a', 'risk'), elements: new Map([['rel-1', fakeElement('ok')], ['rel-2', fakeElement('error')]]) }];
+        render(
+            <DecoratorOverlayContext.Provider value={{ overlays, hiddenViews: new Set(), toggleView: vi.fn() }}>
+                <svg>
+                    <FloatingEdge {...edgeProps({ data: { 'unique-id': 'rel-1', description: '2 relationships', relationshipIds: ['rel-1', 'rel-2'] } })} />
+                </svg>
+            </DecoratorOverlayContext.Provider>
+        );
+        expect(screen.getAllByTestId('edge-overlay-badge')).toHaveLength(1);
+    });
+
     it('hides only the extension whose view key the legend turned off', () => {
         const overlays = ['ext-a', 'ext-b'].map((extension) => ({
             view: fakeView(extension, 'risk'),

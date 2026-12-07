@@ -139,6 +139,11 @@ export interface ArchitectureGraphProps {
     layoutEpoch?: number;
     onPositionsChange?: PositionsChangeHandler;
     /**
+     * The unique-ids of the containers that start folded. Without it, a container below the top level with more than
+     * five children starts folded when its top-level container holds another container too.
+     */
+    initialFolded?: string[];
+    /**
      * Always show the whole graph: fit on mount, fit again when the pane resizes, and
      * lower the desktop zoom floor so a narrow pane can contain the graph. Use it for
      * an embedded pane that sibling UI sizes, for example the flow commentary panel.
@@ -151,6 +156,8 @@ export interface ArchitectureGraphProps {
     motionStore?: MotionStore;
     /** Where the decision overlay choice is kept for the session. Injected for tests; defaults to `sessionStorage`. */
     storage?: Storage;
+    /** Where the viewer's drags and folds are kept. Injected for tests; defaults to `localStorage`. */
+    layoutStorage?: Storage;
 }
 
 /**
