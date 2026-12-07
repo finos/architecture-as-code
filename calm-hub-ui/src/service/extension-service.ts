@@ -9,6 +9,9 @@ import {
     ExtensionPoint,
     ExtensionRoute,
     ExtensionSummary,
+    FormBlockValue,
+    WizardState,
+    WizardStepStatus,
 } from '../model/extensions.js';
 import type { Notation } from '../model/lens.js';
 import type { ExtensionSearchPage } from '../model/search.js';
@@ -49,8 +52,16 @@ function isRegistryEntry(value: unknown): value is RegistryEntry {
                 && (entry.params === undefined || isObject(entry.params)))))
         && (contributes.form === undefined || (Array.isArray(contributes.form)
             && contributes.form.every((entry) => hasStrings(entry, ['id', 'title', 'route', 'target'])
-                && Array.isArray(entry.fields) && entry.fields.every((field: unknown) => hasStrings(field, ['id', 'type', 'label'])))));
+                && isFieldList(entry.fields))))
+        && (contributes.wizard === undefined || (Array.isArray(contributes.wizard)
+            && contributes.wizard.every((entry) => hasStrings(entry, ['id', 'title', 'state', 'route', 'target'])
+                && Array.isArray(entry.steps) && entry.steps.every((step: unknown) => hasStrings(step, ['id', 'title'])
+                    && (isFieldList((step as { fields?: unknown }).fields)
+                        || (Array.isArray((step as { forms?: unknown }).forms)
+                            && ((step as { forms: unknown[] }).forms).every((form) => typeof form === 'string')))))));
 }
+
+const isFieldList = (fields: unknown) => Array.isArray(fields) && fields.every((field: unknown) => hasStrings(field, ['id', 'type', 'label']));
 
 // A logo is decoration: a malformed one goes, and the extension stays.
 function withValidLogo(entry: RegistryEntry): RegistryEntry {
@@ -183,6 +194,23 @@ export function formOutcome(status: number, dispatch: unknown, data: unknown): F
     const message = [text(body.title) ?? text(body.error), text(body.detail)].filter(Boolean).join(' ') || undefined;
     // Without the header, the 4xx did not come through Hub's dispatch, such as an auth refusal or a proxy in front of Hub.
     return { kind: 'failed', sent: dispatch === 'sent', message, fields: fields && Object.keys(fields).length > 0 ? fields : undefined };
+}
+
+const STEP_STATUSES = new Set(['todo', 'done', 'blocked']);
+
+/** The state that Hub checked, with each entry that this UI cannot read left out. Throws when it is not a state. */
+export function wizardState(data: unknown): WizardState {
+    if (!isObject(data) || (data.steps !== undefined && !isObject(data.steps))) throw new Error('The wizard state is not valid');
+    const steps: WizardState['steps'] = {};
+    for (const [id, entry] of Object.entries(data.steps ?? {})) {
+        if (!isObject(entry) || typeof entry.status !== 'string' || !STEP_STATUSES.has(entry.status)) continue;
+        steps[id] = {
+            status: entry.status as WizardStepStatus,
+            ...(text(entry.message) ? { message: text(entry.message) } : {}),
+            ...(isObject(entry.values) ? { values: entry.values as Record<string, FormBlockValue> } : {}),
+        };
+    }
+    return { steps, ...(typeof data.current === 'string' ? { current: data.current } : {}) };
 }
 
 interface Registry {
@@ -380,6 +408,34 @@ export class ExtensionService {
 
     /** Never rejects and never aborts: a write that may have reached the backend must not be sent again by itself. */
     public async submitForm(id: string, form: string, body: FormSubmission): Promise<FormOutcome> {
+        return this.sendDedicated(`/api/calm/extensions/${encodeURIComponent(id)}/forms/${encodeURIComponent(form)}`, body);
+    }
+
+    /** Saves the fields of a wizard step, as `submitForm` sends a form: it never rejects and never aborts. */
+    public async saveWizardStep(id: string, wizard: string, step: string, body: FormSubmission): Promise<FormOutcome> {
+        return this.sendDedicated(
+            `/api/calm/extensions/${encodeURIComponent(id)}/wizards/${encodeURIComponent(wizard)}/steps/${encodeURIComponent(step)}`,
+            body
+        );
+    }
+
+    /** The progress of a wizard for its target. Hub sends the target to the state route and checks the reply. */
+    public async fetchWizardState(id: string, wizard: string, target: ExtensionContext, signal?: AbortSignal): Promise<WizardState> {
+        const headers = await getAuthHeaders();
+        return this.ax
+            .get<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/wizards/${encodeURIComponent(wizard)}/state`, {
+                headers,
+                signal,
+                params: target,
+            })
+            .then((res) => wizardState(res.data))
+            .catch((error) => {
+                console.error('%s', 'Error reading a wizard state:', error);
+                return Promise.reject(new ExtensionCallError(problemOf(error)));
+            });
+    }
+
+    private async sendDedicated(url: string, body: FormSubmission): Promise<FormOutcome> {
         let headers: Record<string, string>;
         try {
             headers = await getAuthHeaders();
@@ -388,7 +444,7 @@ export class ExtensionService {
             return { kind: 'failed', sent: false, message: 'Sign in again, then send the form.' };
         }
         return this.ax
-            .post(`/api/calm/extensions/${encodeURIComponent(id)}/forms/${encodeURIComponent(form)}`, body, {
+            .post(url, body, {
                 headers,
                 validateStatus: () => true,
             })

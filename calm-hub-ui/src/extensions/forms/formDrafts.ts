@@ -41,7 +41,10 @@ export const EMPTY_DRAFT: FormDraft = { values: {}, dirty: false, phase: 'editin
 export interface SubmitRequest {
     service: ExtensionService;
     extensionId: string;
+    /** The form id, or the wizard id when `step` is set. */
     formId: string;
+    /** A wizard step: the input goes to the wizard step endpoint, not the form endpoint. */
+    step?: string;
     target: ExtensionContext;
     input: FormInput;
     /** The saved values that `input` started from. Pinned with the target if the draft has no baseline. */
@@ -118,7 +121,7 @@ export class FormDrafts {
     async submit(key: string, request: SubmitRequest): Promise<void> {
         const draft = this.drafts.get(key) ?? EMPTY_DRAFT;
         if (draft.phase === 'pending') return;
-        const { service, extensionId, formId, target, input, keepTarget, onSuccess } = request;
+        const { service, extensionId, formId, step, target, input, keepTarget, onSuccess } = request;
         const payload = payloadOf(target, input);
         // Another payload would get its own id, and the backend could then save both it and the earlier send.
         if (draft.unresolved && draft.unresolved.payload !== payload) return;
@@ -131,8 +134,10 @@ export class FormDrafts {
             fieldErrors: {},
             message: undefined,
         });
-        const outcome = await service
-            .submitForm(extensionId, formId, { submission: id, context: target, input })
+        const body = { submission: id, context: target, input };
+        const outcome = await (step === undefined
+            ? service.submitForm(extensionId, formId, body)
+            : service.saveWizardStep(extensionId, formId, step, body))
             .catch(() => ({ kind: 'unknown' as const }));
         const current = this.drafts.get(key) ?? EMPTY_DRAFT;
         if (outcome.kind === 'success') {
@@ -177,8 +182,9 @@ export class FormDrafts {
 
 export const FormDraftsContext = createContext<FormDrafts | null>(null);
 
-/** `placement` names the slot that shows the form, as `<extension point>:<contribution id>`. */
-export const formDraftKey = (extensionId: string, formId: string, placement: string) => JSON.stringify([extensionId, formId, placement]);
+/** `placement` names the slot that shows the form, as `<extension point>:<contribution id>`. A wizard adds its `target`. */
+export const formDraftKey = (extensionId: string, formId: string, placement: string, target?: string) =>
+    JSON.stringify(target === undefined ? [extensionId, formId, placement] : [extensionId, formId, placement, target]);
 
 /** The provider's drafts. Outside a provider, such as in a test, each component gets its own. */
 export function useFormDrafts(): FormDrafts {
