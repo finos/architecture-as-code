@@ -416,6 +416,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   stays. Each callback changes only a streaming turn of its own attempt (`update()`). Retry sends the same
   `messageId` again and replaces the failed reply, so the question shows once. The live status says only the state of
   the reply (replying, complete, stopped), never its text; a failure has its own alert.
+  `useFollowConversation` keeps the end of the conversation in view in its nearest scroll box: a new question goes
+  to the end, and a reply follows only while the reader is at the end. The search answer does not move the page.
 - Identity: `ExtensionLogo` (`extensions/ExtensionLogo.tsx`) is the mark beside an extension name everywhere, also in
   search and chat attribution. It is the `ExtensionMarker` when the manifest has no `logo`, and while a logo loads or
   after it fails. A logo has loaded when its `img` fires `load` or is `complete`, not when its bytes arrive: Firefox
