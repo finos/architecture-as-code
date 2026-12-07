@@ -7,7 +7,7 @@ import { CalmService } from '../../service/calm-service.js';
 import { ExtensionService, FormOutcome, FormSubmission } from '../../service/extension-service.js';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
-import { useExtensionRevision } from '../extensionRefresh.js';
+import { useExtensionRefresh, useExtensionRevision } from '../extensionRefresh.js';
 import { FormPoint } from './FormBlock.js';
 import { FormDrafts, FormDraftsContext } from './formDrafts.js';
 
@@ -66,6 +66,16 @@ function Revision() {
     return <output data-testid="revision">{useExtensionRevision('release-tracker')}</output>;
 }
 
+/** Loads the slots again, as a confirmed write of another form does. */
+function Reload() {
+    const refresh = useExtensionRefresh();
+    return (
+        <button type="button" onClick={() => refresh.refresh('release-tracker')}>
+            Reload
+        </button>
+    );
+}
+
 interface SlotProps {
     context?: ExtensionContext;
     point?: FormPoint;
@@ -78,6 +88,7 @@ function Slot({ context = API, point = 'detail-panel', ext = extension, shown = 
         <ExtensionsProvider>
             {shown && <ExtensionSlot extension={ext} contribution={panel} context={context} point={point} headingLevel={3} />}
             <Revision />
+            <Reload />
         </ExtensionsProvider>
     );
 }
@@ -700,10 +711,98 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
         expect(submissions[1].input).toEqual({ team: 'pay' });
     });
 
+    it('changes the fields that the user did not edit when the slot reloads for the same target, and keeps them after a change of selection', async () => {
+        let team = { value: 'pay', label: 'Payments' };
+        vi.mocked(ExtensionService.prototype.call).mockImplementation(async (_id, _route, context) => ({
+            hubApi: 0,
+            blocks: [
+                {
+                    type: 'form',
+                    form: 'set-owner',
+                    values: context.selectedElement === 'api' ? { team, note: 'Agreed in Q3' } : { team: { value: 'led', label: 'Ledger' } },
+                },
+            ],
+        }));
+        const view = await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Agreed' } });
+
+        // Another form saves a new team, and the slot loads again.
+        team = { value: 'data-team', label: 'Data team' };
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reload' })));
+        await waitFor(() => expect(screen.getByLabelText(/Owning team/)).toHaveValue('Data team'));
+        expect(screen.getByLabelText(/Note/)).toHaveValue('Agreed');
+
+        await view.rerender(<Slot ext={owners} context={DB} />);
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Data team');
+        await sendOwner();
+
+        expect(submissions[0].context.selectedElement).toBe('api');
+        expect(submissions[0].input).toEqual({ team: 'data-team', note: 'Agreed' });
+    });
+
+    it('opens a target that the user picks with the field defaults, not the saved values of the context target', async () => {
+        vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([
+            { id: '1', name: 'Payments' },
+            { id: '2', name: 'Ledger' },
+        ] as never);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureVersions').mockResolvedValue(['1.0.0']);
+        const resourceOwner = { ...owners, contributes: { form: [{ ...OWNER, target: 'resource' as const }] } };
+        blocks(SAVED);
+        await show(<Slot ext={resourceOwner} point="screen" context={{ ...API, resource: 'architectures/1', selectedElement: undefined }} />);
+        expect(await screen.findByLabelText(/Owning team/)).toHaveValue('Payments');
+
+        await choose('Architecture', '2');
+        await choose('Version', '1.0.0');
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('');
+        expect(screen.getByLabelText(/Note/)).toHaveValue('');
+
+        // The context target again: its saved values.
+        await choose('Architecture', '1');
+        await choose('Version', '1.0.0');
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('Payments');
+        expect(screen.getByLabelText(/Note/)).toHaveValue('Agreed in Q3');
+    });
+
+    it('shows the chosen value again when the user leaves the option box without a pick', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        const team = await screen.findByLabelText(/Owning team/);
+        fireEvent.change(team, { target: { value: 'Pay' } });
+        fireEvent.blur(team);
+
+        expect(team).toHaveValue('Payments');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('shows the chosen value again on Escape before the options load', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        const team = await screen.findByLabelText(/Owning team/);
+        fireEvent.change(team, { target: { value: 'Pay' } });
+        fireEvent.keyDown(team, { key: 'Escape' });
+
+        expect(team).toHaveValue('Payments');
+        await sendOwner();
+        expect(submissions[0].input).toEqual({ team: 'pay', note: 'Agreed in Q3' });
+    });
+
+    it('does not say that no option matches before the search for the typed text has run', async () => {
+        blocks(SAVED);
+        await show(<Slot ext={owners} />);
+        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'led' } });
+
+        expect(screen.queryByText('No options match.')).not.toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: /Ledger team/ })).toBeInTheDocument();
+    });
+
     it('drops typed search text when the user discards the input', async () => {
         blocks(SAVED);
         await show(<Slot ext={owners} />);
-        fireEvent.change(await screen.findByLabelText(/Owning team/), { target: { value: 'different team' } });
+        fireEvent.change(await screen.findByLabelText(/Note/), { target: { value: 'Changed' } });
+        fireEvent.change(screen.getByLabelText(/Owning team/), { target: { value: 'different team' } });
         fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
         fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
 

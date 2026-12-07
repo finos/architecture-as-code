@@ -25,7 +25,10 @@ export interface FormDraft {
     message?: string;
     /** The target of the last result, so its notice names it after the target changes. */
     sentTo?: ExtensionContext;
-    /** The saved values of the pinned target, from the block when the user first edited, so a reply for another target cannot change them. */
+    /**
+     * The saved values of the pinned target: the block values while the context is that target, and the field defaults
+     * for another target that the user picked. The form shows them when the context is another target.
+     */
     baseline?: Record<string, FormBlockValue>;
     /** The labels of the values that the user chose from a route's options, by field id. */
     labels?: Record<string, string>;

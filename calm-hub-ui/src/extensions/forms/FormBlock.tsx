@@ -94,8 +94,9 @@ function FormView({
     const chosen = draft?.target ?? context;
     // An empty context is not a choice, so an edit does not pin it, and a later screen link can still fill the picker.
     const pickedContext = Object.keys(context).length > 0 ? context : undefined;
-    // The saved values of the target: those pinned at the first edit, so a reply for a new selection cannot change them.
-    const savedOf = (from: FormDraft | undefined) => (from?.target && from.baseline ? from.baseline : given);
+    // The block values are the saved data of the context target. A draft for another target uses the values pinned with it.
+    const onContext = (pinned: ExtensionContext | undefined) => !pinned || sameTarget(formTarget(form, pinned), live);
+    const savedOf = (from: FormDraft | undefined) => (onContext(from?.target) ? given : (from?.baseline ?? {}));
     const read = (from: FormDraft | undefined) => {
         const target = picks ? formTarget(form, from?.target ?? context) : (from?.target ?? live);
         const values = { ...initialValues(form, savedOf(from)), ...from?.values };
@@ -120,6 +121,13 @@ function FormView({
     const fieldErrors = { ...savedErrors, ...draft?.fieldErrors };
     const unresolvedId = `${baseId}-unresolved`;
     const fieldId = (id: string) => `${baseId}-${id}`;
+    // A reload for the pinned target changes its pinned values too, so a later change of selection does not show old ones.
+    const staleBaseline =
+        !!draft?.target && onContext(draft.target) && JSON.stringify(draft.baseline ?? {}) !== JSON.stringify(given ?? {});
+
+    useEffect(() => {
+        if (staleBaseline) drafts.update(key, (current) => ({ ...current, baseline: given ?? {} }));
+    }, [staleBaseline, draft, given, drafts, key]);
 
     useEffect(() => {
         if (confirming || !returnFocus.current) return;
@@ -207,7 +215,8 @@ function FormView({
                     error={targetError}
                     onChange={(next) => {
                         setTargetError(undefined);
-                        drafts.update(key, (current) => ({ ...current, target: next, baseline: current.baseline ?? given ?? {} }));
+                        // The block values belong to the context target: another target opens with the field defaults.
+                        drafts.update(key, (current) => ({ ...current, target: next, baseline: onContext(next) ? (given ?? {}) : {} }));
                     }}
                 />
             ) : (

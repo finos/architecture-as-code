@@ -49,6 +49,8 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
     const [typed, setTyped] = useState<string>();
     const [options, setOptions] = useState<RouteOption[]>([]);
     const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
+    // The text of the last search that ended, so the list does not say "No options match" before a search ran.
+    const [searched, setSearched] = useState<string>();
     const [active, setActive] = useState(-1);
     const generation = useRef(0);
     // The parent builds a new target object on each render: key the request by its value, so a render does not abort it.
@@ -67,12 +69,17 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
             service
                 .call(extension.id, route, { ...context, [field.optionsFrom!.query]: typed }, abort.signal)
                 .then((reply) => {
-                    if (run !== generation.current) return;
+                    if (run !== generation.current || abort.signal.aborted) return;
                     setOptions(routeOptions(reply));
                     setActive(-1);
+                    setSearched(typed);
                     setState('idle');
                 })
-                .catch(() => run === generation.current && setState('failed'));
+                .catch(() => {
+                    if (run !== generation.current || abort.signal.aborted) return;
+                    setSearched(typed);
+                    setState('failed');
+                });
         }, WAIT_MS);
         return () => {
             clearTimeout(timer);
@@ -80,10 +87,17 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
         };
     }, [typed, route, field.optionsFrom, targetKey, service, extension.id]);
 
-    const choose = (option: RouteOption) => {
-        onChange(option.value, option.label);
+    // The box shows the chosen value again: typed text that the user did not pick is not sent.
+    const close = () => {
         setTyped(undefined);
         setOptions([]);
+        setActive(-1);
+        setSearched(undefined);
+        setState('idle');
+    };
+    const choose = (option: RouteOption) => {
+        onChange(option.value, option.label);
+        close();
     };
     const shown = typed ?? (value ? (label ?? value) : '');
 
@@ -104,19 +118,24 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
                 disabled={!target}
                 onChange={(event) => {
                     setTyped(event.target.value);
-                    if (value) onChange('');
+                    // The value changes only on a pick, or when the user empties the box.
+                    if (!event.target.value && value) onChange('');
                 }}
+                onBlur={close}
                 onKeyDown={(event) => {
+                    // Escape, and Enter that submits the form, show the chosen value: the form sends that value.
+                    if (open && (event.key === 'Escape' || (event.key === 'Enter' && active < 0))) {
+                        close();
+                        return;
+                    }
                     if (!open || options.length === 0) return;
                     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                         event.preventDefault();
                         const step = event.key === 'ArrowDown' ? 1 : -1;
                         setActive((current) => (current + step + options.length) % options.length);
-                    } else if (event.key === 'Enter' && active >= 0) {
+                    } else if (event.key === 'Enter') {
                         event.preventDefault();
                         choose(options[active]);
-                    } else if (event.key === 'Escape') {
-                        setTyped(undefined);
                     }
                 }}
             />
@@ -146,9 +165,9 @@ export function RouteOptionsInput({ extension, field, id, value, label, target, 
             <p role="status" className="text-xs text-base-content/60 min-h-4">
                 {open && state === 'loading'
                     ? 'Searching…'
-                    : open && state === 'failed'
+                    : open && state === 'failed' && searched === typed
                       ? 'The options could not load. Type again to retry.'
-                      : open && options.length === 0 && typed !== ''
+                      : open && options.length === 0 && typed !== '' && searched === typed
                         ? 'No options match.'
                         : ''}
             </p>
