@@ -22,7 +22,7 @@ function ChatBody() {
     const extension = useExtensions().find((entry) => entry.id === chat?.extension);
     const session = useChatSession();
     const location = useLocation();
-    const { offerContext } = session;
+    const { offerContext, openConversation } = session;
 
     // An entry point names the resource of the page it is on. Browser Back to the chat keeps the state of that entry.
     const offer = offeredByEntry(location.state);
@@ -30,6 +30,12 @@ function ChatBody() {
     useEffect(() => {
         if (offeredKey !== undefined) offerContext(JSON.parse(offeredKey) ?? undefined);
     }, [offeredKey, offerContext]);
+
+    // A chat entry that opens conversations greets each new conversation that shares the offered resource.
+    const notStarted = session.turns.length === 0;
+    useEffect(() => {
+        if (notStarted) openConversation();
+    }, [notStarted, openConversation]);
 
     const state =
         status === 'loading' ? (
@@ -93,6 +99,7 @@ function ChatBody() {
                         opening={opening.opening}
                         suggestions={opening.suggestions}
                         onSuggestion={session.send}
+                        sharing={session.shareContext}
                     />
                 )}
                 <div className="sr-only" role="status" aria-live="polite">

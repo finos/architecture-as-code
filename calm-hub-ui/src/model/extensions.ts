@@ -10,6 +10,8 @@ export interface ExtensionContribution {
     opening?: string;
     /** Only on a `chat` entry: replies that the user can send with one click, under the opening. */
     suggestions?: string[];
+    /** Only on a `chat` entry: the route streams the opening of a new conversation that shares a resource. */
+    opensConversation?: boolean;
 }
 export interface ExtensionRoute {
     id: string;

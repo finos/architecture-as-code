@@ -6,6 +6,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.finos.calm.config.ExtensionsConfig;
 import org.finos.calm.domain.audit.AuditAction;
@@ -1219,6 +1220,42 @@ class TestExtensionProxyServiceShould {
         assertThat(written.toString(), is("event: delta\ndata: {\"text\":\"See \"}\n\n"
                 + "event: citation\ndata: {\"label\":\"Open\",\"hub\":{\"namespace\":\"finos\",\"type\":\"architectures\","
                 + "\"id\":\"1\",\"version\":\"1.0.0\"}}\n\nevent: done\ndata: {}\n\n"));
+    }
+
+    @Test
+    void send_an_opening_request_only_to_a_chat_entry_that_opens_conversations() throws Exception {
+        ExtensionHubData hubData = mock(ExtensionHubData.class);
+        when(hubData.read("finos", "architectures", "7", "1.0.0")).thenReturn(Optional.of(new JsonObject().put("nodes", new JsonArray())));
+        service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        String opening = shared("finos").replaceFirst("\\[\\{.*?\\}\\]", "[]");
+        registerChat(limits(4096, 4096, Duration.ofSeconds(5)));
+
+        assertThat(assertThrows(ExtensionProxyException.class, () -> chat(opening)).status(), is(400));
+        assertThat(backend.received(), nullValue());
+
+        ExtensionManifest opens = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                CHAT_MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
+                List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask", null, null, null, true)),
+                null, null, null, null));
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(opens, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+        backend.stream(FixtureBackend.Stream.events("event: delta\ndata: {\"text\":\"Hello\"}\n\nevent: done\ndata: {}\n\n"));
+
+        chat(opening).stream().close();
+
+        JsonNode sent = MAPPER.readTree(backend.received().body());
+        assertThat(sent.get("messages").size(), is(0));
+        assertThat(sent.get("context").get("namespace").asText(), is("finos"));
+        assertThat(sent.get("context").has("document"), is(true));
+        ArgumentCaptor<AuditLogEntry> audited = ArgumentCaptor.forClass(AuditLogEntry.class);
+        verify(auditService, org.mockito.Mockito.times(2)).record(audited.capture());
+        AuditLogEntry entry = audited.getValue();
+        assertThat(entry.getAction(), is(AuditAction.READ));
+        assertThat(entry.getOutcome(), is(AuditOutcome.SUCCESS));
+        assertThat(entry.getNamespace(), is("finos"));
+        assertThat(entry.getResourceId(), is("7"));
+        assertThat(entry.getVersion(), is("1.0.0"));
     }
 
     @Test

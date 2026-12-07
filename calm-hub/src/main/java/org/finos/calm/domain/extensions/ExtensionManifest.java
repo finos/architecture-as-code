@@ -257,13 +257,14 @@ public record ExtensionManifest(
     /**
      * An entry of a route-based extension point. Only a {@code screen} can have {@code menu}: false keeps a screen that
      * only links open out of the menu and the home card. Only a {@code chat} entry can have an {@code opening}, the
-     * first assistant message that the chat shows, and {@code suggestions}, replies that the user can send with one
-     * click.
+     * first assistant message that the chat shows, {@code suggestions}, replies that the user can send with one
+     * click, and {@code opensConversation}: true lets the route stream the opening of a conversation that shares a
+     * resource, from a request with no messages.
      */
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions"})
+    @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions", "opensConversation"})
     public record RouteContribution(String id, String title, String route, Boolean menu, String opening,
-                                    List<String> suggestions) {
+                                    List<String> suggestions, Boolean opensConversation) {
 
         @JsonCreator
         public RouteContribution {
@@ -271,7 +272,7 @@ public record ExtensionManifest(
         }
 
         public RouteContribution(String id, String title, String route) {
-            this(id, title, route, null, null, null);
+            this(id, title, route, null, null, null, null);
         }
     }
 

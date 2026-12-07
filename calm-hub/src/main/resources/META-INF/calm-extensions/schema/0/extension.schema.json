@@ -599,6 +599,11 @@
             "minLength": 1,
             "maxLength": 200
           }
+        },
+        "opensConversation": {
+          "description": "When true, the route streams the opening of a new conversation that shares a resource. Hub sends it a request with no messages and the shared context.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

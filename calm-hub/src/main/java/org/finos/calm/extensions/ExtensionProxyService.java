@@ -166,17 +166,20 @@ public class ExtensionProxyService {
         RegisteredExtension extension = registry.find(extensionId)
                 .orElseThrow(() -> new ExtensionProxyException(404, "There is no such extension"));
         List<ExtensionManifest.RouteContribution> entries = extension.manifest().contributes().chat();
-        ExtensionManifest.Route route = (entries == null ? List.<ExtensionManifest.RouteContribution>of() : entries).stream()
-                .filter(entry -> entry.id().equals(entryId))
+        ExtensionManifest.RouteContribution entry = (entries == null ? List.<ExtensionManifest.RouteContribution>of() : entries)
+                .stream()
+                .filter(e -> e.id().equals(entryId))
                 .findFirst()
-                .flatMap(entry -> extension.manifest().route(entry.route()))
                 .orElseThrow(() -> new ExtensionProxyException(404, "The extension has no such chat"));
+        ExtensionManifest.Route route = extension.manifest().route(entry.route())
+                .orElseThrow(() -> new ExtensionProxyException(404, "The extension has no such chat"));
+        boolean opens = Boolean.TRUE.equals(entry.opensConversation());
         ExtensionProxyRequest request = new ExtensionProxyRequest(extensionId, "POST", route.path(), null, contentType,
                 "text/event-stream", acceptLanguage, null, null, sourceIp, null);
         int maxBytes = extension.limits().maxRequestBytes();
         AtomicReference<ExtensionChat.Context> shared = new AtomicReference<>();
         Supplier<byte[]> message = () -> {
-            byte[] built = chat.body(identity, readBody(body, maxBytes), shared::set);
+            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, shared::set);
             if (built.length > maxBytes) {
                 throw new ExtensionProxyException(413, "The conversation and its shared context are too large for "
                         + "this extension. Start a new conversation, or share no context");

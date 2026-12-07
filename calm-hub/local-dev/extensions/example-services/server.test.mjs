@@ -95,6 +95,22 @@ test('chat streams deltas, then citations, then done', async (t) => {
     assert.deepEqual(received.at(-1), { event: 'done', data: {} });
 });
 
+test('chat opens a conversation about the shared resource when the request has no messages', async (t) => {
+    const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
+    t.after(backend.stop);
+    const context = { namespace: 'finos', resourceType: 'architectures', resourceId: '1', version: '1.0.0',
+        document: { nodes: [{ 'unique-id': 'api-gateway' }, { 'unique-id': 'ledger' }, { 'unique-id': 'web' }] } };
+
+    const reply = await backend.request('POST', '/chat', JSON.stringify({ hubApi: 0, conversationId: 'c1', messageId: 'm1', messages: [], context }));
+
+    const received = events(await reply.text());
+    const text = received.filter((e) => e.event === 'delta').map((e) => e.data.text).join('');
+    assert.equal(text, 'I have read architectures/1 1.0.0 in finos. It has 3 node(s). Ask me about any of them.');
+    assert.deepEqual(received.at(-2), { event: 'suggestions',
+        data: { suggestions: ['Which services do I own?', 'What does api-gateway do?', 'What does ledger do?'] } });
+    assert.deepEqual(received.at(-1), { event: 'done', data: {} });
+});
+
 test('chat ends a question that asks it to fail with no done event', async (t) => {
     const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
     t.after(backend.stop);

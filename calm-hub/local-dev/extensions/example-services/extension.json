@@ -49,7 +49,9 @@
       { "id": "services", "title": "Services", "route": "search" }
     ],
     "chat": [
-      { "id": "assistant", "title": "Service assistant", "route": "chat" }
+      { "id": "assistant", "title": "Service assistant", "route": "chat",
+        "opening": "I answer questions about the services that you own. Share an architecture to ask about it.",
+        "opensConversation": true }
     ],
     "decorator-views": [
       {

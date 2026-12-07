@@ -411,7 +411,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   owns, so it stays while Hub unmounts. It shares the version and the selected node until the user turns Share off; the
   node is not in the key, so a new selection changes only the next message. The entry `opening` and `suggestions`
   (`chatOpening()`) and the `suggestions` event (`parseSuggestions()`) never go to the provider as history; a
-  suggestion shows only until the next message.
+  suggestion shows only until the next message. An entry with `opensConversation` gets an opening turn (`openingTurn()`,
+  `opening: true`, no question, no messages) when a conversation starts while Share is on: `ChatPanes.open` from the
+  pane, `openConversation` from the chat page. Its reply goes back as history. If it fails, the transcript hides it and
+  shows the entry `opening` and `suggestions`.
   Stop marks the attempt stopped at once, also while sign-in is pending, then aborts the fetch; the partial reply
   stays. Each callback changes only a streaming turn of its own attempt (`update()`). Retry sends the same
   `messageId` again and replaces the failed reply, so the question shows once. The live status says only the state of

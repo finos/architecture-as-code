@@ -2,7 +2,7 @@ import { createContext } from 'react';
 import { ChatContext } from '../../model/extensions.js';
 import { ExtensionService } from '../../service/extension-service.js';
 import { streamReply } from './chatReply.js';
-import { ChatTurn, chatMessages, newId } from './chatSession.js';
+import { ChatTurn, chatMessages, newId, openingTurn } from './chatSession.js';
 
 /** The conversation of the inspector chat for one resource version. */
 export interface ChatPane {
@@ -72,11 +72,19 @@ export class ChatPanes {
         this.run(key, target, turn, earlier);
     }
 
-    /** Sends the last question again with the same message id and context. */
+    /** Asks the route for the opening of a conversation that has not started. */
+    open(key: string, target: ChatTarget, context: ChatContext) {
+        if (this.get(key).turns.length > 0) return;
+        const turn = openingTurn(context);
+        this.change(key, (pane) => ({ ...pane, turns: [turn] }));
+        this.run(key, target, turn, []);
+    }
+
+    /** Sends the last question again with the same message id and context. An opening goes again only while Share is on. */
     retry(key: string, target: ChatTarget) {
-        const turns = this.get(key).turns;
+        const { turns, share } = this.get(key);
         const last = turns.at(-1);
-        if (!last || (last.status !== 'failed' && last.status !== 'stopped')) return;
+        if (!last || (last.status !== 'failed' && last.status !== 'stopped') || (last.opening && !share)) return;
         const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, status: 'streaming', error: undefined };
         this.change(key, (pane) => ({ ...pane, turns: [...turns.slice(0, -1), again] }));
         this.run(key, target, again, turns.slice(0, -1));
@@ -130,7 +138,7 @@ export class ChatPanes {
         const request = {
             conversationId: this.panes.get(key)!.conversationId,
             messageId: turn.id,
-            messages: chatMessages(earlier, turn.question),
+            messages: chatMessages(earlier, turn),
             ...(turn.context ? { context: turn.context } : {}),
         };
         void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change)).finally(() => {

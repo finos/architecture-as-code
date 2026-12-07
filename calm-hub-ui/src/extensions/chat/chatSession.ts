@@ -23,6 +23,8 @@ export interface ChatTurn {
     id: string;
     attempt: string;
     question: string;
+    /** The opening that the route streams for a new conversation. It has no question. */
+    opening?: true;
     /** The resource shared with this question, if any. */
     context?: ChatContext;
     reply: string;
@@ -93,6 +95,18 @@ export function chatOpening(entry: ExtensionContribution): { opening?: string; s
     return { opening, suggestions: suggestionList(entry.suggestions) ?? [] };
 }
 
+/** The turn that asks the route for the opening of a new conversation that shares `context`. */
+export const openingTurn = (context: ChatContext): ChatTurn => ({
+    id: newId(),
+    attempt: newId(),
+    question: '',
+    opening: true,
+    context,
+    reply: '',
+    citations: [],
+    status: 'streaming',
+});
+
 /** The text of a `delta` event, or of the `message` of an `error` event. */
 export function eventText(data: string, field: 'text' | 'message'): string | undefined {
     try {
@@ -104,17 +118,19 @@ export function eventText(data: string, field: 'text' | 'message'): string | und
 }
 
 /**
- * The messages for the next question: each earlier question, and each reply that the user saw in full or stopped. A
- * failed reply is left out. The oldest messages go first when the conversation is longer than Hub allows.
+ * The messages for the next turn: each earlier question, and each reply that the user saw in full or stopped, also the
+ * route's opening. A failed reply is left out. The oldest messages go first when the conversation is longer than Hub
+ * allows. An opening turn sends no messages.
  */
-export function chatMessages(earlier: readonly ChatTurn[], question: string): ChatMessage[] {
+export function chatMessages(earlier: readonly ChatTurn[], next: ChatTurn): ChatMessage[] {
+    if (next.opening) return [];
     const messages: ChatMessage[] = earlier.flatMap((turn) => [
-        { role: 'user' as const, content: turn.question },
+        ...(turn.opening ? [] : [{ role: 'user' as const, content: turn.question }]),
         ...((turn.status === 'done' || turn.status === 'stopped') && turn.reply.trim() !== ''
             ? [{ role: 'assistant' as const, content: turn.reply.slice(0, MAX_MESSAGE_CHARS) }]
             : []),
     ]);
-    return [...messages, { role: 'user' as const, content: question }].slice(-MAX_MESSAGES);
+    return [...messages, { role: 'user' as const, content: next.question }].slice(-MAX_MESSAGES);
 }
 
 export const contextLabel = (context: ChatContext) =>

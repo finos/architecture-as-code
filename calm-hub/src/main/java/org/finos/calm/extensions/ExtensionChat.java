@@ -67,21 +67,23 @@ final class ExtensionChat {
     /**
      * The body for the chat route: the conversation and message ids, the messages and, only when the caller shared one,
      * the context with the document of that version. Hub reads the document with the caller's read scope. Hub gives
-     * {@code shared} the context as soon as it is valid, before the read check, so that a refusal names it too.
+     * {@code shared} the context as soon as it is valid, before the read check, so that a refusal names it too. When the
+     * entry {@code opens} conversations, a request with no messages and a context asks the route for the opening.
      */
-    byte[] body(SecurityIdentity identity, byte[] request, Consumer<Context> shared) {
+    byte[] body(SecurityIdentity identity, byte[] request, boolean opens, Consumer<Context> shared) {
         JsonObject in = parse(new String(request, StandardCharsets.UTF_8));
         String conversationId = in.getValue("conversationId") instanceof String s && ID.matcher(s).matches() ? s : null;
         String messageId = in.getValue("messageId") instanceof String s && ID.matcher(s).matches() ? s : null;
         if (conversationId == null || messageId == null) {
             throw new ExtensionProxyException(400, "The chat message needs a conversationId and a messageId");
         }
+        Object context = in.getValue("context");
+        boolean opening = opens && context != null && in.getValue("messages") instanceof JsonArray list && list.isEmpty();
         JsonObject out = new JsonObject()
                 .put("hubApi", 0)
                 .put("conversationId", conversationId)
                 .put("messageId", messageId)
-                .put("messages", messages(in.getValue("messages")));
-        Object context = in.getValue("context");
+                .put("messages", opening ? new JsonArray() : messages(in.getValue("messages")));
         if (context != null) {
             out.put("context", context(identity, context, shared));
         }

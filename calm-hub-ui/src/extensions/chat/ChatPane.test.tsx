@@ -45,9 +45,14 @@ const fetchFn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
 
 const { server } = startMswServer();
 
-function service() {
+const opener = {
+    ...knowledge,
+    contributes: { chat: [{ ...knowledge.contributes.chat[0], opensConversation: true }] },
+};
+
+function service(extension: typeof knowledge = knowledge) {
     server.use(http.get('/api/calm/extensions', () =>
-        HttpResponse.json({ values: [knowledge], chat: { extension: 'knowledge', contribution: 'atlas' } })));
+        HttpResponse.json({ values: [extension], chat: { extension: 'knowledge', contribution: 'atlas' } })));
     return new ExtensionService(axios.create(), fetchFn as unknown as typeof fetch);
 }
 
@@ -82,8 +87,8 @@ function Inspector({ selected, version }: { selected?: string; version: string }
 
 let show: (selected: string | undefined, version?: string) => void;
 
-function renderPane(url = '/finos/architectures/trading/1.0.0') {
-    const svc = service();
+function renderPane(url = '/finos/architectures/trading/1.0.0', extension = knowledge) {
+    const svc = service(extension);
     const tree = (selected: string | undefined, version: string) => (
         <ExtensionsProvider service={svc}>
             <ChatSessionProvider>
@@ -212,5 +217,75 @@ describe('ChatPane in the inspector', () => {
             '/finos/architectures/trading/1.0.0?lens=c4&level=container&node=api&exact=1'
         );
         expect(sources.getByRole('link', { name: 'Older version' })).toHaveAttribute('href', '/finos/architectures/trading/0.9.0?exact=1');
+    });
+
+    describe('with an entry that opens conversations', () => {
+        it('asks the route for the opening of the shared version and sends it back as history', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            expect(calls[0].body.messages).toEqual([]);
+            expect(calls[0].body.context).toEqual({ namespace: 'finos', resourceType: 'architectures', resourceId: 'trading', version: '1.0.0' });
+            expect(screen.queryByTestId('chat-opening')).not.toBeInTheDocument();
+            act(() => {
+                calls[0].send('delta', { text: 'Trading has 3 services.' });
+                calls[0].send('suggestions', { suggestions: ['Which one is public?'] });
+                calls[0].send('done', {});
+            });
+            await screen.findByText('Trading has 3 services.');
+            expect(screen.queryAllByTestId('chat-question')).toHaveLength(0);
+
+            await user.click(screen.getByRole('button', { name: 'Which one is public?' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.conversationId).toBe(calls[0].body.conversationId);
+            expect(calls[1].body.messages).toEqual([
+                { role: 'assistant', content: 'Trading has 3 services.' },
+                { role: 'user', content: 'Which one is public?' },
+            ]);
+        });
+
+        it('shows the entry opening and suggestions when the route opening fails', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('error', { message: 'No model' }));
+
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            expect(await within(pane).findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(within(pane).queryByRole('alert')).not.toBeInTheDocument();
+            expect(within(pane).getByLabelText('Message to Ask Atlas')).not.toHaveAttribute('placeholder', expect.stringMatching(/follow-up/i));
+            await user.click(within(pane).getByRole('button', { name: 'What does it do?' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.messages).toEqual([{ role: 'user', content: 'What does it do?' }]);
+            expect(within(pane).getByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+        });
+
+        it('offers Retry for a stopped opening only while Share is on', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            act(() => calls[0].send('delta', { text: 'Trading has ' }));
+            await user.click(await within(pane).findByRole('button', { name: 'Stop' }));
+            expect(within(pane).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+            await user.click(within(pane).getByRole('checkbox'));
+            expect(within(pane).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+            await user.click(within(pane).getByRole('checkbox'));
+            await user.click(within(pane).getByRole('button', { name: 'Retry' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.messages).toEqual([]);
+        });
+
+        it('sends no opening request while Share is off', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            await user.click(within(screen.getByRole('region', { name: 'Ask Atlas' })).getByRole('checkbox'));
+
+            show(undefined, '2.0.0');
+            expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(calls).toHaveLength(1);
+        });
     });
 });

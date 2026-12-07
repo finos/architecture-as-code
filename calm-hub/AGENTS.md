@@ -583,8 +583,9 @@ from; it fails if there is none.
   shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
   names a namespace the caller cannot read, and a `suggestions` event over the limits of a chat entry's `suggestions`
   (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
-  as it came. Only a `chat` entry (`RouteContribution`) can have `opening` and `suggestions`: the schema's `chatEntry`
-  allows them, `routeContribution` does not
+  as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions` and `opensConversation`: the schema's
+  `chatEntry` allows them, `routeContribution` does not. With `opensConversation`, `ExtensionChat.body` accepts an
+  opening request: an empty `messages` list, only with a `context`
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
   a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never

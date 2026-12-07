@@ -731,6 +731,29 @@ the same conversation. A citation to the version on show keeps the open lens (se
 
 Only a `chat` entry can have these fields. A CALM Hub that does not know them refuses the manifest.
 
+### Opening from the route
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the architecture", "route": "chat",
+  "opensConversation": true,
+  "opening": "I can explain this architecture and check it against your standards." }]
+```
+
+With `opensConversation: true`, the route writes the opening of each new conversation that shares a
+resource. When a conversation starts while **Share** is on, the UI sends the route a
+[chat request](#chat-request) with an empty `messages` list and the shared `context`. In the chat
+beside a resource this happens when the chat opens. On the chat page it happens when the user shares
+the offered architecture. The route replies with the usual [events](#chat-reply), so the opening can
+have citations and `suggestions`.
+
+- The UI shows the reply as the first assistant message, and sends it back to the route as the first
+  `assistant` message of the conversation.
+- While **Share** is off, the UI sends no opening request and shows the entry `opening` and
+  `suggestions`.
+- When the opening request fails, the UI shows the entry `opening` and `suggestions` in its place.
+- CALM Hub accepts an empty `messages` list only for an entry with `opensConversation` and only with a
+  `context`. It audits the request as any other chat message.
+
 The route must be a `readOnly` `POST` with no path parameters and no `hubData`. No other entry
 and no command can name it. The UI sends each message to
 `POST /api/calm/extensions/<id>/chat/<entry>`. The proxy and MCP refuse the route with `404`, so
@@ -767,7 +790,7 @@ CALM Hub checks the message and builds the body that the route gets. It drops ot
 | Field | Rule |
 |---|---|
 | `conversationId`, `messageId` | 1 to 64 letters, digits, `_` or `-`. A retry sends the same `messageId` again |
-| `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. The last message is from the user |
+| `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. The last message is from the user. An opening request of an entry with `opensConversation` has no messages and a `context` |
 | `context` | Only when the user selects **Share** for the resource that they came from. CALM Hub gives `403` if the user cannot read the namespace, and `404` if the version does not exist. It adds the document of that version as `document`. `selectedElement` is the node that was selected, if any |
 
 The body must not be larger than `max-request-bytes`, or the UI gets `413`. The UI keeps the
@@ -786,7 +809,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
 | `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
 | `done` | `{}` | Ends the reply |
-| `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry** |
+| `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry**. A failed [opening](#opening-from-the-route) shows the entry `opening` in its place |
 
 - CALM Hub sends each event on when it arrives, with only its `event` and `data` lines. It drops
   `id` and `retry`, so the browser never connects to the extension again by itself.
