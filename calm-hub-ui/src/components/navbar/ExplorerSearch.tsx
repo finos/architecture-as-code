@@ -95,19 +95,28 @@ export function ExplorerSearch({
         [active, flatResults, selectedIndex, moveSelection, navigateToResult, handleClear, clear, query, submitSearch]
     );
 
+    const groups = results
+        ? Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0)
+        : [];
+    const statusMessage = error
+        ? 'Search failed, please try again'
+        : results && groups.length === 0
+          ? 'No results found'
+          : null;
+    const listboxVisible = active && groups.length > 0;
+    // Empty while a search is loading, so that every completed search changes the
+    // text of the always-present live region below and screen readers announce it.
+    const announcement = active && !loading && statusMessage ? statusMessage : '';
+
+    // Keep the keyboard-highlighted option visible inside the scrollable dropdown.
+    useEffect(() => {
+        if (!listboxVisible || selectedIndex < 0) return;
+        document
+            .getElementById(`${listboxId}-option-${selectedIndex}`)
+            ?.scrollIntoView?.({ block: 'nearest' });
+    }, [listboxVisible, listboxId, selectedIndex]);
+
     const renderGroupedResults = () => {
-        if (error) {
-            return <div className="p-3 text-sm text-error">Search failed, please try again</div>;
-        }
-
-        if (!results) return null;
-
-        const groups = Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0);
-
-        if (groups.length === 0) {
-            return <div className="p-3 text-sm text-base-content/60">No results found</div>;
-        }
-
         let globalIndex = 0;
 
         return groups.map(([type, items]) => (
@@ -129,6 +138,7 @@ export function ExplorerSearch({
                             }`}
                             onMouseDown={() => navigateToResult({ type, result: item })}
                             role="option"
+                            tabIndex={-1}
                             aria-selected={currentIndex === selectedIndex}
                         >
                             <div className="font-medium text-base-content">{item.name}</div>
@@ -156,9 +166,9 @@ export function ExplorerSearch({
                     onKeyDown={handleKeyDown}
                     aria-label="Search"
                     role="combobox"
-                    aria-expanded={active}
+                    aria-expanded={listboxVisible}
                     aria-haspopup="listbox"
-                    aria-controls={active ? listboxId : undefined}
+                    aria-controls={listboxVisible ? listboxId : undefined}
                     aria-activedescendant={activeDescendant}
                 />
                 {loading && <span className="loading loading-spinner loading-xs text-base-content/50" />}
@@ -174,10 +184,24 @@ export function ExplorerSearch({
             </div>
             {active && (
                 <div className="flex-1 min-h-0 overflow-y-auto">
-                    <div id={listboxId} role="listbox">{renderGroupedResults()}</div>
+                    {listboxVisible && (
+                        <div id={listboxId} role="listbox">
+                            {renderGroupedResults()}
+                        </div>
+                    )}
+                    {statusMessage && (
+                        <div
+                            className={`p-3 text-sm ${error ? 'text-error' : 'text-base-content/60'}`}
+                        >
+                            {statusMessage}
+                        </div>
+                    )}
                     <SearchChatEntry />
                 </div>
             )}
+            <div className="sr-only" role="status" aria-live="polite">
+                {announcement}
+            </div>
         </>
     );
 }

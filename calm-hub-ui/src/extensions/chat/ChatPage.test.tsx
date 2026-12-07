@@ -230,7 +230,8 @@ describe('ChatPage', () => {
         expect(calls).toHaveLength(0);
         expect(screen.queryByText('Continue in chat')).not.toBeInTheDocument();
         await user.type(screen.getByRole('combobox'), 'Why is the gateway failing?');
-        await screen.findByText('Search failed, please try again');
+        // The visible message and its copy in the search's live region.
+        expect(await screen.findAllByText('Search failed, please try again')).toHaveLength(2);
         expect(calls).toHaveLength(0);
         await user.keyboard('{Enter}');
         await waitFor(() => expect(calls).toHaveLength(1));
@@ -273,7 +274,8 @@ describe('ChatPage', () => {
         expect(input).toHaveAttribute('aria-expanded', 'false');
         fireEvent.change(input, { target: { value: 'ledger' } });
         expect(screen.getByText(/Search also asks/)).toBeVisible();
-        await screen.findByText('Search failed, please try again');
+        // The visible message and its copy in the search's live region.
+        expect(await screen.findAllByText('Search failed, please try again')).toHaveLength(2);
         dismiss();
         expect(screen.queryByText(/Search also asks/)).not.toBeInTheDocument();
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -462,7 +464,8 @@ describe('ChatPage', () => {
         renderChat('/search-entry', service(null));
         const user = userEvent.setup();
         await user.type(screen.getByRole('combobox'), 'gateway');
-        await screen.findByText('Search failed, please try again');
+        // The visible message and its copy in the search's live region.
+        expect(await screen.findAllByText('Search failed, please try again')).toHaveLength(2);
         expect(screen.queryByRole('link', { name: 'Ask Atlas' })).not.toBeInTheDocument();
     });
 
