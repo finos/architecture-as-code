@@ -50,8 +50,7 @@ src/
 │       ├── diagram-section/
 │       ├── json-renderer/
 │       ├── adr-renderer/
-│       ├── section-header/
-│       └── value-table/
+│       └── section-header/
 ├── visualizer/           # Architecture visualiser (largest subtree)
 │   ├── components/       # UI: reactflow/, sidebar/, drawer/
 │   ├── contracts/        # Typed *-contracts.ts interface definitions
