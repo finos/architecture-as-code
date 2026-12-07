@@ -102,6 +102,10 @@ public final class ExtensionWizards {
             }
             ExtensionForms.checkField(at, field, problems);
             ExtensionForms.checkOptionsFrom(manifest, form, at, field, problems);
+            // Hub sizes the file limits from contributes.form only, so a file step uses a form step.
+            if (field.type().equals("file")) {
+                problems.add(at + " is a file field. A step takes files only through a form in forms");
+            }
         }
     }
 

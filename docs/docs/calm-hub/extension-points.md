@@ -395,6 +395,8 @@ step and moves the user to the next one.
 | `steps` | Yes | 1 to 20 steps, in order. Each has an `id`, a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
 
 - The paths of both routes can use only the [context](#context) names that the target gives.
+- A step with `fields` cannot have a `file` field. To take files in a step, give it a form with
+  `forms`.
 - Both routes are dedicated: no command, other contribution, the generic proxy or MCP can call them.
 - A read-only Hub leaves out a wizard whose save route is not `readOnly`.
 - CALM Hub does not start if a wizard breaks these rules.

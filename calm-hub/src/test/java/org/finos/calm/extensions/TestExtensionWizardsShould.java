@@ -149,6 +149,9 @@ class TestExtensionWizardsShould {
                 Arguments.of((Consumer<JsonObject>) m -> step(m, 0).getJsonArray("fields").getJsonObject(0).put("minimum", 1),
                         "step 'owner' field 'team' is a text field, so it cannot have minimum"),
                 Arguments.of((Consumer<JsonObject>) m -> step(m, 0).getJsonArray("fields").add(new JsonObject()
+                                .put("id", "evidence").put("type", "file").put("label", "Evidence").put("accept", new JsonArray().add("application/pdf"))),
+                        "step 'owner' field 'evidence' is a file field. A step takes files only through a form in forms"),
+                Arguments.of((Consumer<JsonObject>) m -> step(m, 0).getJsonArray("fields").add(new JsonObject()
                                 .put("id", "lead").put("type", "choice").put("label", "Lead")
                                 .put("optionsFrom", new JsonObject().put("route", "onboarding-save").put("query", "q"))),
                         "field 'lead' optionsFrom must name a GET readOnly route"),
