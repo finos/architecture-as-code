@@ -43,7 +43,7 @@ import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn, shownA
 import { keepRoutes } from './utils/reroute.js';
 import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
-import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
+import { getMatchingNodeIds, isEdgeVisible, isNodeMatch, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
 import { applyPositions, loadFolds, loadStoredNodePositions, saveFolds, saveStoredPositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
 import { useIsMobile } from '../../../hooks/useMediaQuery.js';
@@ -934,12 +934,15 @@ function withSelection<T extends Node | Edge>(elements: T[], selected: string | 
 
 /**
  * The drawn nodes that show a match of the search: each match, or the folded container that hides it. An open container
- * always matches, so that its matches stay readable. A folded one matches only for a node that it hides. Undefined
- * with no search.
+ * always matches, so that its matches stay readable. A folded one matches on its own label, id and type, as a card
+ * does, or for a node that it hides. Undefined with no search.
  */
 function searchMatches(model: Node[], folded: ReadonlySet<string>, searchTerm: string, typeFilter: string): Set<string> | undefined {
     if (searchTerm === '' && typeFilter === '') return undefined;
     const matches = getMatchingNodeIds(model.filter((node) => node.type !== 'group'), searchTerm, typeFilter);
+    // isNodeMatch passes every group, so a folded container is matched as a card.
+    model.filter((node) => folded.has(node.id) && isNodeMatch({ ...node, type: 'custom' }, searchTerm, typeFilter))
+        .forEach((node) => matches.add(node.id));
     const ids = new Set(model.map((node) => node.id));
     const openContainers = model.filter((node) => node.type === 'group' && shownAs(model, folded, new Set([node.id])).has(node.id) && !folded.has(node.id));
     return new Set([...shownAs(model, folded, matches), ...openContainers.map((node) => node.id)].filter((id) => ids.has(id)));

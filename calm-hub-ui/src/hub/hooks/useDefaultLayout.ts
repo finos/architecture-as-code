@@ -82,8 +82,17 @@ const SUPPORTED_TYPES: Partial<Record<string, LayoutResourceType>> = {
  * When `architectureData` includes `metadata._layout`, it is offered as a
  * layout source alongside the server-side saved layout, with a user-selectable
  * toggle when both are available.
+ *
+ * `storage` is where the viewer's drags and folds are kept, the same as `ArchitectureGraph`'s `layoutStorage`.
+ * Defaults to `localStorage`.
  */
-export function useDefaultLayout(namespace: string, id: string, calmType: string, architectureData?: Record<string, unknown>): UseDefaultLayoutResult {
+export function useDefaultLayout(
+    namespace: string,
+    id: string,
+    calmType: string,
+    architectureData?: Record<string, unknown>,
+    storage?: Storage,
+): UseDefaultLayoutResult {
     const calmService = useMemo(() => new CalmService(), []);
     const layoutService = useMemo(() => new LayoutService(), []);
     const urlType = SUPPORTED_TYPES[calmType];
@@ -166,9 +175,9 @@ export function useDefaultLayout(namespace: string, id: string, calmType: string
     const setLayoutSource = useCallback((source: LayoutSource) => {
         setLayoutSourceState(source);
         savePreferredSource(viewportKey, source);
-        if (viewportKey) clearStoredNodePositions(viewportKey);
+        if (viewportKey) clearStoredNodePositions(viewportKey, storage);
         setLayoutEpoch((epoch) => epoch + 1);
-    }, [viewportKey]);
+    }, [viewportKey, storage]);
 
     const serverLayoutKey = resolvedId !== undefined ? `${namespace}|${urlType}|${resolvedId}` : null;
     const [fetchedLayout, setFetchedLayout] = useState<{ key: string; layout: StoredNodePosition[] | null } | null>(null);
@@ -219,7 +228,7 @@ export function useDefaultLayout(namespace: string, id: string, calmType: string
                     nodes: storedPositionsToLayoutMap(positions),
                 };
                 await layoutService.saveDefaultLayout(namespace, resolvedId, layout, urlType);
-                if (viewportKey) clearStoredNodePositions(viewportKey);
+                if (viewportKey) clearStoredNodePositions(viewportKey, storage);
                 if (serverLayoutKey !== null) setFetchedLayout({ key: serverLayoutKey, layout: positions });
                 setLayoutSourceState('server');
                 savePreferredSource(viewportKey, 'server');
@@ -231,17 +240,17 @@ export function useDefaultLayout(namespace: string, id: string, calmType: string
                 setSaving(false);
             }
         },
-        [resolvedId, urlType, namespace, layoutService, viewportKey, serverLayoutKey]
+        [resolvedId, urlType, namespace, layoutService, viewportKey, serverLayoutKey, storage]
     );
 
     const reset = useCallback(() => {
         if (viewportKey) {
-            clearStoredNodePositions(viewportKey);
-            clearFolds(viewportKey);
+            clearStoredNodePositions(viewportKey, storage);
+            clearFolds(viewportKey, storage);
         }
         setSaveError(null);
         setLayoutEpoch((epoch) => epoch + 1);
-    }, [viewportKey]);
+    }, [viewportKey, storage]);
 
     const canSave = resolvedId !== undefined;
 

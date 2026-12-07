@@ -1132,6 +1132,11 @@ describe('ArchitectureGraph', () => {
                     fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'User' } });
                     expect(nodesShown().find((n) => n.id === 'sys')?.style?.opacity).toBe(0.15);
                     expect(nodesShown().find((n) => n.id === 'user')?.style?.opacity).toBe(1);
+
+                    // A folded container also matches on its own name.
+                    fireEvent.change(screen.getByPlaceholderText('Search nodes...'), { target: { value: 'System' } });
+                    expect(nodesShown().find((n) => n.id === 'sys')?.style?.opacity).toBe(1);
+                    expect(nodesShown().find((n) => n.id === 'user')?.style?.opacity).toBe(0.15);
                 });
 
                 it('keeps the match of a search made before a fold on the folded container', async () => {

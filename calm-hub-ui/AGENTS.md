@@ -202,8 +202,10 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   with reduced motion. A folded container stores no size, and ignores a
   stored size, so that it opens at the size of its nodes.
 - Search matches the model, not the drawn nodes: a match that a fold hides shows on the outermost folded container
-  that holds it (`shownAs()`). An open container always matches; a folded one only for a node that it hides.
-- The folds and the drags are kept in `layoutStorage` (default `localStorage`). Pass a `createMemoryStorage()` in tests.
+  that holds it (`shownAs()`). An open container always matches; a folded one matches on its own label, id and type, as a
+  card does, or for a node that it hides.
+- The folds and the drags are kept in `layoutStorage` (default `localStorage`). `useDefaultLayout` takes the same
+  storage, so that a reset clears it. Pass a `createMemoryStorage()` in tests.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
   row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
