@@ -462,10 +462,31 @@ class TestExtensionFormsShould {
     void detect_each_type_from_the_bytes(String type, String good, String bad) throws Exception {
         java.util.HexFormat hex = java.util.HexFormat.of();
         assertThat(fileError(null, file(type, hex.parseHex(good))), is((String) null));
-        assertThat(fileError(null, file(type, hex.parseHex(bad))), containsString("Choose a PDF, PNG, JPEG, GIF, WebP, plain text or CSV file."));
+        assertThat(fileError(null, file(type, hex.parseHex(bad))), containsString("Choose a PDF, PNG, JPEG, GIF, WebP, plain text, CSV, PowerPoint, Word or Excel file."));
         if (type.equals("image/gif")) {
             assertThat(fileError(null, file(type, "GIF89a".getBytes())), is((String) null));
         }
+    }
+
+    static Stream<Arguments> officeCases() throws IOException {
+        JsonNode cases = JSON.readTree(Files.readString(Path.of("src/test/resources/extensions-test/office/cases.json")));
+        return StreamSupport.stream(cases.get("cases").spliterator(), false)
+                .map(entry -> Arguments.of(entry.get("file").asText(), entry.get("type").asText(),
+                        entry.get("error").isNull() ? null : entry.get("error").asText()));
+    }
+
+    // formRules.test.ts reads the same files.
+    @ParameterizedTest(name = "{0} as {1}")
+    @MethodSource("officeCases")
+    void detect_an_office_file_from_the_names_in_its_zip_directory(String name, String type, String error) throws Exception {
+        byte[] bytes = Files.readAllBytes(Path.of("src/test/resources/extensions-test/office", name));
+        JsonObject manifest = withFile(withForm(reviewForm()));
+        field(manifest, 5).put("accept", new JsonArray().add(type));
+        ExtensionManifest.Form form = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow();
+        Map<String, String> errors = new LinkedHashMap<>();
+        ExtensionForms.checkInput(form, JSON.readTree("{\"reviewType\":\"design\",\"note\":\"Check it\",\"confirm\":true,"
+                + "\"evidence\":" + file(type, bytes) + "}"), errors);
+        assertThat(errors.get("evidence"), is(error));
     }
 
     @ParameterizedTest(name = "{0}")
