@@ -389,10 +389,10 @@ step and moves the user to the next one.
 
 | Field | Required | Rule |
 |---|---|---|
-| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form) |
+| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form). The `id` has at most 64 characters, so that a link can name the wizard |
 | `state` | Yes | A `GET` `readOnly` route that returns the progress and the saved values |
 | `route` | Yes | A `POST`, `PUT` or `PATCH` route, without `hubData`, that saves a step |
-| `steps` | Yes | 1 to 20 steps, in order. Each has an `id`, a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
+| `steps` | Yes | 1 to 20 steps, in order. Each has an `id` (at most 64 characters), a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
 
 - The paths of both routes can use only the [context](#context) names that the target gives.
 - A step with `fields` cannot have a `file` field. To take files in a step, give it a form with
@@ -441,6 +441,8 @@ confirmation, audit and [replies](#replies) of a form. The body has the step id:
   `next` link of the last save.
 - Input that the user has not saved stays in memory for each step, as a form draft does. It never
   goes in the URL, history state or `localStorage`.
+- On a `screen`, a link can open a step, and the address names the open step (see
+  [Open a step from a link](extension-blocks.md#open-a-step-from-a-link)).
 
 ## decorator-views
 

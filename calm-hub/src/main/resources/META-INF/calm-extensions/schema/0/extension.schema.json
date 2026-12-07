@@ -303,7 +303,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$"
+          "description": "At most 64 characters, so that a screen link can name it (<wizard>.step=<step>).",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
         "title": {
           "type": "string",
@@ -357,7 +358,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$"
+          "description": "At most 64 characters, so that a screen link can name it (<wizard>.step=<step>).",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
         "title": {
           "type": "string",

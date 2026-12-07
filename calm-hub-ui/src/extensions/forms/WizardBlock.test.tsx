@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionForm, ExtensionSummary, ExtensionWizard, WizardState } from '../../model/extensions.js';
 import { ExtensionService, FormOutcome, FormSubmission } from '../../service/extension-service.js';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
 import { BlockRenderer } from '../blocks/BlockRenderer.js';
+import { UrlTableState } from '../blocks/BlockScope.js';
 import { ExtensionRefresh, ExtensionRefreshContext } from '../extensionRefresh.js';
 import { SlotActiveContext } from '../slotActivity.js';
 
@@ -421,5 +422,134 @@ describe('WizardBlock with forms, another wizard in its place, and a hidden slot
         view.rerender(slot(refresh, true));
         await act(async () => {});
         expect(ExtensionService.prototype.fetchWizardState).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('WizardBlock step links', () => {
+    let search: string;
+    function Probe() {
+        search = useLocation().search;
+        const navigate = useNavigate();
+        return (
+            <button type="button" onClick={() => navigate('/screen?onboard-service.step=confirm')}>
+                Follow a link to Confirm
+            </button>
+        );
+    }
+
+    async function showScreen(query: string, point: 'screen' | 'designer-tab' = 'screen') {
+        const slot = <ExtensionSlot extension={extension} contribution={panel} context={API} point={point} headingLevel={1} />;
+        render(
+            <ExtensionsProvider>
+                <MemoryRouter initialEntries={[`/screen?${query}`]}>
+                    <Routes>
+                        <Route
+                            path="/screen"
+                            element={
+                                <>
+                                    <Probe />
+                                    {point === 'screen' ? <UrlTableState>{slot}</UrlTableState> : slot}
+                                </>
+                            }
+                        />
+                    </Routes>
+                </MemoryRouter>
+            </ExtensionsProvider>
+        );
+        await act(async () => {});
+    }
+
+    it('opens the linked step, also when the steps before it are not done, and keeps the URL as it is', async () => {
+        await showScreen('onboard-service.step=approval&sort=due');
+
+        expect(stepButton('Approval')).toHaveAttribute('aria-current', 'step');
+        expect(screen.getByLabelText(/Approver/)).toBeInTheDocument();
+        expect(screen.queryByTestId('wizard-link-problem')).not.toBeInTheDocument();
+        expect(search).toBe('?onboard-service.step=approval&sort=due');
+    });
+
+    it.each([
+        ['a step that the wizard does not have', 'unknown', 'This link names a step that this wizard does not have.'],
+        ['a blocked step', 'risk', 'This link opens Risk, which is blocked.'],
+    ])('opens the usual step with a notice for %s', async (_case, step, notice) => {
+        state = { steps: { owner: { status: 'done' }, risk: { status: 'blocked' } }, current: 'approval' };
+        await showScreen(`onboard-service.step=${step}`);
+
+        expect(screen.getByTestId('wizard-link-problem')).toHaveTextContent(notice);
+        expect(stepButton('Approval')).toHaveAttribute('aria-current', 'step');
+        fireEvent.click(stepButton('Confirm'));
+        expect(screen.queryByTestId('wizard-link-problem')).not.toBeInTheDocument();
+    });
+
+    it('names the step that the user opens in the URL, follows a save to the next step, and leaves out the key when all are done', async () => {
+        await showScreen('reviews.page=2');
+        expect(search).toBe('?reviews.page=2');
+
+        fireEvent.click(stepButton('Confirm'));
+        await act(async () => {});
+        expect(search).toBe('?reviews.page=2&onboard-service.step=confirm');
+
+        fireEvent.click(stepButton('Owner'));
+        await act(async () => {});
+        expect(search).toBe('?reviews.page=2&onboard-service.step=owner');
+        fireEvent.change(screen.getByLabelText(/Owning team/), { target: { value: 'Payments' } });
+        await saveConfirmed();
+        state = { steps: { owner: { status: 'done' }, risk: { status: 'done' } } };
+        await reply({ kind: 'success' });
+        expect(stepButton('Approval')).toHaveAttribute('aria-current', 'step');
+        expect(search).toBe('?reviews.page=2&onboard-service.step=approval');
+
+        await saveConfirmed();
+        state = { steps: { owner: { status: 'done' }, risk: { status: 'done' }, approval: { status: 'done' }, confirm: { status: 'done' } } };
+        await reply({ kind: 'success' });
+        expect(screen.getByTestId('wizard-complete')).toBeInTheDocument();
+        expect(search).toBe('?reviews.page=2');
+    });
+
+    it('opens the step of a link to the same screen', async () => {
+        await showScreen('onboard-service.step=approval');
+        fireEvent.click(stepButton('Owner'));
+        await act(async () => {});
+
+        fireEvent.click(screen.getByRole('button', { name: 'Follow a link to Confirm' }));
+        await act(async () => {});
+        expect(stepButton('Confirm')).toHaveAttribute('aria-current', 'step');
+        expect(search).toBe('?onboard-service.step=confirm');
+    });
+
+    it('stays on the step of a link that comes while a save is on its way, and still loads the state again', async () => {
+        await showScreen('onboard-service.step=owner');
+        fireEvent.change(screen.getByLabelText(/Owning team/), { target: { value: 'Payments' } });
+        await saveConfirmed();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Follow a link to Confirm' }));
+        await act(async () => {});
+        state = { steps: { owner: { status: 'done' } } };
+        await reply({ kind: 'success', message: 'Owner recorded.' });
+
+        expect(stepButton('Confirm')).toHaveAttribute('aria-current', 'step');
+        expect(search).toBe('?onboard-service.step=confirm');
+        expect(screen.queryByTestId('wizard-saved')).not.toBeInTheDocument();
+        expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+        fireEvent.click(stepButton('Owner'));
+        expect(screen.getByLabelText(/Owning team/)).toHaveValue('');
+    });
+
+    it('opens the linked step of a wizard that is complete, and keeps the key', async () => {
+        state = { steps: { owner: { status: 'done' }, risk: { status: 'done' }, approval: { status: 'done' }, confirm: { status: 'done' } } };
+        await showScreen('onboard-service.step=approval');
+
+        expect(stepButton('Approval')).toHaveAttribute('aria-current', 'step');
+        expect(screen.queryByTestId('wizard-complete')).not.toBeInTheDocument();
+        expect(search).toBe('?onboard-service.step=approval');
+    });
+
+    it('ignores the key outside a screen, and does not change the URL', async () => {
+        await showScreen('onboard-service.step=approval', 'designer-tab');
+
+        expect(stepButton('Owner')).toHaveAttribute('aria-current', 'step');
+        fireEvent.click(stepButton('Confirm'));
+        await act(async () => {});
+        expect(search).toBe('?onboard-service.step=approval');
     });
 });
