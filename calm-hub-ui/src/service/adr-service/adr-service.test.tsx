@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { describe, expect, it } from 'vitest';
 import { AdrService } from './adr-service.js';
 import axios from 'axios';
 import fs from 'fs';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from '../../test-support/msw-server.js';
 
 const ax = axios.create();
-const mock = new AxiosMockAdapter(ax as never);
+const { server } = startMswServer();
 
 const namespace = 'test-namespace';
 const adrId = '1';
@@ -17,15 +18,11 @@ const errorStatusCodes = [400, 401, 403, 404, 500];
 describe('Adr Service ', () => {
     const adrService = new AdrService(ax);
 
-    afterEach(() => {
-        mock.reset();
-    });
-
     it('should retrieve all the ADR summaries for a given namespace', async () => {
         const expectedAdrSummaries = [{ id: 1, title: 'Use CALM', status: 'accepted' }, { id: 2, title: 'Use React', status: 'proposed' }];
-        mock.onGet(`/api/calm/namespaces/${namespace}/adrs`).reply(200, {
+        server.use(http.get(`/api/calm/namespaces/${namespace}/adrs`, () => HttpResponse.json({
             values: expectedAdrSummaries,
-        });
+        })));
         const actualAdrSummaries = await adrService.fetchAdrSummaries(namespace);
         expect(actualAdrSummaries).toEqual(expectedAdrSummaries);
     });
@@ -37,16 +34,16 @@ describe('Adr Service ', () => {
         {
             "message": "An Error Occurred",
         }`;
-            mock.onGet(`/api/calm/namespaces/${namespace}/adrs`).reply(errorStatusCode, errorMessage);
+            server.use(http.get(`/api/calm/namespaces/${namespace}/adrs`, () => new HttpResponse(errorMessage, { status: errorStatusCode })));
             await expect(async () => await adrService.fetchAdrSummaries(namespace)).rejects.toThrowError();
         }
     );
 
     it('should retrieve all the revisions for an ADR in a given namespace', async () => {
         const expectedRevisions = [1, 2];
-        mock.onGet(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions`).reply(200, {
+        server.use(http.get(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions`, () => HttpResponse.json({
             values: expectedRevisions,
-        });
+        })));
         const actualRevisions = await adrService.fetchAdrRevisions(namespace, adrId);
         expect(actualRevisions).toEqual(expectedRevisions);
     });
@@ -58,7 +55,7 @@ describe('Adr Service ', () => {
         {
             "message": "An Error Occurred",
         }`;
-            mock.onGet(`/api/calm/namespaces/${namespace}/adrs`).reply(errorStatusCode, errorMessage);
+            server.use(http.get(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions`, () => new HttpResponse(errorMessage, { status: errorStatusCode })));
             await expect(
                 async () => await adrService.fetchAdrRevisions(namespace, adrId)
             ).rejects.toThrowError();
@@ -66,10 +63,7 @@ describe('Adr Service ', () => {
     );
 
     it('should retrieve an adr revision', async () => {
-        mock.onGet(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions/${revision}`).reply(
-            200,
-            expectedAdr
-        );
+        server.use(http.get(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions/${revision}`, () => HttpResponse.json(expectedAdr)));
         const actualAdr = await adrService.fetchAdr(namespace, adrId, revision);
         expect(actualAdr).toEqual(expectedAdr);
     });
@@ -81,10 +75,7 @@ describe('Adr Service ', () => {
         {
             "message": "An Error Occurred",
         }`;
-            mock.onGet(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions/${revision}`).reply(
-                errorStatusCode,
-                errorMessage
-            );
+            server.use(http.get(`/api/calm/namespaces/${namespace}/adrs/${adrId}/revisions/${revision}`, () => new HttpResponse(errorMessage, { status: errorStatusCode })));
             await expect(
                 async () => await adrService.fetchAdr(namespace, adrId, revision)
             ).rejects.toThrowError();

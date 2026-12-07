@@ -114,24 +114,30 @@ Key rules:
 
 ### Service Testing Pattern
 
-Tests use `AxiosMockAdapter` on a test axios instance:
+Tests mock HTTP with `msw`. Call `startMswServer()` (`src/test-support/msw-server.ts`) in the spec: it starts a
+server for the file, fails a test that sends a request without a handler, and records the requests in `requests`.
+Add handlers for a test with `server.use(...)`. Do not use `axios-mock-adapter`.
 
 ```typescript
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from '../test-support/msw-server.js';
 
-const ax = axios.create();
-const mock = new AxiosMockAdapter(ax);
-const service = new MyService(ax);
-
-afterEach(() => mock.reset());
+const { server, requests } = startMswServer();
+const service = new MyService(axios.create());
 
 it('fetches items', async () => {
-    mock.onGet('/api/items').reply(200, ['item1']);
+    server.use(http.get('/api/items', () => HttpResponse.json(['item1'])));
     const result = await service.fetchItems();
     expect(result).toEqual(['item1']);
 });
 ```
+
+- Write handler paths without a query string; msw ignores it. Assert the query on `requests[0].url`.
+- The first handler that `server.use` gets wins. Put a specific route before a catch-all.
+- `vitest.setup.ts` sets the Axios adapter to `http`: msw cannot complete a jsdom `XMLHttpRequest`.
+- A table of cases (`it.each`) builds its fixtures before any test runs, and `server.use` handlers are
+  cleared after each test. Register the handler in a `beforeEach` (see `ChatPage.test.tsx`).
 
 ### Component Decomposition
 

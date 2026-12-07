@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ import { DiagramInspector } from '../../hub/components/inspector/DiagramInspecto
 import type { InspectorTab } from '../../hub/components/inspector/inspectorIds.js';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ChatSessionProvider } from './ChatSessionContext.js';
+import { startMswServer } from '../../test-support/msw-server.js';
 
 vi.mock('../../authService.js', () => ({ getAuthHeaders: vi.fn().mockResolvedValue({ Authorization: 'Bearer test' }) }));
 
@@ -42,12 +43,12 @@ const fetchFn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 });
 
+const { server } = startMswServer();
+
 function service() {
-    const ax = axios.create();
-    new AxiosMockAdapter(ax as never)
-        .onGet('/api/calm/extensions')
-        .reply(200, { values: [knowledge], chat: { extension: 'knowledge', contribution: 'atlas' } });
-    return new ExtensionService(ax, fetchFn as unknown as typeof fetch);
+    server.use(http.get('/api/calm/extensions', () =>
+        HttpResponse.json({ values: [knowledge], chat: { extension: 'knowledge', contribution: 'atlas' } })));
+    return new ExtensionService(axios.create(), fetchFn as unknown as typeof fetch);
 }
 
 const node = (id: string) => ({ 'unique-id': id, name: id, 'node-type': 'service' }) as CalmNodeSchema;

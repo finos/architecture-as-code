@@ -1,13 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { ExtensionSlot } from './ExtensionSlot.js';
 import { ExtensionService } from '../service/extension-service.js';
 import { ExtensionSummary } from '../model/extensions.js';
 import { ExtensionsProvider } from './ExtensionsContext.js';
 import { SlotActiveContext } from './slotActivity.js';
 import { ExtensionRefresh, ExtensionRefreshContext } from './extensionRefresh.js';
+import { startMswServer } from '../test-support/msw-server.js';
+
+const { server, requests } = startMswServer();
 const contribution = { id: 'summary', title: 'Summary', route: 'summary' };
 const extension: ExtensionSummary = {
     id: 'test',
@@ -67,21 +70,22 @@ describe('ExtensionSlot', () => {
         expect(spy.mock.calls[0][2]).toMatchObject(context);
     });
     it('posts the context of a hubData route to the extension proxy', async () => {
-        const ax = axios.create();
-        const mock = new AxiosMockAdapter(ax as never);
-        mock.onGet('/api/calm/extensions').reply(200, []);
-        mock.onPost('/api/calm/extensions/test/api/views/finos/architectures/1').reply(200, { hubApi: 0, blocks: [{ type: 'markdown', text: 'posted' }] });
+        server.use(
+            http.get('/api/calm/extensions', () => HttpResponse.json([])),
+            http.post('/api/calm/extensions/test/api/views/finos/architectures/1', () =>
+                HttpResponse.json({ hubApi: 0, blocks: [{ type: 'markdown', text: 'posted' }] })),
+        );
         const route = { id: 'summary', path: '/views/{namespace}/{resourceType}/{resourceId}', method: 'POST', scope: 'read', readOnly: true, hubData: ['document'] };
         const context = { namespace: 'finos', resourceType: 'architectures', resourceId: '1', version: '1.0.0', selectedElement: 'api' };
         render(
-            <ExtensionsProvider service={new ExtensionService(ax)}>
+            <ExtensionsProvider service={new ExtensionService(axios.create())}>
                 <ExtensionSlot extension={{ ...extension, routes: [route] }} contribution={contribution} context={context} />
             </ExtensionsProvider>
         );
         expect(await screen.findByText('posted')).toBeInTheDocument();
-        const [request] = mock.history.post;
-        expect(request.params).toMatchObject({ version: '1.0.0', selectedElement: 'api' });
-        expect(JSON.parse(request.data)).toMatchObject(context);
+        const request = requests.find((r) => r.method === 'POST')!;
+        expect(Object.fromEntries(new URL(request.url).searchParams)).toMatchObject({ version: '1.0.0', selectedElement: 'api' });
+        expect(await request.json()).toMatchObject(context);
     });
     it('confirms a non-read-only action in a dialog before calling it', async () => {
         const spy = vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue(undefined);

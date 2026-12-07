@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Data } from '../../../../model/calm.js';
 import type { Decorator } from '../../../../visualizer/contracts/contracts.js';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { CalmService } from '../../../../service/calm-service.js';
 import { useArchitectureDecorators } from './useArchitectureDecorators.js';
+import { startMswServer } from '../../../../test-support/msw-server.js';
 
 const ARCHITECTURE_TARGET = '/api/calm/namespaces/my-namespace/architectures/42';
 const TARGET = `${ARCHITECTURE_TARGET}/versions/1-0-0`;
@@ -18,6 +19,7 @@ function setVisibility(state: DocumentVisibilityState) {
 }
 
 describe('useArchitectureDecorators', () => {
+    const { server, requests } = startMswServer();
     const resolve = vi.fn();
     const fetch = vi.fn();
     const service = { resolveArchitectureTargets: resolve, fetchDecoratorsForTarget: fetch } as unknown as CalmService;
@@ -182,16 +184,14 @@ describe('useArchitectureDecorators', () => {
     });
 
     it('logs an unreachable mappings API once, however often the lookup is retried', async () => {
-        const ax = axios.create();
-        const mock = new AxiosMockAdapter(ax);
-        mock.onGet('/calm/namespaces/my-namespace/architectures').reply(500);
-        const real = new CalmService(ax);
+        server.use(http.get('/calm/namespaces/my-namespace/architectures', () => new HttpResponse(null, { status: 500 })));
+        const real = new CalmService(axios.create());
         const { result } = renderHook(() => useArchitectureDecorators(real, architecture, true));
         await flush();
         await advance(10000);
         await advance(30000);
 
-        expect(mock.history.get.length).toBeGreaterThanOrEqual(4);
+        expect(requests.length).toBeGreaterThanOrEqual(4);
         expect(result.current).toEqual({ status: 'error', reason: 'unavailable' });
         expect(errorSpy).toHaveBeenCalledTimes(1);
     });

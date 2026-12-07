@@ -705,9 +705,8 @@ describe('CalmHubClient', () => {
 
         it('rejects (rather than resolving with []) when the auth plugin fails to produce credentials', async () => {
             getAuthHeaders.mockRejectedValue(new Error('failed to refresh token'));
-            // No mock registered for the endpoint: if the failure were swallowed and the request
-            // went out anyway, axios-mock-adapter would 404 rather than the assertion catching it -
-            // asserting on the rejection itself is what proves the plugin failure surfaces.
+            // No handler for the endpoint: a swallowed failure would send the request, which fails
+            // the test as an unhandled request.
             await expect(authClient.listNamespaces()).rejects.toThrow('failed to refresh token');
         });
 

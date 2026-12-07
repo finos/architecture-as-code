@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, it, expect, vi, type Mock } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import manifest from '../../../../calm-hub/src/test/resources/extensions-test/operator/scanner/extension.json' with { type: 'json' };
 import { overlayByElement } from './overlayEngine.js';
 import type { OverlayDecoratorView } from '../contracts/contracts.js';
@@ -10,9 +10,11 @@ import { useDecoratorViews } from './decoratorViews.js';
 import { BUILTIN_DECORATOR_VIEWS } from './builtinDecoratorViews.js';
 import { ExtensionService } from '../../service/extension-service.js';
 import { ExtensionsProvider, REGISTRY_RETRY_MS } from '../../extensions/ExtensionsContext.js';
+import { startMswServer } from '../../test-support/msw-server.js';
 
 vi.mock('../../authService.js', () => ({ getAuthHeaders: vi.fn().mockResolvedValue({}) }));
 
+const { server } = startMswServer();
 let fetchViews: Mock;
 beforeEach(() => {
     fetchViews = vi.spyOn(ExtensionService.prototype, 'fetchDecoratorViews') as unknown as Mock;
@@ -23,14 +25,13 @@ afterEach(() => {
 });
 
 function withProvider(failures: number) {
-    const ax = axios.create();
-    const mock = new AxiosMockAdapter(ax as never);
-    for (let n = 0; n < failures; n++) mock.onGet('/api/calm/extensions').replyOnce(503);
-    mock.onGet('/api/calm/extensions').reply(200, { values: [{
+    const failing = Array.from({ length: failures }, () =>
+        http.get('/api/calm/extensions', () => new HttpResponse(null, { status: 503 }), { once: true }));
+    server.use(...failing, http.get('/api/calm/extensions', () => HttpResponse.json({ values: [{
         id: 'scanner', name: 'Scanner', hubApi: 0, routes: [],
         contributes: { 'decorator-views': [{ id: 'scan', match: { type: 'scan' }, label: 'Scan' }] },
-    }] });
-    const service = new ExtensionService(ax);
+    }] })));
+    const service = new ExtensionService(axios.create());
     return ({ children }: { children: ReactNode }) => createElement(ExtensionsProvider, { service, children });
 }
 
