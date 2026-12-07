@@ -143,13 +143,15 @@ function AppliesToSection({ appliesTo, onNodeClick }: AppliesToSectionProps) {
 
 function NodeTag({ nodeId, onClick }: { nodeId: string; onClick?: (nodeId: string) => void }) {
     return (
-        <span
+        <button
+            type="button"
             onClick={(e) => {
                 e.stopPropagation();
                 onClick?.(nodeId);
             }}
             style={{
                 display: 'inline-block',
+                font: 'inherit',
                 padding: '2px 6px',
                 borderRadius: '4px',
                 background: THEME.colors.card,
@@ -166,7 +168,7 @@ function NodeTag({ nodeId, onClick }: { nodeId: string; onClick?: (nodeId: strin
             }}
         >
             {nodeId}
-        </span>
+        </button>
     );
 }
 
