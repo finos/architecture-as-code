@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionForm, ExtensionSummary, ExtensionWizard, WizardState } from '../../model/extensions.js';
@@ -254,6 +254,11 @@ describe('WizardBlock', () => {
 
     it('asks for a target, says when this Hub does not have the wizard, and does not show in a landing card', async () => {
         await show({});
+        expect(screen.getByText('Open an architecture or a pattern to use this wizard.')).toBeInTheDocument();
+        expect(ExtensionService.prototype.fetchWizardState).not.toHaveBeenCalled();
+        cleanup();
+        // A namespace alone, from a record screen link, is not a resource either.
+        await show({ namespace: 'finos' });
         expect(screen.getByText('Open an architecture or a pattern to use this wizard.')).toBeInTheDocument();
         expect(ExtensionService.prototype.fetchWizardState).not.toHaveBeenCalled();
 

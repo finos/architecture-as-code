@@ -113,8 +113,9 @@ export function FormView({
     const picks = point === 'screen' && form.target !== 'none' && !fixedTarget;
     const live = formTarget(form, context);
     const chosen = draft?.target ?? context;
-    // An empty context is not a choice, so an edit does not pin it, and a later screen link can still fill the picker.
-    const pickedContext = Object.keys(context).length > 0 ? context : undefined;
+    // Only a resource context is a choice. An empty or namespace-only context is not, so an edit does not pin it, and a
+    // later screen link can still fill the picker.
+    const pickedContext = context.resourceType !== undefined ? context : undefined;
     // The block values are the saved data of the context target. A draft for another target uses the values pinned with it.
     const onContext = (pinned: ExtensionContext | undefined) => !pinned || sameTarget(formTarget(form, pinned), live);
     const savedOf = (from: FormDraft | undefined) => (onContext(from?.target) ? given : (from?.baseline ?? {}));

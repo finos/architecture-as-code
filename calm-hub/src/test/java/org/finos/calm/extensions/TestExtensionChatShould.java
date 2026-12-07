@@ -133,7 +133,9 @@ class TestExtensionChatShould {
             "{\"label\":\"Runbook\",\"href\":\"https://runbooks.example.com/payments\"}",
             "{\"label\":\"Reviews\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"reviews\"}}",
             "{\"label\":\"Review\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"reviews\",\"context\":" + FINOS
-                    + ",\"params\":{\"status\":\"open\"}}}"
+                    + ",\"params\":{\"status\":\"open\"}}}",
+            "{\"label\":\"Review r-42\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"review\",\"context\":{\"namespace\":\"finos\"},"
+                    + "\"params\":{\"id\":\"r-42\"}}}"
     })
     void pass_on_a_citation_that_the_caller_can_open(String data) {
         assertThat(chat.events(alice).test(new ExtensionEventStream.Event("citation", data)), is(true));
@@ -144,7 +146,8 @@ class TestExtensionChatShould {
             "{\"label\":\"Secret\",\"hub\":{\"namespace\":\"secret\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1.0.0\"}}",
             "{\"label\":\"Secret review\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"r\",\"context\":"
                     + "{\"namespace\":\"secret\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1.0.0\"}}}",
-            "{\"label\":\"Partial context\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"r\",\"context\":{\"namespace\":\"finos\"}}}",
+            "{\"label\":\"Partial context\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"r\",\"context\":{\"namespace\":\"finos\",\"type\":\"architectures\"}}}",
+            "{\"label\":\"Secret record\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"r\",\"context\":{\"namespace\":\"secret\"}}}",
             "{\"label\":\"Context param\",\"screen\":{\"extension\":\"assurance\",\"screen\":\"r\",\"params\":{\"namespace\":\"secret\"}}}",
             "{\"label\":\"Dot segment\",\"hub\":{\"namespace\":\"finos\",\"type\":\"..\",\"id\":\"7\",\"version\":\"1.0.0\"}}",
             "{\"label\":\"Duplicate\",\"hub\":{\"namespace\":\"finos\",\"namespace\":\"secret\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1.0.0\"}}",

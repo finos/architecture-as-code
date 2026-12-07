@@ -4,7 +4,7 @@ import { useExtensions, useExtensionsStatus } from './ExtensionsContext.js';
 import { AppLayout } from '../components/navigation/AppLayout.js';
 import { ExtensionSlot, SlotFrame } from './ExtensionSlot.js';
 import { ScreenResourceLine } from './ScreenResourceLine.js';
-import { readScreenQuery, resourceContext } from '../navigation/destinations.js';
+import { readScreenQuery, screenContext } from '../navigation/destinations.js';
 import { ReturnLink } from '../navigation/ReturnLink.js';
 import { ReturnPointProvider } from '../navigation/ReturnPointProvider.js';
 import { ExtensionLogo } from './ExtensionLogo.js';
@@ -22,7 +22,7 @@ function ScreenBody() {
     const screenQueryKey = JSON.stringify(readScreenQuery(searchParams));
     const screenQuery = useMemo(() => JSON.parse(screenQueryKey) as ReturnType<typeof readScreenQuery>, [screenQueryKey]);
     const target = screenQuery.context;
-    const context = useMemo(() => (target ? resourceContext(target) : undefined), [target]);
+    const context = useMemo(() => (target ? screenContext(target) : undefined), [target]);
     // The reply heading, such as the name of a record, names the page once it loads.
     const [heading, setHeading] = useState<string>();
     const title = heading ?? contribution?.title ?? 'Extension screen';

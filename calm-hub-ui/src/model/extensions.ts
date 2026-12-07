@@ -141,14 +141,20 @@ export interface HubTarget extends ResourceTarget {
     extension?: string;
 }
 
+/** A namespace without a resource, for a screen about a record of the extension, such as one review. */
+export interface NamespaceTarget {
+    namespace: string;
+}
+
 /**
- * A top-level extension screen. `context` is the resource that the screen is for; the route gets it as the usual
- * context. `params` are view parameters, such as filters, sort and page: they stay in the URL and go to the route.
+ * A top-level extension screen. `context` is the resource or the namespace that the screen is for; the route gets it
+ * as the usual context. `params` are view parameters, such as filters, sort and page: they stay in the URL and go to
+ * the route.
  */
 export interface ScreenTarget {
     extension: string;
     screen: string;
-    context?: ResourceTarget;
+    context?: ResourceTarget | NamespaceTarget;
     params?: Record<string, string>;
 }
 

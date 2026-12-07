@@ -95,7 +95,7 @@ Each cell has one of these forms:
 | Badge | `{ "badge": "released", "tone": "positive" }` | A coloured badge. `tone` is optional; the default is `neutral` |
 | External link | `{ "label": "Runbook", "href": "https://example.org" }` | A link that opens in a new tab, marked `↗` |
 | Hub link | `{ "label": "Architecture", "hub": { "namespace": "demo", "type": "architectures", "id": "1", "version": "1.0.0", "element": "web-app" } }` | A link to a version of a Hub resource. `element` is optional and selects a node or relationship |
-| Screen link | `{ "label": "Releases", "screen": { "extension": "release-tracker", "screen": "releases", "params": { "releases.filter": "released" } } }` | A link to an extension screen, with an optional resource context and view parameters |
+| Screen link | `{ "label": "Releases", "screen": { "extension": "release-tracker", "screen": "releases", "params": { "releases.filter": "released" } } }` | A link to an extension screen, with an optional context (a resource, or a namespace alone) and view parameters |
 
 A link has a `label` and exactly one of `href`, `hub` or `screen`: a
 [destination](extension-navigation.md#destinations). An `href` must start with `http://` or
@@ -253,7 +253,8 @@ the form `id`, so a reply cannot change the fields or the target. A form shows i
 
 - In a `designer-tab` or `detail-panel`, the target is the open resource or the selected node.
 - On a `screen`, a form with a `resource` or `element` target shows a target chooser: namespace,
-  type, resource, version and, for `element`, node. A screen link with a context fills it.
+  type, resource, version and, for `element`, node. A screen link with a resource context fills it.
+  A namespace-only context fills nothing: the user still chooses the target.
 - The input stays when the slot reloads, its section closes, or the user goes to another page in
   Hub. The browser asks before it leaves or reloads Hub with unsent input, or with a submission
   that may have been saved.
@@ -277,8 +278,8 @@ not open blank, and can fix the target on a screen:
   corrects it. A `file` field ignores its value: the user always picks the file.
 - `fixedTarget: true` on a `screen` sends the form to the target of the screen context and shows
   that target as text, with no target chooser, so the user cannot point the form at another
-  resource. A screen with no context, or a context without what the target needs, shows "This form
-  needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
+  resource. A screen with no context, or a context without what the target needs, such as a
+  namespace alone, shows "This form needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
   resource.
 
 ### section

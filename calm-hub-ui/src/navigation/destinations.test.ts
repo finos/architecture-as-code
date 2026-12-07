@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Destination } from '../model/extensions.js';
-import { destinationLocation, isDestination, isTableStateEntry, readScreenQuery, resourceContext } from './destinations.js';
+import { destinationLocation, isDestination, isTableStateEntry, readScreenQuery, resourceContext, screenContext } from './destinations.js';
 import { MAX_RETURN_POINTS, readReturnPoints, returnPointLocation } from './returnPoints.js';
 
 const resource = { namespace: 'northstar.payments', type: 'architectures', id: 'payments', version: '2.4.0' };
@@ -56,6 +56,12 @@ describe('destinationLocation', () => {
         );
     });
 
+    it('opens a screen with a namespace alone, so its route can name {namespace}', () => {
+        expect(
+            where({ screen: { extension: 'reviews', screen: 'review', context: { namespace: 'demo' }, params: { id: 'r-42' } } })
+        ).toBe('/extensions/reviews/review?namespace=demo&id=r-42');
+    });
+
     it('has no Hub location for an external link', () => {
         expect(isDestination({ href: 'https://example.org' })).toBe(true);
         expect(where({ href: 'https://example.org' })).toBeUndefined();
@@ -71,7 +77,17 @@ describe('destinationLocation', () => {
         ['an empty element', { hub: { ...resource, element: '' } }],
         ['a control character in an element', { hub: { ...resource, element: 'a\u0000' } }],
         ['a screen id that is not an id', { screen: { extension: 'assurance', screen: 'Reviews' } }],
-        ['an incomplete screen context', { screen: { extension: 'a', screen: 'b', context: { namespace: 'x' } } }],
+        ['an incomplete screen context', { screen: { extension: 'a', screen: 'b', context: { namespace: 'x', type: 'architectures' } } }],
+        ['a namespace context with an element', { screen: { extension: 'a', screen: 'b', context: { namespace: 'x', element: 'api' } } }],
+        ...['..', 'a b', 'fin_os', 'a..b', 'a.', 'é'].map((namespace) => [
+            `a namespace context of "${namespace}", which Hub cannot have`,
+            { screen: { extension: 'a', screen: 'b', context: { namespace } } },
+        ]),
+        // "namespace=x&" takes 12 characters of the route query.
+        [
+            'a namespace context that takes the route query over 2048 characters',
+            { screen: { extension: 'a', screen: 'b', context: { namespace: 'x' }, params: { a: '界'.repeat(227) } } },
+        ],
         ['a context name as a param', { screen: { extension: 'a', screen: 'b', params: { namespace: 'other' } } }],
         ['a table page of 1', { screen: { extension: 'a', screen: 'b', params: { 't.page': '1' } } }],
         ['an unknown table key', { screen: { extension: 'a', screen: 'b', params: { 't.sort': 'x' } } }],
@@ -164,6 +180,17 @@ describe('readScreenQuery', () => {
 
     it('refuses an incomplete context rather than call the screen for another target', () => {
         expect(readScreenQuery(new URLSearchParams('namespace=n&resourceId=1')).problem).toMatch(/incomplete/);
+        expect(readScreenQuery(new URLSearchParams('namespace=n&selectedElement=api')).problem).toMatch(/incomplete/);
+        expect(readScreenQuery(new URLSearchParams('resourceType=architectures')).problem).toMatch(/incomplete/);
+    });
+
+    it('reads a namespace alone as the context, and sends the route only the namespace', () => {
+        const read = readScreenQuery(new URLSearchParams('namespace=demo&id=r-42'));
+        expect(read).toEqual({ context: { namespace: 'demo' }, params: { id: 'r-42' } });
+        expect(screenContext(read.context!)).toEqual({ namespace: 'demo' });
+        expect(readScreenQuery(new URLSearchParams('namespace=..')).problem).toMatch(/invalid namespace/);
+        expect(readScreenQuery(new URLSearchParams('namespace=fin_os')).problem).toMatch(/invalid namespace/);
+        expect(readScreenQuery(new URLSearchParams('namespace=a%20b')).problem).toMatch(/invalid namespace/);
     });
 
     it('refuses more than eight screen params', () => {
