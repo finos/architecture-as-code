@@ -121,7 +121,8 @@ describe('ExplorerSearch', () => {
             await vi.advanceTimersByTimeAsync(300);
         });
 
-        expect(screen.getByText('No results found')).toBeInTheDocument();
+        // The visible message and its copy in the screen-reader status region.
+        expect(screen.getAllByText('No results found')).toHaveLength(2);
     });
 
     it('navigates with keyboard ArrowDown and Enter', async () => {
@@ -264,7 +265,8 @@ describe('ExplorerSearch', () => {
             await vi.runAllTimersAsync();
         });
 
-        expect(screen.getByText('Search failed, please try again')).toBeInTheDocument();
+        // The visible message and its copy in the screen-reader status region.
+        expect(screen.getAllByText('Search failed, please try again')).toHaveLength(2);
     });
 
     it('does not search when input is empty', async () => {
@@ -309,6 +311,50 @@ describe('ExplorerSearch', () => {
             const status = screen.getByRole('status');
             expect(status).toHaveTextContent('Search failed, please try again');
             expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        });
+        it('renders the status region before any search, so its first message is announced', async () => {
+            renderSearch(createMockSearchService(vi.fn().mockResolvedValue(emptyResults)));
+            const status = screen.getByRole('status');
+            expect(status.textContent).toBe('');
+
+            const input = screen.getByPlaceholderText('Search CALM Hub...');
+            await act(async () => {
+                fireEvent.change(input, { target: { value: 'test' } });
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(300);
+            });
+
+            expect(screen.getByRole('status')).toBe(status);
+            expect(status).toHaveTextContent('No results found');
+        });
+
+        it('clears the status while a new search loads, so a repeated "No results found" is announced', async () => {
+            let resolveSecond!: (results: GroupedSearchResults) => void;
+            const searchFn = vi
+                .fn()
+                .mockResolvedValueOnce(emptyResults)
+                .mockImplementationOnce(
+                    () => new Promise<GroupedSearchResults>((resolve) => (resolveSecond = resolve))
+                );
+            const input = await search(searchFn);
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('No results found');
+
+            await act(async () => {
+                fireEvent.change(input, { target: { value: 'testx' } });
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(300);
+            });
+            expect(searchFn).toHaveBeenCalledTimes(2);
+            expect(status.textContent).toBe('');
+
+            await act(async () => {
+                resolveSecond(emptyResults);
+            });
+            expect(screen.getByRole('status')).toBe(status);
+            expect(status).toHaveTextContent('No results found');
         });
 
         it('keeps options out of the tab order so Tab leaves the combobox', async () => {

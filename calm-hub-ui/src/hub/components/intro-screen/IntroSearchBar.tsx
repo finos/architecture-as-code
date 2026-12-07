@@ -104,6 +104,9 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
           ? 'No results found'
           : null;
     const listboxVisible = open && groups.length > 0;
+    // Empty while a search is loading, so that every completed search changes the
+    // text of the always-present live region below and screen readers announce it.
+    const announcement = open && !loading && statusMessage ? statusMessage : '';
 
     // Keep the keyboard-highlighted option visible inside the scrollable dropdown.
     useEffect(() => {
@@ -217,7 +220,6 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                     )}
                     {statusMessage && (
                         <div
-                            role="status"
                             className={`p-4 text-sm ${error ? 'text-error' : 'text-base-content/60'}`}
                         >
                             {statusMessage}
@@ -225,6 +227,9 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                     )}
                 </div>
             )}
+            <div className="sr-only" role="status" aria-live="polite">
+                {announcement}
+            </div>
         </div>
     );
 }
