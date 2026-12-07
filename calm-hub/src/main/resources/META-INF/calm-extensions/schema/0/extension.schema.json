@@ -305,7 +305,8 @@
             "multiline",
             "number",
             "choice",
-            "checkbox"
+            "checkbox",
+            "file"
           ]
         },
         "label": {
@@ -394,6 +395,27 @@
             "query"
           ],
           "additionalProperties": false
+        },
+        "accept": {
+          "description": "For a file, and required: the media types that it takes, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types that it can detect.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+          },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "maxBytes": {
+          "description": "For a file: the largest file in bytes. The files of a form, as base64, must fit in the extension's max-request-bytes, less room for the rest of the body. With no value, CALM Hub sets the most that fits.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "multiple": {
+          "description": "For a file: take up to 5 files. The default is one.",
+          "type": "boolean"
         }
       },
       "required": [

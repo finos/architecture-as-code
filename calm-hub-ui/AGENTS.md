@@ -425,7 +425,9 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   screen form fills its target picker from the slot context. The picker lists a pattern's nodes with `getPrefixItems()`
   (`patternTransformer.ts`), so it finds them where the diagram does: at the root, else in the first `allOf` branch
   that declares them. Call `useExtensionRefresh().refresh(id)` only after a 2xx. `formRules.ts` copies the messages of
-  `ExtensionForms` in calm-hub, and `formRules.test.ts` reads the shared cases.
+  `ExtensionForms` and `ExtensionFormFiles` in calm-hub, and `formRules.test.ts` reads the shared cases. A `file` field
+  (`FileFieldInput`) holds the `{name, type, size, content}` that it sends, so a draft keeps a file in memory only and
+  **Send again** sends the same bytes. It takes the type from the bytes (`detectType`), as Hub does.
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
   that, also while the inspector is closed, so slot state stays. `SlotActiveContext` is false for a hidden slot:
   `ExtensionSlot` and its `SourceTable`s then pass no `load` to `useRefreshingRequest`, so they send no request, and

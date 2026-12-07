@@ -132,7 +132,7 @@ public class ExtensionProxyService {
 
     /** Throws {@link ExtensionProxyException} when Hub refuses the call or the backend fails. */
     public ExtensionProxyResponse call(SecurityIdentity identity, ExtensionProxyRequest request) {
-        return call(identity, request, null, null, null, null);
+        return call(identity, request, null, null, null, null, null);
     }
 
     /**
@@ -141,7 +141,17 @@ public class ExtensionProxyService {
      */
     public ExtensionProxyResponse callDedicated(SecurityIdentity identity, ExtensionProxyRequest request, String routeId,
                                                 Supplier<byte[]> body) {
-        return call(identity, request, routeId, body, null, null);
+        return callDedicated(identity, request, routeId, body, null);
+    }
+
+    /**
+     * As {@link #callDedicated(SecurityIdentity, ExtensionProxyRequest, String, Supplier)}, and the audit entry names
+     * the files that the body sends: {@code files} gives a summary of their fields, types and sizes after the body is
+     * built, or null. Never their content.
+     */
+    public ExtensionProxyResponse callDedicated(SecurityIdentity identity, ExtensionProxyRequest request, String routeId,
+                                                Supplier<byte[]> body, Supplier<String> files) {
+        return call(identity, request, routeId, body, null, null, files);
     }
 
     /**
@@ -174,7 +184,7 @@ public class ExtensionProxyService {
             return built;
         };
         return call(identity, request, route.id(), message,
-                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared);
+                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared, null);
     }
 
     /**
@@ -183,11 +193,12 @@ public class ExtensionProxyService {
      * check and the concurrency limits, so a refusal in it is a FAILURE with no jti, and caps what it builds at
      * max-request-bytes. Without it, Hub sends the caller's body. {@code stream} is null when the caller chooses an event stream with Accept; otherwise the backend must
      * reply with one, and the policy filters and ends it. {@code chatContext} is set only for a chat call, which is
-     * always audited: the body builder puts the context that the message shares in it.
+     * always audited: the body builder puts the context that the message shares in it. {@code files}, or null, names
+     * the files of a form body in the audit entry.
      */
     private ExtensionProxyResponse call(SecurityIdentity identity, ExtensionProxyRequest request, String dedicatedRoute,
                                         Supplier<byte[]> build, ExtensionEventStream.Policy streamPolicy,
-                                        AtomicReference<ExtensionChat.Context> chatContext) {
+                                        AtomicReference<ExtensionChat.Context> chatContext, Supplier<String> files) {
         Access access = authorise(identity, request, dedicatedRoute, chatContext != null);
         RegisteredExtension extension = access.extension();
         ExtensionManifest.Route route = access.route();
@@ -318,10 +329,10 @@ public class ExtensionProxyService {
             }
             if (chatContext != null) {
                 audit(identity, AuditAction.READ, extension, route, access.namespace(), access.domain(), chatContext.get(),
-                        sentJti, outcome, request.sourceIp());
+                        null, sentJti, outcome, request.sourceIp());
             } else if (!route.readOnly()) {
-                audit(identity, action(method), extension, route, access.namespace(), access.domain(), null, sentJti,
-                        outcome, request.sourceIp());
+                audit(identity, action(method), extension, route, access.namespace(), access.domain(), null,
+                        files == null ? null : files.get(), sentJti, outcome, request.sourceIp());
             }
         }
     }
@@ -396,7 +407,7 @@ public class ExtensionProxyService {
         domain = DOMAIN_SCOPES.contains(route.scope()) ? domain : null;
         if (!authorised) {
             if (audited) {
-                audit(identity, chat ? AuditAction.READ : action(method), extension, route, namespace, domain, null, null,
+                audit(identity, chat ? AuditAction.READ : action(method), extension, route, namespace, domain, null, null, null,
                         AuditOutcome.DENIED, request.sourceIp());
             }
             boolean anonymous = identity == null || identity.isAnonymous();
@@ -462,10 +473,13 @@ public class ExtensionProxyService {
         };
     }
 
-    /** {@code shared} is the resource that a chat call shares, or null. Its namespace replaces the route's. */
+    /**
+     * {@code shared} is the resource that a chat call shares, or null. Its namespace replaces the route's. {@code files}
+     * names the files of a form body, or is null.
+     */
     private void audit(SecurityIdentity identity, AuditAction action, RegisteredExtension extension,
                        ExtensionManifest.Route route, String namespace, String domain, ExtensionChat.Context shared,
-                       String jti, AuditOutcome outcome, String sourceIp) {
+                       String files, String jti, AuditOutcome outcome, String sourceIp) {
         auditService.record(new AuditLogEntry.AuditLogEntryBuilder()
                 .setTimestamp(LocalDateTime.now(ZoneOffset.UTC))
                 .setActor(identity == null || identity.isAnonymous() ? "anonymous" : identity.getPrincipal().getName())
@@ -479,6 +493,7 @@ public class ExtensionProxyService {
                 .setEntityId(extension.id())
                 .setRoute(route.id())
                 .setJti(jti)
+                .setFiles(files)
                 .setOutcome(outcome)
                 .setSourceIp(sourceIp)
                 .build());

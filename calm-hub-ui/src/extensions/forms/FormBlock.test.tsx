@@ -10,6 +10,7 @@ import { ExtensionSlot } from '../ExtensionSlot.js';
 import { useExtensionRefresh, useExtensionRevision } from '../extensionRefresh.js';
 import { FormPoint } from './FormBlock.js';
 import { FormDrafts, FormDraftsContext } from './formDrafts.js';
+import { FormFile } from './formRules.js';
 
 const REVIEW: ExtensionForm = {
     id: 'request-review',
@@ -874,5 +875,176 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
         await reply({ kind: 'success', next: { label: 'Bad', href: 'javascript:alert(1)' } });
         expect(within(screen.getByTestId('form-success')).queryByRole('link')).not.toBeInTheDocument();
+    });
+});
+
+describe('FormBlock with a file field', () => {
+    const EVIDENCE: ExtensionForm = {
+        id: 'attach',
+        title: 'Attach evidence',
+        route: 'attach',
+        target: 'resource',
+        fields: [
+            { id: 'evidence', type: 'file', label: 'Evidence', required: true, accept: ['application/pdf', 'image/png'], maxBytes: 20 },
+            { id: 'owners', type: 'file', label: 'Owners', accept: ['text/csv'], multiple: true, maxBytes: 100 },
+        ],
+    };
+    const files: ExtensionSummary = {
+        ...extension,
+        routes: [...extension.routes, { id: 'attach', method: 'POST', path: '/evidence/{namespace}', scope: 'write', readOnly: false }],
+        contributes: { form: [EVIDENCE] },
+    };
+    const pdf = () => new File(['%PDF-1.7\n'], 'review.pdf', { type: 'application/pdf' });
+
+    beforeEach(() => {
+        vi.mocked(ExtensionService.prototype.call).mockResolvedValue({ hubApi: 0, blocks: [{ type: 'form', form: 'attach' }] });
+    });
+
+    async function pick(label: RegExp, ...chosen: File[]) {
+        await act(async () => {
+            fireEvent.change(screen.getByLabelText(label), { target: { files: chosen } });
+        });
+    }
+
+    async function send() {
+        fireEvent.click(screen.getByRole('button', { name: /Submit|Send again/ }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await act(async () => {});
+    }
+
+    it('reads a chosen file into the input with its type from the bytes, and sends the same file again with the same id', async () => {
+        await show(<Slot ext={files} />);
+        expect(await screen.findByLabelText(/^Evidence/)).toHaveAttribute('accept', 'application/pdf,image/png');
+        // The browser gives no type: the form takes it from the bytes.
+        await pick(/^Evidence/, new File(['%PDF-1.7\n'], 'review.pdf'));
+        expect(screen.getByRole('list', { name: 'Chosen files for Evidence' })).toHaveTextContent('review.pdf9 bytes');
+
+        await send();
+        expect(submissions[0].input).toEqual({
+            evidence: { name: 'review.pdf', type: 'application/pdf', size: 9, content: 'JVBERi0xLjcK' },
+        });
+        await reply({ kind: 'unknown' });
+
+        expect(screen.getByRole('button', { name: 'Send again' })).toBeInTheDocument();
+        await send();
+        expect(submissions[1]).toEqual(submissions[0]);
+    });
+
+    it('shows the messages of Hub for a file over maxBytes or of a type that the field does not take, before it sends', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Evidence/, new File(['x'.repeat(21)], 'big.pdf', { type: 'application/pdf' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByLabelText(/^Evidence/)).toHaveAccessibleDescription('Choose a file of at most 20 bytes.');
+
+        await pick(/^Evidence/, new File(['GIF89a'], 'logo.pdf', { type: 'application/pdf' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByLabelText(/^Evidence/)).toHaveAccessibleDescription('Choose a PDF or PNG file.');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(submissions).toHaveLength(0);
+    });
+
+    it('takes dropped files, lists each with a remove button, and needs a required file again after a remove', async () => {
+        await show(<Slot ext={files} />);
+        const owners = within(screen.getAllByTestId('file-drop')[1]);
+        await act(async () => {
+            fireEvent.drop(owners.getByText(/or drop up to 5 files here/), {
+                dataTransfer: {
+                    files: [new File(['a,b\n'], 'one.csv', { type: 'text/csv' }), new File(['c,d\n'], 'two.csv', { type: 'text/csv' })],
+                },
+            });
+        });
+        const list = screen.getByRole('list', { name: 'Chosen files for Owners' });
+        expect(within(list).getAllByRole('listitem').map((item) => item.firstChild?.textContent)).toEqual(['one.csv', 'two.csv']);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove one.csv' }));
+        expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+
+        await pick(/^Evidence/, pdf());
+        fireEvent.click(screen.getByRole('button', { name: 'Remove review.pdf' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(screen.getByLabelText(/^Evidence/)).toHaveAccessibleDescription('Choose a file.');
+
+        await pick(/^Evidence/, pdf());
+        await send();
+        expect(submissions[0].input).toEqual({
+            evidence: { name: 'review.pdf', type: 'application/pdf', size: 9, content: 'JVBERi0xLjcK' },
+            owners: [{ name: 'two.csv', type: 'text/csv', size: 4, content: 'YyxkCg==' }],
+        });
+    });
+
+    /** A file whose read ends only when the test releases it. */
+    function slowFile(text: string, name: string, type: string) {
+        const file = new File([text], name, { type });
+        let release!: () => void;
+        const ready = new Promise<void>((resolve) => (release = resolve));
+        const read = file.arrayBuffer.bind(file);
+        Object.defineProperty(file, 'arrayBuffer', { value: () => ready.then(read) });
+        return { file, release: () => act(async () => release()) };
+    }
+
+    const listed = (label: string) =>
+        screen.queryByRole('list', { name: `Chosen files for ${label}` })
+            ? within(screen.getByRole('list', { name: `Chosen files for ${label}` }))
+                  .getAllByRole('listitem')
+                  .map((item) => item.firstChild?.textContent)
+            : [];
+
+    it('keeps the latest choice of a single file when an earlier read ends last', async () => {
+        await show(<Slot ext={files} />);
+        const old = slowFile('%PDF-1.4\n', 'old.pdf', 'application/pdf');
+        const latest = slowFile('%PDF-1.7\n', 'latest.pdf', 'application/pdf');
+        await pick(/^Evidence/, old.file);
+        await pick(/^Evidence/, latest.file);
+
+        await latest.release();
+        await old.release();
+
+        expect(listed('Evidence')).toEqual(['latest.pdf']);
+    });
+
+    it('does not bring back a file that the user removed while another file was reading', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Owners/, new File(['a,b\n'], 'one.csv', { type: 'text/csv' }));
+        const slow = slowFile('c,d\n', 'two.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Remove one.csv' }));
+        await slow.release();
+
+        // The remove makes the read obsolete too.
+        expect(listed('Owners')).toEqual([]);
+    });
+
+    it('keeps no file that the user dropped, or that ended its read, while a submission was pending', async () => {
+        await show(<Slot ext={files} />);
+        const csv = (name: string) => new File(['a,b\n'], name, { type: 'text/csv' });
+        await pick(/^Owners/, csv('one.csv'));
+        const slow = slowFile('c,d\n', 'slow.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+        await pick(/^Evidence/, pdf());
+        await send();
+
+        await act(async () => {
+            fireEvent.drop(screen.getAllByTestId('file-drop')[1], { dataTransfer: { files: [csv('ignored.csv')] } });
+        });
+        await slow.release();
+        await reply({ kind: 'failed', sent: true, message: 'Refused' });
+        await pick(/^Owners/, csv('next.csv'));
+        await send();
+
+        expect((submissions[1].input.owners as FormFile[]).map((file) => file.name)).toEqual(['one.csv', 'next.csv']);
+    });
+
+    it('drops a file that was reading when the user discarded the input', async () => {
+        await show(<Slot ext={files} />);
+        await pick(/^Owners/, new File(['a,b\n'], 'one.csv', { type: 'text/csv' }));
+        const slow = slowFile('c,d\n', 'two.csv', 'text/csv');
+        await pick(/^Owners/, slow.file);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+        await slow.release();
+
+        expect(listed('Owners')).toEqual([]);
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
     });
 });

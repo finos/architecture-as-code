@@ -2,6 +2,7 @@ package org.finos.calm.extensions;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfig;
@@ -25,10 +26,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.finos.calm.extensions.TestExtensionFormsShould.reviewForm;
+import static org.finos.calm.extensions.TestExtensionFormsShould.withFile;
 import static org.finos.calm.extensions.TestExtensionFormsShould.withForm;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -84,7 +90,11 @@ class TestExtensionFormServiceShould {
     }
 
     private void register(Duration timeout, int maxConcurrentCalls) {
-        ExtensionManifest manifest = new ExtensionManifestLoader().parse(withForm(reviewForm()).encode(), "team-services", "test");
+        register(timeout, maxConcurrentCalls, withForm(reviewForm()));
+    }
+
+    private void register(Duration timeout, int maxConcurrentCalls, io.vertx.core.json.JsonObject json) {
+        ExtensionManifest manifest = new ExtensionManifestLoader().parse(json.encode(), "team-services", "test");
         ExtensionLimits limits = new ExtensionLimits(Duration.ofSeconds(2), timeout, 4096, 4096, maxConcurrentCalls);
         when(registry.find("team-services")).thenReturn(Optional.of(
                 new RegisteredExtension(manifest, 0, Optional.of(backend.url("/base")), limits)));
@@ -295,6 +305,70 @@ class TestExtensionFormServiceShould {
 
         assertThat(e.status(), is(503));
         assertThat(backend.received().body().contains("ledger"), is(true));
+    }
+
+    @Test
+    void send_a_file_on_as_it_came_and_audit_only_its_field_type_and_size() throws IOException {
+        register(Duration.ofSeconds(5), 32, withFile(withForm(reviewForm())));
+        backend.reply(FixtureBackend.Reply.json(201, "{}"));
+        String file = "{\"name\":\"secret-plan.pdf\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK\"}";
+
+        submit(body(CONTEXT, INPUT.replace("}", ",\"evidence\":" + file + "}")));
+
+        assertThat(JSON.readTree(backend.received().body()).get("input").get("evidence"), equalTo(JSON.readTree(file)));
+        AuditLogEntry entry = audited();
+        assertThat(entry.getFiles(), is("evidence:application/pdf:9"));
+        assertThat(entry.toString().contains("JVBERi0xLjcK") || entry.toString().contains("secret-plan"), is(false));
+    }
+
+    @Test
+    void take_a_file_of_the_computed_max_bytes_with_every_text_field_full_of_three_byte_characters() throws IOException {
+        int maxRequestBytes = 1048576;
+        io.vertx.core.json.JsonObject json = withFile(withForm(reviewForm()));
+        io.vertx.core.json.JsonArray fields = json.getJsonObject("contributes").getJsonArray("form").getJsonObject(0)
+                .getJsonArray("fields");
+        fields.getJsonObject(1).remove("maxLength");
+        fields.getJsonObject(1).remove("minLength");
+        fields.add(new io.vertx.core.json.JsonObject().put("id", "team").put("type", "choice").put("label", "Team")
+                .put("optionsFrom", new io.vertx.core.json.JsonObject().put("route", "find-teams").put("query", "q")));
+        List<String> problems = new ArrayList<>();
+        ExtensionManifest manifest = ExtensionFormFiles.withFileLimits(
+                new ExtensionManifestLoader().parse(json.encode(), "team-services", "test"), "max-request-bytes",
+                maxRequestBytes, problems);
+        assertThat(problems, is(List.of()));
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
+                Optional.of(backend.url("/base")),
+                new ExtensionLimits(Duration.ofSeconds(2), Duration.ofSeconds(5), maxRequestBytes, 4096, 32))));
+        int maxBytes = manifest.form("request-review").orElseThrow().fields().get(5).maxBytes();
+        byte[] pdf = new byte[maxBytes];
+        Arrays.fill(pdf, (byte) ' ');
+        System.arraycopy("%PDF-".getBytes(StandardCharsets.US_ASCII), 0, pdf, 0, 5);
+        String wide = "界";
+        String id = wide.repeat(256);
+        ObjectNode submission = JSON.createObjectNode().put("submission", SUBMISSION);
+        submission.putObject("context").put("namespace", "finos").put("resourceType", "architectures")
+                .put("resourceId", id).put("version", id).put("selectedElement", id);
+        ObjectNode input = submission.putObject("input").put("reviewType", "security").put("note", wide.repeat(10000))
+                .put("title", wide.repeat(1000)).put("priority", 3).put("confirm", true).put("team", wide.repeat(1000));
+        input.putObject("evidence").put("name", wide.repeat(255)).put("type", "application/pdf").put("size", maxBytes)
+                .put("content", Base64.getEncoder().encodeToString(pdf));
+        backend.reply(FixtureBackend.Reply.json(201, "{}"));
+
+        ExtensionProxyResponse reply = submit(JSON.writeValueAsString(submission));
+
+        assertThat(reply.status(), is(201));
+        assertThat(audited().getFiles(), is("evidence:application/pdf:" + maxBytes));
+    }
+
+    @Test
+    void refuse_a_file_whose_bytes_are_not_an_accepted_type_without_sending_it() {
+        register(Duration.ofSeconds(5), 32, withFile(withForm(reviewForm())));
+        String file = "{\"name\":\"review.pdf\",\"type\":\"application/pdf\",\"size\":10,\"content\":\"R0lGODlhAQABAA==\"}";
+
+        ExtensionProxyException e = refused(body(CONTEXT, INPUT.replace("}", ",\"evidence\":" + file + "}")));
+
+        assertThat(((ExtensionFormInputException) e).fields(), equalTo(Map.of("evidence", "Choose a PDF or PNG file.")));
+        assertThat(audited().getFiles(), nullValue());
     }
 
     @Test
