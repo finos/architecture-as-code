@@ -41,7 +41,7 @@ export interface ExtensionSummary {
     };
 }
 
-export type FormFieldType = 'text' | 'multiline' | 'number' | 'choice' | 'checkbox';
+export type FormFieldType = 'text' | 'multiline' | 'number' | 'choice' | 'checkbox' | 'file';
 
 /** One labelled input of a form. Hub checked the rules at start-up, and checks each submission with the same rules. */
 export interface ExtensionFormField {
@@ -59,6 +59,12 @@ export interface ExtensionFormField {
     options?: { value: string; label: string }[];
     /** A GET `readOnly` route that gives the options of a choice as the user types, with the text in `query`. */
     optionsFrom?: { route: string; query: string };
+    /** For a file: the media types that it takes. Hub checks the type from the bytes. */
+    accept?: string[];
+    /** For a file: the largest file in bytes. Hub always sets it, to what the extension's request limit can carry. */
+    maxBytes?: number;
+    /** For a file: take up to 5 files. */
+    multiple?: boolean;
 }
 
 /** A value that a form block gives a field when the form opens. A choice from a route takes its label too. */

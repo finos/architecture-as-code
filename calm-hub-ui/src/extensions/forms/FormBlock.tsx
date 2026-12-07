@@ -299,6 +299,7 @@ export function FormView({
                             extension={extension}
                             target={target}
                             label={own(labels, field.id)}
+                            disabled={pending}
                         />
                     ))}
                 </fieldset>

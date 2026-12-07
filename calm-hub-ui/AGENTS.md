@@ -425,7 +425,9 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   screen form fills its target picker from the slot context. The picker lists a pattern's nodes with `getPrefixItems()`
   (`patternTransformer.ts`), so it finds them where the diagram does: at the root, else in the first `allOf` branch
   that declares them. Call `useExtensionRefresh().refresh(id)` only after a 2xx. `formRules.ts` copies the messages of
-  `ExtensionForms` in calm-hub, and `formRules.test.ts` reads the shared cases.
+  `ExtensionForms` and `ExtensionFormFiles` in calm-hub, and `formRules.test.ts` reads the shared cases. A `file` field
+  (`FileFieldInput`) holds the `{name, type, size, content}` that it sends, so a draft keeps a file in memory only and
+  **Send again** sends the same bytes. It takes the type from the bytes (`detectType`), as Hub does.
 - Wizards: a `wizard` block draws `WizardBlock` (`extensions/forms/`) from `contributes.wizard`, where a form block shows.
   It reads the progress with `fetchWizardState()` (`useRefreshingRequest`, so a refresh reloads it) and always sends to
   the slot context, with no picker. A step with `fields` is a `FormView` with `wizardStep`: its draft key is
