@@ -24,12 +24,13 @@ import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ResourceMappingStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.TimelineStore;
 import org.finos.calm.store.util.SemanticVersionOrder;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.function.Supplier;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +63,7 @@ public class ArchitectureTimelineService {
     private final TimelineStore timelineStore;
     private final ResourceMappingStore mappingStore;
     private final ResourceIdResolver resourceIdResolver;
+    private final ResourceMetadataStore resourceMetadata;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Logger logger = LoggerFactory.getLogger(ArchitectureTimelineService.class);
 
@@ -69,11 +71,13 @@ public class ArchitectureTimelineService {
     public ArchitectureTimelineService(ArchitectureStore architectureStore,
                                        TimelineStore timelineStore,
                                        ResourceMappingStore mappingStore,
-                                       ResourceIdResolver resourceIdResolver) {
+                                       ResourceIdResolver resourceIdResolver,
+                                       ResourceMetadataStore resourceMetadata) {
         this.architectureStore = architectureStore;
         this.timelineStore = timelineStore;
         this.mappingStore = mappingStore;
         this.resourceIdResolver = resourceIdResolver;
+        this.resourceMetadata = resourceMetadata;
     }
 
     /**
@@ -94,24 +98,24 @@ public class ArchitectureTimelineService {
      */
     public String getTimelineForArchitecture(String namespace, ResourceId architectureId)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
-        return getTimelineForArchitecture(namespace, architectureId, Set::of);
+        return getTimelineForArchitecture(namespace, architectureId, true);
     }
 
     /**
-     * As {@link #getTimelineForArchitecture(String, ResourceId)}, leaving the {@code hidden} versions out of an implied
-     * timeline (#2856). An authored timeline is returned as written. The hidden versions are read only for an implied
-     * timeline, after the architecture is found.
+     * As {@link #getTimelineForArchitecture(String, ResourceId)}. Unless {@code includeArchived}, an archived timeline
+     * is not the timeline of the architecture, and archived versions are passed over as {@link CurrentVersions} says:
+     * the versions of an implied timeline, and the version of a stored timeline that is used (#2856).
      */
-    public String getTimelineForArchitecture(String namespace, ResourceId architectureId, Supplier<Set<String>> hidden)
+    public String getTimelineForArchitecture(String namespace, ResourceId architectureId, boolean includeArchived)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
 
-        String explicit = findExplicitTimeline(namespace, architectureId);
+        String explicit = findExplicitTimeline(namespace, architectureId, includeArchived);
         if (explicit != null) {
             logger.debug("Returning explicit timeline for architecture {} in namespace '{}'",
                     idText(architectureId), namespace);
             return explicit;
         }
-        return buildImpliedTimeline(namespace, architectureId, hidden);
+        return buildImpliedTimeline(namespace, architectureId, includeArchived);
     }
 
     /**
@@ -125,7 +129,7 @@ public class ArchitectureTimelineService {
      * The {@code /versions/} suffix keeps the match exact so e.g. architecture 6 is not matched
      * by a reference to 60.</p>
      */
-    private String findExplicitTimeline(String namespace, ResourceId architectureId)
+    private String findExplicitTimeline(String namespace, ResourceId architectureId, boolean includeArchived)
             throws NamespaceNotFoundException {
 
         List<NamespaceTimelineSummary> summaries = timelineStore.getTimelinesForNamespace(namespace);
@@ -133,16 +137,23 @@ public class ArchitectureTimelineService {
             return null;
         }
         List<String> markers = architectureMarkers(namespace, architectureId);
+        Set<String> archivedTimelines = includeArchived
+                ? Set.of() : resourceMetadata.archivedDocumentIds(StampedFamily.TIMELINE, null, namespace);
 
         for (NamespaceTimelineSummary summary : summaries) {
+            if (archivedTimelines.contains(summary.getId())) {
+                continue;
+            }
             try {
                 ResourceId timelineId = timelineId(summary);
                 List<String> versions = timelineStore.getTimelineVersions(namespace, timelineId);
                 if (versions == null || versions.isEmpty()) {
                     continue;
                 }
+                List<String> current = includeArchived ? versions
+                        : CurrentVersions.of(versions, resourceMetadata.hiddenVersions(StampedFamily.TIMELINE, null, namespace, timelineId));
 
-                String latest = ResourceVersion.latestRelease(orderVersions(versions));
+                String latest = ResourceVersion.latestRelease(orderVersions(current));
                 String timelineJson = timelineStore.getTimelineForVersion(namespace, timelineId, latest);
                 if (referencesArchitecture(timelineJson, markers)) {
                     return timelineJson;
@@ -205,11 +216,13 @@ public class ArchitectureTimelineService {
         return false;
     }
 
-    private String buildImpliedTimeline(String namespace, ResourceId architectureId, Supplier<Set<String>> hidden)
+    private String buildImpliedTimeline(String namespace, ResourceId architectureId, boolean includeArchived)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
 
         List<String> versions = architectureStore.getArchitectureVersions(namespace, architectureId);
-        List<String> orderedVersions = orderVersions(CurrentVersions.of(versions, hidden.get()));
+        Set<String> hidden = includeArchived
+                ? Set.of() : resourceMetadata.hiddenVersions(StampedFamily.ARCHITECTURE, null, namespace, architectureId);
+        List<String> orderedVersions = orderVersions(CurrentVersions.of(versions, hidden));
 
         ObjectNode timeline = objectMapper.createObjectNode();
         timeline.put("$schema", TIMELINE_SCHEMA);

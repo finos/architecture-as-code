@@ -15,6 +15,8 @@ import org.finos.calm.domain.exception.TimelineNotFoundException;
 import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ResourceMappingStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.TimelineStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -55,6 +58,9 @@ public class TestArchitectureTimelineServiceShould {
     @Mock
     private ResourceIdResolver mockResourceIdResolver;
 
+    @Mock
+    private ResourceMetadataStore mockResourceMetadata;
+
     private ArchitectureTimelineService service;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -67,7 +73,7 @@ public class TestArchitectureTimelineServiceShould {
     @BeforeEach
     void setup() {
         service = new ArchitectureTimelineService(mockArchitectureStore, mockTimelineStore, mockMappingStore,
-                mockResourceIdResolver);
+                mockResourceIdResolver, mockResourceMetadata);
         lenient().when(mockResourceIdResolver.forSummary(anyString(), any()))
                 .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
     }
@@ -484,8 +490,11 @@ public class TestArchitectureTimelineServiceShould {
         when(mockArchitectureStore.getArchitectureVersions(eq(NAMESPACE), any(ResourceId.class)))
                 .thenReturn(List.of("1.0.0", "2.0.0", "3.0.0"));
 
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.ARCHITECTURE), isNull(), eq(NAMESPACE), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("1.0.0", "3.0.0"));
+
         JsonNode timeline = objectMapper.readTree(service.getTimelineForArchitecture(NAMESPACE,
-                new NumericResourceId(ARCHITECTURE_ID), () -> java.util.Set.of("1.0.0", "3.0.0")));
+                new NumericResourceId(ARCHITECTURE_ID), false));
 
         assertThat(timeline.get("moments").size(), is(1));
         assertThat(timeline.get("moments").get(0).get("name").asText(), is("2.0.0"));
@@ -497,10 +506,56 @@ public class TestArchitectureTimelineServiceShould {
         when(mockArchitectureStore.getArchitectureVersions(eq(NAMESPACE), any(ResourceId.class)))
                 .thenReturn(List.of("1.0.0", "2.0.0"));
 
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.ARCHITECTURE), isNull(), eq(NAMESPACE), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("1.0.0", "2.0.0"));
+
         JsonNode timeline = objectMapper.readTree(service.getTimelineForArchitecture(NAMESPACE,
-                new NumericResourceId(ARCHITECTURE_ID), () -> java.util.Set.of("1.0.0", "2.0.0")));
+                new NumericResourceId(ARCHITECTURE_ID), false));
 
         assertThat(timeline.get("moments").size(), is(2));
         assertThat(timeline.get("current-moment").asText(), is("2.0.0"));
+    }
+
+    @Test
+    void not_use_an_archived_stored_timeline_and_fall_back_to_the_implied_one() throws Exception {
+        when(mockTimelineStore.getTimelinesForNamespace(NAMESPACE))
+                .thenReturn(List.of(new NamespaceTimelineSummary("Trading Timeline", "curated", 7)));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.TIMELINE, null, NAMESPACE)).thenReturn(java.util.Set.of("7"));
+        when(mockArchitectureStore.getArchitectureVersions(eq(NAMESPACE), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+
+        JsonNode timeline = objectMapper.readTree(service.getTimelineForArchitecture(NAMESPACE,
+                new NumericResourceId(ARCHITECTURE_ID), false));
+
+        assertThat(timeline.get("moments").get(0).get("name").asText(), is("1.0.0"));
+        verify(mockTimelineStore, never()).getTimelineVersions(eq(NAMESPACE), any(ResourceId.class));
+    }
+
+    @Test
+    void pass_over_an_archived_version_of_a_stored_timeline() throws Exception {
+        when(mockTimelineStore.getTimelinesForNamespace(NAMESPACE))
+                .thenReturn(List.of(new NamespaceTimelineSummary("Trading Timeline", "curated", 7)));
+        when(mockTimelineStore.getTimelineVersions(eq(NAMESPACE), any(ResourceId.class))).thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.TIMELINE), isNull(), eq(NAMESPACE), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+        when(mockTimelineStore.getTimelineForVersion(eq(NAMESPACE), any(ResourceId.class), eq("1.0.0")))
+                .thenReturn(explicitTimelineReferencing("/api/calm/namespaces/finos/architectures/42/versions/1.0.0"));
+
+        service.getTimelineForArchitecture(NAMESPACE, new NumericResourceId(ARCHITECTURE_ID), false);
+
+        verify(mockTimelineStore).getTimelineForVersion(eq(NAMESPACE), any(ResourceId.class), eq("1.0.0"));
+    }
+
+    @Test
+    void use_archived_stored_timelines_and_versions_when_they_are_asked_for() throws Exception {
+        when(mockTimelineStore.getTimelinesForNamespace(NAMESPACE))
+                .thenReturn(List.of(new NamespaceTimelineSummary("Trading Timeline", "curated", 7)));
+        when(mockTimelineStore.getTimelineVersions(eq(NAMESPACE), any(ResourceId.class))).thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockTimelineStore.getTimelineForVersion(eq(NAMESPACE), any(ResourceId.class), eq("2.0.0")))
+                .thenReturn(explicitTimelineReferencing("/api/calm/namespaces/finos/architectures/42/versions/1.0.0"));
+
+        service.getTimelineForArchitecture(NAMESPACE, new NumericResourceId(ARCHITECTURE_ID), true);
+
+        verify(mockTimelineStore).getTimelineForVersion(eq(NAMESPACE), any(ResourceId.class), eq("2.0.0"));
+        verify(mockResourceMetadata, never()).archivedDocumentIds(any(), any(), any());
     }
 }
