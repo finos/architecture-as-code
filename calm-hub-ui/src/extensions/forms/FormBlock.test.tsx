@@ -575,6 +575,7 @@ describe('FormBlock', () => {
             '8': { ...declares(node('root-node')), allOf: [declares(node('branch-node'))] },
         };
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([]);
         vi.spyOn(CalmService.prototype, 'fetchPatternSummaries').mockResolvedValue([
             { id: '7', name: 'Gateway' },
             { id: '8', name: 'Mixed' },

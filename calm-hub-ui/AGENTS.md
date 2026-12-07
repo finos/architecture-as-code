@@ -757,6 +757,9 @@ Reference components for the patterns above: `hub/Hub.tsx`, `components/navbar/N
 - Unit tests use Vitest + React Testing Library
 - All new components and services must have tests
 - Mock services at the module level with `vi.mock` and class constructor patterns
+- A test must not reach the network. Mock each service that the rendered tree builds, also in a child component
+  (for example `WriteStampService` and `ArchiveService`). An unmocked request fails with `ECONNREFUSED`, and the
+  logs of many such errors make the run fail with `EnvironmentTeardownError`, also when every test passes.
 - E2E tests are in `cypress/`
 - A test that fails only on CI with `Number of calls: 0` just after `await screen.findBy…` is
   usually an effect that has not run yet. To reproduce it, stub `performance.now` to add 10 ms on
