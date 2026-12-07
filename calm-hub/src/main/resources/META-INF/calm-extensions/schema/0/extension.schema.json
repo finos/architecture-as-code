@@ -58,6 +58,11 @@
       },
       "additionalProperties": false
     },
+    "menuRoute": {
+      "description": "A GET readOnly route with no path parameters that lists, for the caller, the screens with menu caller that the side menu and the home page card show: {\"screens\": [\"<screen id>\"]}.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
     "contributes": {
       "type": "object",
       "properties": {
@@ -557,8 +562,12 @@
           "pattern": "^[a-z][a-z0-9-]*$"
         },
         "menu": {
-          "description": "When false, the side menu and the home page card leave out the screen. A link to it still opens it.",
-          "type": "boolean",
+          "description": "When false, the side menu and the home page card leave out the screen. When caller, they show it only when the menuRoute reply lists it for the caller. A link to it still opens it.",
+          "enum": [
+            true,
+            false,
+            "caller"
+          ],
           "default": true
         }
       },

@@ -19,7 +19,9 @@
     { "id": "search", "method": "POST", "path": "/search", "scope": "authenticated", "readOnly": true },
     { "id": "find-teams", "method": "GET", "path": "/teams", "scope": "authenticated", "readOnly": true },
     { "id": "set-owner", "method": "POST", "path": "/forms/owners", "scope": "authenticated" },
-    { "id": "approve-release", "method": "POST", "path": "/forms/approvals", "scope": "authenticated" }
+    { "id": "approve-release", "method": "POST", "path": "/forms/approvals", "scope": "authenticated" },
+    { "id": "menu", "method": "GET", "path": "/menu", "scope": "authenticated", "readOnly": true },
+    { "id": "admin", "method": "GET", "path": "/admin", "scope": "authenticated", "readOnly": true }
   ],
   "commands": {
     "list-releases": {
@@ -43,10 +45,12 @@
       "idempotent": true
     }
   },
+  "menuRoute": "menu",
   "contributes": {
     "screen": [
       { "id": "releases", "title": "Releases", "route": "screen" },
-      { "id": "calendar", "title": "Release calendar", "route": "calendar" }
+      { "id": "calendar", "title": "Release calendar", "route": "calendar" },
+      { "id": "admin", "title": "Release admin", "route": "admin", "menu": "caller" }
     ],
     "designer-tab": [ { "id": "releases", "title": "Releases", "route": "tab" } ],
     "landing-card": [ { "id": "releases", "title": "Release health", "route": "card" } ],

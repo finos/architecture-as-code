@@ -585,6 +585,10 @@ from; it fails if there is none.
   (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
   as it came. Only a `chat` entry (`RouteContribution`) can have `opening` and `suggestions`: the schema's `chatEntry`
   allows them, `routeContribution` does not
+- A screen with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
+  is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no
+  path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen together. The registry refuses `send-identity=false`
+  with a `menuRoute`. Hub does not read the reply: it hides links only and is no access check
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
   a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never

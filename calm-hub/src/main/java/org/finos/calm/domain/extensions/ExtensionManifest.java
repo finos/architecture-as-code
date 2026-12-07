@@ -31,7 +31,8 @@ import java.util.function.Predicate;
  * {@code GET /api/calm/extensions} also returns them, so a null field is left out of the JSON.
  */
 @RegisterForReflection
-@JsonbPropertyOrder({"id", "version", "hubApi", "name", "description", "provider", "logo", "routes", "commands", "contributes"})
+@JsonbPropertyOrder({"id", "version", "hubApi", "name", "description", "provider", "logo", "routes", "commands", "menuRoute",
+        "contributes"})
 public record ExtensionManifest(
         String id,
         String version,
@@ -42,7 +43,8 @@ public record ExtensionManifest(
         Logo logo,
         List<Route> routes,
         Map<String, Command> commands,
-        Contributions contributes
+        Contributions contributes,
+        String menuRoute
 ) {
 
     @JsonCreator
@@ -54,6 +56,11 @@ public record ExtensionManifest(
     }
 
     public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
+                             Logo logo, List<Route> routes, Map<String, Command> commands, Contributions contributes) {
+        this(id, version, hubApi, name, description, provider, logo, routes, commands, contributes, null);
+    }
+
+    public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
                              List<Route> routes, Map<String, Command> commands, Contributions contributes) {
         this(id, version, hubApi, name, description, provider, null, routes, commands, contributes);
     }
@@ -61,13 +68,13 @@ public record ExtensionManifest(
     /** A copy with these forms in place of the declared ones. */
     public ExtensionManifest withForms(List<Form> forms) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, routes, commands,
-                contributes.withForm(forms));
+                contributes.withForm(forms), menuRoute);
     }
 
     /** A copy with this logo in place of the declared one. */
     public ExtensionManifest withLogo(Logo replacement) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, replacement, routes, commands,
-                contributes);
+                contributes, menuRoute);
     }
 
     public Optional<Route> route(String routeId) {
@@ -119,7 +126,7 @@ public record ExtensionManifest(
             }
         });
         return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, kept, keptCommands,
-                contributes.withRoutes(routeKept));
+                contributes.withRoutes(routeKept), menuRoute);
     }
 
     /**
@@ -255,15 +262,18 @@ public record ExtensionManifest(
     }
 
     /**
-     * An entry of a route-based extension point. Only a {@code screen} can have {@code menu}: false keeps a screen that
-     * only links open out of the menu and the home card. Only a {@code chat} entry can have an {@code opening}, the
-     * first assistant message that the chat shows, and {@code suggestions}, replies that the user can send with one
-     * click.
+     * An entry of a route-based extension point. Only a {@code screen} can have {@code menu}: {@code false} keeps a
+     * screen that only links open out of the menu and the home card, and {@code "caller"} shows it there only when the
+     * {@code menuRoute} reply lists it. So {@code menu} is a {@link Boolean} or {@link #MENU_CALLER}. Only a
+     * {@code chat} entry can have an {@code opening}, the first assistant message that the chat shows, and
+     * {@code suggestions}, replies that the user can send with one click.
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions"})
-    public record RouteContribution(String id, String title, String route, Boolean menu, String opening,
+    public record RouteContribution(String id, String title, String route, Object menu, String opening,
                                     List<String> suggestions) {
+
+        public static final String MENU_CALLER = "caller";
 
         @JsonCreator
         public RouteContribution {
@@ -272,6 +282,11 @@ public record ExtensionManifest(
 
         public RouteContribution(String id, String title, String route) {
             this(id, title, route, null, null, null);
+        }
+
+        /** True when the {@code menuRoute} reply decides whether the menu shows this screen. */
+        public boolean menuByCaller() {
+            return MENU_CALLER.equals(menu);
         }
     }
 
