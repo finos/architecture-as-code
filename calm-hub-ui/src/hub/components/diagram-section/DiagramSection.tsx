@@ -9,6 +9,7 @@ import { BreadcrumbItem, Data } from '../../../model/calm.js';
 import { sortVersionsDescending } from '../../../model/version.js';
 import { Drawer } from '../../../visualizer/components/drawer/Drawer.js';
 import { SectionHeader } from '../section-header/SectionHeader.js';
+import { ArchiveControls } from '../../../components/archive/ArchiveControls.js';
 import { SearchBar } from '../../../visualizer/components/reactflow/SearchBar.js';
 import { NodeSearchProvider, type NodeSearchState } from '../../../visualizer/components/reactflow/node-search-context.js';
 import { CompareView } from './compare/CompareView.js';
@@ -1022,6 +1023,9 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                         </span>
                     </button>
                 )}
+                {/* The mobile pane has no SectionHeader, so the archive state and actions sit above the canvas.
+                    They render nothing for an active item that the user cannot change. */}
+                <ArchiveControls namespace={data.name} typeSegment={urlType} id={data.id} version={data.version} />
                 {layoutSaveError}
                 <div className="flex flex-1 min-h-0 overflow-hidden">
                     <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden">{content}</div>

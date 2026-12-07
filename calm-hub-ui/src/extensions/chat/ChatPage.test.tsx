@@ -238,7 +238,7 @@ describe('ChatPage', () => {
         expect(lastCall().body).not.toHaveProperty('context');
         expect(await screen.findByText('Available catalogue result')).toBeInTheDocument();
         expect(await screen.findByLabelText('Message to Ask Atlas')).toHaveValue('');
-        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /^Share / })).not.toBeInTheDocument();
     });
 
     it('names the recipient before an immediate navbar submission, without waiting for catalogue results', async () => {

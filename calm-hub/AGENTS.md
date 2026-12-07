@@ -165,6 +165,12 @@ CALM Hub supports pluggable storage backends via CDI Producers:
   type takes the `includeArchived` parameter, and a paged list uses `ArchivedItems.visiblePage`, which pages in the
   store only while no document is archived. A document-level metadata route asks for archived items too, so that an
   archived document can be unarchived
+- The present state of a document leaves archived versions out too: an implied architecture timeline with its
+  `current-moment`, and "latest" on `GET …/flows/{flowId}` and the name-based route. `CurrentVersions.of` holds the
+  rule: when no version is left, as for an archived document, all are used. A stored timeline follows it too: an
+  archived timeline is not the timeline of an architecture, and its version is picked with `CurrentVersions.of`.
+  `ArchitectureTimelineService` reads both from `ResourceMetadataStore`, unless `includeArchived=true`. A new route that
+  picks or lists versions must apply this rule or `ArchivedItems`
 - With `includeArchived=true`, an archived entry says so: `ArchivedItems` calls `markArchived()` on an `Archivable` summary, `ArchivedItems.Versions` tells `WriteStampResponses.versions` which versions of a `detail=true` list are archived, and the search stores set `SearchResult.archived`. The flag is `true` or absent. A new summary type that a list returns implements `Archivable`
 - Search (`SearchStore.search` with `includeArchived`) and the counts (`CountsService`, through the same two reads) leave out
   archived documents. `NamespaceContentService.hasContent` does not: a namespace with archived content cannot be deleted.

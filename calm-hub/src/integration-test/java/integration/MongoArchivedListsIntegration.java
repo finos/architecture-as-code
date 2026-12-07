@@ -116,6 +116,57 @@ public class MongoArchivedListsIntegration {
                 .body("values.every { it.archived == true }", is(true));
     }
 
+    @Test
+    void leave_an_archived_version_out_of_the_timeline_unless_asked() {
+        String namespace = "archived-lists-f";
+        String base = "/api/calm/namespaces/" + namespace + "/architectures";
+        String id = createArchitecture(namespace, "Timeline");
+        String versions = base + "/" + id + "/versions";
+        for (String version : new String[]{"2.0.0", "3.0.0"}) {
+            given().body(versionRequest()).header("Content-Type", "application/json")
+                    .when().post(versions + "/" + version).then().statusCode(201);
+        }
+        archive(versions + "/1.0.0/metadata");
+        archive(versions + "/3.0.0/metadata");
+
+        String timeline = base + "/" + id + "/timeline";
+        given().when().get(timeline).then().statusCode(200)
+                .body("moments.name", contains("2.0.0"))
+                .body("'current-moment'", is("2.0.0"));
+        given().when().get(timeline + "?includeArchived=true").then().statusCode(200).body("moments", hasSize(3));
+
+        archive(base + "/" + id + "/metadata");
+        given().when().get(timeline).then().statusCode(200).body("moments", hasSize(3));
+    }
+
+    @Test
+    void not_use_an_archived_stored_timeline_as_the_timeline_of_an_architecture() {
+        String namespace = "archived-lists-g";
+        String id = createArchitecture(namespace, "Stored timeline");
+        String timelineJson = "{\"$schema\":\"https://calm.finos.org/release/1.3/meta/calm-timeline.json\","
+                + "\"current-moment\":\"go-live\",\"moments\":[{\"unique-id\":\"go-live\",\"node-type\":\"moment\","
+                + "\"name\":\"Authored go-live\",\"description\":\"authored\",\"details\":{\"detailed-architecture\":"
+                + "\"/api/calm/namespaces/" + namespace + "/architectures/" + id + "/versions/1.0.0\"}}]}";
+        String location = given()
+                .body("{\"name\": \"Roadmap\", \"description\": \"authored\", \"timelineJson\": \""
+                        + timelineJson.replace("\"", "\\\"") + "\"}")
+                .header("Content-Type", "application/json")
+                .when().post("/api/calm/namespaces/" + namespace + "/timelines")
+                .then().statusCode(201)
+                .extract().header("Location");
+        Matcher timelineId = Pattern.compile("/timelines/(\\d{1,9})").matcher(location);
+        assertThat(timelineId.find(), is(true));
+
+        String timeline = "/api/calm/namespaces/" + namespace + "/architectures/" + id + "/timeline";
+        given().when().get(timeline).then().statusCode(200).body("moments.name", contains("Authored go-live"));
+
+        archive("/api/calm/namespaces/" + namespace + "/timelines/" + timelineId.group(1) + "/metadata");
+
+        given().when().get(timeline).then().statusCode(200).body("moments.name", contains("1.0.0"));
+        given().when().get(timeline + "?includeArchived=true").then().statusCode(200)
+                .body("moments.name", contains("Authored go-live"));
+    }
+
     private static void archive(String metadataPath) {
         given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
                 .when().patch(metadataPath).then().statusCode(200);

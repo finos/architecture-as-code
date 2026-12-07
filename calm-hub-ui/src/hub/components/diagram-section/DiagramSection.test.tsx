@@ -170,6 +170,18 @@ vi.mock('../../../service/layout-service.js', () => ({
 }));
 
 const userAccessMock = { canWriteNamespace: vi.fn().mockReturnValue(false) };
+vi.mock('../../../components/archive/ArchiveControls.js', () => ({
+    ArchiveControls: ({ typeSegment, id, version }: { typeSegment: string; id: string; version: string }) => (
+        <div data-testid="archive-controls">{`${typeSegment}/${id}/${version}`}</div>
+    ),
+}));
+
+vi.mock('../../../components/archive/ArchiveScope.js', () => ({
+    ArchiveScope: ({ enabled, typeSegment, id, version, children }: { enabled: boolean; typeSegment: string; id: string; version: string; children: React.ReactNode }) => (
+        <div data-testid="archive-scope">{enabled ? `${typeSegment}/${id}/${version}` : 'off'}{children}</div>
+    ),
+}));
+
 vi.mock('../../../admin/context/UserAccessContext.js', () => ({
     useUserAccess: () => userAccessMock,
 }));
@@ -1442,6 +1454,30 @@ describe('DiagramSection', () => {
             expect(navigate).toHaveBeenCalledWith('/finos/patterns/api-gateway-pattern/1.0.0', {
                 state: { breadcrumbs: [] },
             });
+        });
+    });
+
+    describe('archive state (#2856)', () => {
+        const renderPattern = () =>
+            render(
+                <MemoryRouter>
+                    <DiagramSection data={patternData} />
+                </MemoryRouter>
+            );
+
+        it('gives the section header the archive state of the pattern on desktop', async () => {
+            renderPattern();
+
+            expect(await screen.findByTestId('archive-scope')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            expect(screen.queryByTestId('archive-controls')).not.toBeInTheDocument();
+        });
+
+        it('shows the archive controls above the canvas on mobile, which has no section header', async () => {
+            const restore = mockMobileViewport();
+            renderPattern();
+
+            expect(await screen.findByTestId('archive-controls')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            restore();
         });
     });
 

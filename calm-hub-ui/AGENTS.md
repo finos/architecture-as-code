@@ -529,6 +529,35 @@ never kept.
 tabs, one group per type from `GET /api/calm/convention-types`, with the default that applies to the namespace.
 Conventions are not a `TypeInUI`: they have no tab, no count and no detail route. The list is read-only.
 
+### Archive and Hub capabilities
+
+Hub can archive a document or a version (#2856). `useCapabilities()` (`components/ui-config/`) reads
+`capabilities` from the UI config: `{ writable, archive }`. A missing section or a failed config load means "not
+supported", and `archive` is never true without `writable`. It says what the Hub can do, not what the user may do:
+the actions also need `canWriteNamespace(namespace)`.
+
+- `ArchiveService` (`service/`) reads, archives and unarchives with `application/merge-patch+json`. A slug id goes to
+  the name-based route, and an ADR uses `revisions` for its versions. It has its own axios instance, so a failure does
+  not open the global auth or outage page.
+- Archiving is rare, so the page does not show an action for it. `ArchiveProvider` (`components/archive/`) holds the
+  archive state of the document and version on show, and `ArchiveScope` gives it to a page for a type with
+  `isArchivable(typeSegment)`. `SectionHeader` shows `ArchiveMenu` in the title bar (a "⋯" button, only for a user who
+  can write the namespace on a Hub with `capabilities.archive`) and `ArchiveStatusRow` under it. The row appears only
+  when something is archived: the badges show to every reader. The mobile `DiagramSection`, which has no
+  `SectionHeader`, renders `ArchiveControls`: one slim line with the same badges and menu, and nothing when there is
+  neither. A failed read shows nothing. A version that is archived only through its document shows "Archived with its
+  document" and has no action of its own. Archiving asks first, unarchiving does not.
+  The "⋯" panel is a disclosure (`aria-expanded`, `aria-controls`, a labelled group), not a menu. Opening it moves
+  focus to the first action, the confirmation takes focus when it shows, and Escape or a change that succeeds gives
+  focus back to "⋯".
+- `useShowArchived()` keeps the "Show archived" choice (`calmHub.showArchived`) with injected storage. The toggle is on
+  the namespace page and the search results only. A list or search entry has `archived: true` only when the request
+  had `includeArchived=true`: do not read it for another purpose.
+- The version lists and the timeline leave archived versions out, and the UI does not yet ask to show them there
+  (#3960). The page still opens an archived version by its id.
+- An archived document has an empty default version list. A link from a list or a search result then asks for all
+  its versions (`ArchiveService.fetchAllVersions`), so that it can still be opened.
+
 ### Operator UI config
 
 `UiConfigProvider` (`components/ui-config/`) loads `GET /api/calm/ui/config` one time.

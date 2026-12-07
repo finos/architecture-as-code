@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CalmService } from '../service/calm-service.js';
 import { AdrService } from '../service/adr-service/adr-service.js';
+import { ArchiveService } from '../service/archive-service.js';
 import { GroupedSearchResults, SearchResult, withResourceIdentity } from '../model/search.js';
 import { pickLatestVersion } from '../model/version.js';
 import { linkState, ReturnPointContext } from '../navigation/returnPoints.js';
@@ -49,6 +50,8 @@ interface UseSearchNavigationOptions {
     calmService?: CalmService;
     /** Injected for tests. */
     adrService?: AdrService;
+    /** Injected for tests. */
+    archiveService?: ArchiveService;
 }
 
 /**
@@ -57,7 +60,11 @@ interface UseSearchNavigationOptions {
  * needs its latest version resolved first (an extra fetch), falling back to the
  * type's namespace listing route if that lookup fails.
  */
-export function useSearchNavigation({ calmService: calmServiceProp, adrService: adrServiceProp }: UseSearchNavigationOptions = {}) {
+export function useSearchNavigation({
+    calmService: calmServiceProp,
+    adrService: adrServiceProp,
+    archiveService: archiveServiceProp,
+}: UseSearchNavigationOptions = {}) {
     const navigate = useNavigate();
     const startSearch = useOptionalChatSession()?.startSearch;
     const submitSearch = useCallback(
@@ -74,6 +81,7 @@ export function useSearchNavigation({ calmService: calmServiceProp, adrService: 
     const here = useContext(ReturnPointContext);
     const calmService = useMemo(() => calmServiceProp ?? new CalmService(), [calmServiceProp]);
     const adrService = useMemo(() => adrServiceProp ?? new AdrService(), [adrServiceProp]);
+    const archiveService = useMemo(() => archiveServiceProp ?? new ArchiveService(), [archiveServiceProp]);
 
     const resolveLatestVersion = useCallback(
         async (type: string, namespace: string, id: string): Promise<string> => {
@@ -97,11 +105,14 @@ export function useSearchNavigation({ calmService: calmServiceProp, adrService: 
                 default:
                     throw new Error(`Unknown type: ${type}`);
             }
-            const latest = pickLatestVersion((versions ?? []).map(String));
+            // An archived document has no version in its default list, and it still opens (#2856).
+            const latest =
+                pickLatestVersion((versions ?? []).map(String)) ||
+                pickLatestVersion(await archiveService.fetchAllVersions(namespace, type, id));
             if (!latest) throw new Error('No versions found');
             return latest;
         },
-        [calmService, adrService]
+        [calmService, adrService, archiveService]
     );
 
     const navigateToResult = useCallback(

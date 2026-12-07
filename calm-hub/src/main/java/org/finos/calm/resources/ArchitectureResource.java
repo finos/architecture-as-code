@@ -414,16 +414,18 @@ public class ArchitectureResource {
             summary = "Retrieve a timeline for a given architecture",
             description = "Returns the CALM timeline for an architecture. If an explicit timeline is linked to the "
                     + "architecture it is returned; otherwise an implied timeline projecting the architecture's "
-                    + "version history is returned."
+                    + "version history is returned. Unless includeArchived=true, an archived timeline is not used, "
+                    + "and archived versions are passed over unless the document has no other version."
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitectureTimeline(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam ArchitectureIdParam architectureIdParam
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
         try {
-            return Response.ok(timelineService.getTimelineForArchitecture(namespace, resourceId)).build();
+            return Response.ok(timelineService.getTimelineForArchitecture(namespace, resourceId, includeArchived)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architecture timeline", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);

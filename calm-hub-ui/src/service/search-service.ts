@@ -2,6 +2,7 @@ import { AxiosInstance } from 'axios';
 import { GroupedSearchResults } from '../model/search.js';
 import { getAuthHeaders } from '../authService.js';
 import { apiClient } from './utils/api-client.js';
+import { archivedParams } from './utils/archived-params.js';
 
 export class SearchService {
     private readonly ax: AxiosInstance;
@@ -14,10 +15,10 @@ export class SearchService {
         }
     }
 
-    public async search(query: string): Promise<GroupedSearchResults> {
+    public async search(query: string, includeArchived = false): Promise<GroupedSearchResults> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/calm/search?q=${encodeURIComponent(query)}`, { headers })
+            .get(`/calm/search?q=${encodeURIComponent(query)}`, { headers, ...archivedParams(includeArchived) })
             .then((res) => res.data)
             .catch((error) => {
                 const errorMessage = 'Error performing search:';
