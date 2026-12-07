@@ -1,0 +1,37 @@
+{
+  "nodes": [
+    { "unique-id": "browser", "name": "Customer's Browser", "node-type": "webclient" },
+    { "unique-id": "iam", "name": "Identity & Access", "node-type": "service" }
+  ],
+  "relationships": [
+    {
+      "unique-id": "browser-connects-iam",
+      "relationship-type": {
+        "connects": {
+          "source": { "node": "browser" },
+          "destination": { "node": "iam" }
+        }
+      }
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "flow-special-characters",
+      "name": "Special characters flow",
+      "description": "A flow between nodes whose names contain an ampersand and an apostrophe.",
+      "transitions": [
+        {
+          "relationship-unique-id": "browser-connects-iam",
+          "sequence-number": 1,
+          "description": "Request a token"
+        },
+        {
+          "relationship-unique-id": "browser-connects-iam",
+          "sequence-number": 2,
+          "description": "Return the token",
+          "direction": "destination-to-source"
+        }
+      ]
+    }
+  ]
+}
