@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ItemMetadata } from '../../model/archive.js';
 
 export type ArchiveLevel = 'document' | 'version';
@@ -17,25 +17,49 @@ const WHAT: Record<ArchiveLevel, string> = { document: 'document', version: 'ver
 /**
  * Archive and unarchive actions for the document and the version on show (#2856). Archiving asks first: the item
  * leaves lists and search, stays readable by its id, and can be unarchived. Unarchiving does not ask. A version that
- * is archived only through its document has no action of its own: unarchiving the document brings it back.
+ * is archived only through its document has no action of its own: unarchiving the document brings it back. Focus
+ * moves to the confirmation when it appears, and back to the action that opened it when it goes.
  */
 export function ArchiveActions({ document, version, busy, error, onArchive, onUnarchive }: ArchiveActionsProps) {
     const [confirming, setConfirming] = useState<ArchiveLevel | null>(null);
+    const actionButtons = useRef<Partial<Record<ArchiveLevel, HTMLButtonElement | null>>>({});
+    const confirmButton = useRef<HTMLButtonElement>(null);
     const documentArchived = document?.status === 'ARCHIVED';
     const versionArchived = version?.status === 'ARCHIVED';
 
-    const confirm = (level: ArchiveLevel) => {
+    useEffect(() => {
+        if (confirming) confirmButton.current?.focus();
+    }, [confirming]);
+
+    const closeConfirmation = (level: ArchiveLevel) => {
         setConfirming(null);
+        actionButtons.current[level]?.focus();
+    };
+
+    const confirm = (level: ArchiveLevel) => {
+        closeConfirmation(level);
         onArchive(level);
     };
 
     const action = (level: ArchiveLevel, archived: boolean) =>
         archived ? (
-            <button type="button" className="btn btn-sm btn-ghost justify-start" disabled={busy} onClick={() => onUnarchive(level)}>
+            <button
+                ref={(button) => { actionButtons.current[level] = button; }}
+                type="button"
+                className="btn btn-sm btn-ghost justify-start"
+                disabled={busy}
+                onClick={() => onUnarchive(level)}
+            >
                 Unarchive {WHAT[level]}
             </button>
         ) : (
-            <button type="button" className="btn btn-sm btn-ghost justify-start" disabled={busy} onClick={() => setConfirming(level)}>
+            <button
+                ref={(button) => { actionButtons.current[level] = button; }}
+                type="button"
+                className="btn btn-sm btn-ghost justify-start"
+                disabled={busy}
+                onClick={() => setConfirming(level)}
+            >
                 Archive {WHAT[level]}
             </button>
         );
@@ -58,10 +82,10 @@ export function ArchiveActions({ document, version, busy, error, onArchive, onUn
                         Archive this {WHAT[confirming]}? It is hidden from lists and search, stays readable by its id,
                         and can be unarchived.
                     </span>
-                    <button type="button" className="btn btn-xs btn-primary" onClick={() => confirm(confirming)}>
+                    <button ref={confirmButton} type="button" className="btn btn-xs btn-primary" onClick={() => confirm(confirming)}>
                         Archive
                     </button>
-                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => setConfirming(null)}>
+                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => closeConfirmation(confirming)}>
                         Cancel
                     </button>
                 </div>

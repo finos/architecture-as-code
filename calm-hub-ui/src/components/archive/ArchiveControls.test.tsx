@@ -142,7 +142,7 @@ describe('ArchiveControls', () => {
 
         await waitFor(() => expect(service.archive).toHaveBeenCalledWith({ namespace: 'finos', typeSegment: 'architectures', id: '42' }));
         expect(await screen.findByTestId('archive-status')).toHaveTextContent('Document archived');
-        expect(screen.queryByRole('group')).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: /^Confirm archive/ })).not.toBeInTheDocument();
         await openMenu();
         expect(screen.getByRole('button', { name: 'Unarchive document' })).toBeInTheDocument();
     });
@@ -156,7 +156,7 @@ describe('ArchiveControls', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
         expect(service.archive).not.toHaveBeenCalled();
-        expect(screen.queryByRole('group')).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: /^Confirm archive/ })).not.toBeInTheDocument();
     });
 
     it('unarchives a version without asking', async () => {
@@ -168,7 +168,7 @@ describe('ArchiveControls', () => {
 
         await waitFor(() => expect(service.unarchive).toHaveBeenCalledWith(
             { namespace: 'finos', typeSegment: 'architectures', id: '42', version: '1.0.0' }));
-        expect(screen.queryByRole('group')).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: /^Confirm archive/ })).not.toBeInTheDocument();
     });
 
     it('gives a version that is archived only through its document no action of its own', async () => {
@@ -209,4 +209,48 @@ describe('ArchiveControls', () => {
 
         expect(container).toBeEmptyDOMElement();
     });
+
+    it('names the panel that the button controls, as a group of buttons and not as a menu', async () => {
+        renderControls(serviceWith(ACTIVE, ACTIVE));
+        await openMenu();
+
+        const button = screen.getByRole('button', { name: 'Archive options' });
+        const panel = screen.getByRole('group', { name: 'Archive options' });
+        expect(button).toHaveAttribute('aria-controls', panel.id);
+        expect(button).not.toHaveAttribute('aria-haspopup');
+    });
+
+    it('moves focus to the first action when the panel opens, and back to the button on Escape', async () => {
+        renderControls(serviceWith(ACTIVE, ACTIVE));
+        await openMenu();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Archive document' })).toHaveFocus());
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+
+        expect(screen.getByRole('button', { name: 'Archive options' })).toHaveFocus();
+    });
+
+    it('moves focus to the confirmation, and back to the action that opened it on Cancel', async () => {
+        renderControls(serviceWith(ACTIVE, ACTIVE));
+        await openMenu();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Archive version' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Archive' })).toHaveFocus());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.getByRole('button', { name: 'Archive version' })).toHaveFocus();
+    });
+
+    it('gives focus back to the button when a change succeeds and the panel closes', async () => {
+        renderControls(serviceWith(ACTIVE, ARCHIVED));
+        await openMenu();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Unarchive version' }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Archive options' })).toHaveFocus());
+        expect(screen.queryByRole('group', { name: 'Archive options' })).not.toBeInTheDocument();
+    });
 });
+

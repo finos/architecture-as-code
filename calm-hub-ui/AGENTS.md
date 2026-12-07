@@ -547,6 +547,9 @@ the actions also need `canWriteNamespace(namespace)`.
   `SectionHeader`, renders `ArchiveControls`: one slim line with the same badges and menu, and nothing when there is
   neither. A failed read shows nothing. A version that is archived only through its document shows "Archived with its
   document" and has no action of its own. Archiving asks first, unarchiving does not.
+  The "⋯" panel is a disclosure (`aria-expanded`, `aria-controls`, a labelled group), not a menu. Opening it moves
+  focus to the first action, the confirmation takes focus when it shows, and Escape or a change that succeeds gives
+  focus back to "⋯".
 - `useShowArchived()` keeps the "Show archived" choice (`calmHub.showArchived`) with injected storage. The toggle is on
   the namespace page and the search results only. A list or search entry has `archived: true` only when the request
   had `includeArchived=true`: do not read it for another purpose.
