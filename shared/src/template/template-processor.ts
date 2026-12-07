@@ -1,7 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { register } from 'ts-node';
-import 'source-map-support/register';
 import { TemplateEngine } from './template-engine.js';
 import { CalmTemplateTransformer, IndexFile } from './types.js';
 import {
@@ -324,18 +322,6 @@ export class TemplateProcessor {
 
         if (fs.existsSync(transformerFileTs)) {
             logger.info(`🔍 Loading transformer as TypeScript: ${transformerFileTs}`);
-            register({
-                transpileOnly: true,
-                compilerOptions: {
-                    target: 'es2021',
-                    module: 'esnext',
-                    moduleResolution: 'node',
-                    esModuleInterop: true,
-                    sourceMap: true,
-                    inlineSourceMap: true,
-                    inlineSources: true,
-                },
-            });
             transformerFilePath = transformerFileTs;
         } else if (fs.existsSync(transformerFileJs)) {
             logger.info(`🔍 Loading transformer as JavaScript: ${transformerFileJs}`);
