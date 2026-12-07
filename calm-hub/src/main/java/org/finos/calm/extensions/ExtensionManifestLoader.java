@@ -261,6 +261,9 @@ public class ExtensionManifestLoader {
             if (route.sendsHubData()) {
                 checkHubData(where, route, params, problems);
             }
+            if (route.callerPermissions() && !params.contains("namespace")) {
+                problems.add(where + " has callerPermissions, so its path needs a {namespace} parameter");
+            }
         }
         checkAmbiguousRoutes(manifest.routes(), problems);
     }

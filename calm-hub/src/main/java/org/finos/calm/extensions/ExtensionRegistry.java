@@ -130,6 +130,11 @@ public class ExtensionRegistry {
                 errors.add(key(id, "send-identity") + "=false is allowed only when every route of extension '" + id
                         + "' is a GET or readOnly route");
             }
+            // The caller's permissions travel only in the signed assertion.
+            if (!sendIdentity && manifest.routes().stream().anyMatch(ExtensionManifest.Route::callerPermissions)) {
+                errors.add(key(id, "send-identity") + "=false is not allowed, because a route of extension '" + id
+                        + "' has callerPermissions");
+            }
             enabled.add(new RegisteredExtension(manifest, order.orElse(0), backendUrl, limits, sendIdentity));
         }
         // With auth off every caller is a global admin, so every route would be open (ADR 0011).

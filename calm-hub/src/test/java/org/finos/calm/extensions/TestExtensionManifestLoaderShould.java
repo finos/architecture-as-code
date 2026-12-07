@@ -142,6 +142,20 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void read_a_screen_kept_out_of_the_menu_and_a_route_that_asks_for_caller_permissions() {
+        JsonObject m = valid();
+        m.getJsonObject("contributes").getJsonArray("screen").add(contribution("review", "screen").put("menu", false));
+        m.getJsonArray("routes").getJsonObject(1).put("callerPermissions", true);
+
+        ExtensionManifest manifest = loader.parse(m.encode(), ID, "test");
+
+        assertThat(manifest.contributes().screen().get(0).menu(), nullValue());
+        assertThat(manifest.contributes().screen().get(1).menu(), equalTo(false));
+        assertThat(manifest.routes().get(0).callerPermissions(), equalTo(false));
+        assertThat(manifest.routes().get(1).callerPermissions(), equalTo(true));
+    }
+
+    @Test
     void accept_a_manifest_with_only_decorator_views() {
         JsonObject m = valid();
         m.remove("routes");
@@ -508,6 +522,8 @@ class TestExtensionManifestLoaderShould {
                 invalid("a dot-dot segment", m -> routes(m).put("path", "/a/../b"), "route 'screen' path must not have a '..' segment"),
                 invalid("a repeated parameter", m -> routes(m).put("path", "/{a}/{a}"), "route 'screen' path has a parameter more than once"),
                 invalid("a namespace scope with no {namespace}", m -> routes(m).put("scope", "admin"), "route 'screen' has scope 'admin', so its path needs a {namespace} parameter"),
+                invalid("a menu flag on an action", m -> m.getJsonObject("contributes").getJsonArray("action").getJsonObject(0).put("menu", false), "/contributes/action/0/menu: "),
+                invalid("caller permissions on a path with no {namespace}", m -> routes(m).put("callerPermissions", true), "route 'screen' has callerPermissions, so its path needs a {namespace} parameter"),
                 invalid("a domain scope with no {domain}", m -> routes(m).put("scope", "domain_write"), "route 'screen' has scope 'domain_write', so its path needs a {domain} parameter"),
                 invalid("a command with an unknown route", m -> command(m).put("route", "missing"), "command 'list-services' names route 'missing', which is not declared"),
                 invalid("a command input with no path parameter", m -> command(m).getJsonObject("input").put("required", new JsonArray()), "command 'list-services' input must have a required property 'namespace'"),

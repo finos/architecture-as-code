@@ -567,6 +567,10 @@ from; it fails if there is none.
   (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
   as it came. Only a `chat` entry (`RouteContribution`) can have `opening` and `suggestions`: the schema's `chatEntry`
   allows them, `routeContribution` does not
+- A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
+  `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
+  a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never
+  replaces the route scope check
 - `ExtensionIdentitySigner` signs with the JDK, not a JWT library. `ExtensionAssertionRejectingMechanism`
   refuses a bearer token with `typ: calm-ext+jwt` in every auth mode, and sends the 401 challenge for it itself, so
   that an OIDC provider that is down cannot make it a 500
@@ -593,7 +597,7 @@ from; it fails if there is none.
   The schema and the UI count lengths in code points. It returns the namespaces that the caller must READ-check. calm-hub-ui
   `navigation/destinations.ts` has the same limits; change both together
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
-  allows it only when every route is `GET` or `readOnly`. An audited call to such an extension, such as a chat call or
+  allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or
   a `GET` that is not `readOnly`, then has no `jti` in its entry.
 - Every authenticated chat call is audited as a `READ` (`ExtensionProxyService.chat`), even though its route is `readOnly`.
   A `401` from `@Authenticated` comes before the audit and sends nothing out, as for the proxy and forms. This differs

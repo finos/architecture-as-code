@@ -28,8 +28,16 @@ signed-in user. CALM Hub does not check a reply against it: the UI checks only `
 | Field | Required | Rule |
 |---|---|---|
 | `hubApi` | Yes | Must equal the `hubApi` of the manifest, now `0` |
-| `title` | No | Shows under the heading. The heading stays the contribution `title` |
+| `heading` | No | On a `screen` only: the page heading and the browser tab title, in place of the contribution `title`. One line, at most 200 characters. The contribution `title` stays while the reply loads or fails. A `designer-tab` or `detail-panel` ignores it |
+| `title` | No | Shows under the heading |
+| `contents` | No | `true` shows a contents list of the [sections](#section) above the blocks. A click opens the section and moves to it |
 | `blocks` | Yes | A list of blocks, drawn in order |
+
+A record screen, such as one review, uses `heading` for the name of the record:
+
+```json
+{ "hubApi": 0, "heading": "Review r-42: Payments gateway", "title": "Opened 3 Dec by A. Patel", "blocks": [] }
+```
 
 ## Block types
 
@@ -43,6 +51,7 @@ GitHub-flavoured Markdown. Hub ignores raw HTML, shows an image as its alt text,
 that is not `http` or `https` as plain text. Links open in a new tab. A Markdown heading goes
 one level below the slot heading, so `#` in the inspector is not a page title. HTML has
 no level below `h6`, so a Markdown heading that goes below `h6` is an `h6`. The text size still follows the Markdown level for `#`, `##` and `###`; `####` to `######` have the size of `###`.
+A Markdown table has the borders, spacing, header style and horizontal scroll of a [table](#table) block.
 
 ### keyValue
 
@@ -250,6 +259,22 @@ the form `id`, so a reply cannot change the fields or the target. A form shows i
   that may have been saved.
 - A form that the manifest does not have, for example a write form on a read-only Hub, shows
   "This form is not available on this CALM Hub."
+
+### section
+
+```json
+{ "type": "section", "id": "risks", "title": "Risks", "open": false, "blocks": [{ "type": "table", "columns": ["Risk"], "rows": [["Outage"]] }] }
+```
+
+Blocks under a heading that the user can open and close.
+
+- `open` sets the first state. The default is open.
+- `id` is unique in the reply. The open state of each section stays when the slot reloads, by `id`.
+- A section can hold sections, to 2 levels. Hub does not show a section of a third level.
+- The heading goes one level below the slot heading, or below the section that holds it. Markdown
+  headings in the section go below the section heading.
+- A stat tile can filter a table in any section of the reply.
+- A closed section keeps its blocks, so a table search or form input stays.
 
 ## Tones
 
