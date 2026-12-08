@@ -2,7 +2,7 @@ import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { ChatTurn, contextLabel } from './chatSession.js';
+import { ChatTurn, contextLabel, isAbsentOpening } from './chatSession.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
 
 interface ChatTranscriptProps {
@@ -74,10 +74,10 @@ export function ChatTranscript({
     onSuggestion,
     sharing = true,
 }: ChatTranscriptProps) {
-    // The route's opening takes the place of the entry's opening, which still shows when the route's opening fails.
-    const routeOpening = turns[0]?.opening && turns[0].status !== 'failed';
+    // The route's opening takes the place of the entry's opening, which still shows when the route's opening is absent.
+    const routeOpening = turns[0]?.opening && !isAbsentOpening(turns[0]);
     const openingText = routeOpening ? undefined : opening;
-    const openingSuggestions = onSuggestion && turns.every((turn) => turn.opening && turn.status === 'failed') ? suggestions : [];
+    const openingSuggestions = onSuggestion && turns.every(isAbsentOpening) ? suggestions : [];
     return (
         <ol className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
             {(openingText || openingSuggestions.length > 0) && (
@@ -91,7 +91,7 @@ export function ChatTranscript({
                     </article>
                 </li>
             )}
-            {turns.map((turn, index) => turn.opening && turn.status === 'failed' ? null : (
+            {turns.map((turn, index) => isAbsentOpening(turn) ? null : (
                 <li key={turn.id} className="flex flex-col gap-3">
                     {!turn.opening && (!searchAnswer || index > 0) && (
                         <div className="self-end max-w-[85%] rounded-2xl bg-primary/10 px-4 py-2" data-testid="chat-question">

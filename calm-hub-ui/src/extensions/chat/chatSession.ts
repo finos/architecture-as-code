@@ -95,6 +95,14 @@ export function chatOpening(entry: ExtensionContribution): { opening?: string; s
     return { opening, suggestions: suggestionList(entry.suggestions) ?? [] };
 }
 
+/** An opening that failed or finished with nothing to show. The entry's opening and suggestions show in its place. */
+export const isAbsentOpening = (turn: ChatTurn) =>
+    turn.opening === true &&
+    (turn.status === 'failed' || turn.status === 'done') &&
+    turn.reply.trim() === '' &&
+    turn.citations.length === 0 &&
+    !turn.suggestions?.length;
+
 /** The turn that asks the route for the opening of a new conversation that shares `context`. */
 export const openingTurn = (context: ChatContext): ChatTurn => ({
     id: newId(),

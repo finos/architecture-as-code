@@ -277,6 +277,48 @@ describe('ChatPane in the inspector', () => {
             expect(calls[1].body.messages).toEqual([]);
         });
 
+        it('sends the opening only for the version on show when the chat opens', async () => {
+            renderPane(undefined, opener);
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            show(undefined, '2.0.0');
+            expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(screen.getByRole('button', { name: 'What does it do?' })).toBeInTheDocument();
+            expect(calls).toHaveLength(1);
+        });
+
+        it('shows the entry opening when the route opening ends with nothing to show', async () => {
+            renderPane(undefined, opener);
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            expect(await within(pane).findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(within(pane).getByRole('button', { name: 'What does it do?' })).toBeInTheDocument();
+            expect(within(pane).queryByTestId('chat-reply')).not.toBeInTheDocument();
+            expect(within(pane).getByLabelText('Message to Ask Atlas')).not.toHaveAttribute('placeholder', expect.stringMatching(/follow-up/i));
+        });
+
+        it('keeps the part of a failed route opening that came, with its error and Retry', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => {
+                calls[0].send('delta', { text: 'Trading has ' });
+                calls[0].send('error', { message: 'No model' });
+            });
+
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            await waitFor(() => expect(within(pane).getByRole('alert')).toHaveTextContent('No model'));
+            expect(within(pane).getByText('Trading has')).toBeInTheDocument();
+            await user.click(within(pane).getByRole('button', { name: 'Retry' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.messages).toEqual([]);
+        });
+
         it('sends no opening request while Share is off', async () => {
             renderPane(undefined, opener);
             const user = await openChat();

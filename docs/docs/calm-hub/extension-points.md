@@ -742,7 +742,9 @@ Only a `chat` entry can have these fields. A CALM Hub that does not know them re
 With `opensConversation: true`, the route writes the opening of each new conversation that shares a
 resource. When a conversation starts while **Share** is on, the UI sends the route a
 [chat request](#chat-request) with an empty `messages` list and the shared `context`. In the chat
-beside a resource this happens when the chat opens. On the chat page it happens when the user shares
+beside a resource this happens when the chat opens, only for the version on show then. A version
+that the user moves to while the chat is open shows the entry `opening` and sends nothing until the
+user asks. On the chat page it happens when the user shares
 the offered architecture. The route replies with the usual [events](#chat-reply), so the opening can
 have citations and `suggestions`.
 
@@ -750,7 +752,9 @@ have citations and `suggestions`.
   `assistant` message of the conversation.
 - While **Share** is off, the UI sends no opening request and shows the entry `opening` and
   `suggestions`.
-- When the opening request fails, the UI shows the entry `opening` and `suggestions` in its place.
+- When the opening request fails with no text, or ends with nothing to show, the UI shows the entry
+  `opening` and `suggestions` in its place. An opening that fails after some text keeps that text,
+  with the error and **Retry**.
 - CALM Hub accepts an empty `messages` list only for an entry with `opensConversation` and only with a
   `context`. It audits the request as any other chat message.
 
