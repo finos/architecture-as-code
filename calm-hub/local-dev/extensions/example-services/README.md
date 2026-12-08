@@ -30,7 +30,9 @@ issuer that `server.mjs` expects. Set `PORT`, `CALM_HUB_URL` or `CALM_HUB_ISSUER
 
 `chat-provider` turns on the chat page of the Hub UI, `/chat`, with the `Service assistant` entry. The chat route
 has no model: it streams a fixed kind of answer about the services that the caller owns and about the resource that
-the caller shares, then citations: the shared resource, the `Services` screen and the CALM documentation. A
+the caller shares, then citations: the shared resource, the `Services` screen and the CALM documentation. The entry has
+`opensConversation`, so a conversation that shares an architecture starts with the backend's opening about it, and
+suggested questions about its first nodes. A
 question with `slow` in it streams slowly, so you can try Stop. A question with `fail` in it ends part way, so you
 can try Retry. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`). The log names the `messageId` of
 each request, and says when a reply ended early because Hub closed the connection.

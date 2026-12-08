@@ -663,6 +663,18 @@ class TestExtensionManifestLoaderShould {
 
         assertThat(chat.opening(), equalTo("I can explain this architecture."));
         assertThat(chat.suggestions(), equalTo(List.of("What does it do?", "Which nodes have no owner?")));
+        assertThat(chat.opensConversation(), nullValue());
+    }
+
+    @Test
+    void read_whether_a_chat_entry_opens_conversations_and_refuse_the_flag_on_another_entry() {
+        JsonObject m = withChat();
+        m.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("opensConversation", true);
+        JsonObject screen = valid();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("opensConversation", true);
+
+        assertThat(loader.parse(m.encode(), ID, "test").contributes().chat().get(0).opensConversation(), is(true));
+        assertThrows(IllegalStateException.class, () -> loader.parse(screen.encode(), ID, "test"));
     }
 
     @Test

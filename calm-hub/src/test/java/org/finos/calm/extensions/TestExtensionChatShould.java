@@ -58,12 +58,12 @@ class TestExtensionChatShould {
     }
 
     private JsonObject body(JsonObject request) {
-        return new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), shared -> { }), StandardCharsets.UTF_8));
+        return new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, shared -> { }), StandardCharsets.UTF_8));
     }
 
     private int refusal(JsonObject request) {
         return assertThrows(ExtensionProxyException.class,
-                () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), shared -> { })).status();
+                () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, shared -> { })).status();
     }
 
     @Test
@@ -124,7 +124,38 @@ class TestExtensionChatShould {
         JsonArray lastFromAssistant = message().getJsonArray("messages").copy();
         lastFromAssistant.remove(2);
         assertThat(refusal(message().put("messages", lastFromAssistant)), is(400));
-        assertThrows(ExtensionProxyException.class, () -> chat.body(alice, "[1]".getBytes(StandardCharsets.UTF_8), shared -> { }));
+        assertThrows(ExtensionProxyException.class, () -> chat.body(alice, "[1]".getBytes(StandardCharsets.UTF_8), false, shared -> { }));
+    }
+
+    private byte[] opening(JsonObject request, boolean opens) {
+        return chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), opens, shared -> { });
+    }
+
+    @Test
+    void send_an_opening_request_with_no_messages_and_the_shared_document_when_the_entry_opens_conversations() {
+        JsonObject body = new JsonObject(new String(opening(message().put("messages", new JsonArray())
+                .put("context", context("finos")), true), StandardCharsets.UTF_8));
+
+        assertThat(body.getJsonArray("messages"), equalTo(new JsonArray()));
+        assertThat(body.getJsonObject("context").getJsonObject("document"), equalTo(new JsonObject().put("nodes", new JsonArray())));
+    }
+
+    @Test
+    void refuse_an_opening_request_without_the_entry_flag_or_without_a_context_and_check_its_context() {
+        JsonObject empty = message().put("messages", new JsonArray());
+        assertThat(assertThrows(ExtensionProxyException.class, () -> opening(empty.copy().put("context", context("finos")), false)).status(), is(400));
+        assertThat(assertThrows(ExtensionProxyException.class, () -> opening(empty.copy(), true)).status(), is(400));
+        assertThat(assertThrows(ExtensionProxyException.class, () -> opening(empty.copy().put("context", context("secret")), true)).status(), is(403));
+        verify(hubData, never()).read(eq("secret"), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void accept_a_conversation_that_starts_with_the_service_opening() {
+        JsonArray history = new JsonArray()
+                .add(new JsonObject().put("role", "assistant").put("content", "This architecture has 3 services."))
+                .add(new JsonObject().put("role", "user").put("content", "Which one is public?"));
+
+        assertThat(body(message().put("messages", history)).getJsonArray("messages"), equalTo(history));
     }
 
     @ParameterizedTest

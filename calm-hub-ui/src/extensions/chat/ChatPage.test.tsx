@@ -678,6 +678,34 @@ describe('ChatPage', () => {
         expect(new Set(calls.map((call) => call.body.conversationId)).size).toBe(1);
     });
 
+    it('asks an entry that opens conversations for the opening once the user shares the offered architecture', async () => {
+        const opener = { ...atlas, contributes: { chat: [{ ...atlas.contributes.chat[0], opening: 'Ask me anything.', opensConversation: true }] } };
+        renderChat(['/', '/finos/architectures/7/1.0.0'], service(undefined, [opener]));
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('link', { name: 'Ask Atlas' }));
+        const share = await screen.findByRole('checkbox', { name: /Share finos \/ architectures\/7 1.0.0 with Knowledge/ });
+        expect(screen.getByTestId('chat-opening')).toHaveTextContent('Ask me anything.');
+        expect(calls).toHaveLength(0);
+
+        await user.click(share);
+        await waitFor(() => expect(calls).toHaveLength(1));
+        expect(lastCall().body.messages).toEqual([]);
+        expect(lastCall().body.context).toEqual(payments);
+        act(() => {
+            lastCall().send('delta', { text: 'Payments has 7 nodes.' });
+            lastCall().send('done', {});
+        });
+        await screen.findByText('Payments has 7 nodes.');
+        expect(screen.queryByTestId('chat-opening')).not.toBeInTheDocument();
+
+        await ask('Which ones?');
+        expect(lastCall().body.messages).toEqual([
+            { role: 'assistant', content: 'Payments has 7 nodes.' },
+            { role: 'user', content: 'Which ones?' },
+        ]);
+        expect(calls).toHaveLength(2);
+    });
+
     it('shares the offered architecture only when the user chooses to, and asks again for a new one', async () => {
         renderChat(['/', '/finos/architectures/7/1.0.0']);
         const user = userEvent.setup();

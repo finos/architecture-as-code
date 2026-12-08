@@ -3,7 +3,7 @@ import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { ChatTurn, contextLabel } from './chatSession.js';
+import { ChatTurn, contextLabel, isAbsentOpening } from './chatSession.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
 import { useFollowConversation } from './useFollowConversation.js';
 
@@ -19,6 +19,8 @@ interface ChatTranscriptProps {
     suggestions?: readonly string[];
     /** Sends a suggestion as the user's message. Without it, no suggestion shows. */
     onSuggestion?: (text: string) => void;
+    /** Whether the user still shares the resource, so that a stopped opening can go again. */
+    sharing?: boolean;
 }
 
 function Suggestions({ suggestions, onSuggestion }: { suggestions: readonly string[]; onSuggestion: (text: string) => void }) {
@@ -35,7 +37,7 @@ function Suggestions({ suggestions, onSuggestion }: { suggestions: readonly stri
     );
 }
 
-function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; onRetry: () => void }) {
+function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; onRetry?: () => void }) {
     if (turn.status === 'streaming') {
         return (
             <p className="text-sm text-base-content/60 flex items-center gap-2">
@@ -54,7 +56,7 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
             >
                 {text}
             </span>
-            {last && (
+            {last && onRetry && (
                 <button type="button" className="btn btn-xs btn-outline" onClick={onRetry}>
                     Retry
                 </button>
@@ -64,27 +66,39 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
 }
 
 /** The questions and replies. A reply shows while it arrives; a stopped or failed reply keeps the part that came. */
-export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false, opening, suggestions = [], onSuggestion }: ChatTranscriptProps) {
-    const openingSuggestions = onSuggestion && turns.length === 0 ? suggestions : [];
+export function ChatTranscript({
+    turns,
+    extension,
+    onRetry,
+    searchAnswer = false,
+    opening,
+    suggestions = [],
+    onSuggestion,
+    sharing = true,
+}: ChatTranscriptProps) {
+    // The route's opening takes the place of the entry's opening, which still shows when the route's opening is absent.
+    const routeOpening = turns[0]?.opening && !isAbsentOpening(turns[0]);
+    const openingText = routeOpening ? undefined : opening;
+    const openingSuggestions = onSuggestion && turns.every(isAbsentOpening) ? suggestions : [];
     const list = useRef<HTMLOListElement>(null);
     // The search page shows results above the answer, so it keeps its own scroll position.
     useFollowConversation(list, turns, !searchAnswer);
     return (
         <ol ref={list} className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
-            {(opening || openingSuggestions.length > 0) && (
+            {(openingText || openingSuggestions.length > 0) && (
                 <li className="flex flex-col gap-3">
                     <article className="rounded-xl border border-base-300 bg-base-100 px-4 py-3 flex flex-col gap-2" data-testid="chat-opening">
                         <p className="text-xs m-0 text-base-content/70">
                             <ChatProviderLabel extension={extension} />
                         </p>
-                        {opening && <p className="whitespace-pre-wrap wrap-anywhere m-0">{opening}</p>}
+                        {openingText && <p className="whitespace-pre-wrap wrap-anywhere m-0">{openingText}</p>}
                         {openingSuggestions.length > 0 && <Suggestions suggestions={openingSuggestions} onSuggestion={onSuggestion!} />}
                     </article>
                 </li>
             )}
-            {turns.map((turn, index) => (
+            {turns.map((turn, index) => isAbsentOpening(turn) ? null : (
                 <li key={turn.id} className="flex flex-col gap-3">
-                    {(!searchAnswer || index > 0) && (
+                    {!turn.opening && (!searchAnswer || index > 0) && (
                         <div className="self-end max-w-[85%] rounded-2xl bg-primary/10 px-4 py-2" data-testid="chat-question">
                             <p className="whitespace-pre-wrap wrap-anywhere m-0">{turn.question}</p>
                             {turn.context && (
@@ -121,7 +135,7 @@ export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false
                                 ))}
                             </ul>
                         )}
-                        <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={onRetry} />
+                        <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={turn.opening && !sharing ? undefined : onRetry} />
                         {onSuggestion && turn.status === 'done' && index === turns.length - 1 && turn.suggestions?.length ? (
                             <Suggestions suggestions={turn.suggestions} onSuggestion={onSuggestion} />
                         ) : null}

@@ -3,7 +3,7 @@ import { ChatContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensionService } from '../ExtensionsContext.js';
 import { ChatPanes, ChatPanesContext } from './chatPanes.js';
 import { streamReply } from './chatReply.js';
-import { ChatTurn, chatMessages, newId, sameContext } from './chatSession.js';
+import { ChatTurn, chatMessages, newId, openingTurn, sameContext } from './chatSession.js';
 
 export interface ChatSession {
     turns: ChatTurn[];
@@ -18,6 +18,8 @@ export interface ChatSession {
     /** Sends the last question again with the same message id, so the transcript shows it once. */
     retry: () => void;
     newConversation: () => void;
+    /** Asks a chat entry that opens conversations for the opening, while the user shares a resource and no conversation has started. */
+    openConversation: () => void;
     /** Explicit submissions start fresh. An initial URL may start only before any conversation or provider change. */
     startSearch: (query: string, options?: { initial: boolean }) => void;
     searchQuery?: string;
@@ -66,7 +68,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             const request = {
                 conversationId: conversationId.current,
                 messageId: turn.id,
-                messages: chatMessages(earlier, turn.question),
+                messages: chatMessages(earlier, turn),
                 ...(turn.context ? { context: turn.context } : {}),
             };
             void streamReply(service, provider, request, controller, (change) => update(turn.attempt, change)).finally(() => {
@@ -100,15 +102,24 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         [shareContext, offeredContext, run]
     );
 
+    const openConversation = useCallback(() => {
+        if (provider?.contribution.opensConversation !== true || !shareContext || !offeredContext || turnsRef.current.length > 0) return;
+        initialSearchAllowed.current = false;
+        const turn = openingTurn(offeredContext);
+        turnsRef.current = [turn];
+        setTurns(turnsRef.current);
+        run(turn, []);
+    }, [provider, shareContext, offeredContext, run]);
+
     const retry = useCallback(() => {
         const current = turnsRef.current;
         const last = current[current.length - 1];
-        if (!last || (last.status !== 'failed' && last.status !== 'stopped')) return;
+        if (!last || (last.status !== 'failed' && last.status !== 'stopped') || (last.opening && !shareContext)) return;
         const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, status: 'streaming', error: undefined };
         turnsRef.current = [...current.slice(0, -1), again];
         setTurns(turnsRef.current);
         run(again, current.slice(0, -1));
-    }, [run]);
+    }, [run, shareContext]);
 
     // Stop ends the reply at once, also while its request still waits for sign-in. A later callback of that attempt
     // changes nothing, because update() changes only a streaming turn of its attempt.
@@ -209,12 +220,13 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             stop,
             retry,
             newConversation,
+            openConversation,
             startSearch,
             searchQuery,
             offerContext,
             setShareContext,
         }),
-        [turns, draft, offeredContext, shareContext, busy, send, stop, retry, newConversation, startSearch, searchQuery, offerContext]
+        [turns, draft, offeredContext, shareContext, busy, send, stop, retry, newConversation, openConversation, startSearch, searchQuery, offerContext]
     );
     return (
         <ChatPanesContext.Provider value={panes}>

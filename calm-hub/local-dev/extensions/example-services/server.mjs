@@ -94,6 +94,8 @@ function handle(req, claims, url, body) {
 // that the caller owns and from the resource that the caller shared, if any. Hub checked the caller's read access
 // to that resource and sent its document.
 function chatReply(claims, request) {
+    // An opening request has no messages and the shared resource: the backend opens the conversation about it.
+    if (request.messages.length === 0) return chatOpening(request.context);
     const question = request.messages.at(-1).content;
     const mine = Object.entries(services).flatMap(([ns, list]) =>
         list.filter((s) => s.owner === claims.sub).map((s) => ({ namespace: ns, name: s.name })));
@@ -116,7 +118,14 @@ function chatReply(claims, request) {
     return { text: words.join(' ').split(/(?<= )/), citations, slow: /slow/i.test(question), fail: /fail/i.test(question) };
 }
 
-// Writes the reply as text/event-stream: delta events, then citation events, then done. Hub ends the stream for the
+function chatOpening({ namespace, resourceType, resourceId, version, document }) {
+    const nodes = Array.isArray(document?.nodes) ? document.nodes : [];
+    const text = `I have read ${resourceType}/${resourceId} ${version} in ${namespace}. It has ${nodes.length} node(s). Ask me about any of them.`;
+    const suggestions = ['Which services do I own?', ...nodes.slice(0, 2).map((node) => `What does ${node['unique-id']} do?`)];
+    return { text: text.split(/(?<= )/), citations: [], suggestions };
+}
+
+// Writes the reply as text/event-stream: delta events, then citation events, any suggestions, then done. Hub ends the stream for the
 // caller when it closes, for example after Stop, and this backend then stops writing.
 function streamChat(req, res, claims, body) {
     const request = JSON.parse(body.toString('utf8'));
@@ -135,6 +144,7 @@ function streamChat(req, res, claims, body) {
         if (index < reply.text.length) return event('delta', { text: reply.text[index++] });
         clearInterval(timer);
         reply.citations.forEach((citation) => event('citation', citation));
+        if (reply.suggestions) event('suggestions', { suggestions: reply.suggestions });
         event('done', {});
         res.end();
         console.log(`chat ${request.messageId} for ${claims.sub} done after ${index} word(s)`);

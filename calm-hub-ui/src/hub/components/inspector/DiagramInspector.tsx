@@ -113,6 +113,7 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                         selectedRef={selectedRef}
                         onSelect={(next, id, viewId) => {
                             if (id && viewId) setViewIds((current) => new Map(current).set(id, viewId));
+                            if (next === 'chat') panes?.chooseChat();
                             onSelectTab(next, id);
                         }}
                     />

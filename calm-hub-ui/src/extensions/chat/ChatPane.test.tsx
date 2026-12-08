@@ -45,17 +45,23 @@ const fetchFn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
 
 const { server } = startMswServer();
 
-function service() {
+const opener = {
+    ...knowledge,
+    contributes: { chat: [{ ...knowledge.contributes.chat[0], opensConversation: true }] },
+};
+
+function service(extension: typeof knowledge = knowledge) {
     server.use(http.get('/api/calm/extensions', () =>
-        HttpResponse.json({ values: [knowledge], chat: { extension: 'knowledge', contribution: 'atlas' } })));
+        HttpResponse.json({ values: [extension], chat: { extension: 'knowledge', contribution: 'atlas' } })));
     return new ExtensionService(axios.create(), fetchFn as unknown as typeof fetch);
 }
 
 const node = (id: string) => ({ 'unique-id': id, name: id, 'node-type': 'service' }) as CalmNodeSchema;
 
-// Holds the tab as Hub does. The test changes the selection and the version.
-function Inspector({ selected, version }: { selected?: string; version: string }) {
+// Holds the tab as Hub does, also while the inspector is unmounted. The test changes the selection and the version.
+function Inspector({ selected, version, mounted }: { selected?: string; version: string; mounted: boolean }) {
     const [tab, setTab] = useState<InspectorTab>('details');
+    if (!mounted) return null;
     const data = { id: 'trading', version, calmType: 'Architectures', name: 'finos', data: { nodes: [] } } as unknown as Data;
     return (
         <DiagramInspector
@@ -80,21 +86,21 @@ function Inspector({ selected, version }: { selected?: string; version: string }
     );
 }
 
-let show: (selected: string | undefined, version?: string) => void;
+let show: (selected: string | undefined, version?: string, mounted?: boolean) => void;
 
-function renderPane(url = '/finos/architectures/trading/1.0.0') {
-    const svc = service();
-    const tree = (selected: string | undefined, version: string) => (
+function renderPane(url = '/finos/architectures/trading/1.0.0', extension = knowledge) {
+    const svc = service(extension);
+    const tree = (selected: string | undefined, version: string, mounted = true) => (
         <ExtensionsProvider service={svc}>
             <ChatSessionProvider>
                 <MemoryRouter initialEntries={[url]}>
-                    <Inspector selected={selected} version={version} />
+                    <Inspector selected={selected} version={version} mounted={mounted} />
                 </MemoryRouter>
             </ChatSessionProvider>
         </ExtensionsProvider>
     );
     const view = render(tree(undefined, '1.0.0'));
-    show = (selected, version = '1.0.0') => view.rerender(tree(selected, version));
+    show = (selected, version = '1.0.0', mounted = true) => view.rerender(tree(selected, version, mounted));
 }
 
 async function openChat() {
@@ -212,5 +218,144 @@ describe('ChatPane in the inspector', () => {
             '/finos/architectures/trading/1.0.0?lens=c4&level=container&node=api&exact=1'
         );
         expect(sources.getByRole('link', { name: 'Older version' })).toHaveAttribute('href', '/finos/architectures/trading/0.9.0?exact=1');
+    });
+
+    describe('with an entry that opens conversations', () => {
+        it('asks the route for the opening of the shared version and sends it back as history', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            expect(calls[0].body.messages).toEqual([]);
+            expect(calls[0].body.context).toEqual({ namespace: 'finos', resourceType: 'architectures', resourceId: 'trading', version: '1.0.0' });
+            expect(screen.queryByTestId('chat-opening')).not.toBeInTheDocument();
+            act(() => {
+                calls[0].send('delta', { text: 'Trading has 3 services.' });
+                calls[0].send('suggestions', { suggestions: ['Which one is public?'] });
+                calls[0].send('done', {});
+            });
+            await screen.findByText('Trading has 3 services.');
+            expect(screen.queryAllByTestId('chat-question')).toHaveLength(0);
+
+            await user.click(screen.getByRole('button', { name: 'Which one is public?' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.conversationId).toBe(calls[0].body.conversationId);
+            expect(calls[1].body.messages).toEqual([
+                { role: 'assistant', content: 'Trading has 3 services.' },
+                { role: 'user', content: 'Which one is public?' },
+            ]);
+        });
+
+        it('shows the entry opening and suggestions when the route opening fails', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('error', { message: 'No model' }));
+
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            expect(await within(pane).findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(within(pane).queryByRole('alert')).not.toBeInTheDocument();
+            expect(within(pane).getByLabelText('Message to Ask Atlas')).not.toHaveAttribute('placeholder', expect.stringMatching(/follow-up/i));
+            await user.click(within(pane).getByRole('button', { name: 'What does it do?' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.messages).toEqual([{ role: 'user', content: 'What does it do?' }]);
+            expect(within(pane).getByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+        });
+
+        it('offers Retry for a stopped opening only while Share is on', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            act(() => calls[0].send('delta', { text: 'Trading has ' }));
+            await user.click(await within(pane).findByRole('button', { name: 'Stop' }));
+            expect(within(pane).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+            await user.click(within(pane).getByRole('checkbox'));
+            expect(within(pane).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+            await user.click(within(pane).getByRole('checkbox'));
+            await user.click(within(pane).getByRole('button', { name: 'Retry' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.messages).toEqual([]);
+        });
+
+        it('sends the opening only for the version on show when the chat opens', async () => {
+            renderPane(undefined, opener);
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            show(undefined, '2.0.0');
+            expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(screen.getByRole('button', { name: 'What does it do?' })).toBeInTheDocument();
+            expect(calls).toHaveLength(1);
+        });
+
+        // Hub unmounts the inspector while the next version loads, and keeps the chat tab.
+        it('sends no opening for the next version after the inspector unmounts between versions', async () => {
+            renderPane(undefined, opener);
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            show(undefined, '1.0.0', false);
+            show(undefined, '2.0.0');
+            expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(calls).toHaveLength(1);
+        });
+
+        it('sends the opening for the version on show when the user picks the chat again', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            show(undefined, '2.0.0');
+            await user.click(screen.getByRole('button', { name: /^Inspector view:/ }));
+            await user.click(screen.getByRole('menuitemradio', { name: 'Details' }));
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.context?.version).toBe('2.0.0');
+        });
+
+        it('shows the entry opening when the route opening ends with nothing to show', async () => {
+            renderPane(undefined, opener);
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            expect(await within(pane).findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(within(pane).getByRole('button', { name: 'What does it do?' })).toBeInTheDocument();
+            expect(within(pane).queryByTestId('chat-reply')).not.toBeInTheDocument();
+            expect(within(pane).getByLabelText('Message to Ask Atlas')).not.toHaveAttribute('placeholder', expect.stringMatching(/follow-up/i));
+        });
+
+        it('keeps the part of a failed route opening that came, with its error and Retry', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => {
+                calls[0].send('delta', { text: 'Trading has ' });
+                calls[0].send('error', { message: 'No model' });
+            });
+
+            const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+            await waitFor(() => expect(within(pane).getByRole('alert')).toHaveTextContent('No model'));
+            expect(within(pane).getByText('Trading has')).toBeInTheDocument();
+            await user.click(within(pane).getByRole('button', { name: 'Retry' }));
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.messages).toEqual([]);
+        });
+
+        it('sends no opening request while Share is off', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            await user.click(within(screen.getByRole('region', { name: 'Ask Atlas' })).getByRole('checkbox'));
+
+            show(undefined, '2.0.0');
+            expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(calls).toHaveLength(1);
+        });
     });
 });

@@ -1,11 +1,11 @@
-import { useContext, useMemo, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ExtensionContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensions, useExtensionService } from '../ExtensionsContext.js';
 import { ChatComposer } from './ChatComposer.js';
 import { chatContextOf } from './ChatEntryLink.js';
 import { chatPaneKey, ChatPanesContext } from './chatPanes.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { chatOpening } from './chatSession.js';
+import { chatOpening, isAbsentOpening } from './chatSession.js';
 import { ChatTranscript } from './ChatTranscript.js';
 
 /**
@@ -25,6 +25,15 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
         () => panes?.get(key) ?? noPane
     );
     const target = useMemo(() => (chat ? { service, provider: chat } : undefined), [chat, service]);
+    // Only the version on show when the user picks the chat gets the route's opening, so moving to another version sends
+    // nothing until the user asks. A version reached by moving shows the entry's opening.
+    const openWith =
+        chat?.contribution.opensConversation === true && key !== undefined && !!panes?.opensFor(key) && pane.share && pane.turns.length === 0 && offered
+            ? JSON.stringify(offered)
+            : undefined;
+    useEffect(() => {
+        if (panes && key && target && openWith) panes.open(key, target, JSON.parse(openWith));
+    }, [panes, key, target, openWith]);
     if (!panes || !chat || !extension || !offered || !key || !target) return null;
 
     const name = extension.name || extension.id;
@@ -57,6 +66,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                     opening={opening.opening}
                     suggestions={opening.suggestions}
                     onSuggestion={send}
+                    sharing={pane.share}
                 />
             )}
             <div className="sr-only" role="status" aria-live="polite">
@@ -73,7 +83,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                 onShareContext={(share) => panes.setShare(share)}
                 onSend={send}
                 onStop={() => panes.stop(key)}
-                followUp={pane.turns.length > 0}
+                followUp={pane.turns.some((turn) => !isAbsentOpening(turn))}
             />
             <p className="text-xs text-base-content/60 m-0">
                 CALM Hub sends {name} your messages in this conversation and, while Share is on, this version and the selected node.
