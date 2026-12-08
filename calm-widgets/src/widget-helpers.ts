@@ -122,6 +122,18 @@ export function registerGlobalTemplateHelpers(): Record<string, (...args: unknow
                 .replace(/#(?=\w+;)/g, '#\u200B')
                 .replace(/"/g, '\'');
         },
+        mermaidSequenceText: (text: unknown): string => {
+            if (typeof text !== 'string') return '';
+            // Sequence diagram participant names only need `#`, `;`, and newlines escaped;
+            // brackets, parens, quotes, pipes, `&`, and `'` are valid as-is.
+            const escapes: Record<string, string> = {
+                '#': '#35;',
+                ';': '#59;',
+            };
+            return text
+                .replace(/\r?\n/g, ' ')
+                .replace(/[#;]/g, ch => escapes[ch]);
+        },
         mermaidText: (text: unknown): string => {
             if (typeof text !== 'string') return '';
             // Escape characters that have special meaning in unquoted Mermaid text (e.g. sequenceDiagram)

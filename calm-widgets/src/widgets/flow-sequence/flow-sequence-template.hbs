@@ -3,12 +3,12 @@ sequenceDiagram
 {{#each transitions}}
 {{#if direction}}
     {{#if (eq direction 'destination-to-source')}}
-    {{{mermaidText target}}} -->> {{{mermaidText source}}}: {{{mermaidText description}}}
+    {{{mermaidSequenceText target}}} -->> {{{mermaidSequenceText source}}}: {{{mermaidText description}}}
     {{else}}
-    {{{mermaidText source}}} ->> {{{mermaidText target}}}: {{{mermaidText description}}}
+    {{{mermaidSequenceText source}}} ->> {{{mermaidSequenceText target}}}: {{{mermaidText description}}}
     {{/if}}
 {{else}}
-    {{{mermaidText source}}} ->> {{{mermaidText target}}}: {{{mermaidText description}}}
+    {{{mermaidSequenceText source}}} ->> {{{mermaidSequenceText target}}}: {{{mermaidText description}}}
 {{/if}}
 {{/each}}
 ```

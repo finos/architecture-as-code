@@ -1,7 +1,7 @@
 {
   "nodes": [
     { "unique-id": "browser", "name": "Customer's Browser", "node-type": "webclient" },
-    { "unique-id": "iam", "name": "Identity & Access", "node-type": "service" }
+    { "unique-id": "iam", "name": "Identity & Access (v2)", "node-type": "service" }
   ],
   "relationships": [
     {

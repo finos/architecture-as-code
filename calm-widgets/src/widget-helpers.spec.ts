@@ -228,6 +228,30 @@ describe('Widget Helpers', () => {
         });
     });
 
+    describe('mermaidSequenceText helper', () => {
+        it('escapes hash and semicolon without double-escaping', () => {
+            expect(helpers.mermaidSequenceText('#tag')).toBe('#35;tag');
+            expect(helpers.mermaidSequenceText('a; b')).toBe('a#59; b');
+            expect(helpers.mermaidSequenceText('#tag; next')).toBe('#35;tag#59; next');
+        });
+
+        it('replaces newlines with spaces', () => {
+            expect(helpers.mermaidSequenceText('Line 1\nLine 2\r\nLine 3')).toBe('Line 1 Line 2 Line 3');
+        });
+
+        it('preserves readable characters valid in sequence diagrams', () => {
+            expect(helpers.mermaidSequenceText('Customer\'s Browser')).toBe('Customer\'s Browser');
+            expect(helpers.mermaidSequenceText('Identity & Access (v2)')).toBe('Identity & Access (v2)');
+            expect(helpers.mermaidSequenceText('Ledger [EU] {prod} | "v1"')).toBe('Ledger [EU] {prod} | "v1"');
+        });
+
+        it('returns empty string for non-string input', () => {
+            expect(helpers.mermaidSequenceText(null)).toBe('');
+            expect(helpers.mermaidSequenceText(undefined)).toBe('');
+            expect(helpers.mermaidSequenceText(123)).toBe('');
+        });
+    });
+
     describe('mermaidText helper', () => {
         it('escapes parentheses', () => {
             expect(helpers.mermaidText('(RabbitMQ)')).toBe('#40;RabbitMQ#41;');
