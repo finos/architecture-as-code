@@ -50,12 +50,23 @@ the CALM lens.
 | Field | Required | Rule |
 |---|---|---|
 | `extension`, `screen` | Yes | The extension id and the `id` of its `screen` contribution |
-| `context` | No | The resource that the screen is for: `namespace`, `type`, `id`, `version` and an optional `element` |
+| `context` | No | The resource that the screen is for: `namespace`, `type`, `id`, `version` and an optional `element`. Or a `namespace` alone, for a screen about a record of the extension |
 | `params` | No | View parameters of the screen, such as a filter, a sort order or a page |
 
 The screen route gets `context` as the usual [context](extension-points.md#context) query
 parameters: `namespace`, `resource`, `resourceType`, `resourceId`, `version` and
 `selectedElement`. The screen shows the resource above its heading, with a link to it.
+
+A `namespace` context alone gives the route only `namespace`, and the screen shows the namespace
+with a link to its page. Use it for a record that is not a CALM resource, so that the route path
+can have `{namespace}`. Such a route can use the `read`, `write` or `admin` scope and
+[`callerPermissions`](extension-access.md#show-only-what-the-caller-can-do):
+
+```json
+{ "label": "Review r-42", "screen": { "extension": "reviews", "screen": "review", "context": { "namespace": "demo" }, "params": { "id": "r-42" } } }
+```
+
+This opens `/extensions/reviews/review?namespace=demo&id=r-42`.
 
 `params` holds two kinds of name:
 
@@ -120,7 +131,7 @@ A page shows what it can, and says what it cannot show.
 | The element is not in the version | The architecture or pattern, and a notice that names the element |
 | The extension is not enabled, or has no view for the resource | The page, and a notice that names the extension |
 | The screen is not enabled, or the extension has no such screen | "Extension screen unavailable.", with the extension and screen ids |
-| The screen link has an incomplete context, or too many parameters | A message. Hub does not call the screen route |
+| The screen link has an incomplete resource context, or too many parameters | A message. Hub does not call the screen route |
 
 ## Access
 

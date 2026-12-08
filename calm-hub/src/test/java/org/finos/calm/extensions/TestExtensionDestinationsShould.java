@@ -46,6 +46,8 @@ class TestExtensionDestinationsShould {
                 ExtensionDestinations.destination(json("{\"hub\":{" + RESOURCE + ",\"element\":\"api\",\"extension\":\"reviews\"}}")));
         assertEquals(Optional.of(Set.of("north.payments")),
                 ExtensionDestinations.destination(json("{\"screen\":{\"extension\":\"reviews\",\"screen\":\"list\",\"context\":{" + RESOURCE + "}}}")));
+        assertEquals(Optional.of(Set.of("north.payments")), ExtensionDestinations.destination(json(
+                "{\"screen\":{\"extension\":\"reviews\",\"screen\":\"review\",\"context\":{\"namespace\":\"north.payments\"},\"params\":{\"id\":\"r-42\"}}}")));
         assertEquals(Optional.of(Set.of()), ExtensionDestinations.destination(json("{\"screen\":{\"extension\":\"reviews\",\"screen\":\"list\"}}")));
         assertEquals(Optional.of(Set.of()), ExtensionDestinations.destination(json("{\"href\":\"https://example.org/runbook\"}")));
     }
@@ -81,6 +83,10 @@ class TestExtensionDestinationsShould {
         assertEquals(Optional.empty(), ExtensionDestinations.destination(json(
                 "{\"screen\":{\"extension\":\"reviews\",\"screen\":\"list\",\"context\":{" + RESOURCE + ",\"element\":\"" + "界".repeat(130)
                         + "\"},\"params\":{\"a\":\"" + "界".repeat(100) + "\"}}}")));
+        // A namespace context counts too: "namespace=n&" makes 2057.
+        ObjectNode withNamespace = screenWith(MAPPER.createObjectNode().put("a", "界".repeat(227)));
+        ((ObjectNode) withNamespace.get("screen")).set("context", MAPPER.createObjectNode().put("namespace", "n"));
+        assertEquals(Optional.empty(), ExtensionDestinations.destination(withNamespace));
         // Table keys stay in the browser, so they do not count.
         ObjectNode withTables = params(0, 12).put("a", "界".repeat(227));
         withTables.properties().forEach(entry -> {
@@ -147,6 +153,12 @@ class TestExtensionDestinationsShould {
             // A namespace that Hub cannot have, so cannot READ-check.
             "{\"hub\":{\"namespace\":\"a/b\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1\"}}",
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"a b\",\"type\":\"t\",\"id\":\"1\",\"version\":\"1\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"a b\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"fin_os\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"a..b\"}}}",
+            // A part of a resource, or a namespace with an element.
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"n\",\"type\":\"architectures\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"n\",\"element\":\"api\"}}}",
             // A control character or a lone surrogate, which cannot go in a URL.
             "{\"hub\":{" + RESOURCE + ",\"element\":\"a\\u0000\"}}",
             "{\"hub\":{\"namespace\":\"n\",\"type\":\"architectures\",\"id\":\"a\\ud800\",\"version\":\"1\"}}",

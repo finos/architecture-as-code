@@ -520,7 +520,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
 
 A link from an extension, a search result or a chat citation names a typed `Destination` (`model/extensions.ts`):
 exactly one of `href`, `hub` (namespace, type, id, version, optional `element` and `extension`) or `screen`
-(extension, screen, optional resource `context` and `params`). Never accept or build an internal URL from extension
+(extension, screen, optional `context` and `params`). A screen `context` is a resource, or a namespace alone, which
+gives the route only `namespace` so that its path can have `{namespace}`. Never accept or build an internal URL from extension
 data. `navigation/destinations.ts` is the one place that maps a destination to a route (`destinationLocation()`),
 checks one (`isDestination()`, the same rules as `blocks.schema.json#/$defs/destination`) and reads a screen URL
 (`readScreenQuery()`). Screen params (no dot, at most 8) go to the screen route; view keys, the table keys
@@ -528,7 +529,7 @@ checks one (`isDestination()`, the same rules as `blocks.schema.json#/$defs/dest
 (`isViewStateEntry()`), stay in the browser and do not reload the screen. The context and the screen params
 have at most 2048 characters form-encoded (`SCREEN_STATE_LIMITS.routeQuery`): the extension's query budget inside Hub's
 4096-byte request line. Every length counts Unicode code points, as JSON Schema `maxLength` does (`isWithin()`), not
-UTF-16 units. `resourceContext()` maps a target to the `ExtensionContext` names. The server applies the same limits to search
+UTF-16 units. `resourceContext()` maps a target to the `ExtensionContext` names, and `screenContext()` a screen context. The server applies the same limits to search
 results and chat citations in `ExtensionDestinations` (calm-hub); change both together.
 
 Render links with `DestinationLink` (or `ScreenLink` for a block link with a label). A Hub or screen link records the

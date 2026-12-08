@@ -178,6 +178,9 @@ the `{namespace}` of the path, from `read`, `write` and `admin`. A global admin 
 
 - The route path must have `{namespace}`, and the extension must send identity (`send-identity` is
   not `false`). CALM Hub does not start otherwise.
+- A screen gets `{namespace}` from the context of its [screen link](extension-navigation.md#screen):
+  a resource, or a `namespace` alone for a record of the extension. A screen from the menu or the
+  home page has no namespace, so its route cannot have `callerPermissions`.
 - CALM Hub reads the actions after the route scope check, with the same rules as the scope.
 - Use `perm` to leave out the buttons that the user cannot use. It does not replace a check:
   CALM Hub checks the scope of each write route, and the backend must still check each write.

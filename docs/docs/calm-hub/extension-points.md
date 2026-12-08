@@ -86,8 +86,8 @@ together under the extension `name`.
 
 - The route returns [blocks](extension-blocks.md).
 - From the menu or the home page, a screen gets no context. A
-  [screen link](extension-navigation.md#screen) can give it a resource context and view
-  parameters. The route gets them in the query.
+  [screen link](extension-navigation.md#screen) can give it a resource or a namespace as context,
+  and view parameters. The route gets them in the query, and can name `{namespace}` in its path.
 - The side menu has a group for each extension that has a screen, with the extension `name` as its
   label and a link to each screen. The home page card of the extension has the same links.
 - A screen with `"menu": false` is a record page, such as one release: the menu and the home page
@@ -362,7 +362,7 @@ route with this body:
 - `context` is the target. Hub derives `resource`. A `none` form gets `{}`. The UI keeps the
   target that the user started to edit: when the selection changes, the form names both targets
   and asks before it sends to the new one. On a `screen`, the user chooses the target. A screen
-  link with a context fills the choice.
+  link with a resource context fills the choice. A namespace alone does not.
 - The route `scope`, `readOnly`, the confirmation dialog, the audit record and the limit of calls in
   flight are the same as for an [action](#action). A read-only Hub refuses a form whose route is not
   `readOnly`.
@@ -433,6 +433,8 @@ step and moves the user to the next one.
 | `steps` | Yes | 1 to 20 steps, in order. Each has an `id` (at most 64 characters), a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
 
 - The paths of both routes can use only the [context](#context) names that the target gives.
+- A wizard sends to the context of its slot, with no target chooser. On a `screen` with no context,
+  or with a namespace alone, a `resource` or `element` wizard says that it needs a target.
 - A step with `fields` cannot have a `file` field. To take files in a step, give it a form with
   `forms`.
 - Both routes are dedicated: no command, other contribution, the generic proxy or MCP can call them.
