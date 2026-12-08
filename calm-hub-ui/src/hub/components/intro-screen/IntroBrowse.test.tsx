@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { IntroBrowse } from './IntroBrowse.js';
@@ -6,8 +7,11 @@ import { NamespaceCounts, DomainControlCount } from '../../../model/counts.js';
 import { mockHeights, mockViewport } from '../../../test-support/layout-mocks.js';
 import { UiConfigContext } from '../../../components/ui-config/UiConfigContext.js';
 import { ChatProviderContext, ExtensionsContext } from '../../../extensions/ExtensionsContext.js';
-import { fakeExtension, fakeExtensions } from '../../../test-support/fake-extensions.js';
+import { fakeExtension, fakeExtensions, withCallerScreen } from '../../../test-support/fake-extensions.js';
+import { startMswServer } from '../../../test-support/msw-server.js';
 import { UiNavigation } from '../../../model/ui-config.js';
+
+const msw = startMswServer();
 
 const namespaceCounts: NamespaceCounts[] = [
     { namespace: 'finos', architectures: 2, patterns: 1, flows: 0, standards: 0, adrs: 0, interfaces: 0, total: 3 },
@@ -119,6 +123,19 @@ describe('IntroBrowse', () => {
         );
         expect(screen.getByRole('link', { name: 'chat 1' })).toHaveAttribute('href', '/chat');
         expect(screen.queryByText('Extension 2')).not.toBeInTheDocument();
+    });
+
+    it('gives an extension whose only page is a caller screen a card once the menu route lists it', async () => {
+        msw.server.use(http.get('/api/calm/extensions/ext-1/api/menu', () => HttpResponse.json({ screens: ['admin'] })));
+        render(
+            <MemoryRouter>
+                <ExtensionsContext.Provider value={[withCallerScreen(fakeExtension(1, []), 'Admin')]}>
+                    <IntroBrowse namespaceCounts={[]} domainCounts={[]} />
+                </ExtensionsContext.Provider>
+            </MemoryRouter>
+        );
+        expect(screen.queryByText('Extension 1')).not.toBeInTheDocument();
+        expect(await screen.findByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/extensions/ext-1/admin');
     });
 
     it('renders nothing when the catalogue is empty', () => {

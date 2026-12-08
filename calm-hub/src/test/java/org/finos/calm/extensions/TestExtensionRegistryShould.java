@@ -627,6 +627,20 @@ class TestExtensionRegistryShould {
                 + "because a route of extension 'team-services' has callerPermissions"));
     }
 
+    @Test
+    void refuse_send_identity_false_for_an_extension_with_a_menu_route() throws IOException {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withCallerMenu(valid());
+        manifest.getJsonArray("routes").getJsonObject(3).put("readOnly", true);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.example.com");
+        properties.put("calm.extensions.\"team-services\".send-identity", "false");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+
+        assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".send-identity=false is not allowed, "
+                + "because extension 'team-services' has a menuRoute"));
+    }
+
     private static JsonObject withReadOnlySearch() {
         JsonObject manifest = valid();
         manifest.getJsonArray("routes")

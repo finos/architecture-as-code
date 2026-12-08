@@ -9,7 +9,7 @@ import {
     TAB_PATH_PARAMETERS,
 } from './contributions.js';
 import DESIGNER_TAB_PARAMS from '../../../calm-hub/src/test/resources/extensions-test/designer-tab-params.json' with { type: 'json' };
-import { fakeExtension, withScreens } from '../test-support/fake-extensions.js';
+import { fakeExtension, withCallerScreen, withScreens } from '../test-support/fake-extensions.js';
 
 describe('extensionNavLinks', () => {
     const assurance = withScreens(fakeExtension(1, ['landing-card']), ['Reviews', 'Exceptions', 'Archive']);
@@ -28,6 +28,16 @@ describe('extensionNavLinks', () => {
         expect(extensionNavLinks(record).map(({ title }) => title)).toEqual(['Reviews', 'Archive']);
         const allRecords = { ...assurance, contributes: { ...assurance.contributes, screen: assurance.contributes.screen!.map((s) => ({ ...s, menu: false })) } };
         expect(extensionNavLinks(allRecords)).toEqual([]);
+    });
+
+    it('lists a caller screen only when the menu route names it, and never a screen with menu false', () => {
+        const extension = withCallerScreen(withCallerScreen(withScreens(fakeExtension(1, []), ['Reviews', 'Records']), 'Admin'), 'Audit');
+        const records = { ...extension, contributes: { ...extension.contributes, screen: extension.contributes.screen!.map((s) => (s.id === 'records' ? { ...s, menu: false } : s)) } };
+        const titles = (callerScreens?: ReadonlySet<string>) => extensionNavLinks(records, undefined, callerScreens).map(({ title }) => title);
+        expect(titles()).toEqual(['Reviews']);
+        expect(titles(new Set())).toEqual(['Reviews']);
+        expect(titles(new Set(['audit', 'records', 'unknown']))).toEqual(['Reviews', 'Audit']);
+        expect(titles(new Set(['admin', 'audit']))).toEqual(['Reviews', 'Admin', 'Audit']);
     });
 
     it('has no link for an extension without a screen', () => {

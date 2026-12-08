@@ -2,6 +2,8 @@ package org.finos.calm.extensions;
 
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbBuilder;
 import org.finos.calm.assets.ImageAsset;
 import org.finos.calm.domain.extensions.ExtensionManifest;
 import org.junit.jupiter.api.Test;
@@ -104,6 +106,13 @@ class TestExtensionManifestLoaderShould {
                         .put("label", "/control/unique-id"));
     }
 
+    /** Adds a screen that the menu route shows for each caller. */
+    static JsonObject withCallerMenu(JsonObject m) {
+        m.getJsonArray("routes").add(route("menu", "GET", "/menu", "authenticated").put("readOnly", true));
+        m.getJsonObject("contributes").getJsonArray("screen").add(contribution("admin", "screen").put("menu", "caller"));
+        return m.put("menuRoute", "menu");
+    }
+
     private static JsonObject routes(JsonObject m) {
         return m.getJsonArray("routes").getJsonObject(0);
     }
@@ -153,6 +162,34 @@ class TestExtensionManifestLoaderShould {
         assertThat(manifest.contributes().screen().get(1).menu(), equalTo(false));
         assertThat(manifest.routes().get(0).callerPermissions(), equalTo(false));
         assertThat(manifest.routes().get(1).callerPermissions(), equalTo(true));
+    }
+
+    @Test
+    void read_a_screen_that_the_menu_route_shows_for_each_caller() throws Exception {
+        ExtensionManifest manifest = loader.parse(withCallerMenu(valid()).encode(), ID, "test");
+
+        assertThat(manifest.menuRoute(), equalTo("menu"));
+        assertThat(manifest.contributes().screen().get(0).menuByCaller(), equalTo(false));
+        assertThat(manifest.contributes().screen().get(1).menuByCaller(), equalTo(true));
+        assertThat(manifest.withRoutes(route -> true).menuRoute(), equalTo("menu"));
+        // The registry sends the manifest with JSON-B, and the UI reads menu as true, false or "caller".
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            JsonObject sent = new JsonObject(jsonb.toJson(manifest));
+            assertThat(sent.getString("menuRoute"), equalTo("menu"));
+            assertThat(screen(sent, 1).getValue("menu"), equalTo("caller"));
+            JsonObject hidden = new JsonObject(jsonb.toJson(loader.parse(withHiddenScreen(valid()).encode(), ID, "test")));
+            assertThat(screen(hidden, 1).getValue("menu"), equalTo(false));
+            assertThat(hidden.containsKey("menuRoute"), equalTo(false));
+        }
+    }
+
+    private static JsonObject screen(JsonObject manifest, int index) {
+        return manifest.getJsonObject("contributes").getJsonArray("screen").getJsonObject(index);
+    }
+
+    private static JsonObject withHiddenScreen(JsonObject m) {
+        m.getJsonObject("contributes").getJsonArray("screen").add(contribution("review", "screen").put("menu", false));
+        return m;
     }
 
     @Test
@@ -523,6 +560,12 @@ class TestExtensionManifestLoaderShould {
                 invalid("a repeated parameter", m -> routes(m).put("path", "/{a}/{a}"), "route 'screen' path has a parameter more than once"),
                 invalid("a namespace scope with no {namespace}", m -> routes(m).put("scope", "admin"), "route 'screen' has scope 'admin', so its path needs a {namespace} parameter"),
                 invalid("a menu flag on an action", m -> m.getJsonObject("contributes").getJsonArray("action").getJsonObject(0).put("menu", false), "/contributes/action/0/menu: "),
+                invalid("a menu value that is not true, false or caller", m -> m.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("menu", "admins"), "/contributes/screen/0/menu: "),
+                invalid("a caller screen with no menuRoute", m -> withCallerMenu(m).remove("menuRoute"), "a screen has menu 'caller', so the manifest needs a menuRoute"),
+                invalid("a menuRoute with no caller screen", m -> withCallerMenu(m).getJsonObject("contributes").getJsonArray("screen").getJsonObject(1).put("menu", true), "menuRoute is set, but no screen has menu 'caller'"),
+                invalid("a menuRoute that is not declared", m -> withCallerMenu(m).put("menuRoute", "missing"), "menuRoute names route 'missing', which is not declared"),
+                invalid("a menuRoute that is not readOnly", m -> withCallerMenu(m).put("menuRoute", "screen"), "menuRoute must name a GET readOnly route with no path parameters, but route 'screen' is not one"),
+                invalid("a menuRoute with a path parameter", m -> withCallerMenu(m).getJsonArray("routes").getJsonObject(4).put("path", "/menu/{namespace}").put("scope", "read"), "menuRoute must name a GET readOnly route with no path parameters, but route 'menu' is not one"),
                 invalid("caller permissions on a path with no {namespace}", m -> routes(m).put("callerPermissions", true), "route 'screen' has callerPermissions, so its path needs a {namespace} parameter"),
                 invalid("a domain scope with no {domain}", m -> routes(m).put("scope", "domain_write"), "route 'screen' has scope 'domain_write', so its path needs a {domain} parameter"),
                 invalid("a command with an unknown route", m -> command(m).put("route", "missing"), "command 'list-services' names route 'missing', which is not declared"),

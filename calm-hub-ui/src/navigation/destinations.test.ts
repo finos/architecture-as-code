@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Destination } from '../model/extensions.js';
-import { destinationLocation, isDestination, isTableStateEntry, readScreenQuery, resourceContext } from './destinations.js';
+import { destinationLocation, isDestination, isTableStateEntry, isViewStateEntry, readScreenQuery, resourceContext } from './destinations.js';
 import { MAX_RETURN_POINTS, readReturnPoints, returnPointLocation } from './returnPoints.js';
 
 const resource = { namespace: 'northstar.payments', type: 'architectures', id: 'payments', version: '2.4.0' };
@@ -148,6 +148,29 @@ describe('isTableStateEntry', () => {
         ['Reviews.q', 'x', false],
     ])('%s=%s is %s', (name, value, valid) => {
         expect(isTableStateEntry(name, value)).toBe(valid);
+    });
+});
+
+describe('isViewStateEntry', () => {
+    it.each([
+        ['onboard.step', 'owner', true],
+        ['onboard.step', 'o'.repeat(64), true],
+        ['onboard.step', 'o'.repeat(65), false],
+        ['onboard.step', 'Owner', false],
+        ['onboard.step', '', false],
+        ['Onboard.step', 'owner', false],
+        ['reviews.page', '2', true],
+    ])('%s=%s is %s', (name, value, valid) => {
+        expect(isViewStateEntry(name, value)).toBe(valid);
+    });
+
+    it('lets a screen link name a wizard step, and counts it with the table keys', () => {
+        const tables = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}.q`, 'x']));
+        const screen = (params: Record<string, string>) => ({ screen: { extension: 'e', screen: 's', params } });
+        expect(isDestination(screen({ ...tables, 'onboard.step': 'owner' }))).toBe(true);
+        expect(isDestination(screen({ ...tables, 't11.q': 'x', 'onboard.step': 'owner' }))).toBe(false);
+        expect(destinationLocation(screen({ 'onboard.step': 'owner' }))?.search).toBe('?onboard.step=owner');
+        expect(readScreenQuery(new URLSearchParams('onboard.step=owner&sort=due'))).toEqual({ context: undefined, params: { sort: 'due' } });
     });
 });
 

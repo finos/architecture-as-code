@@ -150,10 +150,6 @@ export function writeTableState(params: URLSearchParams, tableId: string, state:
     return next;
 }
 
-/** The table keys of the URL that the navigation contract accepts. A key named twice counts once. */
-export const tableKeyCount = (params: URLSearchParams) =>
-    new Set([...params.entries()].filter(([key, value]) => isTableStateEntry(key, value)).map(([key]) => key)).size;
-
 export const pageSizeOf = (table: TableBlockValue) => {
     const size = table.source?.pageSize;
     return typeof size === 'number' && Number.isInteger(size) && size >= 1 ? Math.min(size, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;

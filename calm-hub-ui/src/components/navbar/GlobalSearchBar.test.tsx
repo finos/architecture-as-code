@@ -67,9 +67,10 @@ function LocationProbe() {
 }
 
 function renderWithLocation(searchService?: SearchService) {
+    const calmService = { fetchArchitectureVersions: vi.fn().mockResolvedValue(['1.0.0']) } as unknown as CalmService;
     return render(
         <MemoryRouter initialEntries={['/']}>
-            <GlobalSearchBar searchService={searchService} />
+            <GlobalSearchBar searchService={searchService} calmService={calmService} />
             <LocationProbe />
         </MemoryRouter>
     );

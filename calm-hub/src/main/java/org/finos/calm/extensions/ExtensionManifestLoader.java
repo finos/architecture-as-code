@@ -195,6 +195,7 @@ public class ExtensionManifestLoader {
         checkRoutes(manifest, problems);
         checkCommands(manifest, problems);
         checkContributions(manifest, problems);
+        checkMenuRoute(manifest, problems);
         ExtensionForms.check(manifest, problems);
         ExtensionWizards.check(manifest, problems);
         checkDedicatedRoutes(manifest, problems);
@@ -211,6 +212,9 @@ public class ExtensionManifestLoader {
                 users.computeIfAbsent(entry.route(), r -> new ArrayList<>()).add(point + " '" + entry.id() + "'")));
         manifest.commands().forEach((name, command) ->
                 users.computeIfAbsent(command.route(), r -> new ArrayList<>()).add("command '" + name + "'"));
+        if (manifest.menuRoute() != null) {
+            users.computeIfAbsent(manifest.menuRoute(), r -> new ArrayList<>()).add("menuRoute");
+        }
         if (manifest.contributes().diagramLens() != null) {
             manifest.contributes().diagramLens().forEach(lens ->
                     users.computeIfAbsent(lens.route(), r -> new ArrayList<>()).add("diagram-lens '" + lens.id() + "'"));
@@ -426,6 +430,28 @@ public class ExtensionManifestLoader {
         }
     }
 
+    /** The menu has no context, so the menu route takes no path parameter, and the UI only reads it. */
+    private static void checkMenuRoute(ExtensionManifest manifest, List<String> problems) {
+        List<ExtensionManifest.RouteContribution> screens = manifest.contributes().screen();
+        boolean callerScreens = screens != null && screens.stream().anyMatch(ExtensionManifest.RouteContribution::menuByCaller);
+        String menuRoute = manifest.menuRoute();
+        if (menuRoute == null) {
+            if (callerScreens) {
+                problems.add("a screen has menu 'caller', so the manifest needs a menuRoute");
+            }
+            return;
+        }
+        if (!callerScreens) {
+            problems.add("menuRoute is set, but no screen has menu 'caller'");
+        }
+        manifest.route(menuRoute).ifPresentOrElse(route -> {
+            if (!"GET".equals(route.method()) || !route.readOnly() || !pathParams(route.path()).isEmpty()) {
+                problems.add("menuRoute must name a GET readOnly route with no path parameters, but route '" + route.id()
+                        + "' is not one");
+            }
+        }, () -> problems.add("menuRoute names route '" + menuRoute + "', which is not declared"));
+    }
+
     private static void checkLens(ExtensionManifest manifest, ExtensionManifest.DiagramLens lens, List<String> problems) {
         String where = "diagram-lens '" + lens.id() + "'";
         if (RESERVED_LENS_IDS.contains(lens.id())) {
@@ -496,7 +522,7 @@ public class ExtensionManifestLoader {
         }
         return new ExtensionManifest(manifest.id(), manifest.version(), manifest.hubApi(), manifest.name(),
                 manifest.description(), manifest.provider(), manifest.logo(), manifest.routes(), manifest.commands(),
-                manifest.contributes().withDiagramLens(loaded));
+                manifest.contributes().withDiagramLens(loaded), manifest.menuRoute());
     }
 
     /** Reads and checks each logo file, so that the registry serves only images that passed {@link ImageAsset#read}. */

@@ -169,6 +169,12 @@ vi.mock('../../../service/layout-service.js', () => ({
     }; }),
 }));
 
+vi.mock('../../../service/write-stamp-service.js', () => ({
+    WriteStampService: vi.fn().mockImplementation(function () { return {
+        fetchVersionStamps: vi.fn().mockResolvedValue({}),
+    }; }),
+}));
+
 const userAccessMock = { canWriteNamespace: vi.fn().mockReturnValue(false) };
 vi.mock('../../../components/archive/ArchiveControls.js', () => ({
     ArchiveControls: ({ typeSegment, id, version }: { typeSegment: string; id: string; version: string }) => (
