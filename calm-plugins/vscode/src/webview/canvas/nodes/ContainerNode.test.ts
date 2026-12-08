@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { containerBorderWidth, containerRoleStyle } from './ContainerNode';
+import { containerBorderWidth, containerMinSize, containerRoleStyle } from './ContainerNode';
+
+describe('containerMinSize', () => {
+    it('keeps the default minimum for an empty container', () => {
+        expect(containerMinSize([])).toEqual({ minWidth: 180, minHeight: 120 });
+    });
+
+    it('keeps the default minimum when the children fit inside it', () => {
+        expect(containerMinSize([{ position: { x: 10, y: 40 }, width: 100, height: 50 }])).toEqual({ minWidth: 180, minHeight: 120 });
+    });
+
+    it('grows to the right and bottom edges of the farthest children', () => {
+        const children = [
+            { position: { x: 50, y: 80 }, width: 160, height: 60 },
+            { position: { x: 300, y: 80 }, width: 160, height: 60 },
+            { position: { x: 50, y: 200 }, width: 160, height: 90 },
+        ];
+        expect(containerMinSize(children)).toEqual({ minWidth: 460, minHeight: 290 });
+    });
+
+    it('uses the position of a child that has not been measured yet', () => {
+        expect(containerMinSize([{ position: { x: 250, y: 150 } }])).toEqual({ minWidth: 250, minHeight: 150 });
+        expect(containerMinSize([{ position: { x: 250, y: 150 }, width: null, height: null }])).toEqual({ minWidth: 250, minHeight: 150 });
+    });
+});
 
 describe('containerBorderWidth', () => {
     it('keeps the base width at normal zoom and when zoomed in', () => {
