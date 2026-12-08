@@ -545,7 +545,8 @@ from; it fails if there is none.
   defaults outside that range
 - `ExtensionFormFiles` holds the `file` field rules: the types it detects from the bytes (`TYPES`; the loader refuses an
   `accept` type that is not one), canonical base64, the name and the size. It detects an Office file from the names in
-  its ZIP directory and never unpacks it. `extensions-test/office/` holds real Office files that both sides test.
+  its ZIP directory and never unpacks it. The check is on part names only: do not describe it as proof that a file
+  has no macros. `extensions-test/office/` holds real Office files that both sides test.
   `ExtensionRegistry` refuses an `accept` type that `calm.extensions.file-types` does not allow. `ExtensionRegistry` sets each `maxBytes` that
   the manifest leaves out, and refuses files that do not fit in `max-request-bytes` as base64. The audit entry gets
   only `files` (`field:type:size`). Never log or store a file's name or content

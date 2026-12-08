@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,6 +49,11 @@ public final class ExtensionFormFiles {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation", "ppt/presentation.xml",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "word/document.xml",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xl/workbook.xml");
+    /** The extension that the name of each Office type must end in, so that a backend that keeps the name gets no .xlsm. */
+    private static final Map<String, String> OFFICE_EXTENSIONS = Map.of(
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx");
     private static final int ZIP_END_LENGTH = 22;
     private static final long ZIP64 = 0xffffffffL;
     // Text may hold a tab and line breaks only.
@@ -224,7 +231,26 @@ public final class ExtensionFormFiles {
         if (!field.accept().contains(type.asText()) || !matches(type.asText(), bytes)) {
             return "Choose " + typeList(field.accept()) + " file.";
         }
+        String extension = OFFICE_EXTENSIONS.get(type.asText());
+        if (extension != null && !endsWithAscii(name.asText(), extension)) {
+            return "Rename the file to end in " + extension + ".";
+        }
         return null;
+    }
+
+    /** Ignores the case of ASCII letters only, as the UI does: Unicode case folding maps ſ to s. */
+    private static boolean endsWithAscii(String name, String suffix) {
+        int from = name.length() - suffix.length();
+        if (from < 0) {
+            return false;
+        }
+        for (int i = 0; i < suffix.length(); i++) {
+            char c = name.charAt(from + i);
+            if ((c >= 'A' && c <= 'Z' ? (char) (c + 32) : c) != suffix.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isName(String name) {
@@ -270,18 +296,18 @@ public final class ExtensionFormFiles {
      * the names and never unpacks the archive.
      */
     private static boolean isOffice(byte[] b, String part) {
-        List<String> names = zipNames(b);
+        Set<String> names = zipNames(b);
         return names != null && names.contains("[content_types].xml") && names.contains(part)
                 && names.stream().noneMatch(name -> name.endsWith("vbaproject.bin") || name.startsWith("xl/macrosheets/"));
     }
 
     /**
-     * The names in the central directory in lower case, or null unless the bytes are one plain ZIP archive: the first
-     * entry at the first byte, each entry where the directory says, before the directory, and the end record as the
-     * last 22 bytes. So Hub refuses bytes before or after the archive, a comment, a ZIP64 or split archive and an entry
-     * that the directory names but the archive does not hold.
+     * The names in the central directory in lower case, or null unless the bytes are one plain ZIP archive: the end record
+     * as the last 22 bytes, each name once, no comment, and the local entries one after the other from the first byte to
+     * the directory, each as the directory gives it. So Hub refuses bytes before, between or after the entries, entries
+     * that share bytes, a ZIP64 or split archive and an entry that the directory names but the archive does not hold.
      */
-    private static List<String> zipNames(byte[] b) {
+    private static Set<String> zipNames(byte[] b) {
         int end = b.length - ZIP_END_LENGTH;
         if (end < 0 || !startsWith(b, end, new byte[]{'P', 'K', 5, 6}) || u16(b, end + 20) != 0) {
             return null;
@@ -291,8 +317,8 @@ public final class ExtensionFormFiles {
         if (u16(b, end + 4) != 0 || u16(b, end + 6) != 0 || u16(b, end + 8) != count || start + u32(b, end + 12) != end) {
             return null;
         }
-        List<String> names = new ArrayList<>();
-        boolean atFirstByte = false;
+        Set<String> names = new HashSet<>();
+        List<Integer> entries = new ArrayList<>();
         int at = (int) start;
         for (int i = 0; i < count; i++) {
             if (at + 46 > end || !startsWith(b, at, new byte[]{'P', 'K', 1, 2})) {
@@ -300,31 +326,66 @@ public final class ExtensionFormFiles {
             }
             int nameLength = u16(b, at + 28);
             int next = at + 46 + nameLength + u16(b, at + 30) + u16(b, at + 32);
-            if (next > end || u16(b, at + 34) != 0 || !holdsEntry(b, at, nameLength, (int) start)) {
+            if (next > end || u16(b, at + 32) != 0 || u16(b, at + 34) != 0) {
                 return null;
             }
-            atFirstByte |= u32(b, at + 42) == 0;
             // One character for each byte, so that the UI reads the same names.
-            names.add(new String(b, at + 46, nameLength, StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT));
+            if (!names.add(new String(b, at + 46, nameLength, StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT))) {
+                return null;
+            }
+            entries.add(at);
             at = next;
         }
-        return at == end && atFirstByte ? names : null;
+        if (at != end) {
+            return null;
+        }
+        entries.sort(Comparator.comparingLong(entry -> u32(b, entry + 42)));
+        long expected = 0;
+        for (int entry : entries) {
+            expected = entryEnd(b, entry, expected, (int) start);
+            if (expected < 0) {
+                return null;
+            }
+        }
+        return expected == start ? names : null;
     }
 
-    /** True when the local entry of a directory entry has the same name, its data ends before the directory, and no size is a ZIP64 marker. */
-    private static boolean holdsEntry(byte[] b, int entry, int nameLength, int directory) {
+    /**
+     * Where the local entry of a directory entry ends, with its data descriptor, or -1 unless it starts at
+     * {@code expected}, has the same name, ends by the directory and has no ZIP64 marker.
+     */
+    private static long entryEnd(byte[] b, int entry, long expected, int directory) {
         long size = u32(b, entry + 20);
-        long local = u32(b, entry + 42);
-        if (size == ZIP64 || u32(b, entry + 24) == ZIP64 || local + 30 > directory
-                || !startsWith(b, (int) local, new byte[]{'P', 'K', 3, 4})) {
-            return false;
+        int nameLength = u16(b, entry + 28);
+        if (u32(b, entry + 42) != expected || size == ZIP64 || u32(b, entry + 24) == ZIP64 || expected + 30 > directory
+                || !startsWith(b, (int) expected, new byte[]{'P', 'K', 3, 4})) {
+            return -1;
         }
-        int at = (int) local;
-        if (u32(b, at + 18) == ZIP64 || u32(b, at + 22) == ZIP64 || u16(b, at + 26) != nameLength
-                || local + 30 + nameLength + u16(b, at + 28) + size > directory) {
-            return false;
+        int at = (int) expected;
+        long dataEnd = expected + 30 + nameLength + u16(b, at + 28) + size;
+        if (u32(b, at + 18) == ZIP64 || u32(b, at + 22) == ZIP64 || u16(b, at + 26) != nameLength || dataEnd > directory
+                || !Arrays.equals(b, at + 30, at + 30 + nameLength, b, entry + 46, entry + 46 + nameLength)) {
+            return -1;
         }
-        return Arrays.equals(b, at + 30, at + 30 + nameLength, b, entry + 46, entry + 46 + nameLength);
+        // Flag bit 3: a data descriptor with the sizes of the directory follows the data, with or without its signature.
+        if (((u16(b, at + 6) ^ u16(b, entry + 8)) & 8) != 0) {
+            return -1;
+        }
+        if ((u16(b, entry + 8) & 8) != 0) {
+            long full = u32(b, entry + 24);
+            if (startsWith(b, (int) dataEnd, new byte[]{'P', 'K', 7, 8}) && hasSizes(b, dataEnd + 8, directory, size, full)) {
+                dataEnd += 16;
+            } else if (hasSizes(b, dataEnd + 4, directory, size, full)) {
+                dataEnd += 12;
+            } else {
+                return -1;
+            }
+        }
+        return dataEnd;
+    }
+
+    private static boolean hasSizes(byte[] b, long at, int directory, long compressed, long full) {
+        return at + 8 <= directory && u32(b, (int) at) == compressed && u32(b, (int) at + 4) == full;
     }
 
     private static int u16(byte[] b, int at) {

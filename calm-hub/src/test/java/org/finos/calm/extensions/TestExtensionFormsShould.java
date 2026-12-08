@@ -445,7 +445,11 @@ class TestExtensionFormsShould {
     }
 
     private static String file(String type, byte[] bytes) {
-        return "{\"name\":\"f\",\"type\":\"" + type + "\",\"size\":" + bytes.length + ",\"content\":\""
+        return file("f", type, bytes);
+    }
+
+    private static String file(String name, String type, byte[] bytes) {
+        return "{\"name\":" + JSON.valueToTree(name) + ",\"type\":\"" + type + "\",\"size\":" + bytes.length + ",\"content\":\""
                 + java.util.Base64.getEncoder().encodeToString(bytes) + "\"}";
     }
 
@@ -471,21 +475,22 @@ class TestExtensionFormsShould {
     static Stream<Arguments> officeCases() throws IOException {
         JsonNode cases = JSON.readTree(Files.readString(Path.of("src/test/resources/extensions-test/office/cases.json")));
         return StreamSupport.stream(cases.get("cases").spliterator(), false)
-                .map(entry -> Arguments.of(entry.get("file").asText(), entry.get("type").asText(),
+                .map(entry -> Arguments.of(entry.get("file").asText(), entry.path("name").asText(entry.get("file").asText()),
+                        entry.get("type").asText(),
                         entry.get("error").isNull() ? null : entry.get("error").asText()));
     }
 
     // formRules.test.ts reads the same files.
-    @ParameterizedTest(name = "{0} as {1}")
+    @ParameterizedTest(name = "{1} as {2}")
     @MethodSource("officeCases")
-    void detect_an_office_file_from_the_names_in_its_zip_directory(String name, String type, String error) throws Exception {
-        byte[] bytes = Files.readAllBytes(Path.of("src/test/resources/extensions-test/office", name));
+    void detect_an_office_file_from_the_names_in_its_zip_directory(String path, String name, String type, String error) throws Exception {
+        byte[] bytes = Files.readAllBytes(Path.of("src/test/resources/extensions-test/office", path));
         JsonObject manifest = withFile(withForm(reviewForm()));
         field(manifest, 5).put("accept", new JsonArray().add(type));
         ExtensionManifest.Form form = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow();
         Map<String, String> errors = new LinkedHashMap<>();
         ExtensionForms.checkInput(form, JSON.readTree("{\"reviewType\":\"design\",\"note\":\"Check it\",\"confirm\":true,"
-                + "\"evidence\":" + file(type, bytes) + "}"), errors);
+                + "\"evidence\":" + file(name, type, bytes) + "}"), errors);
         assertThat(errors.get("evidence"), is(error));
     }
 

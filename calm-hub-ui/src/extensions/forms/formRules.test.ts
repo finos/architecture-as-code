@@ -161,13 +161,13 @@ describe('file fields', () => {
         expect(detectType(field, 'image/gif', bytes('GIF89a\x00'))).toBe('image/gif');
     });
 
-    it.each(OFFICE.cases)('$file as $type', ({ file, type, error }) => {
+    it.each(OFFICE.cases)('$file as $type', ({ file, name, type, error }) => {
         const content = readFileSync(fileURLToPath(new URL(`../../../../calm-hub/src/test/resources/extensions-test/office/${file}`, import.meta.url)));
         const officeField: ExtensionFormField = { ...field, accept: [type] };
-        const value = { name: file, type, size: content.length, content: content.toString('base64') };
+        const value = { name: name ?? file, type, size: content.length, content: content.toString('base64') };
         const { errors } = checkValues({ ...form, fields: [officeField] }, { evidence: value });
         expect(errors).toEqual(error === null ? {} : { evidence: error });
-        expect(detectType(officeField, '', new Uint8Array(content))).toBe(error === null ? type : '');
+        expect(detectType(officeField, '', new Uint8Array(content))).toBe(error === null || error.startsWith('Rename') ? type : '');
     });
 
     it('names a size as Hub does', () => {
