@@ -5,7 +5,7 @@ import { ChatProviderContext, ExtensionsContext, ExtensionsProvider } from '../.
 import { ExtensionScreenPage } from '../../extensions/ExtensionScreenPage.js';
 import type { ChatProviderRef, ExtensionSummary } from '../../model/extensions.js';
 import { ExtensionService } from '../../service/extension-service.js';
-import { fakeExtension, fakeExtensions, withCallerScreen, withScreens } from '../../test-support/fake-extensions.js';
+import { fakeExtension, fakeExtensions, withCallerChat, withCallerScreen, withScreens } from '../../test-support/fake-extensions.js';
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../../test-support/fake-image-assets.js';
 import { ExtensionMenuGroup } from './ExtensionMenuGroup.js';
 import { http, delay, HttpResponse } from 'msw';
@@ -162,6 +162,18 @@ describe('ExtensionMenuGroup', () => {
             ['chat 2', '/chat'],
         ]);
         expect(screen.queryByText('Extension 3')).not.toBeInTheDocument();
+    });
+
+    it('adds a caller chat link only after the menu route lists the chat for the user', async () => {
+        msw.server.use(http.get('/api/calm/extensions/ext-2/api/menu', () => HttpResponse.json({ chats: ['chat'] })));
+        renderGroup([withCallerChat(fakeExtension(2, ['screen', 'chat']))], { heading: 'Extensions', chat: { extension: 'ext-2', contribution: 'chat' } });
+        expect(links(screen.getByRole('list', { name: 'Extensions' }))).toEqual([['screen 2', '/extensions/ext-2/screen']]);
+        await waitFor(() =>
+            expect(links(screen.getByRole('list', { name: 'Extensions' }))).toEqual([
+                ['screen 2', '/extensions/ext-2/screen'],
+                ['chat 2', '/chat'],
+            ])
+        );
     });
 
     it('adds no chat link when the selected chat entry is not in the registry', () => {

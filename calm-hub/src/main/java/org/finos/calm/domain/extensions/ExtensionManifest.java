@@ -262,8 +262,8 @@ public record ExtensionManifest(
     }
 
     /**
-     * An entry of a route-based extension point. Only a {@code screen} can have {@code menu}: {@code false} keeps a
-     * screen that only links open out of the menu and the home card, and {@code "caller"} shows it there only when the
+     * An entry of a route-based extension point. Only a {@code screen} or a {@code chat} entry can have {@code menu}:
+     * {@code false} keeps it out of the menu and the home card, and {@code "caller"} shows it there only when the
      * {@code menuRoute} reply lists it. So {@code menu} is a {@link Boolean} or {@link #MENU_CALLER}. Only a
      * {@code chat} entry can have an {@code opening}, the first assistant message that the chat shows,
      * {@code suggestions}, replies that the user can send with one click, and {@code opensConversation}: true lets the
@@ -287,7 +287,7 @@ public record ExtensionManifest(
             this(id, title, route, null, null, null, null, null);
         }
 
-        /** True when the {@code menuRoute} reply decides whether the menu shows this screen. */
+        /** True when the {@code menuRoute} reply decides whether the menu shows this screen or chat. */
         public boolean menuByCaller() {
             return MENU_CALLER.equals(menu);
         }

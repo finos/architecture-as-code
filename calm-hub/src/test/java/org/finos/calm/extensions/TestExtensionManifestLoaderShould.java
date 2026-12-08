@@ -561,8 +561,8 @@ class TestExtensionManifestLoaderShould {
                 invalid("a namespace scope with no {namespace}", m -> routes(m).put("scope", "admin"), "route 'screen' has scope 'admin', so its path needs a {namespace} parameter"),
                 invalid("a menu flag on an action", m -> m.getJsonObject("contributes").getJsonArray("action").getJsonObject(0).put("menu", false), "/contributes/action/0/menu: "),
                 invalid("a menu value that is not true, false or caller", m -> m.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("menu", "admins"), "/contributes/screen/0/menu: "),
-                invalid("a caller screen with no menuRoute", m -> withCallerMenu(m).remove("menuRoute"), "a screen has menu 'caller', so the manifest needs a menuRoute"),
-                invalid("a menuRoute with no caller screen", m -> withCallerMenu(m).getJsonObject("contributes").getJsonArray("screen").getJsonObject(1).put("menu", true), "menuRoute is set, but no screen has menu 'caller'"),
+                invalid("a caller screen with no menuRoute", m -> withCallerMenu(m).remove("menuRoute"), "a screen or chat has menu 'caller', so the manifest needs a menuRoute"),
+                invalid("a menuRoute with no caller screen", m -> withCallerMenu(m).getJsonObject("contributes").getJsonArray("screen").getJsonObject(1).put("menu", true), "menuRoute is set, but no screen or chat has menu 'caller'"),
                 invalid("a menuRoute that is not declared", m -> withCallerMenu(m).put("menuRoute", "missing"), "menuRoute names route 'missing', which is not declared"),
                 invalid("a menuRoute that is not readOnly", m -> withCallerMenu(m).put("menuRoute", "screen"), "menuRoute must name a GET readOnly route with no path parameters, but route 'screen' is not one"),
                 invalid("a menuRoute with a path parameter", m -> withCallerMenu(m).getJsonArray("routes").getJsonObject(4).put("path", "/menu/{namespace}").put("scope", "read"), "menuRoute must name a GET readOnly route with no path parameters, but route 'menu' is not one"),
@@ -650,6 +650,41 @@ class TestExtensionManifestLoaderShould {
         ExtensionManifest manifest = loader.parse(withChat().encode(), ID, "test");
 
         assertThat(manifest.dedicatedRoutes(), equalTo(java.util.Set.of("chat")));
+    }
+
+    @Test
+    void read_a_chat_entry_that_the_menu_route_shows_for_each_caller() throws Exception {
+        JsonObject m = withChat();
+        m.getJsonArray("routes").add(route("menu", "GET", "/menu", "authenticated").put("readOnly", true));
+        m.put("menuRoute", "menu");
+        chatEntry(m).put("menu", "caller");
+
+        ExtensionManifest manifest = loader.parse(m.encode(), ID, "test");
+
+        assertThat(manifest.contributes().chat().get(0).menuByCaller(), is(true));
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            assertThat(new JsonObject(jsonb.toJson(manifest)).getJsonObject("contributes").getJsonArray("chat")
+                    .getJsonObject(0).getValue("menu"), equalTo("caller"));
+        }
+        m.remove("menuRoute");
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(m.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("a screen or chat has menu 'caller', so the manifest needs a menuRoute"));
+    }
+
+    @Test
+    void read_a_chat_entry_that_the_menu_leaves_out_and_refuse_another_menu_value() {
+        JsonObject hidden = withChat();
+        chatEntry(hidden).put("menu", false);
+        JsonObject other = withChat();
+        chatEntry(other).put("menu", "admins");
+
+        assertThat(loader.parse(hidden.encode(), ID, "test").contributes().chat().get(0).menu(), equalTo(false));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(other.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("/contributes/chat/0/menu: "));
+    }
+
+    private static JsonObject chatEntry(JsonObject manifest) {
+        return manifest.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0);
     }
 
     @Test
