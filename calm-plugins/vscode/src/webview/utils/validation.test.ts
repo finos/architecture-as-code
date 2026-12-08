@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { describe, it, expect } from 'vitest';
 import { validateControls, validateControlConfig, validateArchitecture, type ResolvedRequirements } from './validation';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
+import { requirementCacheKey } from '../panels/control-metadata';
 import sampleCalm from '../../../sample.calm.json';
 
 const URL_A = 'https://example.com/controls/gateway.requirement.json';
@@ -187,5 +188,46 @@ describe('sample.calm.json', () => {
         const issues = validateArchitecture(sampleCalm as any);
         expect(issues).toHaveLength(4);
         expect(issues.every((i) => i.severity === 'warning')).toBe(true);
+    });
+});
+
+describe('validateControlConfig with tagged controls that share a CURIE', () => {
+    const CURIE = 'finos:controls:api@abc1234';
+    const identity = (path: string) => ({ domain: 'finos', controlName: 'api', hubId: 'api', path });
+    const needs = (prop: string) => requirement({ type: 'object', required: [prop] });
+    const byIdentity: ResolvedRequirements = {
+        [requirementCacheKey(CURIE, identity('team-a'))]: needs('port'),
+        [requirementCacheKey(CURIE, identity('team-b'))]: needs('region'),
+    };
+    const tagged = (path: string, config: Record<string, unknown>) => ({
+        requirements: [{ 'requirement-url': CURIE, config }],
+        hubIdentity: identity(path),
+    });
+
+    it('checks each control against its own requirement', () => {
+        expect(validateControlConfig('a', tagged('team-a', {}), '"Svc"', undefined, byIdentity).map((i) => i.message))
+            .toEqual(['Control "a" on "Svc": property "port" is required']);
+        expect(validateControlConfig('a', tagged('team-a', { port: 443 }), '"Svc"', undefined, byIdentity)).toEqual([]);
+        expect(validateControlConfig('b', tagged('team-b', { port: 443 }), '"Svc"', undefined, byIdentity).map((i) => i.message))
+            .toEqual(['Control "b" on "Svc": property "region" is required']);
+    });
+});
+
+describe('validateControlConfig error messages', () => {
+    it('names an extra property and describes a root enum', () => {
+        const closed = { [URL_A]: requirement({ type: 'object', properties: { a: {} }, additionalProperties: false }) };
+        expect(validateControlConfig('c', control({ a: 1, b: 2 }), '"Svc"', undefined, closed).map((i) => i.message))
+            .toEqual(['Control "c" on "Svc": property "b" is not allowed']);
+        const rootEnum = { [URL_A]: requirement({ enum: [{ a: 1 }] }) };
+        expect(validateControlConfig('c', control({ a: 2 }), '"Svc"', undefined, rootEnum).map((i) => i.message))
+            .toEqual(['Control "c" on "Svc": config must be one of: [object Object]']);
+    });
+
+    it('still validates after the same requirement is resolved again', () => {
+        const first = { [URL_A]: requirement({ ...gatewaySchema }) };
+        const second = { [URL_A]: requirement({ ...gatewaySchema }) };
+        expect(validateControlConfig('gw', control({}), '"Svc"', undefined, first)).toHaveLength(1);
+        expect(validateControlConfig('gw', control({}), '"Svc"', undefined, second)).toHaveLength(1);
+        expect(validateControlConfig('gw', control({ gateway: 'Kong' }), '"Svc"', undefined, second)).toEqual([]);
     });
 });

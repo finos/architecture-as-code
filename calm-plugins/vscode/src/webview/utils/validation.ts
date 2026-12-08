@@ -1,7 +1,7 @@
 import type { ValidationIssue } from '../stores/canvas-store';
 import type { CalmArchitecture } from '../transforms/calm-editor-transformer';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
-import type { ControlEntry } from '../panels/control-metadata';
+import { getResolvedRequirement, type ControlEntry } from '../panels/control-metadata';
 import { validateCalmArchitecture } from '../../core/validation.js';
 import { checkRequirementConfig } from './requirement-validator';
 
@@ -27,7 +27,7 @@ export function validateControlConfig(
     const issue = (severity: ValidationIssue['severity'], message: string): ValidationIssue =>
         ({ severity, message, nodeId, controlId });
 
-    const schema = resolved[requirementUrl]?.schema;
+    const schema = getResolvedRequirement(control, resolved)?.schema;
     if (!schema) {
         return [issue('warning', `Requirement for control "${controlId}" on ${scopeLabel} could not be resolved; config was not validated`)];
     }

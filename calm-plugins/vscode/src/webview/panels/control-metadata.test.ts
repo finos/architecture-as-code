@@ -9,6 +9,8 @@ import {
     buildControlEntry,
     enrichControlWithRequirement,
     needsEnrichment,
+    requirementCacheKey,
+    getResolvedRequirement,
     latestVersion,
     type ControlEntry,
 } from './control-metadata';
@@ -225,5 +227,31 @@ describe('latestVersion', () => {
     });
     it('returns undefined for an empty list', () => {
         expect(latestVersion([])).toBeUndefined();
+    });
+});
+
+describe('requirementCacheKey', () => {
+    const CURIE = 'finos:controls:api@abc1234';
+    const identity = (path: string) => ({ domain: 'finos', controlName: 'api', hubId: 'api', path });
+
+    it('is the requirement-url for an untagged control or a local path', () => {
+        expect(requirementCacheKey(CURIE)).toBe(CURIE);
+        expect(requirementCacheKey('./controls/a.b.json')).toBe('./controls/a.b.json');
+        expect(requirementCacheKey('./controls/a-b.json')).not.toBe(requirementCacheKey('./controls/a.b.json'));
+    });
+
+    it('tells tagged controls with the same CURIE apart by their Hub identity', () => {
+        expect(requirementCacheKey(CURIE, identity('team-a'))).not.toBe(requirementCacheKey(CURIE, identity('team-b')));
+        expect(requirementCacheKey(CURIE, identity('team-a'))).not.toBe(requirementCacheKey(CURIE));
+    });
+
+    it('lets needsEnrichment and getResolvedRequirement read each tagged control separately', () => {
+        const a: ControlEntry = { requirements: [{ 'requirement-url': CURIE }], hubIdentity: identity('team-a') };
+        const b: ControlEntry = { requirements: [{ 'requirement-url': CURIE }], hubIdentity: identity('team-b') };
+        const resolved = { [requirementCacheKey(CURIE, a.hubIdentity)]: { ...parsed, schema: { type: 'object' } } };
+        expect(needsEnrichment(a, resolved)).toBe(false);
+        expect(needsEnrichment(b, resolved)).toBe(true);
+        expect(getResolvedRequirement(a, resolved)?.schema).toEqual({ type: 'object' });
+        expect(getResolvedRequirement(b, resolved)).toBeUndefined();
     });
 });

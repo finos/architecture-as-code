@@ -31,6 +31,9 @@ function compile(schema: Record<string, unknown>): ValidateFunction {
         delete body.$schema;
         delete body.$id;
         validate = ajv.compile(body);
+        // Ajv also caches each compiled schema object. Every re-resolve gives a new `body`, so drop
+        // Ajv's entry: the WeakMap above keeps the function only while the requirement is in use.
+        ajv.removeSchema(body);
         compiled.set(schema, validate);
     }
     return validate;
@@ -38,15 +41,20 @@ function compile(schema: Record<string, unknown>): ValidateFunction {
 
 function describeError(error: ErrorObject): string {
     const path = error.instancePath.slice(1).replace(/\//g, '.');
+    const subject = path ? `property "${path}"` : 'config';
     if (error.keyword === 'required') {
         const missing = (error.params as { missingProperty: string }).missingProperty;
         return `property "${path ? `${path}.` : ''}${missing}" is required`;
     }
+    if (error.keyword === 'additionalProperties') {
+        const extra = (error.params as { additionalProperty: string }).additionalProperty;
+        return `property "${path ? `${path}.` : ''}${extra}" is not allowed`;
+    }
     if (error.keyword === 'enum') {
         const allowed = (error.params as { allowedValues: unknown[] }).allowedValues;
-        return `property "${path}" must be one of: ${allowed.map(String).join(', ')}`;
+        return `${subject} must be one of: ${allowed.map(String).join(', ')}`;
     }
-    return path ? `property "${path}" ${error.message}` : `config ${error.message}`;
+    return `${subject} ${error.message}`;
 }
 
 /** Validate control config against its requirement schema, as `calm validate` does. */

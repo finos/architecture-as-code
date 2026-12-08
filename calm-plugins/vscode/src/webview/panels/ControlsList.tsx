@@ -7,6 +7,7 @@ import {
     type ControlEntry,
     getPropertyValue,
     getRequirementUrl,
+    getResolvedRequirement,
     setPropertyValue,
     hasConfigUrl,
 } from './control-metadata';
@@ -104,10 +105,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     };
 
     const getConfigValue = (ctrl: ControlEntry): string => (ctrl?.requirements?.[0]?.config?.value as string) ?? '';
-    const getResolved = (ctrl: ControlEntry) => {
-        const ref = getRequirementUrl(ctrl);
-        return ref ? resolvedRequirements[ref] : undefined;
-    };
+    const getResolved = (ctrl: ControlEntry) => getResolvedRequirement(ctrl, resolvedRequirements);
     const getDisplayName = (ctrl: ControlEntry, key: string): string => {
         const name = getResolved(ctrl)?.identity.name;
         return name && name !== key ? name : key;
@@ -184,6 +182,10 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                                     />
                                                 ))
                                             )
+                                        ) : getRequirementUrl(control) ? (
+                                            // The fields come from the requirement. Until it resolves (or if the Hub is
+                                            // offline), a free Value box would replace the whole config, so none is shown.
+                                            <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>Requirement not resolved. Its fields appear once it loads.</p>
                                         ) : (
                                             <div>
                                                 <span style={fieldLabelStyle}>Value</span>

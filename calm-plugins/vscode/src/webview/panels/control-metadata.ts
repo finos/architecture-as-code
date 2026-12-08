@@ -9,6 +9,7 @@ import type {
 } from '../../extension/services/requirement-parser';
 import type { ControlIdentity } from '../../extension/types/messages';
 import { tagsFromIdentity } from '../../extension/services/hub-client';
+import { makeControlMapKey } from '../../extension/services/control-curie';
 
 export interface ControlRequirement {
     'requirement-url'?: string;
@@ -36,7 +37,7 @@ export function seedBaseConstants(
     };
 }
 
-/** Remove `metadata.validation` and keep the other `metadata` keys. */
+/** The requirement now lives in canvas state, so the copy that older versions wrote is removed. */
 export function stripValidationMetadata(control: ControlEntry): ControlEntry {
     if (!control?.metadata || !('validation' in control.metadata)) return control;
     const metadata = { ...control.metadata };
@@ -49,6 +50,25 @@ export function stripValidationMetadata(control: ControlEntry): ControlEntry {
 /** The first requirement's `requirement-url`, if any. */
 export function getRequirementUrl(control: ControlEntry): string | undefined {
     return control?.requirements?.[0]?.['requirement-url'];
+}
+
+/**
+ * Key of a resolved requirement in canvas state. Tagged GitHub controls can share a CURIE, so
+ * their key adds the Hub identity, as `makeControlMapKey` does. Other controls use the
+ * requirement-url itself, which keeps local paths that differ only in punctuation apart.
+ */
+export function requirementCacheKey(ref: string, identity?: ControlIdentity): string {
+    const identityKey = makeControlMapKey(ref, identity);
+    return identityKey === makeControlMapKey(ref) ? ref : `${ref}#${identityKey}`;
+}
+
+/** The resolved requirement of a control's first requirement-url, if any. */
+export function getResolvedRequirement(
+    control: ControlEntry,
+    resolved: Record<string, ParsedRequirement> = {}
+): ParsedRequirement | undefined {
+    const ref = getRequirementUrl(control);
+    return ref ? resolved[requirementCacheKey(ref, control?.hubIdentity)] : undefined;
 }
 
 /** Whether the first requirement pins a `config-url` (inline config is then read-only). */
@@ -136,8 +156,7 @@ export function needsEnrichment(
     control: ControlEntry,
     resolved: Record<string, ParsedRequirement> = {}
 ): boolean {
-    const ref = getRequirementUrl(control);
-    return !!ref && !resolved[ref]?.schema;
+    return !!getRequirementUrl(control) && !getResolvedRequirement(control, resolved)?.schema;
 }
 
 /** Sort ascending Hub versions and return the latest (last element), or undefined. */

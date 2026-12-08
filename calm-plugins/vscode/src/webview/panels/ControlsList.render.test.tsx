@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ControlsList } from './ControlsList';
 import { useCanvasStore } from '../stores/canvas-store';
-import type { ControlEntry } from './control-metadata';
+import { requirementCacheKey, type ControlEntry } from './control-metadata';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,6 +70,35 @@ describe('ControlsList', () => {
         });
         expect(html).not.toContain('Rate Limit');
         expect(html).not.toContain('max-rps');
+    });
+
+    it('shows a note, not a Value box that would replace the config, while the requirement is unresolved', () => {
+        useCanvasStore.setState({ resolvedRequirements: {} });
+        const html = render('rate-limit');
+        expect(html).toContain('Requirement not resolved');
+        expect(html).not.toContain('Enter value...');
+    });
+
+    it('keeps the Value box for a control without a requirement-url', () => {
+        const html = render('custom', { custom: { description: '', requirements: [{ 'requirement-url': '' }] } });
         expect(html).toContain('Enter value...');
+    });
+
+    it('reads the requirement of a tagged control by its Hub identity', () => {
+        const CURIE = 'finos:controls:api@abc1234';
+        const identity = (path: string) => ({ domain: 'finos', controlName: 'api', hubId: 'api', path });
+        useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(CURIE, identity('team-a')), {
+            identity: { controlId: 'api', name: 'API A', description: '' },
+            properties: { port: { type: 'integer', required: true } },
+        });
+        useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(CURIE, identity('team-b')), {
+            identity: { controlId: 'api', name: 'API B', description: '' },
+            properties: { region: { type: 'string', required: true } },
+        });
+        const html = render('a', {
+            a: { requirements: [{ 'requirement-url': CURIE }], hubIdentity: identity('team-a') },
+        });
+        expect(html).toContain('port');
+        expect(html).not.toContain('region');
     });
 });

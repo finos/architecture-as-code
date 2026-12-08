@@ -68,6 +68,7 @@ import {
     enrichControlWithRequirement,
     getRequirementUrl,
     needsEnrichment,
+    requirementCacheKey,
 } from './panels/control-metadata';
 import { isControlRef, isLocalControlPath, makeControlMapKey, parseControlCurie } from '../extension/services/control-curie';
 import {
@@ -226,7 +227,7 @@ function CanvasApp() {
                     return;
                 }
                 console.log(`[CALM] Control resolved for ${ref}: ${Object.keys(result.parsed.properties).length} properties`);
-                useCanvasStore.getState().setResolvedRequirement(ref, result.parsed);
+                useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, ctrl.hubIdentity), result.parsed);
                 apply(ckey, (c) => enrichControlWithRequirement(c, result.parsed));
             }, ctrl.hubIdentity);
         }
@@ -925,7 +926,7 @@ function CanvasApp() {
     const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => {
         const key = makeControlMapKey(ref, identity);
         const entry = buildControlEntry(ref, parsed, identity);
-        if (parsed.schema) useCanvasStore.getState().setResolvedRequirement(ref, parsed);
+        if (parsed.schema) useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, identity), parsed);
         const target = controlPickerTarget;
         setShowControlPicker(false);
         setControlPickerTarget(null);
