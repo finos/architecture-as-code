@@ -370,6 +370,18 @@ describe('FormBlock', () => {
         await fill();
         await next.rerender(<Screen context={screenContext('db')} />);
         expect(await node()).toHaveValue('db');
+        await sendConfirmed();
+        expect(submissions[1].context).toEqual(screenContext('db'));
+        await reply({ kind: 'success' });
+        next.unmount();
+
+        // Nor is a namespace alone, from a record screen link.
+        const third = await show(<Screen context={{ namespace: 'finos' }} />);
+        await fill();
+        await third.rerender(<Screen context={screenContext('api')} />);
+        expect(await node()).toHaveValue('api');
+        await sendConfirmed();
+        expect(submissions[2].context).toEqual(screenContext('api'));
     });
 
     it('keeps its target when the selection changes, and names both', async () => {
@@ -575,6 +587,7 @@ describe('FormBlock', () => {
             '8': { ...declares(node('root-node')), allOf: [declares(node('branch-node'))] },
         };
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos']);
+        vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([]);
         vi.spyOn(CalmService.prototype, 'fetchPatternSummaries').mockResolvedValue([
             { id: '7', name: 'Gateway' },
             { id: '8', name: 'Mixed' },
@@ -847,7 +860,12 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
         expect(screen.queryByRole('group', { name: 'Target' })).not.toBeInTheDocument();
 
         view.unmount();
-        await show(<Slot ext={owners} point="screen" context={{}} />);
+        const empty = await show(<Slot ext={owners} point="screen" context={{}} />);
+        expect(await screen.findByText('This form needs a target.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Submit/ })).not.toBeInTheDocument();
+
+        empty.unmount();
+        await show(<Slot ext={owners} point="screen" context={{ namespace: 'finos' }} />);
         expect(await screen.findByText('This form needs a target.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Submit/ })).not.toBeInTheDocument();
     });

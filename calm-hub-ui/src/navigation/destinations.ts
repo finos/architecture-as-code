@@ -1,18 +1,20 @@
 import type { Path } from 'react-router-dom';
 import { resourcePath, screenRoutePath } from '../hub/routes.js';
 import { EXACT_VERSION_PARAM, EXTENSION_PARAM, LENS_PARAM } from '../hub/components/diagram-section/tabs/diagramTabRegistry.js';
-import type { Destination, ExtensionContext, HubTarget, ResourceTarget, ScreenTarget } from '../model/extensions.js';
+import type { Destination, ExtensionContext, HubTarget, NamespaceTarget, ResourceTarget, ScreenTarget } from '../model/extensions.js';
 import { isQueryValue } from '../service/extension-service.js';
 
 /**
  * The bounds of the view state in a screen URL, in characters (see `isWithin`). Screen params go to the screen route;
- * table keys (#3801) stay in the browser. The two are counted apart, and the resource context counts in neither.
+ * view keys, the table keys (#3801) and wizard step keys, stay in the browser. The two are counted apart, and the resource
+ * context counts in neither.
  * `routeQuery` is the budget of the screen route's query: the resource context and the screen params, form-encoded,
  * where one character takes up to twelve. It leaves room for the path inside Hub's request-line limit of 4096 bytes.
  * ExtensionDestinations checks the same limits on the server.
  */
 export const SCREEN_STATE_LIMITS = {
     params: 8,
+    /** The view keys: table keys and wizard step keys together. */
     tableKeys: 12,
     paramName: 64,
     paramValue: 256,
@@ -30,6 +32,8 @@ export const CONTEXT_PARAMS: readonly string[] = ['namespace', 'resource', 'reso
 const ID = /^[a-z][a-z0-9-]*$/;
 const SCREEN_PARAM = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const TABLE_KEY = /^[a-z][a-z0-9-]{0,63}\.(filter|q|page)$/;
+const WIZARD_STEP_KEY = /^[a-z][a-z0-9-]{0,63}\.step$/;
+const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -88,14 +92,37 @@ function isResourceTarget(value: unknown): value is ResourceTarget {
     );
 }
 
+// Hub's NAMESPACE_REGEX. ExtensionDestinations drops a link to a namespace that Hub cannot have, so the UI refuses it too.
+const NAMESPACE = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/;
+const isNamespace = (value: unknown): value is string => isSegment(value) && NAMESPACE.test(value);
+
+const isNamespaceTarget = (value: unknown): value is NamespaceTarget =>
+    isObject(value) && Object.keys(value).length === 1 && isNamespace(value.namespace);
+
+/** A screen context: a resource, or a namespace alone. */
+const isScreenContext = (value: unknown): value is ResourceTarget | NamespaceTarget => isResourceTarget(value) || isNamespaceTarget(value);
+
+const isResource = (context: ResourceTarget | NamespaceTarget): context is ResourceTarget => 'type' in context;
+
 function isHubTarget(value: unknown): value is HubTarget {
     if (!isResourceTarget(value)) return false;
     const { extension } = value as { extension?: unknown };
     return extension === undefined || (typeof extension === 'string' && ID.test(extension));
 }
 
+/** The URL key that opens a step of a wizard on a screen, such as `onboarding.step=owners`. */
+export const wizardStepKey = (wizardId: string) => `${wizardId}.step`;
+
+/** A view key that stays in the browser: a table key, or a wizard step key with a step id. */
+export const isViewStateEntry = (name: string, value: string): boolean =>
+    isTableStateEntry(name, value) || (WIZARD_STEP_KEY.test(name) && STEP_ID.test(value));
+
+/** The view keys of the URL that the navigation contract accepts. A key named twice counts once. */
+export const viewKeyCount = (params: URLSearchParams) =>
+    new Set([...params.entries()].filter(([key, value]) => isViewStateEntry(key, value)).map(([key]) => key)).size;
+
 /**
- * The screen params of a link, or undefined when the link has a param that is neither a screen param nor a table key,
+ * The screen params of a link, or undefined when the link has a param that is neither a screen param nor a view key,
  * or more of a kind than its limit.
  */
 function screenParams(value: unknown): Record<string, string> | undefined {
@@ -105,18 +132,18 @@ function screenParams(value: unknown): Record<string, string> | undefined {
     let tableKeys = 0;
     for (const [name, entry] of Object.entries(value)) {
         if (isScreenParamName(name) && isScreenParamValue(entry)) params[name] = entry;
-        else if (typeof entry === 'string' && isTableStateEntry(name, entry)) tableKeys++;
+        else if (typeof entry === 'string' && isViewStateEntry(name, entry)) tableKeys++;
         else return undefined;
     }
     const fits = Object.keys(params).length <= SCREEN_STATE_LIMITS.params && tableKeys <= SCREEN_STATE_LIMITS.tableKeys;
     return fits ? params : undefined;
 }
 
-/** Whether the resource context and the screen params, as the screen route gets them, are within `routeQuery`. */
-function fitsRoute(context: ResourceTarget | undefined, params: Record<string, string>): boolean {
+/** Whether the context and the screen params, as the screen route gets them, are within `routeQuery`. */
+function fitsRoute(context: ResourceTarget | NamespaceTarget | undefined, params: Record<string, string>): boolean {
     const sent = new URLSearchParams(params);
     if (context) {
-        for (const [name, value] of Object.entries(resourceContext(context))) if (value !== undefined) sent.set(name, value);
+        for (const [name, value] of Object.entries(screenContext(context))) if (value !== undefined) sent.set(name, value);
     }
     return sent.toString().length <= SCREEN_STATE_LIMITS.routeQuery;
 }
@@ -132,7 +159,7 @@ function isScreenTarget(value: unknown): value is ScreenTarget {
         return false;
     }
     const { context } = value;
-    if (context !== undefined && !isResourceTarget(context)) return false;
+    if (context !== undefined && !isScreenContext(context)) return false;
     const params = screenParams(value.params);
     return params !== undefined && fitsRoute(context, params);
 }
@@ -146,8 +173,9 @@ export function isDestination(value: unknown): value is Destination {
     return kinds[0] === 'hub' ? isHubTarget(value.hub) : isScreenTarget(value.screen);
 }
 
-/** The query that names a resource for an extension screen. `resource` is left out: the page derives it. */
-function contextQuery(target: ResourceTarget): Record<string, string> {
+/** The query that names a resource or a namespace for an extension screen. `resource` is left out: the page derives it. */
+function contextQuery(target: ResourceTarget | NamespaceTarget): Record<string, string> {
+    if (!isResource(target)) return { namespace: target.namespace };
     return {
         namespace: target.namespace,
         resourceType: target.type,
@@ -205,17 +233,26 @@ export function resourceContext(target: ResourceTarget): ExtensionContext {
     };
 }
 
+/** The extension context of a screen: the resource context, or only `namespace`. */
+export const screenContext = (target: ResourceTarget | NamespaceTarget): ExtensionContext =>
+    isResource(target) ? resourceContext(target) : { namespace: target.namespace };
+
 export type ScreenQuery =
-    { context?: ResourceTarget; params: Record<string, string>; problem?: never } | { problem: string; context?: never; params?: never };
+    | { context?: ResourceTarget | NamespaceTarget; params: Record<string, string>; problem?: never }
+    | { problem: string; context?: never; params?: never };
 
 /**
- * Reads the resource context and the screen params of an extension screen URL. A context must be complete, and the
- * params within their limit, or the screen does not load: a partial context would send the route a wrong target.
- * Table keys and other names stay in the URL and are not sent.
+ * Reads the context and the screen params of an extension screen URL. A context is a complete resource or a namespace
+ * alone, and the params are within their limit, or the screen does not load: a partial resource would send the route a
+ * wrong target. Table keys and other names stay in the URL and are not sent.
  */
 export function readScreenQuery(query: URLSearchParams): ScreenQuery {
-    let context: ResourceTarget | undefined;
-    if (CONTEXT_PARAMS.some((name) => query.has(name))) {
+    let context: ResourceTarget | NamespaceTarget | undefined;
+    const namespace = query.get('namespace');
+    if (namespace !== null && CONTEXT_PARAMS.every((name) => name === 'namespace' || !query.has(name))) {
+        if (!isNamespace(namespace)) return { problem: 'This link names an invalid namespace for this screen.' };
+        context = { namespace };
+    } else if (CONTEXT_PARAMS.some((name) => query.has(name))) {
         const element = query.get('selectedElement');
         const target = {
             namespace: query.get('namespace'),

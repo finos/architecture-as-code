@@ -66,6 +66,9 @@ export class CanvasPanel {
     private scanReady = false;
     private webviewReady = false;
     private hubRefreshing = false;
+    /** Canvas changes waiting to be written, applied one at a time (#3972). */
+    private pendingCanvasEdits: Array<{ document: vscode.TextDocument; json: string }> = [];
+    private applyingCanvasEdits = false;
     /** Resolves once the initial local asset scan completes. */
     private scanReadyPromise: Promise<void> = Promise.resolve();
     private hubReadyPromise: Promise<void> = new Promise<void>(() => {});
@@ -1102,15 +1105,47 @@ export class CanvasPanel {
         if (!this.currentDocument || this.currentReadonly) return;
         if (!this.syncCoordinator.canvasChanged()) return;
 
-        const edit = new vscode.WorkspaceEdit();
-        const fullRange = new vscode.Range(
-            this.currentDocument.positionAt(0),
-            this.currentDocument.positionAt(
-                this.currentDocument.getText().length
-            )
-        );
-        edit.replace(this.currentDocument.uri, fullRange, json);
-        void vscode.workspace.applyEdit(edit);
+        // Each change carries the whole document, so a queued change for the same
+        // document can be replaced by the newer one.
+        const document = this.currentDocument;
+        const last = this.pendingCanvasEdits[this.pendingCanvasEdits.length - 1];
+        if (last && last.document === document) {
+            last.json = json;
+        } else {
+            this.pendingCanvasEdits.push({ document, json });
+        }
+        if (!this.applyingCanvasEdits) {
+            void this.applyPendingCanvasEdits();
+        }
+    }
+
+    /**
+     * Writes queued canvas changes one at a time. Each full-document range is built
+     * just before its edit is applied, so it never comes from text that an earlier,
+     * still-pending edit is about to replace.
+     */
+    private async applyPendingCanvasEdits(): Promise<void> {
+        this.applyingCanvasEdits = true;
+        try {
+            let next = this.pendingCanvasEdits.shift();
+            while (next) {
+                const { document, json } = next;
+                const edit = new vscode.WorkspaceEdit();
+                const fullRange = new vscode.Range(
+                    document.positionAt(0),
+                    document.positionAt(document.getText().length)
+                );
+                edit.replace(document.uri, fullRange, json);
+                try {
+                    await vscode.workspace.applyEdit(edit);
+                } catch (err) {
+                    this.log.appendLine(`[CanvasPanel] Failed to apply canvas edit: ${String(err)}`);
+                }
+                next = this.pendingCanvasEdits.shift();
+            }
+        } finally {
+            this.applyingCanvasEdits = false;
+        }
     }
 
     private registerFileWatcher(_document: vscode.TextDocument): void {

@@ -544,7 +544,10 @@ from; it fails if there is none.
   field takes only whole numbers that JavaScript holds exactly (`MAX_SAFE_INTEGER`), and the loader refuses limits and
   defaults outside that range
 - `ExtensionFormFiles` holds the `file` field rules: the types it detects from the bytes (`TYPES`; the loader refuses an
-  `accept` type that is not one), canonical base64, the name and the size. `ExtensionRegistry` sets each `maxBytes` that
+  `accept` type that is not one), canonical base64, the name and the size. It detects an Office file from the names in
+  its ZIP directory and never unpacks it. The check is on part names only: do not describe it as proof that a file
+  has no macros. `extensions-test/office/` holds real Office files that both sides test.
+  `ExtensionRegistry` refuses an `accept` type that `calm.extensions.file-types` does not allow. `ExtensionRegistry` sets each `maxBytes` that
   the manifest leaves out, and refuses files that do not fit in `max-request-bytes` as base64. The audit entry gets
   only `files` (`field:type:size`). Never log or store a file's name or content
 - The loader reads the manifest records from the text, not from the Vert.x `JsonObject`, which holds each decimal as
@@ -586,6 +589,10 @@ from; it fails if there is none.
   as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions` and `opensConversation`: the schema's
   `chatEntry` allows them, `routeContribution` does not. With `opensConversation`, `ExtensionChat.body` accepts an
   opening request: an empty `messages` list, only with a `context`
+- A screen with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
+  is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no
+  path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen together. The registry refuses `send-identity=false`
+  with a `menuRoute`. Hub does not read the reply: it hides links only and is no access check
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
   a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never
@@ -611,7 +618,7 @@ from; it fails if there is none.
   screen and a landing card still need `GET` (`GET_ONLY_POINTS`)
 - `ExtensionDestinations` checks a link that Hub passes on to the UI (a search result, a chat citation) against
   `blocks.schema.json` `$defs/destination` or `$defs/link`, then the limits that the schema cannot express: 8 screen
-  params and 12 table keys counted apart, 2048 form-encoded characters to the screen route, no control character
+  params and 12 table and wizard step keys (any name with a dot) counted apart, 2048 form-encoded characters to the screen route, no control character
   or lone surrogate, and an `href` whose host and port a browser accepts (an IDN host goes through `IDN.toASCII`).
   The schema and the UI count lengths in code points. It returns the namespaces that the caller must READ-check. calm-hub-ui
   `navigation/destinations.ts` has the same limits; change both together

@@ -33,10 +33,10 @@ import java.util.regex.Pattern;
 public final class ExtensionDestinations {
     /** Screen params (names without a dot) in {@code screen.params}. */
     public static final int MAX_SCREEN_PARAMS = 8;
-    /** Table keys ({@code <table>.filter|q|page}) in {@code screen.params}. */
+    /** Table keys ({@code <table>.filter|q|page}) and wizard step keys ({@code <wizard>.step}) in {@code screen.params}. */
     public static final int MAX_TABLE_KEYS = 12;
     /**
-     * The form-encoded length of the resource context and the screen params, which the screen route gets in its query:
+     * The form-encoded length of the context and the screen params, which the screen route gets in its query:
      * the extension's budget inside Hub's request-line limit of 4096 bytes, which also holds the route path.
      */
     public static final int MAX_ROUTE_QUERY = 2048;
@@ -87,7 +87,7 @@ public final class ExtensionDestinations {
             return Optional.empty();
         }
         if (context != null) {
-            sent.putAll(resourceContext(context));
+            sent.putAll(context.has("type") ? resourceContext(context) : Map.of("namespace", context.get("namespace").asText()));
         }
         if (formLength(sent) > MAX_ROUTE_QUERY) {
             return Optional.empty();

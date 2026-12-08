@@ -366,6 +366,30 @@ class TestExtensionRegistryShould {
     }
 
     @Test
+    void refuse_a_file_type_that_calm_extensions_file_types_does_not_allow() throws IOException {
+        write("team-services", TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm())));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.file-types", "application/pdf");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("extension 'team-services' form 'request-review' field 'evidence' accepts "
+                + "'image/png', which calm.extensions.file-types does not allow"));
+        assertThat(e.getMessage(), not(containsString("'application/pdf'")));
+
+        environment.put("CALM_EXTENSIONS_FILE_TYPES", "application/pdf,image/png");
+        assertThat(ids(registry(dir(), NO_BUILTINS)), contains("team-services"));
+    }
+
+    @Test
+    void refuse_a_file_type_in_calm_extensions_file_types_that_hub_cannot_detect() {
+        properties.put("calm.extensions.file-types", "application/pdf,application/zip");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("calm.extensions.file-types lists 'application/zip', which CALM Hub cannot "
+                + "detect from the bytes"));
+    }
+
+    @Test
     void refuse_a_form_whose_files_do_not_fit_in_max_request_bytes() throws IOException {
         JsonObject manifest = TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm()));
         manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
@@ -601,6 +625,20 @@ class TestExtensionRegistryShould {
 
         assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".send-identity=false is not allowed, "
                 + "because a route of extension 'team-services' has callerPermissions"));
+    }
+
+    @Test
+    void refuse_send_identity_false_for_an_extension_with_a_menu_route() throws IOException {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withCallerMenu(valid());
+        manifest.getJsonArray("routes").getJsonObject(3).put("readOnly", true);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.example.com");
+        properties.put("calm.extensions.\"team-services\".send-identity", "false");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+
+        assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".send-identity=false is not allowed, "
+                + "because extension 'team-services' has a menuRoute"));
     }
 
     private static JsonObject withReadOnlySearch() {

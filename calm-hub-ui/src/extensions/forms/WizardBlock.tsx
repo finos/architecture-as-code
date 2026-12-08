@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
     ExtensionForm,
     ExtensionRoute,
@@ -7,6 +7,8 @@ import {
     WizardState,
     WizardStepStatus,
 } from '../../model/extensions.js';
+import { wizardStepKey } from '../../navigation/destinations.js';
+import { useBlockScope } from '../blocks/BlockScope.js';
 import { useExtensionService } from '../ExtensionsContext.js';
 import { useExtensionRevision } from '../extensionRefresh.js';
 import { Heading, HeadingLevel } from '../Heading.js';
@@ -89,6 +91,9 @@ function WizardView({
     const active = useSlotActive();
     // A readOnly save route does not raise the revision of the extension, so the wizard loads its state itself.
     const [reloads, setReloads] = useState(0);
+    // A saved step, and the state from before the save: the wizard moves on when a newer state has come.
+    const [advance, setAdvance] = useState<{ view: string; from: string; before?: WizardState }>();
+    const [saved, setSaved] = useState<Saved>();
     const target = formTarget(stepForm(wizard, wizard.steps[0]), context);
     const view = JSON.stringify(target ?? null);
     const load = useMemo(() => {
@@ -96,18 +101,45 @@ function WizardView({
         return sendTo && active ? (signal: AbortSignal) => service.fetchWizardState(extension.id, wizard.id, sendTo, signal) : undefined;
     }, [service, extension.id, wizard.id, view, active]);
     const { value: state, loading, failed, retrying, retry } = useRefreshingRequest(view, revision + reloads, load);
-    // The step that the user opened, for the target that it was opened for.
-    const [chosen, setChosen] = useState<{ view: string; step?: string }>();
-    // A saved step, and the state from before the save: the wizard moves on when a newer state has come.
-    const [advance, setAdvance] = useState<{ view: string; from: string; before?: WizardState }>();
-    const [saved, setSaved] = useState<Saved>();
+    // On a screen, the URL key `<wizard>.step` names the open step: a link opens it, and a refresh and Back keep it.
+    const viewState = useBlockScope()?.state;
+    const urlKeys = viewState?.viewKey;
+    const stepKey = wizardStepKey(wizard.id);
+    const linkedStep = urlKeys?.get(stepKey);
+    // The step that the user or a link opened, for the target that it was opened for.
+    const [chosen, setChosen] = useState<{ view: string; step?: string; linked?: boolean } | undefined>(() =>
+        linkedStep ? { view, step: linkedStep, linked: true } : undefined
+    );
+    // A link or Back to this page opens the step of its URL again.
+    const [origin, setOrigin] = useState(viewState?.origin);
+    if (urlKeys && origin !== viewState?.origin) {
+        setOrigin(viewState?.origin);
+        setChosen(linkedStep ? { view, step: linkedStep, linked: true } : undefined);
+        setAdvance(undefined);
+        setSaved(undefined);
+    }
+    // A save that ends after a link or Back to this page must not move the wizard away from the step of that address.
+    const latestOrigin = useRef(origin);
+    useEffect(() => {
+        latestOrigin.current = origin;
+    }, [origin]);
 
     const status = (step: ExtensionWizardStep): WizardStepStatus => state?.steps[step.id]?.status ?? 'todo';
     const done = wizard.steps.filter((step) => status(step) === 'done').length;
     const complete = done === wizard.steps.length;
     const current = wizard.steps.find((step) => step.id === state?.current);
     const fallback = complete ? undefined : (current ?? wizard.steps.find((step) => status(step) !== 'done'));
-    const chosenStep = chosen?.view === view ? wizard.steps.find((step) => step.id === chosen.step) : fallback;
+    const picked = chosen?.view === view ? chosen : undefined;
+    const pickedStep = wizard.steps.find((step) => step.id === picked?.step);
+    // A link to a step that the wizard does not have, or to a blocked step, opens the usual step with a notice.
+    const linkProblem = !picked?.linked
+        ? undefined
+        : !pickedStep
+          ? 'This link names a step that this wizard does not have.'
+          : status(pickedStep) === 'blocked'
+            ? `This link opens ${pickedStep.title}, which is blocked.`
+            : undefined;
+    const chosenStep = picked && !linkProblem ? pickedStep : fallback;
     const advancing = advance?.view === view ? advance : undefined;
     const arrived = !!advancing && !loading && state !== advancing.before;
     // After a save: the saved step until the new state comes, then the next step that is not done, else the first one.
@@ -120,6 +152,12 @@ function WizardView({
         : !arrived || (from?.forms && ready(from))
           ? from
           : (wizard.steps.slice(fromIndex + 1).find(ready) ?? wizard.steps.find(ready) ?? fallback);
+    // After the user chooses a step or saves one, the URL names the step that opens. Until then it keeps the link's key.
+    const acted = (!!picked && !picked.linked) || !!advancing;
+    const openId = state ? open?.id : undefined;
+    useEffect(() => {
+        if (acted && state) urlKeys?.set(stepKey, openId);
+    }, [acted, state, openId, stepKey, urlKeys]);
 
     /**
      * After a 2xx from a step or from one of its forms. Only the draft that was saved goes, so the other forms of the
@@ -127,11 +165,13 @@ function WizardView({
      */
     const onSaved = (step: ExtensionWizardStep, readOnly: boolean) => (draftKey: string) => {
         const draft = drafts.get(draftKey);
-        setSaved({ title: step.title, message: draft?.message, next: draft?.next });
         // The step shows the saved values from the new state, not a success notice in the form.
         drafts.discard(draftKey);
-        setAdvance({ view, from: step.id, before: state });
         if (readOnly) setReloads((count) => count + 1);
+        // `origin` is from the render that sent the save.
+        if (origin !== latestOrigin.current) return;
+        setSaved({ title: step.title, message: draft?.message, next: draft?.next });
+        setAdvance({ view, from: step.id, before: state });
     };
     const formReadOnly = (formId: string) => {
         const form = extension.contributes.form?.find((entry) => entry.id === formId);
@@ -258,6 +298,11 @@ function WizardView({
                             );
                         })}
                     </ol>
+                    {linkProblem && (
+                        <div role="alert" className="alert alert-info text-sm" data-testid="wizard-link-problem">
+                            <span>{linkProblem}</span>
+                        </div>
+                    )}
                     {open ? (
                         <>
                             {saved && (

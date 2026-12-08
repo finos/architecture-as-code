@@ -53,8 +53,9 @@ class TestExtensionBlocksSchemaShould {
                   {"label":"Node","hub":{"namespace":"a","type":"architectures","id":"1","version":"1.0.0","element":"api","extension":"reviews"}},
                   {"label":"Reviews","screen":{"extension":"reviews","screen":"list",
                     "context":{"namespace":"a","type":"architectures","id":"1","version":"1.0.0","element":"api"},
-                    "params":{"sort":"due","reviews.filter":"needs-review","reviews.q":"pay","reviews.page":"10000"}}},
-                  {"label":"Bare screen","screen":{"extension":"reviews","screen":"list"}}
+                    "params":{"sort":"due","reviews.filter":"needs-review","reviews.q":"pay","reviews.page":"10000","onboarding.step":"owners"}}},
+                  {"label":"Bare screen","screen":{"extension":"reviews","screen":"list"}},
+                  {"label":"Review r-42","screen":{"extension":"reviews","screen":"review","context":{"namespace":"a"},"params":{"id":"r-42"}}}
                 ]}]}
                 """);
         assertTrue(validator().validate(reply).getValid());
@@ -70,12 +71,18 @@ class TestExtensionBlocksSchemaShould {
             // An arbitrary internal URL is not a destination.
             "{\"label\":\"x\",\"hub\":{\"namespace\":\"a\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1\",\"path\":\"/admin\"}}",
             "{\"label\":\"x\",\"screen\":{\"extension\":\"Bad\",\"screen\":\"s\"}}",
-            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"a\"}}}",
+            // A part of a resource, or a namespace with another field.
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"a\",\"id\":\"1\"}}}",
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"a\",\"element\":\"n\"}}}",
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"..\"}}}",
             // A context name, a page out of range, or an unknown table key.
             "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"namespace\":\"b\"}}}",
             "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.page\":\"1\"}}}",
             "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.page\":\"10001\"}}}",
-            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.sort\":\"a\"}}}"
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.sort\":\"a\"}}}",
+            // A wizard step key with a value that is not a step id.
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"w.step\":\"\"}}}",
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"w.step\":\"Owners\"}}}"
     })
     void reject_invalid_destinations(String link) throws Exception {
         var reply = new JsonObject("{\"hubApi\":0,\"blocks\":[{\"type\":\"links\",\"items\":[" + link + "]}]}");

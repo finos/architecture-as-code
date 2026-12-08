@@ -50,22 +50,34 @@ the CALM lens.
 | Field | Required | Rule |
 |---|---|---|
 | `extension`, `screen` | Yes | The extension id and the `id` of its `screen` contribution |
-| `context` | No | The resource that the screen is for: `namespace`, `type`, `id`, `version` and an optional `element` |
+| `context` | No | The resource that the screen is for: `namespace`, `type`, `id`, `version` and an optional `element`. Or a `namespace` alone, for a screen about a record of the extension |
 | `params` | No | View parameters of the screen, such as a filter, a sort order or a page |
 
 The screen route gets `context` as the usual [context](extension-points.md#context) query
 parameters: `namespace`, `resource`, `resourceType`, `resourceId`, `version` and
 `selectedElement`. The screen shows the resource above its heading, with a link to it.
 
+A `namespace` context alone gives the route only `namespace`, and the screen shows the namespace
+with a link to its page. Use it for a record that is not a CALM resource, so that the route path
+can have `{namespace}`. Such a route can use the `read`, `write` or `admin` scope and
+[`callerPermissions`](extension-access.md#show-only-what-the-caller-can-do):
+
+```json
+{ "label": "Review r-42", "screen": { "extension": "reviews", "screen": "review", "context": { "namespace": "demo" }, "params": { "id": "r-42" } } }
+```
+
+This opens `/extensions/reviews/review?namespace=demo&id=r-42`.
+
 `params` holds two kinds of name:
 
 | Kind | Name | Limits | Sent to the route |
 |---|---|---|---|
 | Screen parameter | `^[A-Za-z][A-Za-z0-9_-]{0,63}$`, not a context name | At most 8. A value has at most 256 characters | Yes, in the query |
-| Table state | `<table>.filter`, `<table>.q` or `<table>.page`, where `<table>` matches `^[a-z][a-z0-9-]{0,63}$` | At most 12. `filter` has at most 100 characters, `q` at most 200, and `page` is 2 to 10000 | No. Hub tables read it |
+| Table state | `<table>.filter`, `<table>.q` or `<table>.page`, where `<table>` matches `^[a-z][a-z0-9-]{0,63}$` | At most 12, with the wizard steps. `filter` has at most 100 characters, `q` at most 200, and `page` is 2 to 10000 | No. Hub tables read it |
+| Wizard step | `<wizard>.step`, where `<wizard>` matches `^[a-z][a-z0-9-]{0,63}$` | At most 12, with the table state. The value is a step id that matches `^[a-z][a-z0-9-]{0,63}$` | No. The [wizard](extension-blocks.md#open-a-step-from-a-link) opens that step |
 
 All of these stay in the screen URL. A change of a screen parameter loads the screen again. A
-change of table state does not.
+change of table state or of a wizard step does not.
 
 The screen route gets the context and the screen parameters in its query. Together they can have at
 most 2048 characters when form-encoded. This is the budget for the extension's query inside Hub's
@@ -119,7 +131,7 @@ A page shows what it can, and says what it cannot show.
 | The element is not in the version | The architecture or pattern, and a notice that names the element |
 | The extension is not enabled, or has no view for the resource | The page, and a notice that names the extension |
 | The screen is not enabled, or the extension has no such screen | "Extension screen unavailable.", with the extension and screen ids |
-| The screen link has an incomplete context, or too many parameters | A message. Hub does not call the screen route |
+| The screen link has an incomplete resource context, or too many parameters | A message. Hub does not call the screen route |
 
 ## Access
 

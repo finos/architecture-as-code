@@ -100,6 +100,15 @@ class TestExtensionWizardsShould {
     }
 
     @Test
+    void accept_a_wizard_and_a_step_id_of_64_characters() {
+        JsonObject manifest = withWizard(onboarding().put("id", "w".repeat(64)));
+        step(manifest, 2).put("id", "s".repeat(64));
+
+        ExtensionManifest.Wizard wizard = loader.parse(manifest.encode(), ID, "test").wizard("w".repeat(64)).orElseThrow();
+        assertThat(wizard.steps().get(2).id(), is("s".repeat(64)));
+    }
+
+    @Test
     void default_the_target_to_none() {
         JsonObject manifest = withWizard(onboarding());
         wizard(manifest).remove("target");
@@ -165,7 +174,22 @@ class TestExtensionWizardsShould {
                 Arguments.of((Consumer<JsonObject>) m -> wizard(m).put("steps", new JsonArray(IntStream.range(0, 21)
                         .mapToObj(i -> new JsonObject().put("id", "s" + i).put("title", "S").put("fields", new JsonArray()))
                         .toList())), "/steps"),
+                // A screen link names a wizard and a step in a URL key of at most 64 characters each.
+                Arguments.of((Consumer<JsonObject>) m -> wizard(m).put("id", "w".repeat(65)), "/id"),
+                Arguments.of((Consumer<JsonObject>) m -> step(m, 2).put("id", "s".repeat(65)), "/steps/2/id"),
                 Arguments.of((Consumer<JsonObject>) m -> wizard(m).put("extra", true), "extra"));
+    }
+
+    @Test
+    void refuse_a_menu_route_that_is_the_state_route_of_a_wizard() {
+        JsonObject manifest = withWizard(onboarding());
+        wizard(manifest).remove("target");
+        routeOf(manifest, "onboarding-state").put("path", "/onboarding").put("scope", "authenticated");
+        routeOf(manifest, "onboarding-save").put("path", "/onboarding").put("scope", "authenticated");
+        manifest.getJsonObject("contributes").getJsonArray("screen").add(contribution("admin", "screen").put("menu", "caller"));
+        manifest.put("menuRoute", "onboarding-state");
+
+        assertThat(refusal(manifest), containsString("route 'onboarding-state' is named by"));
     }
 
     @ParameterizedTest

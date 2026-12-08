@@ -46,6 +46,8 @@ class TestExtensionDestinationsShould {
                 ExtensionDestinations.destination(json("{\"hub\":{" + RESOURCE + ",\"element\":\"api\",\"extension\":\"reviews\"}}")));
         assertEquals(Optional.of(Set.of("north.payments")),
                 ExtensionDestinations.destination(json("{\"screen\":{\"extension\":\"reviews\",\"screen\":\"list\",\"context\":{" + RESOURCE + "}}}")));
+        assertEquals(Optional.of(Set.of("north.payments")), ExtensionDestinations.destination(json(
+                "{\"screen\":{\"extension\":\"reviews\",\"screen\":\"review\",\"context\":{\"namespace\":\"north.payments\"},\"params\":{\"id\":\"r-42\"}}}")));
         assertEquals(Optional.of(Set.of()), ExtensionDestinations.destination(json("{\"screen\":{\"extension\":\"reviews\",\"screen\":\"list\"}}")));
         assertEquals(Optional.of(Set.of()), ExtensionDestinations.destination(json("{\"href\":\"https://example.org/runbook\"}")));
     }
@@ -65,6 +67,13 @@ class TestExtensionDestinationsShould {
         assertEquals(Optional.empty(), ExtensionDestinations.destination(screenWith(params(0, 13))));
     }
 
+    // A wizard step key stays in the browser too, so it counts with the table keys and not in the route query.
+    @Test
+    void count_a_wizard_step_key_with_the_table_keys() {
+        assertEquals(Optional.of(Set.of()), ExtensionDestinations.destination(screenWith(params(8, 11).put("onboarding.step", "owners"))));
+        assertEquals(Optional.empty(), ExtensionDestinations.destination(screenWith(params(0, 12).put("onboarding.step", "owners"))));
+    }
+
     // '界' is three UTF-8 bytes, so nine characters form-encoded. "a=" and 227 of them make 2045 characters.
     @Test
     void bound_the_query_that_the_screen_route_gets() throws Exception {
@@ -74,6 +83,10 @@ class TestExtensionDestinationsShould {
         assertEquals(Optional.empty(), ExtensionDestinations.destination(json(
                 "{\"screen\":{\"extension\":\"reviews\",\"screen\":\"list\",\"context\":{" + RESOURCE + ",\"element\":\"" + "界".repeat(130)
                         + "\"},\"params\":{\"a\":\"" + "界".repeat(100) + "\"}}}")));
+        // A namespace context counts too: "namespace=n&" makes 2057.
+        ObjectNode withNamespace = screenWith(MAPPER.createObjectNode().put("a", "界".repeat(227)));
+        ((ObjectNode) withNamespace.get("screen")).set("context", MAPPER.createObjectNode().put("namespace", "n"));
+        assertEquals(Optional.empty(), ExtensionDestinations.destination(withNamespace));
         // Table keys stay in the browser, so they do not count.
         ObjectNode withTables = params(0, 12).put("a", "界".repeat(227));
         withTables.properties().forEach(entry -> {
@@ -140,6 +153,12 @@ class TestExtensionDestinationsShould {
             // A namespace that Hub cannot have, so cannot READ-check.
             "{\"hub\":{\"namespace\":\"a/b\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1\"}}",
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"a b\",\"type\":\"t\",\"id\":\"1\",\"version\":\"1\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"a b\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"fin_os\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"a..b\"}}}",
+            // A part of a resource, or a namespace with an element.
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"n\",\"type\":\"architectures\"}}}",
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"context\":{\"namespace\":\"n\",\"element\":\"api\"}}}",
             // A control character or a lone surrogate, which cannot go in a URL.
             "{\"hub\":{" + RESOURCE + ",\"element\":\"a\\u0000\"}}",
             "{\"hub\":{\"namespace\":\"n\",\"type\":\"architectures\",\"id\":\"a\\ud800\",\"version\":\"1\"}}",
@@ -148,6 +167,8 @@ class TestExtensionDestinationsShould {
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"namespace\":\"other\"}}}",
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"t.page\":\"1\"}}}",
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"t.sort\":\"a\"}}}",
+            // A wizard step key with a value that is not a step id.
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"w.step\":\"Owners\"}}}",
             "[]"
     })
     void refuse_what_the_ui_cannot_open(String destination) throws Exception {

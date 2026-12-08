@@ -6,6 +6,12 @@ import { SectionHeader as SectionHeaderRaw } from './SectionHeader.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { BreadcrumbItem } from '../../../model/calm.js';
 
+vi.mock('../../../service/archive-service.js', () => ({
+    ArchiveService: vi.fn().mockImplementation(function () { return {
+        fetchMetadata: vi.fn().mockRejectedValue(new Error('No Hub in this test')),
+    }; }),
+}));
+
 function SectionHeader(props: React.ComponentProps<typeof SectionHeaderRaw>) {
     return <MemoryRouter><SectionHeaderRaw {...props} /></MemoryRouter>;
 }

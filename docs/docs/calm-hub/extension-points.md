@@ -86,19 +86,57 @@ together under the extension `name`.
 
 - The route returns [blocks](extension-blocks.md).
 - From the menu or the home page, a screen gets no context. A
-  [screen link](extension-navigation.md#screen) can give it a resource context and view
-  parameters. The route gets them in the query.
+  [screen link](extension-navigation.md#screen) can give it a resource or a namespace as context,
+  and view parameters. The route gets them in the query, and can name `{namespace}` in its path.
 - The side menu has a group for each extension that has a screen, with the extension `name` as its
   label and a link to each screen. The home page card of the extension has the same links.
 - A screen with `"menu": false` is a record page, such as one release: the menu and the home page
   card leave it out, and a [screen link](extension-navigation.md#screen) opens it. An extension
   whose screens all have `"menu": false` has no menu group, and no card unless it has a
   `landing-card`. The reply can name the page with a [`heading`](extension-blocks.md#the-reply).
+- A screen with `"menu": "caller"` shows in the menu and on the card only for the users that the
+  service picks. See [Screens for each caller](#screens-for-each-caller).
 - The menu and the home page show the extensions in the order of `calm.extensions."<id>".order`, and
   the screens in the order of the manifest. Two extensions can use the same screen `title`: each
   link is in the group of its extension.
 - The page address keeps the filters of its tables, so Back, a reload and a link show the same rows
   (see [Filters in the page address](extension-blocks.md#filters-in-the-page-address)).
+
+### Screens for each caller
+
+The service can decide for each user which screens show in the menu and on the home page card, for
+example admin pages for admins only. Mark those screens `"menu": "caller"`, and name a menu route in
+`menuRoute`:
+
+```json
+"menuRoute": "menu",
+"routes": [
+  { "id": "menu", "method": "GET", "path": "/menu", "scope": "authenticated", "readOnly": true }
+],
+"contributes": {
+  "screen": [
+    { "id": "releases", "title": "Releases", "route": "screen" },
+    { "id": "admin", "title": "Release admin", "route": "admin", "menu": "caller" }
+  ]
+}
+```
+
+CALM Hub UI calls the menu route one time when it loads, with the identity assertion of the user.
+The reply lists the `"caller"` screens that show for that user:
+
+```json
+{ "screens": ["admin"] }
+```
+
+- While the reply loads, and when the call fails, the `"caller"` screens do not show. The other
+  screens always show.
+- An id that is not a `"caller"` screen of the extension has no effect.
+- This hides a link only. A link to the screen still opens it, and the route `scope` still controls
+  access. Check each call in the service.
+- The menu route must be a `GET` `readOnly` route with no path parameters. A manifest with a
+  `"caller"` screen needs `menuRoute`, and a `menuRoute` needs a `"caller"` screen.
+- The service must get the identity assertion, so `send-identity=false` is not allowed with a
+  `menuRoute`.
 
 ## The inspector
 
@@ -264,9 +302,42 @@ type, a `minimum` above the `maximum`, or a `default` that the field refuses.
 
 | Rule | Meaning |
 |---|---|
-| `accept` | Required. 1 to 10 media types, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types it can detect: `application/pdf`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `text/plain` and `text/csv`. Text must be UTF-8 with no control character but a tab and line breaks |
+| `accept` | Required. 1 to 10 media types from the table below, with no wildcard. An operator can allow fewer with `calm.extensions.file-types` |
 | `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less a reserve for the rest of the body: 8 KiB, 3 bytes for each character that a `text`, `multiline` or `choice` field can hold, and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
 | `multiple` | Optional. The field takes up to 5 files. The default is one |
+
+CALM Hub checks the type from the bytes, so it takes only the types it can detect:
+
+| Type | Name in messages | CALM Hub checks |
+|---|---|---|
+| `application/pdf` | PDF | `%PDF-` at the start |
+| `image/png`, `image/jpeg`, `image/gif`, `image/webp` | PNG, JPEG, GIF, WebP | The image signature |
+| `text/plain`, `text/csv` | plain text, CSV | UTF-8 with no control character but a tab and line breaks. The two look the same in the bytes |
+| `application/vnd.openxmlformats-officedocument.presentationml.presentation` | PowerPoint | A `.pptx` file: see below |
+| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | Word | A `.docx` file: see below |
+| `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Excel | A `.xlsx` file: see below |
+
+An Office file is a ZIP archive. CALM Hub reads only the names in its directory and never unpacks it.
+The archive must hold `[Content_Types].xml` and the main part: `ppt/presentation.xml`,
+`word/document.xml` or `xl/workbook.xml`. CALM Hub also refuses:
+
+- A ZIP64 or split archive, a comment, two entries with the same name, and bytes before, between or
+  after the entries. A data descriptor must have the sizes that the directory gives. Each entry must be where the directory says, with the same name.
+- A part named `vbaProject.bin` or an Excel macro sheet.
+- A file name that does not end in the extension of its type: `.pptx`, `.docx` or `.xlsx`, in upper or
+  lower case ASCII letters. So `report.xlsm` gets "Rename the file to end in .xlsx."
+
+These checks are on part names only. They do not prove that the file has no macros or other active
+content, such as a renamed VBA project, OLE objects, ActiveX controls or a remote template. CALM Hub
+also does not limit the unpacked size. The backend must:
+
+- Treat the content as untrusted, and limit the unpacked size if it unpacks the file.
+- Save the file with the extension of its `type`, never the extension of its name. The name is
+  untrusted display text, also after the check of its extension.
+
+A PowerPoint show or template has the same parts, so it passes as PowerPoint once its name ends in
+`.pptx`. The legacy binary
+formats (`.ppt`, `.doc`, `.xls`) are not in the list.
 
 The form endpoint stays JSON. The UI reads each file and sends it in the input, and Hub sends it on
 in the same shape: `"evidence": { "name": "review.pdf", "type": "application/pdf", "size": 48213, "content": "<base64>" }`.
@@ -324,7 +395,7 @@ route with this body:
 - `context` is the target. Hub derives `resource`. A `none` form gets `{}`. The UI keeps the
   target that the user started to edit: when the selection changes, the form names both targets
   and asks before it sends to the new one. On a `screen`, the user chooses the target. A screen
-  link with a context fills the choice.
+  link with a resource context fills the choice. A namespace alone does not.
 - The route `scope`, `readOnly`, the confirmation dialog, the audit record and the limit of calls in
   flight are the same as for an [action](#action). A read-only Hub refuses a form whose route is not
   `readOnly`.
@@ -389,12 +460,14 @@ step and moves the user to the next one.
 
 | Field | Required | Rule |
 |---|---|---|
-| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form) |
+| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form). The `id` has at most 64 characters, so that a link can name the wizard |
 | `state` | Yes | A `GET` `readOnly` route that returns the progress and the saved values |
 | `route` | Yes | A `POST`, `PUT` or `PATCH` route, without `hubData`, that saves a step |
-| `steps` | Yes | 1 to 20 steps, in order. Each has an `id`, a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
+| `steps` | Yes | 1 to 20 steps, in order. Each has an `id` (at most 64 characters), a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
 
 - The paths of both routes can use only the [context](#context) names that the target gives.
+- A wizard sends to the context of its slot, with no target chooser. On a `screen` with no context,
+  or with a namespace alone, a `resource` or `element` wizard says that it needs a target.
 - A step with `fields` cannot have a `file` field. To take files in a step, give it a form with
   `forms`.
 - Both routes are dedicated: no command, other contribution, the generic proxy or MCP can call them.
@@ -441,6 +514,8 @@ confirmation, audit and [replies](#replies) of a form. The body has the step id:
   `next` link of the last save.
 - Input that the user has not saved stays in memory for each step, as a form draft does. It never
   goes in the URL, history state or `localStorage`.
+- On a `screen`, a link can open a step, and the address names the open step (see
+  [Open a step from a link](extension-blocks.md#open-a-step-from-a-link)).
 
 ## decorator-views
 

@@ -4,8 +4,11 @@ export interface ExtensionContribution {
     id: string;
     title: string;
     route: string;
-    /** A `screen` with `false` does not show in the menu or on the home card. A link still opens it. */
-    menu?: boolean;
+    /**
+     * A `screen` with `false` does not show in the menu or on the home card, and one with `caller` shows there only when
+     * the extension's `menuRoute` lists it for the user. A link still opens it.
+     */
+    menu?: boolean | 'caller';
     /** Only on a `chat` entry: the first assistant message of a conversation. */
     opening?: string;
     /** Only on a `chat` entry: replies that the user can send with one click, under the opening. */
@@ -36,6 +39,8 @@ export interface ExtensionSummary {
     logo?: ExtensionLogoFiles;
     hubApi: number;
     routes: ExtensionRoute[];
+    /** The GET `readOnly` route that lists the `caller` screens that show for the user: `{ "screens": ["<id>"] }`. */
+    menuRoute?: string;
     contributes: Partial<Record<ExtensionPoint, ExtensionContribution[]>> & {
         'diagram-lens'?: DiagramLensContribution[];
         form?: ExtensionForm[];
@@ -143,14 +148,20 @@ export interface HubTarget extends ResourceTarget {
     extension?: string;
 }
 
+/** A namespace without a resource, for a screen about a record of the extension, such as one review. */
+export interface NamespaceTarget {
+    namespace: string;
+}
+
 /**
- * A top-level extension screen. `context` is the resource that the screen is for; the route gets it as the usual
- * context. `params` are view parameters, such as filters, sort and page: they stay in the URL and go to the route.
+ * A top-level extension screen. `context` is the resource or the namespace that the screen is for; the route gets it
+ * as the usual context. `params` are view parameters, such as filters, sort and page: they stay in the URL and go to
+ * the route.
  */
 export interface ScreenTarget {
     extension: string;
     screen: string;
-    context?: ResourceTarget;
+    context?: ResourceTarget | NamespaceTarget;
     params?: Record<string, string>;
 }
 

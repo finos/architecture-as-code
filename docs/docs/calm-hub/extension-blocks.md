@@ -95,7 +95,7 @@ Each cell has one of these forms:
 | Badge | `{ "badge": "released", "tone": "positive" }` | A coloured badge. `tone` is optional; the default is `neutral` |
 | External link | `{ "label": "Runbook", "href": "https://example.org" }` | A link that opens in a new tab, marked `↗` |
 | Hub link | `{ "label": "Architecture", "hub": { "namespace": "demo", "type": "architectures", "id": "1", "version": "1.0.0", "element": "web-app" } }` | A link to a version of a Hub resource. `element` is optional and selects a node or relationship |
-| Screen link | `{ "label": "Releases", "screen": { "extension": "release-tracker", "screen": "releases", "params": { "releases.filter": "released" } } }` | A link to an extension screen, with an optional resource context and view parameters |
+| Screen link | `{ "label": "Releases", "screen": { "extension": "release-tracker", "screen": "releases", "params": { "releases.filter": "released" } } }` | A link to an extension screen, with an optional context (a resource, or a namespace alone) and view parameters |
 
 A link has a `label` and exactly one of `href`, `hub` or `screen`: a
 [destination](extension-navigation.md#destinations). An `href` must start with `http://` or
@@ -195,7 +195,8 @@ On a `screen`, Hub keeps the filters of each table in the page address:
 architecture, a reload and a shared link show the same rows. A filter change replaces the address,
 so it adds no history entry.
 
-The address holds at most 12 table keys for all the tables of a screen, and a page from 2 to
+The address holds at most 12 table keys for all the tables of a screen, with the
+[wizard step keys](#open-a-step-from-a-link), and a page from 2 to
 10000. A change that needs more keys, or a page above 10000, keeps the filters of that table in the
 page only, and the table shows "These filters are not kept in the page address." A link or Back
 shows the filters of its address, not those in the page.
@@ -253,7 +254,8 @@ the form `id`, so a reply cannot change the fields or the target. A form shows i
 
 - In a `designer-tab` or `detail-panel`, the target is the open resource or the selected node.
 - On a `screen`, a form with a `resource` or `element` target shows a target chooser: namespace,
-  type, resource, version and, for `element`, node. A screen link with a context fills it.
+  type, resource, version and, for `element`, node. A screen link with a resource context fills it.
+  A namespace-only context fills nothing: the user still chooses the target.
 - The input stays when the slot reloads, its section closes, or the user goes to another page in
   Hub. The browser asks before it leaves or reloads Hub with unsent input, or with a submission
   that may have been saved.
@@ -277,8 +279,8 @@ not open blank, and can fix the target on a screen:
   corrects it. A `file` field ignores its value: the user always picks the file.
 - `fixedTarget: true` on a `screen` sends the form to the target of the screen context and shows
   that target as text, with no target chooser, so the user cannot point the form at another
-  resource. A screen with no context, or a context without what the target needs, shows "This form
-  needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
+  resource. A screen with no context, or a context without what the target needs, such as a
+  namespace alone, shows "This form needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
   resource.
 
 ### section
@@ -313,6 +315,28 @@ cannot change the steps or the target. A wizard shows where a form shows, not in
 - The input of each step stays as a form draft does, kept apart for each target. A wizard that the manifest does not have, for
   example one with a write save route on a read-only Hub, shows "This wizard is not available on
   this CALM Hub."
+
+#### Open a step from a link
+
+On a `screen`, the page address names the open step of a wizard: `<wizard id>.step=<step id>`, for
+example `?onboard-service.step=owner`. A screen link opens a step with the key in `params`:
+
+```json
+{ "label": "Add the owner", "screen": { "extension": "release-tracker", "screen": "onboarding", "params": { "onboard-service.step": "owner" } } }
+```
+
+- The link opens the step also when the steps before it are not done, as a click in the step list
+  does.
+- A link to a blocked step, or to a step that the wizard does not have, opens the usual step and
+  shows a notice.
+- When the user opens a step, or a save moves the wizard on, Hub replaces the key in the address. A
+  reload, Back and a copied link open the same step. When a save makes all steps done, the wizard
+  shows as complete and Hub removes the key. A link to a step of a complete wizard opens that step.
+- A save that ends after a link or Back to the same screen does not move the wizard. It stays on
+  the step of that address, and loads the progress again.
+- The key stays in the browser: Hub does not send it to the screen route, and a change does not
+  load the screen again. It counts with the table keys in the limit of 12.
+- A `designer-tab` or a `detail-panel` ignores the key.
 
 ## Tones
 

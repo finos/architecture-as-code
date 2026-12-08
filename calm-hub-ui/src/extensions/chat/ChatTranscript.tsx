@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { ChatTurn, contextLabel, isAbsentOpening } from './chatSession.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
+import { useFollowConversation } from './useFollowConversation.js';
 
 interface ChatTranscriptProps {
     turns: ChatTurn[];
@@ -78,8 +80,11 @@ export function ChatTranscript({
     const routeOpening = turns[0]?.opening && !isAbsentOpening(turns[0]);
     const openingText = routeOpening ? undefined : opening;
     const openingSuggestions = onSuggestion && turns.every(isAbsentOpening) ? suggestions : [];
+    const list = useRef<HTMLOListElement>(null);
+    // The search page shows results above the answer, so it keeps its own scroll position.
+    useFollowConversation(list, turns, !searchAnswer);
     return (
-        <ol className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
+        <ol ref={list} className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
             {(openingText || openingSuggestions.length > 0) && (
                 <li className="flex flex-col gap-3">
                     <article className="rounded-xl border border-base-300 bg-base-100 px-4 py-3 flex flex-col gap-2" data-testid="chat-opening">

@@ -1,0 +1,55 @@
+name: Office Hours Agenda
+
+# Adds each open maintainer removal notice in finos/calm-governance to the agenda of the next
+# Office Hours, and creates that issue when it does not exist. Warns on the agenda when the
+# monthly maintainer activity check in finos/calm-governance stops running.
+# See "Removal Due to Inactivity" in finos/calm-governance GOVERNANCE.md.
+
+permissions:
+    contents: read
+
+on:
+    # Daily, before the Thursday meeting at 1530 UK.
+    schedule:
+        - cron: '0 7 * * *'
+    workflow_dispatch:
+        inputs:
+            dry_run:
+                description: 'Dry run: write the plan to the run summary, change no issues'
+                type: boolean
+                default: true
+
+concurrency:
+    group: office-hours-agenda
+    cancel-in-progress: false
+
+jobs:
+    agenda:
+        name: office-hours-agenda
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        if: github.repository == 'finos/architecture-as-code'
+        permissions:
+            contents: read
+            issues: write
+        steps:
+            - name: Harden Runner
+              uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2
+              with:
+                  egress-policy: audit
+
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              with:
+                  node-version-file: '.nvmrc'
+
+            - name: Update the Office Hours agenda
+              run: node scripts/office-hours-agenda.mjs
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+                  DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || !inputs.dry_run && 'false' || 'true' }}
