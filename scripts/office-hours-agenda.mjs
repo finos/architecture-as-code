@@ -157,12 +157,15 @@ export async function run({ env, fetchImpl = fetch, template }) {
     const meetings = (await api.get(`/repos/${repo}/issues?labels=office-hours&state=all&sort=created&direction=desc&per_page=100`)).filter(
         (i) => !i.pull_request,
     );
+    // A closed Office Hours on or after the next meeting date was cancelled, so its agenda was not discussed.
+    const first = nextMeetingDate(today);
+    const cancelled = (m) => m.state === 'closed' && (m.title.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? '') >= first;
     const pending = notices
-        .filter((n) => !meetings.some((m) => mentions(m.body, governanceRepo, n.number)))
+        .filter((n) => !meetings.some((m) => !cancelled(m) && mentions(m.body, governanceRepo, n.number)))
         .toSorted((a, b) => a.number - b.number);
     const health = await checkHealth(api, governanceRepo, today);
 
-    let day = nextMeetingDate(today);
+    let day = first;
     const dated = (d) => meetings.find((m) => m.title.includes(d));
     while (dated(day)?.state === 'closed') day = addDays(day, 7);
     const meeting = dated(day);

@@ -194,6 +194,18 @@ describe('run', () => {
         assert.equal(github.writes[0].body.title, 'Office Hours - 2026-12-17');
     });
 
+    it('adds a notice again when the meeting that had it on the agenda was cancelled', async () => {
+        const state = world();
+        const agenda = '## Agenda\n\n- [ ] finos/calm-governance#31 Maintainer removal notice\n';
+        state.officeHours.unshift(officeHours(3990, '2026-12-10', 'closed', agenda, '2026-12-07T07:00:00Z'));
+        const { github, result } = runWith(state, { ...ENV, TODAY: '2026-12-10' });
+        await result;
+
+        assert.equal(github.writes.length, 1);
+        assert.equal(github.writes[0].body.title, 'Office Hours - 2026-12-17');
+        assert.match(github.writes[0].body.body, /^- \[ \] finos\/calm-governance#31 /m);
+    });
+
     it('creates the issue without a type when the repository has no Meeting type', async () => {
         const state = world();
         state.typeRejected = true;
