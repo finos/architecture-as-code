@@ -462,7 +462,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   outcome work as for a form. A form of a `forms` step reports its 2xx through `FormBlock` `onSaved`, and still sends to
   the form endpoint, with the same `draftTarget`, so a new selection never sends a step to the target before. After a 2xx the wizard drops only the saved draft, loads the state again (also for a `readOnly`
   route), and opens the next step that is not done once a newer state has come. A `forms` step stays open until it is
-  done. `WizardBlock` keys its view by extension and wizard id, and passes no `load` while `useSlotActive()` is false. Do not move this into an effect: lint refuses `setState` in an effect.
+  done. On a screen, `WizardBlock` reads and replaces `<wizard>.step` through the `viewKey` of the `UrlTableState`
+  store: a link or Back (a new store `origin`) opens the step of the URL, and only a click or a save writes it. A link
+  to a blocked or unknown step opens the usual step with a notice. Other slots have no `viewKey` and ignore the key.
+  `WizardBlock` keys its view by extension and wizard id, and passes no `load` while `useSlotActive()` is false. Do not move this into an effect: lint refuses `setState` in an effect.
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
   that, also while the inspector is closed, so slot state stays. `SlotActiveContext` is false for a hidden slot:
   `ExtensionSlot` and its `SourceTable`s then pass no `load` to `useRefreshingRequest`, so they send no request, and
@@ -520,8 +523,9 @@ exactly one of `href`, `hub` (namespace, type, id, version, optional `element` a
 (extension, screen, optional resource `context` and `params`). Never accept or build an internal URL from extension
 data. `navigation/destinations.ts` is the one place that maps a destination to a route (`destinationLocation()`),
 checks one (`isDestination()`, the same rules as `blocks.schema.json#/$defs/destination`) and reads a screen URL
-(`readScreenQuery()`). Screen params (no dot, at most 8) go to the screen route; table keys (`<table>.filter|q|page`,
-at most 12, `isTableStateEntry()`) stay in the browser and do not reload the screen. The context and the screen params
+(`readScreenQuery()`). Screen params (no dot, at most 8) go to the screen route; view keys, the table keys
+(`<table>.filter|q|page`, `isTableStateEntry()`) and wizard step keys (`<wizard>.step`), at most 12 together
+(`isViewStateEntry()`), stay in the browser and do not reload the screen. The context and the screen params
 have at most 2048 characters form-encoded (`SCREEN_STATE_LIMITS.routeQuery`): the extension's query budget inside Hub's
 4096-byte request line. Every length counts Unicode code points, as JSON Schema `maxLength` does (`isWithin()`), not
 UTF-16 units. `resourceContext()` maps a target to the `ExtensionContext` names. The server applies the same limits to search

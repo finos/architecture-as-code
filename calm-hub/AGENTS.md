@@ -614,7 +614,7 @@ from; it fails if there is none.
   screen and a landing card still need `GET` (`GET_ONLY_POINTS`)
 - `ExtensionDestinations` checks a link that Hub passes on to the UI (a search result, a chat citation) against
   `blocks.schema.json` `$defs/destination` or `$defs/link`, then the limits that the schema cannot express: 8 screen
-  params and 12 table keys counted apart, 2048 form-encoded characters to the screen route, no control character
+  params and 12 table and wizard step keys (any name with a dot) counted apart, 2048 form-encoded characters to the screen route, no control character
   or lone surrogate, and an `href` whose host and port a browser accepts (an IDN host goes through `IDN.toASCII`).
   The schema and the UI count lengths in code points. It returns the namespaces that the caller must READ-check. calm-hub-ui
   `navigation/destinations.ts` has the same limits; change both together
