@@ -1236,7 +1236,7 @@ class TestExtensionProxyServiceShould {
 
         ExtensionManifest opens = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
                 CHAT_MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
-                List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask", null, null, null, true)),
+                List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask", null, null, null, true, null)),
                 null, null, null, null));
         when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(opens, 0,
                 Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));

@@ -678,6 +678,24 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void accept_a_chat_companion_only_when_it_names_a_designer_tab_route_of_the_extension() {
+        JsonObject m = withChat();
+        m.getJsonObject("contributes").put("designer-tab", new JsonArray().add(contribution("tab", "services")));
+        m.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("companion", "services");
+        // A declared route that no designer tab uses is not a companion.
+        JsonObject noTab = withChat();
+        noTab.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("companion", "services");
+        JsonObject screen = m.copy();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("companion", "services");
+
+        assertThat(loader.parse(m.encode(), ID, "test").contributes().chat().get(0).companion(), equalTo("services"));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(noTab.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString(
+                "chat 'atlas' has companion 'services', which is not the route of a designer-tab of this extension"));
+        assertThrows(IllegalStateException.class, () -> loader.parse(screen.encode(), ID, "test"));
+    }
+
+    @Test
     void refuse_chat_suggestions_over_the_limits_and_an_opening_on_another_entry() {
         JsonObject tooMany = withChat();
         tooMany.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)

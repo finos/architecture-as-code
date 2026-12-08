@@ -64,6 +64,14 @@ function handle(req, claims, url, body) {
             { type: 'table', columns: ['Service'], rows: mine.map((s) => [s.name]) },
         ] }];
     }
+    // The companion of the chat: the inspector shows it above the conversation.
+    if (req.method === 'GET' && url.pathname === '/my-services') {
+        const mine = Object.entries(services).flatMap(([ns, list]) => list.filter((s) => s.owner === claims.sub).map((s) => [s.name, ns]));
+        return [200, { hubApi: 0, blocks: [
+            { type: 'stats', items: [{ label: 'Services you own', value: mine.length }] },
+            { type: 'table', columns: ['Service', 'Namespace'], rows: mine },
+        ] }];
+    }
     if (match && claims.ns !== match[1]) return [403, { error: 'ns does not match the path' }];
     if (req.method === 'GET' && match) {
         return [200, { services: (services[claims.ns] ?? []).map((s) => s.name) }];

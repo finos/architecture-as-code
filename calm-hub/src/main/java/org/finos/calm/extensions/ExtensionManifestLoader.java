@@ -407,6 +407,7 @@ public class ExtensionManifestLoader {
                                 + "but route '" + route.id() + "' is not");
                     }
                 }, () -> problems.add(where + " names route '" + entry.route() + "', which is not declared"));
+                checkCompanion(manifest, where, entry, problems);
             }
         });
         List<ExtensionManifest.DecoratorView> views = manifest.contributes().decoratorViews();
@@ -427,6 +428,19 @@ public class ExtensionManifestLoader {
                 }
                 checkLens(manifest, lens, problems);
             }
+        }
+    }
+
+    private static void checkCompanion(ExtensionManifest manifest, String where, ExtensionManifest.RouteContribution entry,
+                                       List<String> problems) {
+        String companion = entry.companion();
+        if (companion == null) {
+            return;
+        }
+        List<ExtensionManifest.RouteContribution> tabs = manifest.contributes().designerTab();
+        if (tabs == null || tabs.stream().noneMatch(tab -> companion.equals(tab.route()))) {
+            problems.add(where + " has companion '" + companion + "', which is not the route of a designer-tab of this "
+                    + "extension");
         }
     }
 

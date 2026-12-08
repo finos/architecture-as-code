@@ -421,6 +421,9 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   stays. Each callback changes only a streaming turn of its own attempt (`update()`). Retry sends the same
   `messageId` again and replaces the failed reply, so the question shows once. The live status says only the state of
   the reply (replying, complete, stopped), never its text; a failure has its own alert.
+  An entry with `companion` shows that designer tab above the conversation in the pane (`ChatCompanion`), as a sticky
+  block with a height limit that the user can hide, with the hint of `designerTabHint()` while it needs a selection and
+  nothing when it cannot show for the resource. Hiding it makes its slot inactive, so it sends no request.
   `useFollowConversation` keeps the end of the conversation in view in its nearest scroll box. A send or a Retry (a new
   `attempt` on the last turn) goes to the end. After any other render, such as a reply chunk, a new opening or a move
   to another `SlotHostContext` host, it follows only while the reader is at the end. Any scroll up stops following,

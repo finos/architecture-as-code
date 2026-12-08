@@ -615,6 +615,11 @@
           "description": "When true, the route streams the opening of a new conversation that shares a resource. Hub sends it a request with no messages and the shared context.",
           "type": "boolean",
           "default": false
+        },
+        "companion": {
+          "description": "The route of a designer-tab entry of this extension. The chat beside a resource shows that tab's blocks with the conversation.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
         }
       },
       "required": [
