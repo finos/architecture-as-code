@@ -25,7 +25,7 @@ export function useFollowConversation(anchor: RefObject<HTMLElement | null>, tur
     const lastAttempt = useRef<string | undefined>(undefined);
     const lastTop = useRef(0);
     // A new host moves the conversation to another scroll box, which starts at the top. This renders the transcript again.
-    useSlotHost();
+    const host = useSlotHost();
 
     useEffect(() => {
         const element = anchor.current;
@@ -45,6 +45,22 @@ export function useFollowConversation(anchor: RefObject<HTMLElement | null>, tur
         document.addEventListener('scroll', onScroll, { capture: true, passive: true });
         return () => document.removeEventListener('scroll', onScroll, { capture: true });
     }, [anchor, enabled]);
+
+    // The box or the conversation can change size with no render of the conversation, such as when a companion above
+    // it loads. A reader at the end stays there.
+    useEffect(() => {
+        const element = anchor.current;
+        if (!enabled || !element || typeof ResizeObserver === 'undefined') return;
+        const box = scrollBox(element);
+        const observer = new ResizeObserver(() => {
+            if (!following.current) return;
+            box.scrollTop = box.scrollHeight;
+            lastTop.current = box.scrollTop;
+        });
+        observer.observe(box);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [anchor, enabled, host]);
 
     // After every render: what changes the height is not only the turns, but also the opening and the suggestions.
     useLayoutEffect(() => {

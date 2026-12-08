@@ -1,7 +1,6 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ExtensionContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensions, useExtensionService } from '../ExtensionsContext.js';
-import { ChatCompanion } from './ChatCompanion.js';
 import { ChatComposer } from './ChatComposer.js';
 import { chatContextOf } from './ChatEntryLink.js';
 import { chatPaneKey, ChatPanesContext } from './chatPanes.js';
@@ -46,7 +45,6 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
         replyState === 'streaming' ? `${name} is replying` : replyState === 'done' ? 'Reply complete' : replyState === 'stopped' ? 'Reply stopped' : '';
     return (
         <div className="p-4 flex flex-col gap-4">
-            {chat.contribution.companion && <ChatCompanion extension={extension} route={chat.contribution.companion} context={context} />}
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="text-sm text-base-content/70 m-0 min-w-0">
                     <ChatProviderLabel extension={extension} prefix="Messages go to" />

@@ -8,7 +8,9 @@ import { resourceExtensions } from '../../../extensions/contributions.js';
 import { ExtensionInspector } from '../../../extensions/inspector/ExtensionInspector.js';
 import { inspectorViews } from '../../../extensions/inspector/inspectorViews.js';
 import { ChatEntryLink } from '../../../extensions/chat/ChatEntryLink.js';
+import { ChatCompanion } from '../../../extensions/chat/ChatCompanion.js';
 import { ChatPane } from '../../../extensions/chat/ChatPane.js';
+import { SlotActiveContext } from '../../../extensions/slotActivity.js';
 import { ChatPanesContext } from '../../../extensions/chat/chatPanes.js';
 import { ElementDetails } from '../../../visualizer/components/sidebar/ElementDetails.js';
 import { isCALMNode } from '../../../visualizer/components/sidebar/calm-type-guards.js';
@@ -54,7 +56,8 @@ export function DiagramInspector(props: DiagramInspectorProps) {
     const { data, displayName, selected, selectedView, context, open, tab: chosenTab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
         props;
     const status = useExtensionsStatus();
-    const entries = resourceExtensions(useExtensions(), context ?? {});
+    const extensions = useExtensions();
+    const entries = resourceExtensions(extensions, context ?? {});
     const shown = context ? entries : [];
     const active = shown.find((entry) => entry.extension.id === extensionId) ?? (extensionId ? undefined : shown[0]);
     const [viewIds, setViewIds] = useState<ReadonlyMap<string, string>>(new Map());
@@ -68,6 +71,12 @@ export function DiagramInspector(props: DiagramInspectorProps) {
     const chatShown = !!chat && !!context && !!panes;
     // The chat goes when the operator removes it or the resource has none, such as a dropped file.
     const tab = chosenTab === 'chat' && !chatShown ? 'details' : chosenTab;
+    const chatOn = open && tab === 'chat' && chatShown;
+    // The chat region stays mounted once it has shown, so the companion keeps its state while the inspector closes
+    // or shows another view. The conversation mounts only while it shows, so a hidden chat sends no opening.
+    const [chatVisited, setChatVisited] = useState(false);
+    if (chatOn && !chatVisited) setChatVisited(true);
+    const companionExtension = chat?.contribution.companion ? extensions.find((entry) => entry.id === chat.extension) : undefined;
 
     useEffect(() => {
         if (!focusOnOpen || !open) return;
@@ -160,9 +169,24 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                         {context && <div className="px-4 pb-4"><ChatEntryLink context={context} className="btn btn-outline btn-sm gap-2" /></div>}
                     </div>
                 )}
-                {open && tab === 'chat' && chatShown && context && (
-                    <div id={inspectorPanelId('chat')} role="region" aria-label={chat?.contribution.title}>
-                        <ChatPane context={context} />
+                {chatVisited && chatShown && context && (
+                    <div id={inspectorPanelId('chat')} role="region" aria-label={chat?.contribution.title} hidden={!chatOn} className="h-full flex flex-col">
+                        {companionExtension && (
+                            <SlotActiveContext.Provider value={chatOn}>
+                                <ChatCompanion
+                                    key={JSON.stringify([companionExtension.id, chat?.contribution.companion])}
+                                    extension={companionExtension}
+                                    route={chat!.contribution.companion!}
+                                    context={context}
+                                />
+                            </SlotActiveContext.Provider>
+                        )}
+                        {/* The conversation scrolls on its own, so useFollowConversation never moves the companion. */}
+                        {chatOn && (
+                            <div className="flex-1 min-h-0 overflow-auto">
+                                <ChatPane context={context} />
+                            </div>
+                        )}
                     </div>
                 )}
                 {extensionPanel}

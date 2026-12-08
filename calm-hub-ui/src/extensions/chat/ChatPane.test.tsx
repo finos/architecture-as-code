@@ -423,6 +423,44 @@ describe('ChatPane with a companion', () => {
         expect(await within(companion).findByText('Risks of api')).toBeInTheDocument();
     });
 
+    async function showDetails(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(screen.getByRole('button', { name: /^Inspector view:/ }));
+        await user.click(screen.getByRole('menuitemradio', { name: 'Details' }));
+    }
+
+    it('keeps the companion, with its Hide choice, while another view shows, and loads nothing while hidden', async () => {
+        renderPane(undefined, reviewer('node-review'));
+        const user = await openChat();
+        show('api');
+        expect(await screen.findByText('Risks of api')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Hide Node review' }));
+
+        await showDetails(user);
+        show('ledger');
+        await openChat();
+        expect(screen.getByRole('button', { name: 'Show Node review' })).toBeInTheDocument();
+        expect(loads).toHaveLength(1);
+
+        await user.click(screen.getByRole('button', { name: 'Show Node review' }));
+        expect(await screen.findByText('Risks of ledger')).toBeInTheDocument();
+        expect(loads).toHaveLength(2);
+    });
+
+    it('does not load a failed companion again when the chat shows again', async () => {
+        server.use(http.get('/api/calm/extensions/knowledge/api/review', ({ request }) => {
+            loads.push(new URL(request.url));
+            return HttpResponse.json({ error: 'down' }, { status: 500 });
+        }));
+        renderPane(undefined, reviewer('review'));
+        const user = await openChat();
+        expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+        await showDetails(user);
+        await openChat();
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+        expect(loads).toHaveLength(1);
+    });
+
     it('shows the chat alone when the designer tab cannot show for the resource', async () => {
         renderPane(undefined, reviewer('domain-review'));
         await openChat();
