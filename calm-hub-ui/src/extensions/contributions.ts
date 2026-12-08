@@ -1,4 +1,4 @@
-import { ExtensionContext, ExtensionContribution, ExtensionSummary } from '../model/extensions.js';
+import { CallerMenu, ExtensionContext, ExtensionContribution, ExtensionSummary } from '../model/extensions.js';
 import { extensionRequest } from '../service/extension-service.js';
 import { CHAT_PATH, screenRoutePath } from '../hub/routes.js';
 
@@ -93,7 +93,7 @@ export const screenPath = (extension: ExtensionSummary, contribution: ExtensionC
 /** The chat provider that the operator selected, as the registry names it. */
 export interface ChatSelection {
     extension: string;
-    contribution: Pick<ExtensionContribution, 'id' | 'title'>;
+    contribution: Pick<ExtensionContribution, 'id' | 'title' | 'menu'>;
 }
 
 export interface ExtensionNavLink {
@@ -104,19 +104,20 @@ export interface ExtensionNavLink {
 
 /**
  * The top-level pages of an extension: its screens in manifest order, then the chat if it is the selected chat
- * provider. A screen with `menu: false` is a record page that only links open, so it is left out. A screen with
- * `menu: 'caller'` is in the list only when `callerScreens`, the reply of the menu route, names it: while the reply
- * loads, or when it fails, it is left out. Its menu group and its home page card show this list, so both have the same
- * labels in the same order.
+ * provider. A screen or chat with `menu: false` is left out. Links still open it, and search and the inspector still
+ * open the chat. One with `menu: 'caller'` is in the list only when `callerMenu`, the reply of the menu route, names it:
+ * while the reply loads, or when it fails, it is left out. Its menu group and its home page card show this list, so both
+ * have the same labels in the same order.
  */
-export function extensionNavLinks(extension: ExtensionSummary, chat?: ChatSelection, callerScreens?: ReadonlySet<string>): ExtensionNavLink[] {
-    const shows = ({ id, menu }: ExtensionContribution) => (menu === 'caller' ? callerScreens?.has(id) === true : menu !== false);
-    const links = (extension.contributes.screen ?? []).filter(shows).map((contribution) => ({
+export function extensionNavLinks(extension: ExtensionSummary, chat?: ChatSelection, callerMenu?: CallerMenu): ExtensionNavLink[] {
+    const shows = ({ id, menu }: Pick<ExtensionContribution, 'id' | 'menu'>, listed?: ReadonlySet<string>) =>
+        menu === 'caller' ? listed?.has(id) === true : menu !== false;
+    const links = (extension.contributes.screen ?? []).filter((screen) => shows(screen, callerMenu?.screens)).map((contribution) => ({
         key: `screen/${contribution.id}`,
         title: contribution.title,
         to: screenPath(extension, contribution),
     }));
-    if (chat?.extension === extension.id) {
+    if (chat?.extension === extension.id && shows(chat.contribution, callerMenu?.chats)) {
         links.push({ key: `chat/${chat.contribution.id}`, title: chat.contribution.title, to: CHAT_PATH });
     }
     return links;

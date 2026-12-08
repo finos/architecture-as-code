@@ -3,6 +3,7 @@ import { getAuthHeaders } from '../authService.js';
 import { isBuiltInExtension } from '../extensions/extensionIdentity.js';
 import type { FormInput } from '../extensions/forms/formRules.js';
 import {
+    CallerMenu,
     ChatProviderRef,
     ChatRequest,
     ExtensionContext,
@@ -289,9 +290,9 @@ export class ExtensionService {
     private readonly ax: AxiosInstance;
     private readonly fetchFn: typeof fetch;
     private registry?: Promise<Registry>;
-    private callerScreenMap: ReadonlyMap<string, ReadonlySet<string>> = new Map();
-    private readonly callerScreenCalls = new Set<string>();
-    private readonly callerScreenListeners = new Set<() => void>();
+    private callerMenuMap: ReadonlyMap<string, CallerMenu> = new Map();
+    private readonly callerMenuCalls = new Set<string>();
+    private readonly callerMenuListeners = new Set<() => void>();
     private core?: Promise<Notation>;
 
     constructor(axiosInstance?: AxiosInstance, fetchFn?: typeof fetch) {
@@ -494,42 +495,42 @@ export class ExtensionService {
     }
 
     /**
-     * The `caller` screens that each extension's menu route lists for the user, by extension id. An extension is
-     * missing while its reply loads and after a failure. Every consumer reads the same map, so a retry that one starts
-     * updates them all.
+     * The `caller` screens and chat entries that each extension's menu route lists for the user, by extension id. An
+     * extension is missing while its reply loads and after a failure. Every consumer reads the same map, so a retry that
+     * one starts updates them all.
      */
-    public callerScreens(): ReadonlyMap<string, ReadonlySet<string>> {
-        return this.callerScreenMap;
+    public callerMenus(): ReadonlyMap<string, CallerMenu> {
+        return this.callerMenuMap;
     }
 
-    /** Calls `listener` each time `callerScreens()` changes. Returns the unsubscribe function. */
-    public subscribeCallerScreens(listener: () => void): () => void {
-        this.callerScreenListeners.add(listener);
-        return () => this.callerScreenListeners.delete(listener);
+    /** Calls `listener` each time `callerMenus()` changes. Returns the unsubscribe function. */
+    public subscribeCallerMenus(listener: () => void): () => void {
+        this.callerMenuListeners.add(listener);
+        return () => this.callerMenuListeners.delete(listener);
     }
 
     /**
      * Reads the menu route of each extension that has one, unless its reply is loaded or on the way. An id in the reply
      * that is not a string is left out. A failure is logged, and the next request tries again.
      */
-    public requestCallerScreens(extensions: readonly ExtensionSummary[]): void {
+    public requestCallerMenus(extensions: readonly ExtensionSummary[]): void {
         for (const extension of extensions) {
             const route = extension.routes.find((entry) => entry.id === extension.menuRoute);
-            if (!route || this.callerScreenMap.has(extension.id) || this.callerScreenCalls.has(extension.id)) continue;
-            this.callerScreenCalls.add(extension.id);
+            if (!route || this.callerMenuMap.has(extension.id) || this.callerMenuCalls.has(extension.id)) continue;
+            this.callerMenuCalls.add(extension.id);
             this.call(extension.id, route, {})
                 .then((data) => {
-                    const ids = isObject(data) && Array.isArray(data.screens) ? data.screens : [];
-                    this.callerScreenMap = new Map(this.callerScreenMap).set(
-                        extension.id,
-                        new Set(ids.filter((id): id is string => typeof id === 'string'))
-                    );
-                    this.callerScreenListeners.forEach((listener) => listener());
+                    const ids = (key: string) => {
+                        const list = isObject(data) ? data[key] : undefined;
+                        return new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []);
+                    };
+                    this.callerMenuMap = new Map(this.callerMenuMap).set(extension.id, { screens: ids('screens'), chats: ids('chats') });
+                    this.callerMenuListeners.forEach((listener) => listener());
                 })
                 .catch(() => {
-                    // call() logged it. The caller screens stay hidden until a later request.
+                    // call() logged it. The caller entries stay hidden until a later request.
                 })
-                .finally(() => this.callerScreenCalls.delete(extension.id));
+                .finally(() => this.callerMenuCalls.delete(extension.id));
         }
     }
 

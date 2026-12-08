@@ -95,18 +95,18 @@ together under the extension `name`.
   whose screens all have `"menu": false` has no menu group, and no card unless it has a
   `landing-card`. The reply can name the page with a [`heading`](extension-blocks.md#the-reply).
 - A screen with `"menu": "caller"` shows in the menu and on the card only for the users that the
-  service picks. See [Screens for each caller](#screens-for-each-caller).
+  service picks. See [Menu entries for each caller](#menu-entries-for-each-caller).
 - The menu and the home page show the extensions in the order of `calm.extensions."<id>".order`, and
   the screens in the order of the manifest. Two extensions can use the same screen `title`: each
   link is in the group of its extension.
 - The page address keeps the filters of its tables, so Back, a reload and a link show the same rows
   (see [Filters in the page address](extension-blocks.md#filters-in-the-page-address)).
 
-### Screens for each caller
+### Menu entries for each caller
 
-The service can decide for each user which screens show in the menu and on the home page card, for
-example admin pages for admins only. Mark those screens `"menu": "caller"`, and name a menu route in
-`menuRoute`:
+The service can decide for each user which screens, and whether the [chat](#chat), show in the menu
+and on the home page card, for example admin pages for admins only. Mark those entries
+`"menu": "caller"`, and name a menu route in `menuRoute`:
 
 ```json
 "menuRoute": "menu",
@@ -122,19 +122,21 @@ example admin pages for admins only. Mark those screens `"menu": "caller"`, and 
 ```
 
 CALM Hub UI calls the menu route one time when it loads, with the identity assertion of the user.
-The reply lists the `"caller"` screens that show for that user:
+The reply lists the `"caller"` screens and chat entries that show for that user. Each list is
+optional:
 
 ```json
-{ "screens": ["admin"] }
+{ "screens": ["admin"], "chats": ["assistant"] }
 ```
 
-- While the reply loads, and when the call fails, the `"caller"` screens do not show. The other
-  screens always show.
-- An id that is not a `"caller"` screen of the extension has no effect.
-- This hides a link only. A link to the screen still opens it, and the route `scope` still controls
-  access. Check each call in the service.
+- While the reply loads, and when the call fails, the `"caller"` entries do not show. The other
+  entries always show.
+- An id that is not a `"caller"` entry of the extension in that list has no effect. A screen and a
+  chat entry can have the same id, so `screens` never shows a chat.
+- This hides a link only. A link to the screen still opens it, search and the inspector still open
+  the chat, and the route `scope` still controls access. Check each call in the service.
 - The menu route must be a `GET` `readOnly` route with no path parameters. A manifest with a
-  `"caller"` screen needs `menuRoute`, and a `menuRoute` needs a `"caller"` screen.
+  `"caller"` screen or chat entry needs `menuRoute`, and a `menuRoute` needs one of them.
 - The service must get the identity assertion, so `send-identity=false` is not allowed with a
   `menuRoute`.
 
@@ -780,7 +782,9 @@ clears it. Search queries are in the URL; follow-up drafts are not.
 Search sends only the query, never a previous conversation or an architecture. The UI names the
 recipient before submission and warns that provider charges and retention policies apply. The menu,
 extension card and Details pane also link to `/chat`, where the user can choose to share an offered
-architecture. The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
+architecture. The entry `menu` controls the menu and card links as it does for a
+[screen](#screen): `false` leaves them out, and `"caller"` shows them only when the `chats` list of
+the [menu route](#menu-entries-for-each-caller) names the entry. The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
 
 ### Chat beside a resource
 

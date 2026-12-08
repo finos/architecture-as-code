@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -432,17 +433,19 @@ public class ExtensionManifestLoader {
 
     /** The menu has no context, so the menu route takes no path parameter, and the UI only reads it. */
     private static void checkMenuRoute(ExtensionManifest manifest, List<String> problems) {
-        List<ExtensionManifest.RouteContribution> screens = manifest.contributes().screen();
-        boolean callerScreens = screens != null && screens.stream().anyMatch(ExtensionManifest.RouteContribution::menuByCaller);
+        boolean callerEntries = Stream.of(manifest.contributes().screen(), manifest.contributes().chat())
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .anyMatch(ExtensionManifest.RouteContribution::menuByCaller);
         String menuRoute = manifest.menuRoute();
         if (menuRoute == null) {
-            if (callerScreens) {
-                problems.add("a screen has menu 'caller', so the manifest needs a menuRoute");
+            if (callerEntries) {
+                problems.add("a screen or chat has menu 'caller', so the manifest needs a menuRoute");
             }
             return;
         }
-        if (!callerScreens) {
-            problems.add("menuRoute is set, but no screen has menu 'caller'");
+        if (!callerEntries) {
+            problems.add("menuRoute is set, but no screen or chat has menu 'caller'");
         }
         manifest.route(menuRoute).ifPresentOrElse(route -> {
             if (!"GET".equals(route.method()) || !route.readOnly() || !pathParams(route.path()).isEmpty()) {

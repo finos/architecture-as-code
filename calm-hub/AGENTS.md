@@ -589,9 +589,9 @@ from; it fails if there is none.
   as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions` and `opensConversation`: the schema's
   `chatEntry` allows them, `routeContribution` does not. With `opensConversation`, `ExtensionChat.body` accepts an
   opening request: an empty `messages` list, only with a `context`
-- A screen with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
+- A screen or chat entry with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
   is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no
-  path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen together. The registry refuses `send-identity=false`
+  path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen or chat entry together. The registry refuses `send-identity=false`
   with a `menuRoute`. Hub does not read the reply: it hides links only and is no access check
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
