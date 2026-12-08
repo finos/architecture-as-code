@@ -115,14 +115,21 @@ class TestGitHubStartupInitializerShould {
         verify(metrics, never()).recordSyncFailure(any());
     }
 
-    @Test
-    void skip_invalid_entries() {
-        GitHubStartupInitializer initializer = initializerFor(Optional.of(List.of("invalid-no-pipe")), "github");
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "invalid-no-pipe",
+            "ns|",
+            "ns|   ",
+            "ns||main"
+    })
+    void skip_invalid_entries(String invalidEntry) {
+        GitHubStartupInitializer initializer = initializerFor(Optional.of(List.of(invalidEntry)), "github");
         when(cloneManager.getNamespaceClonePaths()).thenReturn(Map.of());
 
-        initializer.onStart(new StartupEvent());
+        List<String> warnings = captureWarnings(() -> initializer.onStart(new StartupEvent()));
 
         verify(cloneManager, never()).registerNamespace(any(), any(), any(), any());
+        assertThat(warnings, hasItem(containsString("Invalid namespace config entry")));
     }
 
     @Test

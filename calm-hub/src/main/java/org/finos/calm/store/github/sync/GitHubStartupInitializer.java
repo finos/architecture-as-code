@@ -85,7 +85,7 @@ public class GitHubStartupInitializer {
             // Keep trailing empty fields so an explicit empty branch (e.g. "ns|owner/repo|")
             // is rejected below instead of silently falling back to "main".
             String[] parts = entry.split("\\|", -1);
-            if (parts.length < 2) {
+            if (parts.length < 2 || parts[1].isBlank()) {
                 LOG.warn("Invalid namespace config entry (expected 'name|repo|branch[|accessGroups]'): {}", entry);
                 continue;
             }
