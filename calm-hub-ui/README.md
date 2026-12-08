@@ -55,8 +55,8 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 - **Status Badges**: Visual indicators for approved, deprecated, and other statuses
 
 ### 🧩 Extensions
-- **Home Page Cards**: One card for each extension that has a landing card or a top-level page, with its name, provider, landing card figures and a link to each of its screens, and to the chat for the chat provider
-- **Grouped Menu**: The side menu groups the screens of each extension, and the chat of the chat provider, under the extension name, in the same order as the cards
+- **Home Page Cards**: One card for each extension that has a landing card or a top-level page, with its name, provider, landing card figures and a link to each of its screens, and to the chat for the chat provider. The `menu` of a screen or chat entry can hide its link, for every user or for each caller (see [extension points](../docs/docs/calm-hub/extension-points.md#menu-entries-for-each-caller))
+- **Grouped Menu**: The side menu groups the screens of each extension, and the chat of the chat provider, under the extension name, with the same links in the same order as the cards
 - **Architecture Extensions**: Actions, forms and resource or node panels in the diagram-side inspector, plus decorator overlays and diagram lenses. An extension lens draws the decorator overlays too
 - **Table Filters**: Summary tiles filter their tables. Screen filters, search and page position stay in the URL and return links
 - **Search Providers**: Extension results appear beside catalogue results, with separate loading, error and pagination states

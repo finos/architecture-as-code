@@ -5,8 +5,8 @@ export interface ExtensionContribution {
     title: string;
     route: string;
     /**
-     * A `screen` with `false` does not show in the menu or on the home card, and one with `caller` shows there only when
-     * the extension's `menuRoute` lists it for the user. A link still opens it.
+     * A `screen` or `chat` entry with `false` does not show in the menu or on the home card, and one with `caller` shows
+     * there only when the extension's `menuRoute` lists it for the user. A link still opens it.
      */
     menu?: boolean | 'caller';
     /** Only on a `chat` entry: the first assistant message of a conversation. */
@@ -39,13 +39,21 @@ export interface ExtensionSummary {
     logo?: ExtensionLogoFiles;
     hubApi: number;
     routes: ExtensionRoute[];
-    /** The GET `readOnly` route that lists the `caller` screens that show for the user: `{ "screens": ["<id>"] }`. */
+    /**
+     * The GET `readOnly` route that lists the `caller` screens and chat entries that show for the user:
+     * `{ "screens": ["<id>"], "chats": ["<id>"] }`.
+     */
     menuRoute?: string;
     contributes: Partial<Record<ExtensionPoint, ExtensionContribution[]>> & {
         'diagram-lens'?: DiagramLensContribution[];
         form?: ExtensionForm[];
         wizard?: ExtensionWizard[];
     };
+}
+/** The `caller` screen and chat ids that an extension's menu route lists for the user. */
+export interface CallerMenu {
+    screens: ReadonlySet<string>;
+    chats: ReadonlySet<string>;
 }
 
 export type FormFieldType = 'text' | 'multiline' | 'number' | 'choice' | 'checkbox' | 'file';

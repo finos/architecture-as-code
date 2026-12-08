@@ -33,11 +33,28 @@ describe('extensionNavLinks', () => {
     it('lists a caller screen only when the menu route names it, and never a screen with menu false', () => {
         const extension = withCallerScreen(withCallerScreen(withScreens(fakeExtension(1, []), ['Reviews', 'Records']), 'Admin'), 'Audit');
         const records = { ...extension, contributes: { ...extension.contributes, screen: extension.contributes.screen!.map((s) => (s.id === 'records' ? { ...s, menu: false } : s)) } };
-        const titles = (callerScreens?: ReadonlySet<string>) => extensionNavLinks(records, undefined, callerScreens).map(({ title }) => title);
+        const titles = (screens?: string[]) =>
+            extensionNavLinks(records, undefined, screens && { screens: new Set(screens), chats: new Set() }).map(({ title }) => title);
         expect(titles()).toEqual(['Reviews']);
-        expect(titles(new Set())).toEqual(['Reviews']);
-        expect(titles(new Set(['audit', 'records', 'unknown']))).toEqual(['Reviews', 'Audit']);
-        expect(titles(new Set(['admin', 'audit']))).toEqual(['Reviews', 'Admin', 'Audit']);
+        expect(titles([])).toEqual(['Reviews']);
+        expect(titles(['audit', 'records', 'unknown'])).toEqual(['Reviews', 'Audit']);
+        expect(titles(['admin', 'audit'])).toEqual(['Reviews', 'Admin', 'Audit']);
+    });
+
+    it('leaves out a chat with menu false, and lists a caller chat only when the chats of the menu route name it', () => {
+        const titles = (menu: boolean | 'caller', callerMenu?: { screens: string[]; chats: string[] }) =>
+            extensionNavLinks(
+                assurance,
+                { ...chat, contribution: { ...chat.contribution, menu } },
+                callerMenu && { screens: new Set(callerMenu.screens), chats: new Set(callerMenu.chats) }
+            ).map(({ title }) => title);
+        const screens = ['Reviews', 'Exceptions', 'Archive'];
+        expect(titles(true)).toEqual([...screens, 'Ask Atlas']);
+        expect(titles(false, { screens: [], chats: ['ask'] })).toEqual(screens);
+        expect(titles('caller')).toEqual(screens);
+        // A screen id is not a chat id, even when they are the same.
+        expect(titles('caller', { screens: ['ask'], chats: ['other'] })).toEqual(screens);
+        expect(titles('caller', { screens: [], chats: ['ask'] })).toEqual([...screens, 'Ask Atlas']);
     });
 
     it('has no link for an extension without a screen', () => {

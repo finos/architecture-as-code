@@ -7,7 +7,7 @@ import { NamespaceCounts, DomainControlCount } from '../../../model/counts.js';
 import { mockHeights, mockViewport } from '../../../test-support/layout-mocks.js';
 import { UiConfigContext } from '../../../components/ui-config/UiConfigContext.js';
 import { ChatProviderContext, ExtensionsContext } from '../../../extensions/ExtensionsContext.js';
-import { fakeExtension, fakeExtensions, withCallerScreen } from '../../../test-support/fake-extensions.js';
+import { fakeExtension, fakeExtensions, withCallerChat, withCallerScreen } from '../../../test-support/fake-extensions.js';
 import { startMswServer } from '../../../test-support/msw-server.js';
 import { UiNavigation } from '../../../model/ui-config.js';
 
@@ -123,6 +123,39 @@ describe('IntroBrowse', () => {
         );
         expect(screen.getByRole('link', { name: 'chat 1' })).toHaveAttribute('href', '/chat');
         expect(screen.queryByText('Extension 2')).not.toBeInTheDocument();
+    });
+
+    it('gives no card to a chat provider whose only page is a chat with menu false', () => {
+        const extension = fakeExtension(1, ['chat']);
+        render(
+            <MemoryRouter>
+                <ExtensionsContext.Provider value={[{ ...extension, contributes: { chat: [{ ...extension.contributes.chat![0], menu: false }] } }]}>
+                    <ChatProviderContext.Provider value={{ extension: 'ext-1', contribution: 'chat' }}>
+                        <IntroBrowse namespaceCounts={[]} domainCounts={[]} />
+                    </ChatProviderContext.Provider>
+                </ExtensionsContext.Provider>
+            </MemoryRouter>
+        );
+        expect(screen.queryByText('Extension 1')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        [{ screens: ['admin'] }, ['Admin']],
+        [{ screens: ['admin'], chats: ['chat'] }, ['Admin', 'chat 1']],
+    ])('links a caller chat on the card only when the menu route reply %j lists it', async (reply, titles) => {
+        msw.server.use(http.get('/api/calm/extensions/ext-1/api/menu', () => HttpResponse.json(reply)));
+        render(
+            <MemoryRouter>
+                <ExtensionsContext.Provider value={[withCallerChat(withCallerScreen(fakeExtension(1, ['chat']), 'Admin'))]}>
+                    <ChatProviderContext.Provider value={{ extension: 'ext-1', contribution: 'chat' }}>
+                        <IntroBrowse namespaceCounts={[]} domainCounts={[]} />
+                    </ChatProviderContext.Provider>
+                </ExtensionsContext.Provider>
+            </MemoryRouter>
+        );
+        expect(screen.queryByText('Extension 1')).not.toBeInTheDocument();
+        await screen.findByRole('link', { name: 'Admin' });
+        expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(titles);
     });
 
     it('gives an extension whose only page is a caller screen a card once the menu route lists it', async () => {

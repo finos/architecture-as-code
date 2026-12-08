@@ -59,7 +59,7 @@
       "additionalProperties": false
     },
     "menuRoute": {
-      "description": "A GET readOnly route with no path parameters that lists, for the caller, the screens with menu caller that the side menu and the home page card show: {\"screens\": [\"<screen id>\"]}.",
+      "description": "A GET readOnly route with no path parameters that lists, for the caller, the screens and chat entries with menu caller that the side menu and the home page card show. Each list is optional: {\"screens\": [\"<screen id>\"], \"chats\": [\"<chat id>\"]}.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$"
     },
@@ -615,6 +615,15 @@
           "description": "When true, the route streams the opening of a new conversation that shares a resource. Hub sends it a request with no messages and the shared context.",
           "type": "boolean",
           "default": false
+        },
+        "menu": {
+          "description": "When false, the side menu and the home page card leave out the chat. When caller, they show it only when the chats list of the menuRoute reply names it for the caller. Search, the inspector and a link still open it.",
+          "enum": [
+            true,
+            false,
+            "caller"
+          ],
+          "default": true
         }
       },
       "required": [
