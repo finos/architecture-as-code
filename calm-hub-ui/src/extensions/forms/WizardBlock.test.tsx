@@ -506,6 +506,16 @@ describe('WizardBlock step links', () => {
         expect(search).toBe('?reviews.page=2');
     });
 
+    it('opens a step but leaves it out of the URL when the URL already holds 12 table keys', async () => {
+        const full = ['a', 'b', 'c', 'd'].flatMap((id) => [`${id}.filter=x`, `${id}.q=y`, `${id}.page=2`]).join('&');
+        await showScreen(full);
+
+        fireEvent.click(stepButton('Confirm'));
+        await act(async () => {});
+        expect(stepButton('Confirm')).toHaveAttribute('aria-current', 'step');
+        expect(search).toBe(`?${full}`);
+    });
+
     it('opens the step of a link to the same screen', async () => {
         await showScreen('onboard-service.step=approval');
         fireEvent.click(stepButton('Owner'));
