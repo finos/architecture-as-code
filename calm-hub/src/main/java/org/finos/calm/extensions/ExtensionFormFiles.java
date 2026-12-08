@@ -10,10 +10,14 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -40,6 +44,18 @@ public final class ExtensionFormFiles {
     static final String REQUIRED_MESSAGE = "Choose a file.";
     private static final Set<String> FILE_KEYS = Set.of("name", "type", "size", "content");
     private static final Set<String> TEXT_TYPES = Set.of("text/plain", "text/csv");
+    /** The part that each Office type must hold, as the ZIP directory names it. */
+    private static final Map<String, String> OFFICE_PARTS = Map.of(
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation", "ppt/presentation.xml",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "word/document.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xl/workbook.xml");
+    /** The extension that the name of each Office type must end in, so that a backend that keeps the name gets no .xlsm. */
+    private static final Map<String, String> OFFICE_EXTENSIONS = Map.of(
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx");
+    private static final int ZIP_END_LENGTH = 22;
+    private static final long ZIP64 = 0xffffffffL;
     // Text may hold a tab and line breaks only.
     private static final Pattern TEXT_FORBIDDEN = Pattern.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]");
     // Also a drive or stream separator, the Unicode line breaks and the bidi controls that can disguise an extension.
@@ -58,6 +74,9 @@ public final class ExtensionFormFiles {
         names.put("image/webp", "WebP");
         names.put("text/plain", "plain text");
         names.put("text/csv", "CSV");
+        names.put("application/vnd.openxmlformats-officedocument.presentationml.presentation", "PowerPoint");
+        names.put("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Word");
+        names.put("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Excel");
         return names;
     }
 
@@ -71,6 +90,23 @@ public final class ExtensionFormFiles {
             if (!TYPES.containsKey(type)) {
                 problems.add(where + " accepts '" + type + "', which CALM Hub cannot detect from the bytes. It detects "
                         + TYPES.keySet());
+            }
+        }
+    }
+
+    /**
+     * Adds a problem for each {@code accept} type of an extension's forms that {@code calm.extensions.file-types} does
+     * not allow. With no setting, Hub allows every type in {@link #TYPES}.
+     */
+    static void checkAllowed(ExtensionManifest manifest, Set<String> allowed, List<String> problems) {
+        List<Form> forms = manifest.contributes().form();
+        for (Form form : forms == null ? List.<Form>of() : forms) {
+            for (FormField field : form.fields()) {
+                if (field.type().equals("file")) {
+                    field.accept().stream().filter(type -> !allowed.contains(type)).forEach(type -> problems.add(
+                            "extension '" + manifest.id() + "' form '" + form.id() + "' field '" + field.id() + "' accepts '"
+                                    + type + "', which calm.extensions.file-types does not allow"));
+                }
             }
         }
     }
@@ -193,9 +229,28 @@ public final class ExtensionFormFiles {
             return UNREADABLE;
         }
         if (!field.accept().contains(type.asText()) || !matches(type.asText(), bytes)) {
-            return "Choose a " + typeList(field.accept()) + " file.";
+            return "Choose " + typeList(field.accept()) + " file.";
+        }
+        String extension = OFFICE_EXTENSIONS.get(type.asText());
+        if (extension != null && !endsWithAscii(name.asText(), extension)) {
+            return "Rename the file to end in " + extension + ".";
         }
         return null;
+    }
+
+    /** Ignores the case of ASCII letters only, as the UI does: Unicode case folding maps ſ to s. */
+    private static boolean endsWithAscii(String name, String suffix) {
+        int from = name.length() - suffix.length();
+        if (from < 0) {
+            return false;
+        }
+        for (int i = 0; i < suffix.length(); i++) {
+            char c = name.charAt(from + i);
+            if ((c >= 'A' && c <= 'Z' ? (char) (c + 32) : c) != suffix.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isName(String name) {
@@ -216,8 +271,14 @@ public final class ExtensionFormFiles {
         }
     }
 
-    /** True when the bytes hold the type: its signature, or for text, UTF-8 with no control character but a tab and line breaks. */
+    /**
+     * True when the bytes hold the type: its signature, the parts of an Office file, or for text, UTF-8 with no control
+     * character but a tab and line breaks.
+     */
     static boolean matches(String type, byte[] b) {
+        if (OFFICE_PARTS.containsKey(type)) {
+            return isOffice(b, OFFICE_PARTS.get(type));
+        }
         return switch (type) {
             case "application/pdf" -> startsWith(b, 0, "%PDF-".getBytes(StandardCharsets.US_ASCII));
             case "image/png" -> startsWith(b, 0, new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'});
@@ -228,6 +289,111 @@ public final class ExtensionFormFiles {
                     && startsWith(b, 8, "WEBP".getBytes(StandardCharsets.US_ASCII));
             default -> TEXT_TYPES.contains(type) && isText(b);
         };
+    }
+
+    /**
+     * A ZIP archive whose directory names {@code [Content_Types].xml} and the main part, and no macros. Hub reads only
+     * the names and never unpacks the archive.
+     */
+    private static boolean isOffice(byte[] b, String part) {
+        Set<String> names = zipNames(b);
+        return names != null && names.contains("[content_types].xml") && names.contains(part)
+                && names.stream().noneMatch(name -> name.endsWith("vbaproject.bin") || name.startsWith("xl/macrosheets/"));
+    }
+
+    /**
+     * The names in the central directory in lower case, or null unless the bytes are one plain ZIP archive: the end record
+     * as the last 22 bytes, each name once, no comment, and the local entries one after the other from the first byte to
+     * the directory, each as the directory gives it. So Hub refuses bytes before, between or after the entries, entries
+     * that share bytes, a ZIP64 or split archive and an entry that the directory names but the archive does not hold.
+     */
+    private static Set<String> zipNames(byte[] b) {
+        int end = b.length - ZIP_END_LENGTH;
+        if (end < 0 || !startsWith(b, end, new byte[]{'P', 'K', 5, 6}) || u16(b, end + 20) != 0) {
+            return null;
+        }
+        int count = u16(b, end + 10);
+        long start = u32(b, end + 16);
+        if (u16(b, end + 4) != 0 || u16(b, end + 6) != 0 || u16(b, end + 8) != count || start + u32(b, end + 12) != end) {
+            return null;
+        }
+        Set<String> names = new HashSet<>();
+        List<Integer> entries = new ArrayList<>();
+        int at = (int) start;
+        for (int i = 0; i < count; i++) {
+            if (at + 46 > end || !startsWith(b, at, new byte[]{'P', 'K', 1, 2})) {
+                return null;
+            }
+            int nameLength = u16(b, at + 28);
+            int next = at + 46 + nameLength + u16(b, at + 30) + u16(b, at + 32);
+            if (next > end || u16(b, at + 32) != 0 || u16(b, at + 34) != 0) {
+                return null;
+            }
+            // One character for each byte, so that the UI reads the same names.
+            if (!names.add(new String(b, at + 46, nameLength, StandardCharsets.ISO_8859_1).toLowerCase(Locale.ROOT))) {
+                return null;
+            }
+            entries.add(at);
+            at = next;
+        }
+        if (at != end) {
+            return null;
+        }
+        entries.sort(Comparator.comparingLong(entry -> u32(b, entry + 42)));
+        long expected = 0;
+        for (int entry : entries) {
+            expected = entryEnd(b, entry, expected, (int) start);
+            if (expected < 0) {
+                return null;
+            }
+        }
+        return expected == start ? names : null;
+    }
+
+    /**
+     * Where the local entry of a directory entry ends, with its data descriptor, or -1 unless it starts at
+     * {@code expected}, has the same name, ends by the directory and has no ZIP64 marker.
+     */
+    private static long entryEnd(byte[] b, int entry, long expected, int directory) {
+        long size = u32(b, entry + 20);
+        int nameLength = u16(b, entry + 28);
+        if (u32(b, entry + 42) != expected || size == ZIP64 || u32(b, entry + 24) == ZIP64 || expected + 30 > directory
+                || !startsWith(b, (int) expected, new byte[]{'P', 'K', 3, 4})) {
+            return -1;
+        }
+        int at = (int) expected;
+        long dataEnd = expected + 30 + nameLength + u16(b, at + 28) + size;
+        if (u32(b, at + 18) == ZIP64 || u32(b, at + 22) == ZIP64 || u16(b, at + 26) != nameLength || dataEnd > directory
+                || !Arrays.equals(b, at + 30, at + 30 + nameLength, b, entry + 46, entry + 46 + nameLength)) {
+            return -1;
+        }
+        // Flag bit 3: a data descriptor with the sizes of the directory follows the data, with or without its signature.
+        if (((u16(b, at + 6) ^ u16(b, entry + 8)) & 8) != 0) {
+            return -1;
+        }
+        if ((u16(b, entry + 8) & 8) != 0) {
+            long full = u32(b, entry + 24);
+            if (startsWith(b, (int) dataEnd, new byte[]{'P', 'K', 7, 8}) && hasSizes(b, dataEnd + 8, directory, size, full)) {
+                dataEnd += 16;
+            } else if (hasSizes(b, dataEnd + 4, directory, size, full)) {
+                dataEnd += 12;
+            } else {
+                return -1;
+            }
+        }
+        return dataEnd;
+    }
+
+    private static boolean hasSizes(byte[] b, long at, int directory, long compressed, long full) {
+        return at + 8 <= directory && u32(b, (int) at) == compressed && u32(b, (int) at + 4) == full;
+    }
+
+    private static int u16(byte[] b, int at) {
+        return (b[at] & 0xff) | (b[at + 1] & 0xff) << 8;
+    }
+
+    private static long u32(byte[] b, int at) {
+        return u16(b, at) | (long) u16(b, at + 2) << 16;
     }
 
     private static boolean isText(byte[] bytes) {
@@ -258,11 +424,12 @@ public final class ExtensionFormFiles {
         return true;
     }
 
-    /** "PDF", "PDF or PNG", "PDF, PNG or JPEG". */
+    /** "a PDF", "a PDF or PNG", "an Excel or CSV". */
     private static String typeList(List<String> accept) {
         List<String> names = accept.stream().map(TYPES::get).toList();
-        return names.size() == 1 ? names.getFirst()
+        String list = names.size() == 1 ? names.getFirst()
                 : String.join(", ", names.subList(0, names.size() - 1)) + " or " + names.getLast();
+        return ("AEIOU".indexOf(list.charAt(0)) < 0 ? "a " : "an ") + list;
     }
 
     /** A size as people read it, never more than the number of bytes: 900 bytes, 1.5 KB, 5 MB. */

@@ -728,14 +728,15 @@ class TestExtensionManifestLoaderShould {
         assertThat(e.getMessage(), containsString("id 'chat-provider' is reserved for calm.extensions.chat-provider"));
     }
 
-    @Test
-    void reject_a_reserved_id() {
-        JsonObject manifest = valid().put("id", "http");
+    @ParameterizedTest
+    @ValueSource(strings = {"http", "file-types"})
+    void reject_a_reserved_id(String id) {
+        JsonObject manifest = valid().put("id", id);
 
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> loader.parse(manifest.encode(), "http", "test"));
+                () -> loader.parse(manifest.encode(), id, "test"));
 
-        assertThat(e.getMessage(), containsString("id 'http' is reserved for calm.extensions.http"));
+        assertThat(e.getMessage(), containsString("id '" + id + "' is reserved for calm.extensions." + id));
     }
 
     @Test

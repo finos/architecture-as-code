@@ -1,3 +1,6 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ExtensionForm, ExtensionFormField } from '../../model/extensions.js';
 import {
@@ -16,6 +19,8 @@ import {
 import SHARED from '../../../../calm-hub/src/test/resources/extensions-test/form-input.json' with { type: 'json' };
 // The strings that TestExtensionFormsShould expects Hub to write as JavaScript does.
 import NUMBERS from '../../../../calm-hub/src/test/resources/extensions-test/javascript-numbers.json' with { type: 'json' };
+// The same Office files as TestExtensionFormsShould.
+import OFFICE from '../../../../calm-hub/src/test/resources/extensions-test/office/cases.json' with { type: 'json' };
 
 const form = SHARED.form as ExtensionForm;
 const RESOURCE = { namespace: 'finos', resourceType: 'architectures', resourceId: '7', version: '1.0.0' };
@@ -154,6 +159,15 @@ describe('file fields', () => {
         expect(detectType(field, 'application/octet-stream', bytes('%PDF-1.7'))).toBe('application/pdf');
         expect(detectType(field, 'text/plain', bytes('%PDF-1.7'))).toBe('text/plain');
         expect(detectType(field, 'image/gif', bytes('GIF89a\x00'))).toBe('image/gif');
+    });
+
+    it.each(OFFICE.cases)('$file as $type', ({ file, name, type, error }) => {
+        const content = readFileSync(fileURLToPath(new URL(`../../../../calm-hub/src/test/resources/extensions-test/office/${file}`, import.meta.url)));
+        const officeField: ExtensionFormField = { ...field, accept: [type] };
+        const value = { name: name ?? file, type, size: content.length, content: content.toString('base64') };
+        const { errors } = checkValues({ ...form, fields: [officeField] }, { evidence: value });
+        expect(errors).toEqual(error === null ? {} : { evidence: error });
+        expect(detectType(officeField, '', new Uint8Array(content))).toBe(error === null || error.startsWith('Rename') ? type : '');
     });
 
     it('names a size as Hub does', () => {

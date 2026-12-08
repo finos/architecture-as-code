@@ -86,6 +86,9 @@ const FILE_TYPES: Record<string, string> = {
     'image/webp': 'WebP',
     'text/plain': 'plain text',
     'text/csv': 'CSV',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel',
 };
 export const MAX_FILES = 5;
 const MAX_NAME_LENGTH = 255;
@@ -96,6 +99,14 @@ const FILE_KEYS = ['name', 'type', 'size', 'content'];
 // eslint-disable-next-line no-control-regex
 const NAME_FORBIDDEN = /[\u0000-\u001f\u007f/\\:\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 const ascii = (text: string) => Array.from(text, (c) => c.charCodeAt(0));
+// The extension that the name of each Office type must end in, so that a backend that keeps the name gets no .xlsm.
+const OFFICE_EXTENSIONS: Record<string, string> = {
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+};
+// Only ASCII letters, as Hub does: Unicode case folding maps ſ to s.
+const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
 const SIGNATURES: Record<string, (bytes: Uint8Array) => boolean> = {
     'application/pdf': (b) => startsWith(b, 0, ascii('%PDF-')),
     'image/png': (b) => startsWith(b, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -104,10 +115,90 @@ const SIGNATURES: Record<string, (bytes: Uint8Array) => boolean> = {
     'image/webp': (b) => startsWith(b, 0, ascii('RIFF')) && startsWith(b, 8, ascii('WEBP')),
     'text/plain': isText,
     'text/csv': isText,
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': (b) => isOffice(b, 'ppt/presentation.xml'),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': (b) => isOffice(b, 'word/document.xml'),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': (b) => isOffice(b, 'xl/workbook.xml'),
 };
 
 function startsWith(bytes: Uint8Array, offset: number, prefix: number[]) {
     return bytes.length >= offset + prefix.length && prefix.every((byte, i) => bytes[offset + i] === byte);
+}
+
+/** A ZIP archive whose directory names [Content_Types].xml and the main part, and no macros. Only the names are read. */
+function isOffice(bytes: Uint8Array, part: string) {
+    const names = zipNames(bytes);
+    return (
+        names !== null &&
+        names.has('[content_types].xml') &&
+        names.has(part) &&
+        ![...names].some((name) => name.endsWith('vbaproject.bin') || name.startsWith('xl/macrosheets/'))
+    );
+}
+
+const ZIP_END_LENGTH = 22;
+const ZIP64 = 0xffffffff;
+const u16 = (b: Uint8Array, at: number) => b[at] | (b[at + 1] << 8);
+const u32 = (b: Uint8Array, at: number) => u16(b, at) + u16(b, at + 2) * 0x10000;
+
+/**
+ * The names in the central directory in lower case, or null unless the bytes are one plain ZIP archive, as Hub reads it:
+ * each name once, no comment, and the local entries one after the other from the first byte to the directory.
+ */
+function zipNames(b: Uint8Array): Set<string> | null {
+    const end = b.length - ZIP_END_LENGTH;
+    if (end < 0 || !startsWith(b, end, [0x50, 0x4b, 5, 6]) || u16(b, end + 20) !== 0) return null;
+    const count = u16(b, end + 10);
+    const start = u32(b, end + 16);
+    if (u16(b, end + 4) !== 0 || u16(b, end + 6) !== 0 || u16(b, end + 8) !== count || start + u32(b, end + 12) !== end) return null;
+    const names = new Set<string>();
+    const entries: number[] = [];
+    let at = start;
+    for (let i = 0; i < count; i++) {
+        if (at + 46 > end || !startsWith(b, at, [0x50, 0x4b, 1, 2])) return null;
+        const nameLength = u16(b, at + 28);
+        const next = at + 46 + nameLength + u16(b, at + 30) + u16(b, at + 32);
+        if (next > end || u16(b, at + 32) !== 0 || u16(b, at + 34) !== 0) return null;
+        // One character for each byte, as Hub reads ISO-8859-1. A loop, not a spread: a name can have 65535 bytes.
+        let name = '';
+        for (let i = at + 46; i < at + 46 + nameLength; i++) name += String.fromCharCode(b[i]);
+        name = name.toLowerCase();
+        if (names.has(name)) return null;
+        names.add(name);
+        entries.push(at);
+        at = next;
+    }
+    if (at !== end) return null;
+    entries.sort((x, y) => u32(b, x + 42) - u32(b, y + 42));
+    let expected = 0;
+    for (const entry of entries) {
+        expected = entryEnd(b, entry, expected, start);
+        if (expected < 0) return null;
+    }
+    return expected === start ? names : null;
+}
+
+/** Where the local entry ends, with its data descriptor, or -1 unless it starts at expected and matches the directory entry. */
+function entryEnd(b: Uint8Array, entry: number, expected: number, directory: number) {
+    const size = u32(b, entry + 20);
+    const nameLength = u16(b, entry + 28);
+    if (u32(b, entry + 42) !== expected || size === ZIP64 || u32(b, entry + 24) === ZIP64 || expected + 30 > directory) return -1;
+    if (!startsWith(b, expected, [0x50, 0x4b, 3, 4])) return -1;
+    let dataEnd = expected + 30 + nameLength + u16(b, expected + 28) + size;
+    if (u32(b, expected + 18) === ZIP64 || u32(b, expected + 22) === ZIP64 || u16(b, expected + 26) !== nameLength || dataEnd > directory) return -1;
+    if (!b.subarray(expected + 30, expected + 30 + nameLength).every((byte, i) => byte === b[entry + 46 + i])) return -1;
+    // Flag bit 3: a data descriptor with the sizes of the directory follows the data, with or without its signature.
+    if ((u16(b, expected + 6) ^ u16(b, entry + 8)) & 8) return -1;
+    if (u16(b, entry + 8) & 8) {
+        const full = u32(b, entry + 24);
+        if (startsWith(b, dataEnd, [0x50, 0x4b, 7, 8]) && hasSizes(b, dataEnd + 8, directory, size, full)) dataEnd += 16;
+        else if (hasSizes(b, dataEnd + 4, directory, size, full)) dataEnd += 12;
+        else return -1;
+    }
+    return dataEnd;
+}
+
+function hasSizes(b: Uint8Array, at: number, directory: number, compressed: number, full: number) {
+    return at + 8 <= directory && u32(b, at) === compressed && u32(b, at + 4) === full;
 }
 
 /** UTF-8 with no control character but a tab and line breaks. */
@@ -157,9 +248,11 @@ export function sizeText(bytes: number): string {
     return `${Math.floor(tenths / 10)}${tenths % 10 === 0 ? '' : `.${tenths % 10}`} ${unit === 1024 ? 'KB' : 'MB'}`;
 }
 
+/** "a PDF", "a PDF or PNG", "an Excel or CSV". */
 function typeList(accept: string[]) {
     const names = accept.map((type) => FILE_TYPES[type] ?? type);
-    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+    return `${/^[AEIOU]/.test(list) ? 'an' : 'a'} ${list}`;
 }
 
 /** The message for a file name that Hub refuses, or undefined. */
@@ -183,7 +276,9 @@ function oneFileError(field: ExtensionFormField, file: unknown): string | undefi
     const bytes = decode(file, content);
     if (!bytes || bytes.length !== size) return UNREADABLE;
     const accept = field.accept ?? [];
-    if (!accept.includes(type) || !SIGNATURES[type]?.(bytes)) return `Choose a ${typeList(accept)} file.`;
+    if (!accept.includes(type) || !SIGNATURES[type]?.(bytes)) return `Choose ${typeList(accept)} file.`;
+    const extension = OFFICE_EXTENSIONS[type];
+    if (extension && !asciiLower(name.slice(-extension.length)).endsWith(extension)) return `Rename the file to end in ${extension}.`;
     return undefined;
 }
 

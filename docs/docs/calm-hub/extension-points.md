@@ -302,9 +302,42 @@ type, a `minimum` above the `maximum`, or a `default` that the field refuses.
 
 | Rule | Meaning |
 |---|---|
-| `accept` | Required. 1 to 10 media types, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types it can detect: `application/pdf`, `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `text/plain` and `text/csv`. Text must be UTF-8 with no control character but a tab and line breaks |
+| `accept` | Required. 1 to 10 media types from the table below, with no wildcard. An operator can allow fewer with `calm.extensions.file-types` |
 | `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less a reserve for the rest of the body: 8 KiB, 3 bytes for each character that a `text`, `multiline` or `choice` field can hold, and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
 | `multiple` | Optional. The field takes up to 5 files. The default is one |
+
+CALM Hub checks the type from the bytes, so it takes only the types it can detect:
+
+| Type | Name in messages | CALM Hub checks |
+|---|---|---|
+| `application/pdf` | PDF | `%PDF-` at the start |
+| `image/png`, `image/jpeg`, `image/gif`, `image/webp` | PNG, JPEG, GIF, WebP | The image signature |
+| `text/plain`, `text/csv` | plain text, CSV | UTF-8 with no control character but a tab and line breaks. The two look the same in the bytes |
+| `application/vnd.openxmlformats-officedocument.presentationml.presentation` | PowerPoint | A `.pptx` file: see below |
+| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | Word | A `.docx` file: see below |
+| `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Excel | A `.xlsx` file: see below |
+
+An Office file is a ZIP archive. CALM Hub reads only the names in its directory and never unpacks it.
+The archive must hold `[Content_Types].xml` and the main part: `ppt/presentation.xml`,
+`word/document.xml` or `xl/workbook.xml`. CALM Hub also refuses:
+
+- A ZIP64 or split archive, a comment, two entries with the same name, and bytes before, between or
+  after the entries. A data descriptor must have the sizes that the directory gives. Each entry must be where the directory says, with the same name.
+- A part named `vbaProject.bin` or an Excel macro sheet.
+- A file name that does not end in the extension of its type: `.pptx`, `.docx` or `.xlsx`, in upper or
+  lower case ASCII letters. So `report.xlsm` gets "Rename the file to end in .xlsx."
+
+These checks are on part names only. They do not prove that the file has no macros or other active
+content, such as a renamed VBA project, OLE objects, ActiveX controls or a remote template. CALM Hub
+also does not limit the unpacked size. The backend must:
+
+- Treat the content as untrusted, and limit the unpacked size if it unpacks the file.
+- Save the file with the extension of its `type`, never the extension of its name. The name is
+  untrusted display text, also after the check of its extension.
+
+A PowerPoint show or template has the same parts, so it passes as PowerPoint once its name ends in
+`.pptx`. The legacy binary
+formats (`.ppt`, `.doc`, `.xls`) are not in the list.
 
 The form endpoint stays JSON. The UI reads each file and sends it in the input, and Hub sends it on
 in the same shape: `"evidence": { "name": "review.pdf", "type": "application/pdf", "size": 48213, "content": "<base64>" }`.
