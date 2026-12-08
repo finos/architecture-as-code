@@ -36,7 +36,7 @@ CALM_GITHUB_NAMESPACES='finos|finos/calm-architectures|main|calm-readers;archite
 CALM_GITHUB_SERVICE_TOKEN=<token with read access to the repository contents>
 ```
 
-CALM Hub skips an entry with fewer than two fields and logs a warning. If no entry is configured, CALM Hub starts with no namespaces and logs a warning.
+CALM Hub skips an entry with fewer than two fields or an invalid branch name and logs a warning. If no entry is configured, CALM Hub starts with no namespaces and logs a warning.
 
 CALM Hub classifies the `.json` and `.md` files in each repository from their content (`moments` or `$schema`) and from their parent directory names (`architectures/`, `patterns/`, `standards/` or `standard-nodes/`, `flows/`, `interfaces/`, `controls/`, `adrs/`, `timelines/`, `decorators/`). A `.json` file under `conventions/<convention-type>/` is a convention, and `conventions/<convention-type>/default.json` is the namespace default for that type.
 

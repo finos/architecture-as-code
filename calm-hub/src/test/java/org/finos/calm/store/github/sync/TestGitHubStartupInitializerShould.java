@@ -7,6 +7,8 @@ import org.finos.calm.store.github.registry.ResourceRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -25,10 +27,12 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -238,5 +242,49 @@ class TestGitHubStartupInitializerShould {
         initializer.onStart(new StartupEvent());
 
         verify(cloneManager).registerNamespace("finos", "finos/repo", "main", Set.of());
+    }
+
+    @Test
+    void accept_trailing_empty_access_groups_with_valid_branch() {
+        GitHubStartupInitializer initializer = initializerFor(Optional.of(List.of(
+                "finos|finos/repo|release/1.0|"
+        )), "github");
+        when(cloneManager.getNamespaceClonePaths()).thenReturn(Map.of(
+                "finos", Path.of("/tmp/finos")
+        ));
+
+        initializer.onStart(new StartupEvent());
+
+        verify(cloneManager).registerNamespace("finos", "finos/repo", "release/1.0", Set.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "bad|org/repo|",
+            "bad|org/repo|   ",
+            "bad|org/repo||group-a",
+            "bad|org/repo|*",
+            "bad|org/repo|a*b*",
+            "bad|org/repo|:",
+            "bad|org/repo|bad..branch",
+            "bad|org/repo|has space"
+    })
+    void reject_invalid_branch_names_at_startup_and_still_register_valid_namespaces(String invalidEntry) {
+        GitHubStartupInitializer initializer = initializerFor(Optional.of(List.of(
+                invalidEntry,
+                "good|org/good-repo|release/1.0"
+        )), "github");
+        when(cloneManager.getNamespaceClonePaths()).thenReturn(Map.of(
+                "good", Path.of("/tmp/good")
+        ));
+        when(cloneManager.getState()).thenReturn(GitHubCloneManager.State.READY);
+
+        List<String> warnings = captureWarnings(() -> initializer.onStart(new StartupEvent()));
+
+        verify(cloneManager, never()).registerNamespace(eq("bad"), any(), any(), any());
+        verify(cloneManager).registerNamespace("good", "org/good-repo", "release/1.0", Set.of());
+        verify(cloneManager).cloneAll();
+        verify(registryService).rebuild(Map.of("good", Path.of("/tmp/good")));
+        assertThat(warnings, hasItem(allOf(containsString("Invalid branch"), containsString("bad"))));
     }
 }
