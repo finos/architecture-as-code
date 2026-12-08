@@ -58,9 +58,10 @@ function service(extension: typeof knowledge = knowledge) {
 
 const node = (id: string) => ({ 'unique-id': id, name: id, 'node-type': 'service' }) as CalmNodeSchema;
 
-// Holds the tab as Hub does. The test changes the selection and the version.
-function Inspector({ selected, version }: { selected?: string; version: string }) {
+// Holds the tab as Hub does, also while the inspector is unmounted. The test changes the selection and the version.
+function Inspector({ selected, version, mounted }: { selected?: string; version: string; mounted: boolean }) {
     const [tab, setTab] = useState<InspectorTab>('details');
+    if (!mounted) return null;
     const data = { id: 'trading', version, calmType: 'Architectures', name: 'finos', data: { nodes: [] } } as unknown as Data;
     return (
         <DiagramInspector
@@ -85,21 +86,21 @@ function Inspector({ selected, version }: { selected?: string; version: string }
     );
 }
 
-let show: (selected: string | undefined, version?: string) => void;
+let show: (selected: string | undefined, version?: string, mounted?: boolean) => void;
 
 function renderPane(url = '/finos/architectures/trading/1.0.0', extension = knowledge) {
     const svc = service(extension);
-    const tree = (selected: string | undefined, version: string) => (
+    const tree = (selected: string | undefined, version: string, mounted = true) => (
         <ExtensionsProvider service={svc}>
             <ChatSessionProvider>
                 <MemoryRouter initialEntries={[url]}>
-                    <Inspector selected={selected} version={version} />
+                    <Inspector selected={selected} version={version} mounted={mounted} />
                 </MemoryRouter>
             </ChatSessionProvider>
         </ExtensionsProvider>
     );
     const view = render(tree(undefined, '1.0.0'));
-    show = (selected, version = '1.0.0') => view.rerender(tree(selected, version));
+    show = (selected, version = '1.0.0', mounted = true) => view.rerender(tree(selected, version, mounted));
 }
 
 async function openChat() {
@@ -287,6 +288,33 @@ describe('ChatPane in the inspector', () => {
             expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
             expect(screen.getByRole('button', { name: 'What does it do?' })).toBeInTheDocument();
             expect(calls).toHaveLength(1);
+        });
+
+        // Hub unmounts the inspector while the next version loads, and keeps the chat tab.
+        it('sends no opening for the next version after the inspector unmounts between versions', async () => {
+            renderPane(undefined, opener);
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            show(undefined, '1.0.0', false);
+            show(undefined, '2.0.0');
+            expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+            expect(calls).toHaveLength(1);
+        });
+
+        it('sends the opening for the version on show when the user picks the chat again', async () => {
+            renderPane(undefined, opener);
+            const user = await openChat();
+            await waitFor(() => expect(calls).toHaveLength(1));
+            act(() => calls[0].send('done', {}));
+
+            show(undefined, '2.0.0');
+            await user.click(screen.getByRole('button', { name: /^Inspector view:/ }));
+            await user.click(screen.getByRole('menuitemradio', { name: 'Details' }));
+            await openChat();
+            await waitFor(() => expect(calls).toHaveLength(2));
+            expect(calls[1].body.context?.version).toBe('2.0.0');
         });
 
         it('shows the entry opening when the route opening ends with nothing to show', async () => {

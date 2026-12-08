@@ -413,7 +413,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   (`chatOpening()`) and the `suggestions` event (`parseSuggestions()`) never go to the provider as history; a
   suggestion shows only until the next message. An entry with `opensConversation` gets an opening turn (`openingTurn()`,
   `opening: true`, no question, no messages) when a conversation starts while Share is on: `ChatPanes.open` from the
-  pane, only for the version on show when the chat tab opens, and `openConversation` from the chat page. Its reply
+  pane, only for the version on show when the user picks the chat (`chooseChat()` from the inspector menu and Hub
+  `openInspector`, kept in `ChatPanes` because Hub unmounts the pane between versions), and `openConversation` from the chat page. Its reply
   goes back as history. When it failed or ended with nothing to show (`isAbsentOpening()`), the transcript hides it and
   shows the entry `opening` and `suggestions`; a failed opening with text shows as a failed reply.
   Stop marks the attempt stopped at once, also while sign-in is pending, then aborts the fetch; the partial reply

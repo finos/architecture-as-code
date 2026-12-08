@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavigationType, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router-dom';
 import { IoCompassOutline } from 'react-icons/io5';
@@ -38,6 +38,7 @@ import { containersOfContainment } from '../visualizer/overlay/overlayEngine.js'
 import { ResourceNotFound } from './components/resource-not-found/ResourceNotFound.js';
 import { extensionContext } from './components/diagram-section/tabs/diagramTabs.js';
 import { parseCALMHubPath } from '../visualizer/components/reactflow/utils/calmHelpers.js';
+import { ChatPanesContext } from '../extensions/chat/chatPanes.js';
 import type { Decorator, DecoratorView, SelectedItem } from '../visualizer/contracts/contracts.js';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import { findPatternElement, type SchemaObject } from '../visualizer/components/reactflow/utils/patternTransformer.js';
@@ -487,6 +488,7 @@ export default function Hub({ storage }: HubProps) {
     const clearFocusInspector = useCallback(() => setFocusInspector(false), []);
     const inspectorOpen = !!isDiagramView && (linkedExtension !== null || memoryTab !== null);
     const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : (memoryTab ?? 'details');
+    const chatPanes = useContext(ChatPanesContext);
     // The tab and the extension shown last, by a link or by the user, so the inspector opens again on them.
     const [lastInspector, setLastInspector] = useState<{ tab: InspectorTab; extension: string }>({ tab: 'details', extension: '' });
     if (inspectorOpen && (lastInspector.tab !== inspectorTab || (linkedExtension !== null && linkedExtension !== lastInspector.extension))) {
@@ -576,6 +578,7 @@ export default function Hub({ storage }: HubProps) {
     const openInspector = () => {
         inspectorOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setFocusInspector(true);
+        if (lastInspector.tab === 'chat') chatPanes?.chooseChat();
         selectInspectorTab(lastInspector.tab, lastInspector.extension);
     };
     const closeInspector = () => {

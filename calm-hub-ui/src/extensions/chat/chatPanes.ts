@@ -35,6 +35,9 @@ export class ChatPanes {
     private readonly listeners = new Set<() => void>();
     // Share is one value for every pane, so an opt-out holds for a new conversation, another version and another provider.
     private empty: ChatPane = { turns: [], draft: '', share: true };
+    // The version that gets the route's opening: the first one a pane shows after the user picks the chat. It lives
+    // here, not in the pane, because Hub unmounts the pane between versions.
+    private opening: { key?: string } = {};
 
     subscribe = (listener: () => void) => {
         this.listeners.add(listener);
@@ -70,6 +73,17 @@ export class ChatPanes {
         };
         this.change(key, (pane) => ({ ...pane, turns: [...earlier, turn] }));
         this.run(key, target, turn, earlier);
+    }
+
+    /** The user picked the chat, so the next version a pane shows gets the route's opening. */
+    chooseChat() {
+        this.opening = {};
+    }
+
+    /** True only for the version on show when the user picked the chat. */
+    opensFor(key: string) {
+        this.opening.key ??= key;
+        return this.opening.key === key;
     }
 
     /** Asks the route for the opening of a conversation that has not started. */

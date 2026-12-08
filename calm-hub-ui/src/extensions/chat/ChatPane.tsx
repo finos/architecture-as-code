@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ExtensionContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensions, useExtensionService } from '../ExtensionsContext.js';
 import { ChatComposer } from './ChatComposer.js';
@@ -25,12 +25,10 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
         () => panes?.get(key) ?? noPane
     );
     const target = useMemo(() => (chat ? { service, provider: chat } : undefined), [chat, service]);
-    // Only the version on show when the chat tab opens gets the route's opening, so moving to another version sends
+    // Only the version on show when the user picks the chat gets the route's opening, so moving to another version sends
     // nothing until the user asks. A version reached by moving shows the entry's opening.
-    const [openFor, setOpenFor] = useState(key);
-    if (openFor === undefined && key !== undefined) setOpenFor(key);
     const openWith =
-        chat?.contribution.opensConversation === true && key === openFor && pane.share && pane.turns.length === 0 && offered
+        chat?.contribution.opensConversation === true && key !== undefined && !!panes?.opensFor(key) && pane.share && pane.turns.length === 0 && offered
             ? JSON.stringify(offered)
             : undefined;
     useEffect(() => {
