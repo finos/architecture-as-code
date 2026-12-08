@@ -124,15 +124,19 @@ export function registerGlobalTemplateHelpers(): Record<string, (...args: unknow
         },
         mermaidSequenceText: (text: unknown): string => {
             if (typeof text !== 'string') return '';
-            // Sequence diagram participant names only need `#`, `;`, and newlines escaped;
+            // Sequence diagram participant names break on `#`, `;`, `:`, `,`, `<`, `>` and newlines;
             // brackets, parens, quotes, pipes, `&`, and `'` are valid as-is.
             const escapes: Record<string, string> = {
                 '#': '#35;',
                 ';': '#59;',
+                ':': '#58;',
+                ',': '#44;',
+                '<': '#60;',
+                '>': '#62;',
             };
             return text
                 .replace(/\r?\n/g, ' ')
-                .replace(/[#;]/g, ch => escapes[ch]);
+                .replace(/[#;:,<>]/g, ch => escapes[ch]);
         },
         mermaidText: (text: unknown): string => {
             if (typeof text !== 'string') return '';

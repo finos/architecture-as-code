@@ -235,6 +235,12 @@ describe('Widget Helpers', () => {
             expect(helpers.mermaidSequenceText('#tag; next')).toBe('#35;tag#59; next');
         });
 
+        it('escapes colons, commas, and angle brackets', () => {
+            expect(helpers.mermaidSequenceText('Svc: v2')).toBe('Svc#58; v2');
+            expect(helpers.mermaidSequenceText('Payments, EU')).toBe('Payments#44; EU');
+            expect(helpers.mermaidSequenceText('A < B > C')).toBe('A #60; B #62; C');
+        });
+
         it('replaces newlines with spaces', () => {
             expect(helpers.mermaidSequenceText('Line 1\nLine 2\r\nLine 3')).toBe('Line 1 Line 2 Line 3');
         });
