@@ -71,7 +71,12 @@ function renderInBox(first: Shown, { height = 1000, searchAnswer = false } = {})
     };
     // A move to another element starts the box at the top, with no scroll event.
     const moveHost = () => void (layout.top = 0);
-    return { box, show, scrollTo, moveHost };
+    // Content that gets shorter with no render of the transcript: the browser clamps the position and fires a scroll.
+    const shrink = (to: number) => {
+        layout.height = to;
+        scrollTo(layout.top);
+    };
+    return { box, show, scrollTo, moveHost, shrink };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -110,6 +115,21 @@ describe('ChatTranscript scrolling', () => {
         expect(box.scrollTop).toBe(1100);
         show({ turns: [turn('1', 'First answer'), turn('2', 'The reply', 'streaming', 'retry')] }, 1800);
         expect(box.scrollTop).toBe(1500);
+    });
+
+    it('stops following after a small scroll up near the end', () => {
+        const { box, show, scrollTo } = renderInBox({ turns: [turn('1', 'Part', 'streaming')] });
+        scrollTo(680);
+        show({ turns: [turn('1', 'Part of a reply', 'streaming')] }, 1200);
+        expect(box.scrollTop).toBe(680);
+    });
+
+    it('keeps following when shorter content moves the position up', () => {
+        const { box, show, shrink } = renderInBox({ turns: [turn('1', 'Part', 'streaming')] });
+        shrink(800);
+        expect(box.scrollTop).toBe(500);
+        show({ turns: [turn('1', 'Part of a reply', 'streaming')] }, 1200);
+        expect(box.scrollTop).toBe(900);
     });
 
     it('follows again when the reader scrolls back to the end', () => {

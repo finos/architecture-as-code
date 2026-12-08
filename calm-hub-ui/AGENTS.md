@@ -418,7 +418,9 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   the reply (replying, complete, stopped), never its text; a failure has its own alert.
   `useFollowConversation` keeps the end of the conversation in view in its nearest scroll box. A send or a Retry (a new
   `attempt` on the last turn) goes to the end. After any other render, such as a reply chunk, a new opening or a move
-  to another `SlotHostContext` host, it follows only while the reader is at the end. The search answer does not move the page.
+  to another `SlotHostContext` host, it follows only while the reader is at the end. Any scroll up stops following,
+  except the browser clamping shorter content at the end; a scroll down to within 32 px of the end starts it again. The
+  search answer does not move the page.
 - Identity: `ExtensionLogo` (`extensions/ExtensionLogo.tsx`) is the mark beside an extension name everywhere, also in
   search and chat attribution. It is the `ExtensionMarker` when the manifest has no `logo`, and while a logo loads or
   after it fails. A logo has loaded when its `img` fires `load` or is `complete`, not when its bytes arrive: Firefox

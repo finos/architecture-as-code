@@ -2,7 +2,7 @@ import { RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSlotHost } from '../slotActivity.js';
 import { ChatTurn } from './chatSession.js';
 
-/** A reader this close to the end still counts as at the end, so a rounding of the scroll position does not stop following. */
+/** A reader who scrolls down to this close to the end follows again, so a rounding of the scroll position does not matter. */
 const NEAR_END = 32;
 
 /** The nearest ancestor that scrolls. The inspector can move to another host, so callers look it up each time. */
@@ -13,7 +13,7 @@ function scrollBox(element: HTMLElement): Element {
     return document.scrollingElement ?? document.documentElement;
 }
 
-const atEnd = (box: Element) => box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_END;
+const toEnd = (box: Element) => box.scrollHeight - box.scrollTop - box.clientHeight;
 
 /**
  * Keeps the end of the conversation in view, as chat apps do. A send or a retry always goes to the end. Anything else
@@ -23,6 +23,7 @@ const atEnd = (box: Element) => box.scrollHeight - box.scrollTop - box.clientHei
 export function useFollowConversation(anchor: RefObject<HTMLElement | null>, turns: readonly ChatTurn[], enabled: boolean) {
     const following = useRef(true);
     const lastAttempt = useRef<string | undefined>(undefined);
+    const lastTop = useRef(0);
     // A new host moves the conversation to another scroll box, which starts at the top. This renders the transcript again.
     useSlotHost();
 
@@ -34,7 +35,12 @@ export function useFollowConversation(anchor: RefObject<HTMLElement | null>, tur
             if (!(event.target instanceof Node) || !event.target.contains(element)) return;
             const box = scrollBox(element);
             const scrolled = event.target === document ? (document.scrollingElement ?? document.documentElement) : event.target;
-            if (scrolled === box) following.current = atEnd(box);
+            if (scrolled !== box) return;
+            // Any move up stops following, also a small one. A move up at the end is the browser clamping shorter content.
+            const gap = toEnd(box);
+            const up = box.scrollTop < lastTop.current && gap > 1;
+            following.current = !up && gap <= NEAR_END;
+            lastTop.current = box.scrollTop;
         };
         document.addEventListener('scroll', onScroll, { capture: true, passive: true });
         return () => document.removeEventListener('scroll', onScroll, { capture: true });
@@ -52,5 +58,6 @@ export function useFollowConversation(anchor: RefObject<HTMLElement | null>, tur
         if (!following.current) return;
         const box = scrollBox(element);
         box.scrollTop = box.scrollHeight;
+        lastTop.current = box.scrollTop;
     });
 }
