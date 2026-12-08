@@ -81,8 +81,25 @@ function deploymentPage(q) {
     };
 }
 
-export function route(method, url, body) {
+/** `caller.admin` is true for a release admin. Only an admin gets the Release admin screen in the menu, or its data. */
+export function route(method, url, body, caller = { admin: false }) {
     const q = url.searchParams;
+    if (method === 'GET' && url.pathname === '/menu') {
+        return { screens: caller.admin ? ['admin'] : [] };
+    }
+    if (method === 'GET' && url.pathname === '/admin') {
+        // A link still opens the screen for any user, so the route checks the caller itself.
+        if (!caller.admin) {
+            return screen('Release admin', [{ type: 'alert', tone: 'warning', text: 'Only release admins can see this page.' }]);
+        }
+        return screen('Release admin', [
+            { type: 'keyValue', items: [
+                { label: 'Change freeze', value: '2026-12-21 to 2027-01-04' },
+                { label: 'Approvers', value: 'payments-team, platform-team' },
+                { label: 'Canary share', value: '10%' },
+            ] },
+        ]);
+    }
     if (method === 'GET' && url.pathname === '/screen') {
         const resource = q.get('namespace') && `${q.get('namespace')} / ${q.get('resourceType')} / ${q.get('resourceId')} ${q.get('version')}`;
         return screen('Releases', [

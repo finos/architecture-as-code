@@ -168,6 +168,18 @@ class TestExtensionWizardsShould {
                 Arguments.of((Consumer<JsonObject>) m -> wizard(m).put("extra", true), "extra"));
     }
 
+    @Test
+    void refuse_a_menu_route_that_is_the_state_route_of_a_wizard() {
+        JsonObject manifest = withWizard(onboarding());
+        wizard(manifest).remove("target");
+        routeOf(manifest, "onboarding-state").put("path", "/onboarding").put("scope", "authenticated");
+        routeOf(manifest, "onboarding-save").put("path", "/onboarding").put("scope", "authenticated");
+        manifest.getJsonObject("contributes").getJsonArray("screen").add(contribution("admin", "screen").put("menu", "caller"));
+        manifest.put("menuRoute", "onboarding-state");
+
+        assertThat(refusal(manifest), containsString("route 'onboarding-state' is named by"));
+    }
+
     @ParameterizedTest
     @MethodSource("brokenWizards")
     void refuse_a_wizard_that_breaks_a_rule(Consumer<JsonObject> breakIt, String expected) {

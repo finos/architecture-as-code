@@ -94,11 +94,49 @@ together under the extension `name`.
   card leave it out, and a [screen link](extension-navigation.md#screen) opens it. An extension
   whose screens all have `"menu": false` has no menu group, and no card unless it has a
   `landing-card`. The reply can name the page with a [`heading`](extension-blocks.md#the-reply).
+- A screen with `"menu": "caller"` shows in the menu and on the card only for the users that the
+  service picks. See [Screens for each caller](#screens-for-each-caller).
 - The menu and the home page show the extensions in the order of `calm.extensions."<id>".order`, and
   the screens in the order of the manifest. Two extensions can use the same screen `title`: each
   link is in the group of its extension.
 - The page address keeps the filters of its tables, so Back, a reload and a link show the same rows
   (see [Filters in the page address](extension-blocks.md#filters-in-the-page-address)).
+
+### Screens for each caller
+
+The service can decide for each user which screens show in the menu and on the home page card, for
+example admin pages for admins only. Mark those screens `"menu": "caller"`, and name a menu route in
+`menuRoute`:
+
+```json
+"menuRoute": "menu",
+"routes": [
+  { "id": "menu", "method": "GET", "path": "/menu", "scope": "authenticated", "readOnly": true }
+],
+"contributes": {
+  "screen": [
+    { "id": "releases", "title": "Releases", "route": "screen" },
+    { "id": "admin", "title": "Release admin", "route": "admin", "menu": "caller" }
+  ]
+}
+```
+
+CALM Hub UI calls the menu route one time when it loads, with the identity assertion of the user.
+The reply lists the `"caller"` screens that show for that user:
+
+```json
+{ "screens": ["admin"] }
+```
+
+- While the reply loads, and when the call fails, the `"caller"` screens do not show. The other
+  screens always show.
+- An id that is not a `"caller"` screen of the extension has no effect.
+- This hides a link only. A link to the screen still opens it, and the route `scope` still controls
+  access. Check each call in the service.
+- The menu route must be a `GET` `readOnly` route with no path parameters. A manifest with a
+  `"caller"` screen needs `menuRoute`, and a `menuRoute` needs a `"caller"` screen.
+- The service must get the identity assertion, so `send-identity=false` is not allowed with a
+  `menuRoute`.
 
 ## The inspector
 

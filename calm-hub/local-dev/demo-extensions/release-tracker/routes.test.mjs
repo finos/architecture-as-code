@@ -29,12 +29,20 @@ test('the designer tab is not found without both path segments', () => {
 
 test('each screen has its own route, which returns blocks with the screen title', () => {
     const routes = new Map(manifest.routes.map((r) => [r.id, r]));
-    assert.deepEqual(manifest.contributes.screen.map((s) => s.title), ['Releases', 'Release calendar']);
+    assert.deepEqual(manifest.contributes.screen.map((s) => s.title), ['Releases', 'Release calendar', 'Release admin']);
     for (const screen of manifest.contributes.screen) {
-        const reply = get(routes.get(screen.route).path);
+        const reply = route('GET', new URL(routes.get(screen.route).path, 'http://localhost'), {}, { admin: true });
         assert.equal(reply.title, screen.title);
         assert.ok(reply.blocks.length > 0, screen.id);
     }
+});
+
+test('the menu route lists the Release admin screen, and the screen shows its data, only for an admin', () => {
+    assert.equal(manifest.contributes.screen.find((s) => s.id === 'admin').menu, 'caller');
+    const menu = manifest.routes.find((r) => r.id === manifest.menuRoute);
+    assert.deepEqual(route('GET', new URL(menu.path, 'http://localhost'), {}, { admin: true }), { screens: ['admin'] });
+    assert.deepEqual(get(menu.path), { screens: [] });
+    assert.equal(get('/admin').blocks[0].type, 'alert');
 });
 
 test('every GET route that a UI contribution names is readOnly', () => {

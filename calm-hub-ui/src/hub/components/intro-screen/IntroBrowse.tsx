@@ -7,6 +7,7 @@ import { useClampToggle } from '../show-more/useClampToggle.js';
 import { ShowMoreToggle } from '../show-more/ShowMoreToggle.js';
 import { useChatProvider, useExtensions } from '../../../extensions/ExtensionsContext.js';
 import { extensionNavLinks } from '../../../extensions/contributions.js';
+import { useCallerScreens } from '../../../extensions/callerScreens.js';
 import { ExtensionCard } from './ExtensionCard.js';
 import { extensionsHeading, useNavigationSettings } from '../../../components/navigation/navigation-settings.js';
 
@@ -109,8 +110,9 @@ export function IntroBrowse({ namespaceCounts, domainCounts }: IntroBrowseProps)
     const namespaces = navigation.showNamespaces ? namespaceCounts : [];
     const domains = navigation.showControlDomains ? domainCounts : [];
     const chat = useChatProvider();
+    const callerScreens = useCallerScreens();
     const extensions = useExtensions()
-        .map((extension) => ({ extension, links: extensionNavLinks(extension, chat) }))
+        .map((extension) => ({ extension, links: extensionNavLinks(extension, chat, callerScreens.get(extension.id)) }))
         .filter(({ extension, links }) => (extension.contributes['landing-card'] ?? []).length > 0 || links.length > 0);
     if (namespaces.length === 0 && domains.length === 0 && extensions.length === 0) return null;
 
