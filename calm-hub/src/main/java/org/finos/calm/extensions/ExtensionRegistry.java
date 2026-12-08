@@ -135,6 +135,11 @@ public class ExtensionRegistry {
                 errors.add(key(id, "send-identity") + "=false is not allowed, because a route of extension '" + id
                         + "' has callerPermissions");
             }
+            // The menu route decides for each caller, so it must know the caller.
+            if (!sendIdentity && manifest.menuRoute() != null) {
+                errors.add(key(id, "send-identity") + "=false is not allowed, because extension '" + id
+                        + "' has a menuRoute");
+            }
             // The UI reads maxBytes, so a file field gets the most that the extension's request limit can carry.
             ExtensionManifest withFileLimits = ExtensionFormFiles.withFileLimits(manifest, key(id, "max-request-bytes"),
                     limits.maxRequestBytes(), errors);

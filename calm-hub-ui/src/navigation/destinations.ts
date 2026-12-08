@@ -6,13 +6,15 @@ import { isQueryValue } from '../service/extension-service.js';
 
 /**
  * The bounds of the view state in a screen URL, in characters (see `isWithin`). Screen params go to the screen route;
- * table keys (#3801) stay in the browser. The two are counted apart, and the resource context counts in neither.
+ * view keys, the table keys (#3801) and wizard step keys, stay in the browser. The two are counted apart, and the resource
+ * context counts in neither.
  * `routeQuery` is the budget of the screen route's query: the resource context and the screen params, form-encoded,
  * where one character takes up to twelve. It leaves room for the path inside Hub's request-line limit of 4096 bytes.
  * ExtensionDestinations checks the same limits on the server.
  */
 export const SCREEN_STATE_LIMITS = {
     params: 8,
+    /** The view keys: table keys and wizard step keys together. */
     tableKeys: 12,
     paramName: 64,
     paramValue: 256,
@@ -30,6 +32,8 @@ export const CONTEXT_PARAMS: readonly string[] = ['namespace', 'resource', 'reso
 const ID = /^[a-z][a-z0-9-]*$/;
 const SCREEN_PARAM = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const TABLE_KEY = /^[a-z][a-z0-9-]{0,63}\.(filter|q|page)$/;
+const WIZARD_STEP_KEY = /^[a-z][a-z0-9-]{0,63}\.step$/;
+const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -106,8 +110,19 @@ function isHubTarget(value: unknown): value is HubTarget {
     return extension === undefined || (typeof extension === 'string' && ID.test(extension));
 }
 
+/** The URL key that opens a step of a wizard on a screen, such as `onboarding.step=owners`. */
+export const wizardStepKey = (wizardId: string) => `${wizardId}.step`;
+
+/** A view key that stays in the browser: a table key, or a wizard step key with a step id. */
+export const isViewStateEntry = (name: string, value: string): boolean =>
+    isTableStateEntry(name, value) || (WIZARD_STEP_KEY.test(name) && STEP_ID.test(value));
+
+/** The view keys of the URL that the navigation contract accepts. A key named twice counts once. */
+export const viewKeyCount = (params: URLSearchParams) =>
+    new Set([...params.entries()].filter(([key, value]) => isViewStateEntry(key, value)).map(([key]) => key)).size;
+
 /**
- * The screen params of a link, or undefined when the link has a param that is neither a screen param nor a table key,
+ * The screen params of a link, or undefined when the link has a param that is neither a screen param nor a view key,
  * or more of a kind than its limit.
  */
 function screenParams(value: unknown): Record<string, string> | undefined {
@@ -117,7 +132,7 @@ function screenParams(value: unknown): Record<string, string> | undefined {
     let tableKeys = 0;
     for (const [name, entry] of Object.entries(value)) {
         if (isScreenParamName(name) && isScreenParamValue(entry)) params[name] = entry;
-        else if (typeof entry === 'string' && isTableStateEntry(name, entry)) tableKeys++;
+        else if (typeof entry === 'string' && isViewStateEntry(name, entry)) tableKeys++;
         else return undefined;
     }
     const fits = Object.keys(params).length <= SCREEN_STATE_LIMITS.params && tableKeys <= SCREEN_STATE_LIMITS.tableKeys;

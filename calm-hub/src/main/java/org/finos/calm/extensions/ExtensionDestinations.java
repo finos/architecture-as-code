@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public final class ExtensionDestinations {
     /** Screen params (names without a dot) in {@code screen.params}. */
     public static final int MAX_SCREEN_PARAMS = 8;
-    /** Table keys ({@code <table>.filter|q|page}) in {@code screen.params}. */
+    /** Table keys ({@code <table>.filter|q|page}) and wizard step keys ({@code <wizard>.step}) in {@code screen.params}. */
     public static final int MAX_TABLE_KEYS = 12;
     /**
      * The form-encoded length of the context and the screen params, which the screen route gets in its query:

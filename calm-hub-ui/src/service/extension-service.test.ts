@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatCallError, ExtensionService, extensionRequest, formOutcome, MAX_REQUEST_LINE, readEventStream, wizardState } from './extension-service.js';
 import { ExtensionRoute } from '../model/extensions.js';
 import { startMswServer } from '../test-support/msw-server.js';
+import { fakeExtension, withCallerScreen } from '../test-support/fake-extensions.js';
 import { migrationStore } from './utils/migration-store.js';
 import { authStore } from './utils/auth-store.js';
 import { getAuthHeaders } from '../authService.js';
@@ -108,6 +109,33 @@ describe('ExtensionService', () => {
         expect(await service.fetchLensNotation('c 4', 'a/b')).toEqual({ shapes: {} });
         expect(await service.fetchCoreNotation()).toEqual({ markers: {} });
         expect(await service.fetchCoreNotation()).toEqual({ markers: {} });
+    });
+    it('reads the caller screens of an extension once, keeps only string ids, and tries again after a failure', async () => {
+        const extension = withCallerScreen(fakeExtension(1, []), 'Admin');
+        server.use(http.get('/api/calm/extensions/ext-1/api/menu', () => new HttpResponse(null, { status: 503 }), { once: true }));
+        const service = new ExtensionService(ax);
+        const changes = vi.fn();
+        service.subscribeCallerScreens(changes);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        service.requestCallerScreens([extension]);
+        service.requestCallerScreens([extension]);
+        await vi.waitFor(() => expect(requests).toHaveLength(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(service.callerScreens().has('ext-1')).toBe(false);
+        server.use(http.get('/api/calm/extensions/ext-1/api/menu', () => HttpResponse.json({ screens: ['admin', 7, null, 'other'] })));
+        service.requestCallerScreens([extension]);
+        await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+        expect([...service.callerScreens().get('ext-1')!]).toEqual(['admin', 'other']);
+        service.requestCallerScreens([extension]);
+        expect(requests).toHaveLength(2);
+    });
+    it('reads no caller screens for an extension without a menu route, and an empty set for a reply with no list', async () => {
+        const service = new ExtensionService(ax);
+        server.use(http.get('/api/calm/extensions/ext-2/api/menu', () => HttpResponse.json({ screens: 'admin' })));
+        service.requestCallerScreens([fakeExtension(1), withCallerScreen(fakeExtension(2, []), 'Admin')]);
+        await vi.waitFor(() => expect(service.callerScreens().get('ext-2')).toEqual(new Set()));
+        expect(service.callerScreens().has('ext-1')).toBe(false);
+        expect(requests).toHaveLength(1);
     });
     it('keeps registry and proxy failures out of the global error pages', async () => {
         server.use(

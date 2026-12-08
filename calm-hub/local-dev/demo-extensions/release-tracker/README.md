@@ -12,7 +12,7 @@ URL does not start, and the UI then shows "CalmHub failed to load".
 
 | Contribution | Where the UI shows it |
 |---|---|
-| `screen` | Releases and Release calendar: a link to each in the Release tracker group of the side menu, and on the home page card. The Releases tiles filter the releases table (inline rows) and deployments table (a `source` route, 5 rows a page) |
+| `screen` | Releases and Release calendar: a link to each in the Release tracker group of the side menu, and on the home page card. Release admin (`"menu": "caller"`): the menu and the card show it only for a caller in `RELEASE_ADMINS`, which the `menu` route (`menuRoute`) lists. The Releases tiles filter the releases table (inline rows) and deployments table (a `source` route, 5 rows a page) |
 | `landing-card` | The home page card: the first 3 figures of its `stats` block |
 | `action`, `designer-tab` | The inspector beside the diagram of an architecture or pattern |
 | `detail-panel` | The inspector, for the selected node |
@@ -54,6 +54,8 @@ architecture and node. Follow a link, then **Back to …**, to check that Hub re
 `data.risk` set to `low`, `medium` or `high`, and `data.summary` set to a short text.
 
 Test the backend with `node --test local-dev/demo-extensions/release-tracker/server.test.mjs`, from
-`calm-hub/`. Set `PORT` or `CALM_HUB_URL` (where the backend gets the JWKS) to change the defaults. The backend
+`calm-hub/`. Set `PORT` or `CALM_HUB_URL` (where the backend gets the JWKS) to change the defaults. Set `RELEASE_ADMINS`
+to the callers (`sub`, comma-separated) who get the Release admin screen. The default is `no-auth`, the caller of a
+Hub in no-auth mode. The backend
 accepts one issuer, by default `http://localhost:8080`. Set `CALM_HUB_ISSUER` to the `calm.hub.base-url` of your
 Hub to change it.

@@ -94,11 +94,49 @@ together under the extension `name`.
   card leave it out, and a [screen link](extension-navigation.md#screen) opens it. An extension
   whose screens all have `"menu": false` has no menu group, and no card unless it has a
   `landing-card`. The reply can name the page with a [`heading`](extension-blocks.md#the-reply).
+- A screen with `"menu": "caller"` shows in the menu and on the card only for the users that the
+  service picks. See [Screens for each caller](#screens-for-each-caller).
 - The menu and the home page show the extensions in the order of `calm.extensions."<id>".order`, and
   the screens in the order of the manifest. Two extensions can use the same screen `title`: each
   link is in the group of its extension.
 - The page address keeps the filters of its tables, so Back, a reload and a link show the same rows
   (see [Filters in the page address](extension-blocks.md#filters-in-the-page-address)).
+
+### Screens for each caller
+
+The service can decide for each user which screens show in the menu and on the home page card, for
+example admin pages for admins only. Mark those screens `"menu": "caller"`, and name a menu route in
+`menuRoute`:
+
+```json
+"menuRoute": "menu",
+"routes": [
+  { "id": "menu", "method": "GET", "path": "/menu", "scope": "authenticated", "readOnly": true }
+],
+"contributes": {
+  "screen": [
+    { "id": "releases", "title": "Releases", "route": "screen" },
+    { "id": "admin", "title": "Release admin", "route": "admin", "menu": "caller" }
+  ]
+}
+```
+
+CALM Hub UI calls the menu route one time when it loads, with the identity assertion of the user.
+The reply lists the `"caller"` screens that show for that user:
+
+```json
+{ "screens": ["admin"] }
+```
+
+- While the reply loads, and when the call fails, the `"caller"` screens do not show. The other
+  screens always show.
+- An id that is not a `"caller"` screen of the extension has no effect.
+- This hides a link only. A link to the screen still opens it, and the route `scope` still controls
+  access. Check each call in the service.
+- The menu route must be a `GET` `readOnly` route with no path parameters. A manifest with a
+  `"caller"` screen needs `menuRoute`, and a `menuRoute` needs a `"caller"` screen.
+- The service must get the identity assertion, so `send-identity=false` is not allowed with a
+  `menuRoute`.
 
 ## The inspector
 
@@ -389,10 +427,10 @@ step and moves the user to the next one.
 
 | Field | Required | Rule |
 |---|---|---|
-| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form) |
+| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form). The `id` has at most 64 characters, so that a link can name the wizard |
 | `state` | Yes | A `GET` `readOnly` route that returns the progress and the saved values |
 | `route` | Yes | A `POST`, `PUT` or `PATCH` route, without `hubData`, that saves a step |
-| `steps` | Yes | 1 to 20 steps, in order. Each has an `id`, a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
+| `steps` | Yes | 1 to 20 steps, in order. Each has an `id` (at most 64 characters), a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
 
 - The paths of both routes can use only the [context](#context) names that the target gives.
 - A wizard sends to the context of its slot, with no target chooser. On a `screen` with no context,
@@ -443,6 +481,8 @@ confirmation, audit and [replies](#replies) of a form. The body has the step id:
   `next` link of the last save.
 - Input that the user has not saved stays in memory for each step, as a form draft does. It never
   goes in the URL, history state or `localStorage`.
+- On a `screen`, a link can open a step, and the address names the open step (see
+  [Open a step from a link](extension-blocks.md#open-a-step-from-a-link)).
 
 ## decorator-views
 

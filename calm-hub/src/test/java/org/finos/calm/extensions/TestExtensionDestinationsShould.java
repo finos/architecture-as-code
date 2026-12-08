@@ -67,6 +67,13 @@ class TestExtensionDestinationsShould {
         assertEquals(Optional.empty(), ExtensionDestinations.destination(screenWith(params(0, 13))));
     }
 
+    // A wizard step key stays in the browser too, so it counts with the table keys and not in the route query.
+    @Test
+    void count_a_wizard_step_key_with_the_table_keys() {
+        assertEquals(Optional.of(Set.of()), ExtensionDestinations.destination(screenWith(params(8, 11).put("onboarding.step", "owners"))));
+        assertEquals(Optional.empty(), ExtensionDestinations.destination(screenWith(params(0, 12).put("onboarding.step", "owners"))));
+    }
+
     // '界' is three UTF-8 bytes, so nine characters form-encoded. "a=" and 227 of them make 2045 characters.
     @Test
     void bound_the_query_that_the_screen_route_gets() throws Exception {
@@ -160,6 +167,8 @@ class TestExtensionDestinationsShould {
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"namespace\":\"other\"}}}",
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"t.page\":\"1\"}}}",
             "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"t.sort\":\"a\"}}}",
+            // A wizard step key with a value that is not a step id.
+            "{\"screen\":{\"extension\":\"r\",\"screen\":\"s\",\"params\":{\"w.step\":\"Owners\"}}}",
             "[]"
     })
     void refuse_what_the_ui_cannot_open(String destination) throws Exception {

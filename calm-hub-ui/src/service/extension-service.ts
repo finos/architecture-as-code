@@ -289,6 +289,9 @@ export class ExtensionService {
     private readonly ax: AxiosInstance;
     private readonly fetchFn: typeof fetch;
     private registry?: Promise<Registry>;
+    private callerScreenMap: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+    private readonly callerScreenCalls = new Set<string>();
+    private readonly callerScreenListeners = new Set<() => void>();
     private core?: Promise<Notation>;
 
     constructor(axiosInstance?: AxiosInstance, fetchFn?: typeof fetch) {
@@ -488,6 +491,46 @@ export class ExtensionService {
         }
         const { pathname, search } = new URL(uri, window.location.href);
         return `${route.method} ${pathname}${search} HTTP/1.1`.length <= MAX_REQUEST_LINE;
+    }
+
+    /**
+     * The `caller` screens that each extension's menu route lists for the user, by extension id. An extension is
+     * missing while its reply loads and after a failure. Every consumer reads the same map, so a retry that one starts
+     * updates them all.
+     */
+    public callerScreens(): ReadonlyMap<string, ReadonlySet<string>> {
+        return this.callerScreenMap;
+    }
+
+    /** Calls `listener` each time `callerScreens()` changes. Returns the unsubscribe function. */
+    public subscribeCallerScreens(listener: () => void): () => void {
+        this.callerScreenListeners.add(listener);
+        return () => this.callerScreenListeners.delete(listener);
+    }
+
+    /**
+     * Reads the menu route of each extension that has one, unless its reply is loaded or on the way. An id in the reply
+     * that is not a string is left out. A failure is logged, and the next request tries again.
+     */
+    public requestCallerScreens(extensions: readonly ExtensionSummary[]): void {
+        for (const extension of extensions) {
+            const route = extension.routes.find((entry) => entry.id === extension.menuRoute);
+            if (!route || this.callerScreenMap.has(extension.id) || this.callerScreenCalls.has(extension.id)) continue;
+            this.callerScreenCalls.add(extension.id);
+            this.call(extension.id, route, {})
+                .then((data) => {
+                    const ids = isObject(data) && Array.isArray(data.screens) ? data.screens : [];
+                    this.callerScreenMap = new Map(this.callerScreenMap).set(
+                        extension.id,
+                        new Set(ids.filter((id): id is string => typeof id === 'string'))
+                    );
+                    this.callerScreenListeners.forEach((listener) => listener());
+                })
+                .catch(() => {
+                    // call() logged it. The caller screens stay hidden until a later request.
+                })
+                .finally(() => this.callerScreenCalls.delete(extension.id));
+        }
     }
 
     public async call(id: string, route: ExtensionRoute, context: ExtensionQuery, signal?: AbortSignal): Promise<unknown> {

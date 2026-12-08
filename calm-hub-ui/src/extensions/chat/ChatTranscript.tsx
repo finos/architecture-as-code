@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { ChatTurn, contextLabel } from './chatSession.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
+import { useFollowConversation } from './useFollowConversation.js';
 
 interface ChatTranscriptProps {
     turns: ChatTurn[];
@@ -64,8 +66,11 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
 /** The questions and replies. A reply shows while it arrives; a stopped or failed reply keeps the part that came. */
 export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false, opening, suggestions = [], onSuggestion }: ChatTranscriptProps) {
     const openingSuggestions = onSuggestion && turns.length === 0 ? suggestions : [];
+    const list = useRef<HTMLOListElement>(null);
+    // The search page shows results above the answer, so it keeps its own scroll position.
+    useFollowConversation(list, turns, !searchAnswer);
     return (
-        <ol className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
+        <ol ref={list} className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
             {(opening || openingSuggestions.length > 0) && (
                 <li className="flex flex-col gap-3">
                     <article className="rounded-xl border border-base-300 bg-base-100 px-4 py-3 flex flex-col gap-2" data-testid="chat-opening">

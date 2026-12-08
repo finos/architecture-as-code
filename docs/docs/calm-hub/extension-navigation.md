@@ -73,10 +73,11 @@ This opens `/extensions/reviews/review?namespace=demo&id=r-42`.
 | Kind | Name | Limits | Sent to the route |
 |---|---|---|---|
 | Screen parameter | `^[A-Za-z][A-Za-z0-9_-]{0,63}$`, not a context name | At most 8. A value has at most 256 characters | Yes, in the query |
-| Table state | `<table>.filter`, `<table>.q` or `<table>.page`, where `<table>` matches `^[a-z][a-z0-9-]{0,63}$` | At most 12. `filter` has at most 100 characters, `q` at most 200, and `page` is 2 to 10000 | No. Hub tables read it |
+| Table state | `<table>.filter`, `<table>.q` or `<table>.page`, where `<table>` matches `^[a-z][a-z0-9-]{0,63}$` | At most 12, with the wizard steps. `filter` has at most 100 characters, `q` at most 200, and `page` is 2 to 10000 | No. Hub tables read it |
+| Wizard step | `<wizard>.step`, where `<wizard>` matches `^[a-z][a-z0-9-]{0,63}$` | At most 12, with the table state. The value is a step id that matches `^[a-z][a-z0-9-]{0,63}$` | No. The [wizard](extension-blocks.md#open-a-step-from-a-link) opens that step |
 
 All of these stay in the screen URL. A change of a screen parameter loads the screen again. A
-change of table state does not.
+change of table state or of a wizard step does not.
 
 The screen route gets the context and the screen parameters in its query. Together they can have at
 most 2048 characters when form-encoded. This is the budget for the extension's query inside Hub's
