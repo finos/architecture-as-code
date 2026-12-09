@@ -588,9 +588,10 @@ from; it fails if there is none.
   shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
   names a namespace the caller cannot read, and a `suggestions` event over the limits of a chat entry's `suggestions`
   (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
-  as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions`, `opensConversation` and `companion`: the schema's
-  `chatEntry` allows them, `routeContribution` does not. The loader needs a `companion` to be the route of a
-  `designer-tab` of the same extension (`checkCompanion`). With `opensConversation`, `ExtensionChat.body` accepts an
+  as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions`, `opensConversation`, `companion` and
+  `refreshCompanion`: the schema's `chatEntry` allows them, `routeContribution` does not. The loader needs a `companion` to
+  be the route of a `designer-tab` of the same extension, and refuses `refreshCompanion` without a `companion`
+  (`checkCompanion`). With `opensConversation`, `ExtensionChat.body` accepts an
   opening request: an empty `messages` list, only with a `context`
 - A screen or chat entry with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
   is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no

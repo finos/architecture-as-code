@@ -635,6 +635,14 @@
           "description": "The route of a designer-tab entry of this extension. The chat beside a resource shows that tab's blocks with the conversation.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "refreshCompanion": {
+          "description": "When the UI loads the companion again. after-reply loads it again after each reply that ends with done. Only with companion.",
+          "enum": [
+            "never",
+            "after-reply"
+          ],
+          "default": "never"
         }
       },
       "required": [

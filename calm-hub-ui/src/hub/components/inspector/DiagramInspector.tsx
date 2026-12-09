@@ -7,11 +7,11 @@ import { useChatProvider, useExtensions, useExtensionsStatus } from '../../../ex
 import { resourceExtensions } from '../../../extensions/contributions.js';
 import { ExtensionInspector } from '../../../extensions/inspector/ExtensionInspector.js';
 import { inspectorViews } from '../../../extensions/inspector/inspectorViews.js';
-import { ChatEntryLink } from '../../../extensions/chat/ChatEntryLink.js';
+import { ChatEntryLink, chatContextOf } from '../../../extensions/chat/ChatEntryLink.js';
 import { ChatCompanion } from '../../../extensions/chat/ChatCompanion.js';
 import { ChatPane } from '../../../extensions/chat/ChatPane.js';
 import { SlotActiveContext } from '../../../extensions/slotActivity.js';
-import { ChatPanesContext } from '../../../extensions/chat/chatPanes.js';
+import { chatPaneKey, ChatPanesContext } from '../../../extensions/chat/chatPanes.js';
 import { ElementDetails } from '../../../visualizer/components/sidebar/ElementDetails.js';
 import { isCALMNode } from '../../../visualizer/components/sidebar/calm-type-guards.js';
 import { CloseButton } from '../../../visualizer/components/sidebar/CloseButton.js';
@@ -79,6 +79,8 @@ export function DiagramInspector(props: DiagramInspectorProps) {
     const [chatVisited, setChatVisited] = useState(false);
     if (chatOn && !chatVisited) setChatVisited(true);
     const companionExtension = chat?.contribution.companion ? extensions.find((entry) => entry.id === chat.extension) : undefined;
+    const shared = chatContextOf(context);
+    const replyKey = chat?.contribution.refreshCompanion === 'after-reply' && shared ? chatPaneKey(chat, shared) : undefined;
 
     useEffect(() => {
         if (!focusOnOpen || !open) return;
@@ -180,6 +182,7 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                                     extension={companionExtension}
                                     route={chat!.contribution.companion!}
                                     context={context}
+                                    replyKey={replyKey}
                                 />
                             </SlotActiveContext.Provider>
                         )}

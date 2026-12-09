@@ -33,6 +33,8 @@ export class ChatPanes {
     private readonly panes = new Map<string, PaneEntry>();
     private readonly flights = new Map<string, { attempt: string; controller: AbortController }>();
     private readonly listeners = new Set<() => void>();
+    // The replies of each pane that ended with done. A new conversation keeps the count, so it only goes up.
+    private readonly done = new Map<string, number>();
     // Share is one value for every pane, so an opt-out holds for a new conversation, another version and another provider.
     private empty: ChatPane = { turns: [], draft: '', share: true };
     // The version that gets the route's opening: the first one a pane shows after the user picks the chat. It lives
@@ -47,6 +49,9 @@ export class ChatPanes {
     };
 
     get = (key: string | undefined): ChatPane => (key !== undefined && this.panes.get(key)) || this.empty;
+
+    /** The replies of a pane that ended with `done`, not with an error or Stop. Also an opening that the route streamed. */
+    repliesDone = (key: string): number => this.done.get(key) ?? 0;
 
     setDraft(key: string, draft: string) {
         this.change(key, (pane) => ({ ...pane, draft }));
@@ -157,6 +162,10 @@ export class ChatPanes {
         };
         void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change)).finally(() => {
             if (this.flights.get(key) === flight) this.flights.delete(key);
+            if (this.panes.get(key)?.turns.some((t) => t.attempt === turn.attempt && t.status === 'done')) {
+                this.done.set(key, this.repliesDone(key) + 1);
+                this.notify();
+            }
         });
     }
 }

@@ -436,6 +436,9 @@ public class ExtensionManifestLoader {
                                        List<String> problems) {
         String companion = entry.companion();
         if (companion == null) {
+            if (entry.refreshCompanion() != null) {
+                problems.add(where + " has refreshCompanion but no companion");
+            }
             return;
         }
         List<ExtensionManifest.RouteContribution> tabs = manifest.contributes().designerTab();

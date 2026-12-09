@@ -17,6 +17,8 @@ export interface ExtensionContribution {
     opensConversation?: boolean;
     /** Only on a `chat` entry: the route of a `designer-tab` of the same extension, which the inspector chat shows. */
     companion?: string;
+    /** Only on a `chat` entry with a `companion`: `after-reply` loads the companion again after each reply that ends with `done`. */
+    refreshCompanion?: 'never' | 'after-reply';
 }
 export interface ExtensionRoute {
     id: string;
