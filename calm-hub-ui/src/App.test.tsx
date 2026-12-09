@@ -16,11 +16,23 @@ vi.mock('./service/ui-config-service.js', () => ({
         }
     },
 }));
+// useSyncExternalStore needs the same value on each read.
+const noCallerMenus = new Map();
+const noCallerMenuFailures = new Set();
 vi.mock('./service/extension-service.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./service/extension-service.js')>()),
     ExtensionService: class {
         fetchExtensions() {
             return backend.extensions;
+        }
+        subscribeCallerMenus() {
+            return () => undefined;
+        }
+        callerMenus() {
+            return noCallerMenus;
+        }
+        callerMenuFailures() {
+            return noCallerMenuFailures;
         }
     },
 }));

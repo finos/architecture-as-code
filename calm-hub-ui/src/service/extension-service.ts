@@ -292,6 +292,7 @@ export class ExtensionService {
     private registry?: Promise<Registry>;
     private callerMenuMap: ReadonlyMap<string, CallerMenu> = new Map();
     private readonly callerMenuCalls = new Set<string>();
+    private callerMenuFailedSet: ReadonlySet<string> = new Set();
     private readonly callerMenuListeners = new Set<() => void>();
     private core?: Promise<Notation>;
 
@@ -503,7 +504,12 @@ export class ExtensionService {
         return this.callerMenuMap;
     }
 
-    /** Calls `listener` each time `callerMenus()` changes. Returns the unsubscribe function. */
+    /** The extensions whose last menu route request failed. A new request takes an extension out until it fails again. */
+    public callerMenuFailures(): ReadonlySet<string> {
+        return this.callerMenuFailedSet;
+    }
+
+    /** Calls `listener` each time `callerMenus()` or `callerMenuFailures()` changes. Returns the unsubscribe function. */
     public subscribeCallerMenus(listener: () => void): () => void {
         this.callerMenuListeners.add(listener);
         return () => this.callerMenuListeners.delete(listener);
@@ -518,6 +524,7 @@ export class ExtensionService {
             const route = extension.routes.find((entry) => entry.id === extension.menuRoute);
             if (!route || this.callerMenuMap.has(extension.id) || this.callerMenuCalls.has(extension.id)) continue;
             this.callerMenuCalls.add(extension.id);
+            this.setCallerMenuFailed(extension.id, false);
             this.call(extension.id, route, {})
                 .then((data) => {
                     const ids = (key: string) => {
@@ -529,9 +536,19 @@ export class ExtensionService {
                 })
                 .catch(() => {
                     // call() logged it. The caller entries stay hidden until a later request.
+                    this.setCallerMenuFailed(extension.id, true);
                 })
                 .finally(() => this.callerMenuCalls.delete(extension.id));
         }
+    }
+
+    private setCallerMenuFailed(id: string, failed: boolean): void {
+        if (this.callerMenuFailedSet.has(id) === failed) return;
+        const next = new Set(this.callerMenuFailedSet);
+        if (failed) next.add(id);
+        else next.delete(id);
+        this.callerMenuFailedSet = next;
+        this.callerMenuListeners.forEach((listener) => listener());
     }
 
     public async call(id: string, route: ExtensionRoute, context: ExtensionQuery, signal?: AbortSignal): Promise<unknown> {
