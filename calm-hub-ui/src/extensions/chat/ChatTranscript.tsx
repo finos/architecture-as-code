@@ -3,7 +3,7 @@ import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { ChatTurn, contextLabel, isAbsentOpening } from './chatSession.js';
+import { ChatTurn, contextLabel, isAbsentOpening, progressOf } from './chatSession.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
 import { useFollowConversation } from './useFollowConversation.js';
 
@@ -42,7 +42,9 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
         return (
             <p className="text-sm text-base-content/60 flex items-center gap-2">
                 <span className="loading loading-dots loading-xs" aria-hidden="true" />
-                Replying…
+                <span className="wrap-anywhere">
+                    {progressOf(turn) ?? 'Replying…'}
+                </span>
             </p>
         );
     }

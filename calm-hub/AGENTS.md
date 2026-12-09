@@ -586,8 +586,8 @@ from; it fails if there is none.
   connection fails, also after `close()`. JAX-RS does not call the writer for `HEAD`, so `ExtensionProxyResource`
   closes the stream itself. `ExtensionChat` checks the chat body, reads the
   shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
-  names a namespace the caller cannot read, and a `suggestions` event over the limits of a chat entry's `suggestions`
-  (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
+  names a namespace the caller cannot read, a `suggestions` event over the limits of a chat entry's `suggestions`, and
+  a `status` event that is not one line of 1 to 200 characters (`ExtensionChat.events`). It parses them strictly (no duplicate key, nothing after it), because Hub sends the data on
   as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions`, `opensConversation` and `companion`: the schema's
   `chatEntry` allows them, `routeContribution` does not. The loader needs a `companion` to be the route of a
   `designer-tab` of the same extension (`checkCompanion`). With `opensConversation`, `ExtensionChat.body` accepts an

@@ -115,7 +115,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         const current = turnsRef.current;
         const last = current[current.length - 1];
         if (!last || (last.status !== 'failed' && last.status !== 'stopped') || (last.opening && !shareContext)) return;
-        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, status: 'streaming', error: undefined };
+        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, progress: undefined, status: 'streaming', error: undefined };
         turnsRef.current = [...current.slice(0, -1), again];
         setTurns(turnsRef.current);
         run(again, current.slice(0, -1));

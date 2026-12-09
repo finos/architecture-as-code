@@ -130,6 +130,29 @@ class TestExtensionEventStreamShould {
     }
 
     @Test
+    void keep_the_stream_open_past_the_idle_timeout_while_status_events_arrive() throws Exception {
+        ExtensionEventStream stream = stream(limits(1024, Duration.ofMillis(200), Duration.ofSeconds(5)), event -> true);
+        Thread producer = Thread.ofVirtual().start(() -> {
+            try {
+                for (int i = 0; i < 8; i++) {
+                    stream.onNext(part("event: status\ndata: {\"text\":\"Reading\"}\n\n"));
+                    Thread.sleep(50);
+                }
+            } catch (InterruptedException e) {
+                return;
+            }
+            stream.onNext(part("event: done\ndata: {}\n\n"));
+            stream.onComplete();
+        });
+
+        String text = written(stream);
+        producer.join();
+
+        assertThat(text.split("event: status\n", -1).length - 1, is(8));
+        assertThat(text.endsWith("event: done\ndata: {}\n\n"), is(true));
+    }
+
+    @Test
     void end_with_an_error_event_at_the_maximum_time_also_while_events_arrive() throws Exception {
         ExtensionEventStream stream = stream(limits(1 << 20, Duration.ofSeconds(5), Duration.ofMillis(200)), event -> true);
         Thread producer = Thread.ofVirtual().start(() -> {

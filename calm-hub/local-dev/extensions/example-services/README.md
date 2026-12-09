@@ -29,13 +29,14 @@ The standalone profile has auth off, so `allow-without-auth` is needed and every
 issuer that `server.mjs` expects. Set `PORT`, `CALM_HUB_URL` or `CALM_HUB_ISSUER` to change the defaults.
 
 `chat-provider` turns on the chat page of the Hub UI, `/chat`, with the `Service assistant` entry. The chat route
-has no model: it streams a fixed kind of answer about the services that the caller owns and about the resource that
+has no model: before each answer it sends a `status` event for each step, such as `Looking up the services you own`,
+then it streams a fixed kind of answer about the services that the caller owns and about the resource that
 the caller shares, then citations: the shared resource, the `Services` screen and the CALM documentation. The entry has
 `opensConversation`, so a conversation that shares an architecture starts with the backend's opening about it, and
 suggested questions about its first nodes. Its `companion` is the `My services` designer tab, so the chat beside an
 architecture shows the caller's services above the conversation. Its `inspectorWidth` opens the inspector at 560 pixels. A
 question with `slow` in it streams slowly, so you can try Stop. A question with `fail` in it ends part way, so you
-can try Retry. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`). The log names the `messageId` of
+can try Retry. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`), and each status shows for 15 times that pause. The log names the `messageId` of
 each request, and says when a reply ended early because Hub closed the connection.
 
 The [release-tracker demo](../../demo-extensions/release-tracker/README.md) is in its own folder, `local-dev/demo-extensions`.
