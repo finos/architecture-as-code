@@ -539,7 +539,8 @@ public class ExtensionManifestLoader {
         }
         return new ExtensionManifest(manifest.id(), manifest.version(), manifest.hubApi(), manifest.name(),
                 manifest.description(), manifest.provider(), manifest.logo(), manifest.routes(), manifest.commands(),
-                manifest.contributes().withDiagramLens(loaded), manifest.menuRoute());
+                manifest.contributes().withDiagramLens(loaded), manifest.menuRoute(),
+                manifest.inspectorWidth());
     }
 
     /** Reads and checks each logo file, so that the registry serves only images that passed {@link ImageAsset#read}. */

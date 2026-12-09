@@ -2597,6 +2597,47 @@ describe('Hub', () => {
                 renderBrowser(storage);
                 expect(details().getByText('Node Two')).toBeInTheDocument();
             });
+
+            it('opens the inspector again after a reload, on the same tab and view, and not after it closed', () => {
+                const reviews = {
+                    id: 'reviews', name: 'Reviews', hubApi: 0,
+                    routes: [{ id: 'data', method: 'GET', path: '/data', scope: 'authenticated', readOnly: true }],
+                    contributes: { 'designer-tab': [{ id: 'open', title: 'Open', route: 'data' }, { id: 'done', title: 'Done', route: 'data' }] },
+                } as unknown as ExtensionSummary;
+                const call = vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [] });
+                const storage = createMemoryStorage();
+                const reload = (view?: { unmount: () => void }) => {
+                    view?.unmount();
+                    const next = render(
+                        <ExtensionsContext.Provider value={[reviews]}>
+                            <HashRouter>
+                                <Routes>
+                                    <Route path="*" element={<Hub storage={storage} />} />
+                                </Routes>
+                            </HashRouter>
+                        </ExtensionsContext.Provider>
+                    );
+                    loadArchitectureWithNodes();
+                    return next;
+                };
+                try {
+                    let view = reload();
+                    fireEvent.click(screen.getByRole('button', { name: 'Details & extensions' }));
+                    chooseInspectorView('Done');
+                    view = reload(view);
+                    expect(inspectorSelector()).toHaveAccessibleName('Inspector view: Reviews — Done');
+
+                    chooseInspectorView('Details');
+                    view = reload(view);
+                    expect(screen.getByRole('region', { name: 'Details' })).toBeVisible();
+
+                    fireEvent.click(screen.getByRole('button', { name: 'Close inspector' }));
+                    reload(view);
+                    expect(screen.queryByRole('complementary', { name: 'Inspector' })).not.toBeInTheDocument();
+                } finally {
+                    call.mockRestore();
+                }
+            });
         });
     });
 });

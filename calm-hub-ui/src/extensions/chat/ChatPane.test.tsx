@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import axios from 'axios';
 import { http, HttpResponse } from 'msw';
@@ -459,6 +459,24 @@ describe('ChatPane with a companion', () => {
         await openChat();
         expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
         expect(loads).toHaveLength(1);
+    });
+
+    it('resizes the companion with its handle and resets it on a double click', async () => {
+        renderPane(undefined, reviewer('review'));
+        await openChat();
+        const companion = screen.getByTestId('chat-companion');
+        expect(companion.style.maxHeight).toBe('35%');
+        const handle = screen.getByRole('separator', { name: 'Resize Review' });
+        fireEvent.keyDown(handle, { key: 'ArrowDown' });
+        fireEvent.keyDown(handle, { key: 'ArrowDown' });
+        expect(companion.style.height).toBe('45%');
+        expect(handle).toHaveAttribute('aria-valuenow', '45');
+        for (let i = 0; i < 20; i++) fireEvent.keyDown(handle, { key: 'ArrowUp' });
+        expect(companion.style.height).toBe('10%');
+
+        fireEvent.doubleClick(handle);
+        expect(companion.style.height).toBe('');
+        expect(companion.style.maxHeight).toBe('35%');
     });
 
     it('shows the chat alone when the designer tab cannot show for the resource', async () => {

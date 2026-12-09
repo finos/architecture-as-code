@@ -42,6 +42,10 @@ interface DiagramInspectorProps {
     /** Absent on a narrow screen, where the inspector has its own way back to the diagram. */
     onClose?: () => void;
     onClearSelection: () => void;
+    /** The view chosen for each extension when the inspector mounts, such as the views before a reload. */
+    initialViewIds?: ReadonlyMap<string, string>;
+    /** Gets the view chosen for each extension after each choice, so Hub can keep them for a reload. */
+    onViewIdsChange?: (viewIds: ReadonlyMap<string, string>) => void;
 }
 
 function selectionName(selected: CalmNodeSchema | CalmRelationshipSchema) {
@@ -53,14 +57,14 @@ function selectionName(selected: CalmNodeSchema | CalmRelationshipSchema) {
  * stays mounted while the inspector opens and closes, so its viewport and selection stay.
  */
 export function DiagramInspector(props: DiagramInspectorProps) {
-    const { data, displayName, selected, selectedView, context, open, tab: chosenTab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
+    const { data, displayName, selected, selectedView, context, open, tab: chosenTab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection, initialViewIds, onViewIdsChange } =
         props;
     const status = useExtensionsStatus();
     const extensions = useExtensions();
     const entries = resourceExtensions(extensions, context ?? {});
     const shown = context ? entries : [];
     const active = shown.find((entry) => entry.extension.id === extensionId) ?? (extensionId ? undefined : shown[0]);
-    const [viewIds, setViewIds] = useState<ReadonlyMap<string, string>>(new Map());
+    const [viewIds, setViewIds] = useState<ReadonlyMap<string, string>>(() => initialViewIds ?? new Map());
     const views = active ? inspectorViews(active) : [];
     const view = views.find((item) => item.id === viewIds.get(active!.extension.id)) ?? views[0];
     const selectedRef = useRef<HTMLButtonElement>(null);
@@ -121,7 +125,11 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                         chatTitle={chatShown ? chat?.contribution.title : undefined}
                         selectedRef={selectedRef}
                         onSelect={(next, id, viewId) => {
-                            if (id && viewId) setViewIds((current) => new Map(current).set(id, viewId));
+                            if (id && viewId) {
+                                const next = new Map(viewIds).set(id, viewId);
+                                setViewIds(next);
+                                onViewIdsChange?.(next);
+                            }
                             if (next === 'chat') panes?.chooseChat();
                             onSelectTab(next, id);
                         }}

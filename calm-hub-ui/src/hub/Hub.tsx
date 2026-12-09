@@ -12,7 +12,7 @@ import { IntroScreen } from './components/intro-screen/IntroScreen.js';
 import { SearchResultsPage } from './components/search-results/SearchResultsPage.js';
 import { useResourceFromRoute } from './hooks/useResourceFromRoute.js';
 import { useResourceNavigationKey } from './hooks/useResourceNavigationKey.js';
-import { readEntrySelection, sessionStore, useBrowserEntry, useLinkKey, writeEntrySelection } from './hooks/entrySelection.js';
+import { readEntryInspector, readEntrySelection, sessionStore, useBrowserEntry, useLinkKey, writeEntryInspector, writeEntrySelection } from './hooks/entrySelection.js';
 import { PersonalNamespaceControl, usePersonalNamespace } from './hooks/usePersonalNamespace.js';
 import { useIsMobile } from '../hooks/useMediaQuery.js';
 import { BreadcrumbItem, Data, Adr } from '../model/calm.js';
@@ -44,7 +44,7 @@ import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/
 import { findPatternElement, type SchemaObject } from '../visualizer/components/reactflow/utils/patternTransformer.js';
 import { authStore } from '../service/utils/auth-store.js';
 import { diagramLenses } from './components/diagram-section/tabs/diagramLenses.js';
-import { useExtensions, useExtensionsStatus } from '../extensions/ExtensionsContext.js';
+import { useChatProvider, useExtensions, useExtensionsStatus } from '../extensions/ExtensionsContext.js';
 import { ExtensionResourceContext } from '../extensions/ExtensionResourceContext.js';
 import { EXTENSION_PARAM, EXTENSIONS_TAB_ID, inspectorExtension, withoutLens } from './components/diagram-section/tabs/diagramTabRegistry.js';
 import { resourceExtensions } from '../extensions/contributions.js';
@@ -483,12 +483,26 @@ export default function Hub({ storage }: HubProps) {
         if (place && inspectorNode.parentNode !== place) place.appendChild(inspectorNode);
     }, [inspectorNode]);
     // Details or the chat, which are in memory only. Null when neither is open.
-    const [memoryTab, setMemoryTab] = useState<Exclude<InspectorTab, 'extensions'> | null>(null);
+    // A reload opens the inspector that was open on this history entry, on the same tab and views. `?extension=` names
+    // an extension tab itself.
+    const [restoredInspector] = useState(() => readEntryInspector(selectionStorage, location));
+    const [memoryTab, setMemoryTab] = useState<Exclude<InspectorTab, 'extensions'> | null>(() =>
+        restoredInspector && restoredInspector.tab !== 'extensions' && inspectorExtension(new URLSearchParams(location.search)) === null
+            ? restoredInspector.tab
+            : null
+    );
+    const [inspectorViewIds, setInspectorViewIds] = useState<ReadonlyMap<string, string>>(() => new Map(restoredInspector?.views ?? []));
     const [focusInspector, setFocusInspector] = useState(false);
     const clearFocusInspector = useCallback(() => setFocusInspector(false), []);
     const inspectorOpen = !!isDiagramView && (linkedExtension !== null || memoryTab !== null);
     const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : (memoryTab ?? 'details');
     const chatPanes = useContext(ChatPanesContext);
+    const chatProvider = useChatProvider();
+    // The extension on show asks for its own inspector width: an extension view, or the chat of the provider's extension.
+    const shownExtensionId =
+        inspectorTab === 'extensions' ? linkedExtension : inspectorTab === 'chat' ? chatProvider?.extension : undefined;
+    const preferredWidth = extensions.find((entry) => entry.id === shownExtensionId)?.inspectorWidth;
+    const inspectorPreferred = shownExtensionId && preferredWidth ? { key: shownExtensionId, width: preferredWidth } : undefined;
     // The tab and the extension shown last, by a link or by the user, so the inspector opens again on them.
     const [lastInspector, setLastInspector] = useState<{ tab: InspectorTab; extension: string }>({ tab: 'details', extension: '' });
     if (inspectorOpen && (lastInspector.tab !== inspectorTab || (linkedExtension !== null && linkedExtension !== lastInspector.extension))) {
@@ -685,6 +699,10 @@ export default function Hub({ storage }: HubProps) {
         if (!data || !isDiagramView || hasMoved()) return;
         writeEntrySelection(selectionStorage, location, resourceSelection === linkedNodeId ? undefined : resourceSelection);
     }, [selectionStorage, location, hasMoved, data, isDiagramView, resourceSelection, linkedNodeId]);
+    useEffect(() => {
+        if (!data || !isDiagramView || hasMoved()) return;
+        writeEntryInspector(selectionStorage, location, inspectorOpen ? { tab: inspectorTab, views: [...inspectorViewIds] } : undefined);
+    }, [selectionStorage, location, hasMoved, data, isDiagramView, inspectorOpen, inspectorTab, inspectorViewIds]);
     const returnSearch = returnQuery.toString() ? `?${returnQuery.toString()}` : '';
     const returnLabel = detailMatch
         ? `${displayName || detailMatch.params.id} ${detailMatch.params.version}`
@@ -760,6 +778,8 @@ export default function Hub({ storage }: HubProps) {
             onSelectTab={selectInspectorTab}
             onClose={isMobile ? undefined : closeInspector}
             onClearSelection={closeSidebar}
+            initialViewIds={inspectorViewIds}
+            onViewIdsChange={setInspectorViewIds}
         />
     );
 
@@ -922,7 +942,7 @@ export default function Hub({ storage }: HubProps) {
                             </MobileInspector>
                         </>
                     ) : (
-                        <Sidebar id={INSPECTOR_ID} label="Inspector" hidden={!inspectorOpen}>
+                        <Sidebar id={INSPECTOR_ID} label="Inspector" hidden={!inspectorOpen} preferred={inspectorPreferred}>
                             <div ref={placeInspector} className="contents" />
                         </Sidebar>
                     ))}

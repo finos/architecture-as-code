@@ -46,6 +46,8 @@ export interface ExtensionSummary {
      * `{ "screens": ["<id>"], "chats": ["<id>"] }`.
      */
     menuRoute?: string;
+    /** The width in CSS pixels at which the inspector opens on this extension, until the user resizes it. */
+    inspectorWidth?: number;
     contributes: Partial<Record<ExtensionPoint, ExtensionContribution[]>> & {
         'diagram-lens'?: DiagramLensContribution[];
         form?: ExtensionForm[];

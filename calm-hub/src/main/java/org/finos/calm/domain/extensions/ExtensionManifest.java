@@ -32,7 +32,7 @@ import java.util.function.Predicate;
  */
 @RegisterForReflection
 @JsonbPropertyOrder({"id", "version", "hubApi", "name", "description", "provider", "logo", "routes", "commands", "menuRoute",
-        "contributes"})
+        "inspectorWidth", "contributes"})
 public record ExtensionManifest(
         String id,
         String version,
@@ -44,7 +44,9 @@ public record ExtensionManifest(
         List<Route> routes,
         Map<String, Command> commands,
         Contributions contributes,
-        String menuRoute
+        String menuRoute,
+        // The width in CSS pixels at which the inspector opens on this extension, until the user resizes it.
+        Integer inspectorWidth
 ) {
 
     @JsonCreator
@@ -61,6 +63,12 @@ public record ExtensionManifest(
     }
 
     public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
+                             Logo logo, List<Route> routes, Map<String, Command> commands, Contributions contributes,
+                             String menuRoute) {
+        this(id, version, hubApi, name, description, provider, logo, routes, commands, contributes, menuRoute, null);
+    }
+
+    public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
                              List<Route> routes, Map<String, Command> commands, Contributions contributes) {
         this(id, version, hubApi, name, description, provider, null, routes, commands, contributes);
     }
@@ -68,13 +76,13 @@ public record ExtensionManifest(
     /** A copy with these forms in place of the declared ones. */
     public ExtensionManifest withForms(List<Form> forms) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, routes, commands,
-                contributes.withForm(forms), menuRoute);
+                contributes.withForm(forms), menuRoute, inspectorWidth);
     }
 
     /** A copy with this logo in place of the declared one. */
     public ExtensionManifest withLogo(Logo replacement) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, replacement, routes, commands,
-                contributes, menuRoute);
+                contributes, menuRoute, inspectorWidth);
     }
 
     public Optional<Route> route(String routeId) {
@@ -126,7 +134,7 @@ public record ExtensionManifest(
             }
         });
         return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, kept, keptCommands,
-                contributes.withRoutes(routeKept), menuRoute);
+                contributes.withRoutes(routeKept), menuRoute, inspectorWidth);
     }
 
     /**

@@ -73,7 +73,8 @@ class TestExtensionResourceConfiguredShould {
                 .body("values.find { it.id == 'example-services' }.logo.light", equalTo("logo.svg"))
                 .body("values.find { it.id == 'example-services' }.logo.keySet()", contains("light", "dark"))
                 .body("values.find { it.id == 'example-services' }.keySet()", contains("id", "version", "hubApi", "name", "description", "provider",
-                        "logo", "routes", "commands", "contributes"))
+                        "logo", "routes", "commands", "inspectorWidth", "contributes"))
+                .body("values.find { it.id == 'example-services' }.inspectorWidth", equalTo(560))
                 .body("values.find { it.id == 'control-evaluation' }.keySet()", not(hasItem("logo")));
     }
 

@@ -20,33 +20,43 @@ function defaultStorage(): Storage | undefined {
     }
 }
 
-function readWidth(storage: Storage | undefined): number {
+function readWidth(storage: Storage | undefined, key: string, fallback: number): number {
     try {
-        const stored = Number(storage?.getItem(WIDTH_KEY));
-        return stored ? clampWidth(stored) : DEFAULT_WIDTH;
+        const stored = Number(storage?.getItem(key));
+        return clampWidth(stored || fallback);
     } catch {
-        return DEFAULT_WIDTH;
+        return clampWidth(fallback);
     }
 }
 
-function saveWidth(width: number, storage: Storage | undefined) {
+function saveWidth(width: number, storage: Storage | undefined, key: string) {
     try {
-        storage?.setItem(WIDTH_KEY, String(width));
+        storage?.setItem(key, String(width));
     } catch {
         // Storage can be unavailable (private mode); the width then lasts only as long as the panel.
     }
 }
 
-/** The resizable panel on the right of a wide screen. Hidden, it keeps its content mounted. */
-export function Sidebar({ children, id, label, hidden, storage = defaultStorage() }: SidebarProps) {
-    const [width, setWidth] = useState(() => readWidth(storage));
+/**
+ * The resizable panel on the right of a wide screen. Hidden, it keeps its content mounted. A `preferred` width, such as
+ * the one an extension asks for, has its own stored width, so a resize while it shows does not change the others.
+ */
+export function Sidebar({ children, id, label, hidden, preferred, storage = defaultStorage() }: SidebarProps) {
+    const widthKey = preferred ? `${WIDTH_KEY}.${preferred.key}` : WIDTH_KEY;
+    const fallback = preferred?.width ?? DEFAULT_WIDTH;
+    const [shown, setShown] = useState(() => ({ key: widthKey, width: readWidth(storage, widthKey, fallback) }));
+    let width = shown.width;
+    if (shown.key !== widthKey) {
+        width = readWidth(storage, widthKey, fallback);
+        setShown({ key: widthKey, width });
+    }
     const drag = useRef<{ startX: number; startWidth: number } | null>(null);
 
     const resize = useCallback((next: number) => {
         const clamped = clampWidth(next);
-        setWidth(clamped);
-        saveWidth(clamped, storage);
-    }, [storage]);
+        setShown({ key: widthKey, width: clamped });
+        saveWidth(clamped, storage, widthKey);
+    }, [storage, widthKey]);
 
     // The panel sits on the right, so dragging its left edge leftwards makes it wider.
     const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -86,7 +96,7 @@ export function Sidebar({ children, id, label, hidden, storage = defaultStorage(
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
                 onKeyDown={onKeyDown}
-                onDoubleClick={() => resize(DEFAULT_WIDTH)}
+                onDoubleClick={() => resize(fallback)}
                 title="Drag to resize; double-click to reset"
                 className="group hidden lg:flex absolute left-0 top-4 bottom-4 w-3 -ml-1 z-10 items-center justify-center cursor-col-resize touch-none focus:outline-none"
             >

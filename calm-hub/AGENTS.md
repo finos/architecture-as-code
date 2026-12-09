@@ -517,6 +517,8 @@ from; it fails if there is none.
   does not bind from an environment variable
 - The unknown-id warning matches `ExtensionRegistry.PER_ID_KEYS` in property and environment-variable form. Add a
   new per-id key there, in `ExtensionsConfig.Extension`, and in the settings table of `docs/docs/calm-hub/index.md`
+- `inspectorWidth` (320 to 1600, schema only) is the width at which the UI opens the inspector on the extension. Each copy
+  of the manifest (`withForms`, `withLogo`, `withRoutes`, the lens copy in the loader) keeps it
 - A field change in `domain/extensions/ExtensionManifest` needs the same change in the schema: the
   schema rejects unknown fields
 - `ExtensionProxyService` holds every rule of a proxied call: route match, path checks, scope, read-only,

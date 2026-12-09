@@ -331,7 +331,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
 - Architecture: the inspector beside the diagram (`hub/components/inspector/DiagramInspector`, in Hub's `Sidebar` on a
   wide screen and `MobileInspector` on a narrow one). `InspectorHandle` on the right edge of the diagram canvas opens
   it on both widths; do not add a toolbar toggle. Keep the handle in a separate layout column, outside the view's positioned container, so it cannot cover lens notes or tab controls. The handle stays in the page, hidden, while the inspector is open, so
-  focus can go back to it. `InspectorMenu` lists Details first, then the chosen chat (`ChatPane`), then individual views grouped by extension name. Details and the chat are in memory only (`memoryTab` in `Hub`); a selection keeps an open chat. `resourceExtensions()` decides which extensions show; `inspectorViews()` keeps resource views before node views, in manifest order within each kind. An action-only extension has an Actions entry. `MobileInspector` is a
+  focus can go back to it. `InspectorMenu` lists Details first, then the chosen chat (`ChatPane`), then individual views grouped by extension name. Details and the chat are not in the URL (`memoryTab` in `Hub`); a selection keeps an open chat. Hub keeps the open tab and the chosen view of each extension for each history entry (`readEntryInspector()` and `writeEntryInspector()` in `hooks/entrySelection.ts`, session storage), so a reload opens the same inspector; `DiagramInspector` takes them as `initialViewIds` and reports `onViewIdsChange`. `Sidebar` takes `preferred` (the `inspectorWidth` of the extension on show, also for the chat of the provider's extension) and keeps a resize under its own key for each extension. `resourceExtensions()` decides which extensions show; `inspectorViews()` keeps resource views before node views, in manifest order within each kind. An action-only extension has an Actions entry. `MobileInspector` is a
   `<dialog>` that opens with `showModal()`, so focus stays in it and the page behind it is inert. It stays in the page
   when it closes, so slot state stays. Its `cancel` handler ignores the cancel of a dialog in a slot, which closes only
   that dialog. Hub owns the inspector, so the
@@ -343,7 +343,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   a slot must do the same. `placeInspector` does not move the node to the host that holds it: StrictMode attaches the
   ref of a new host twice, and a second move ends the modal state again.
   `?extension=<id>` (`EXTENSION_PARAM`) opens it on an extension;
-  Details and each extension's chosen view stay in memory only. A fresh `?extension=` link shows the extension's first view. A change of only `extension` keeps the selection.
+  Details and each extension's chosen view are not in the URL, but a reload keeps them (see above). A fresh `?extension=` link shows the extension's first view. A change of only `extension` keeps the selection.
   The router shows a replace in a transition, so a close can come before the choice before it shows, also while a
   render of it waits. Hub shows the latest choice at once (`inspectorChoice`) and sends one replace at a time. It never
   sends a replace to the URL that shows: that loads the resource again and clears the selection. Set each choice as a
@@ -422,7 +422,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   `messageId` again and replaces the failed reply, so the question shows once. The live status says only the state of
   the reply (replying, complete, stopped), never its text; a failure has its own alert.
   An entry with `companion` shows that designer tab above the conversation (`ChatCompanion`, in `DiagramInspector`), at
-  most 35% of the chat region, with its own scroll bar, which the user can hide. The conversation scrolls in its own box under it, so
+  most 35% of the chat region, with its own scroll bar, which the user can hide. Its separator (drag, arrow keys, double
+  click to reset) sets a share from 10% to 80%, kept in session storage for each extension. The conversation scrolls in its own box under it, so
   `useFollowConversation` never moves the companion and the companion never covers the conversation. The companion
   shows the hint of `designerTabHint()` while it needs a selection, and nothing when it cannot show for the resource.
   The chat region stays mounted, hidden, once it has shown, so the companion keeps its Hide choice and slot state while
