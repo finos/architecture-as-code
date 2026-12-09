@@ -795,6 +795,26 @@ chat page. When the user selects another node, the next message names it as `sel
 the same conversation. A citation to the version on show keeps the open lens (see
 [links that keep the lens](extension-navigation.md#links-that-keep-the-lens)).
 
+### Companion view
+
+```json
+"designer-tab": [{ "id": "review", "title": "Review", "route": "review" }],
+"chat": [{ "id": "assistant", "title": "Ask the reviewer", "route": "chat", "companion": "review" }]
+```
+
+`companion` names the route of a `designer-tab` of the same extension. The chat beside a resource
+then shows the blocks of that designer tab above the conversation, for the version on show and the
+selected element, so the user can read them while they chat. CALM Hub refuses a manifest whose
+`companion` is not the route of one of its designer tabs.
+
+- The companion has its own space above the conversation, at most 35% of the chat, with its own
+  scroll bar. The conversation scrolls under it and is never covered. **Hide** gives the conversation all
+  the space. The companion keeps its state, such as table filters and Hide, while the user looks at
+  another view.
+- When the designer tab needs a selected node, the companion asks for one, as the tab does. When the
+  tab cannot show for the resource, the chat shows without it.
+- The designer tab also stays in the inspector views. The chat page (`/chat`) has no companion.
+
 ### Opening and suggestions
 
 ```json

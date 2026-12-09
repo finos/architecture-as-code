@@ -624,6 +624,11 @@
             "caller"
           ],
           "default": true
+        },
+        "companion": {
+          "description": "The route of a designer-tab entry of this extension. The chat beside a resource shows that tab's blocks with the conversation.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
         }
       },
       "required": [

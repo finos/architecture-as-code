@@ -57,10 +57,18 @@ test('search pages with the cursor, and reads a cursor that is not a number as t
 
 test('every GET route that returns blocks is readOnly', () => {
     const routes = new Map(manifest.routes.map((r) => [r.id, r]));
-    for (const { route } of manifest.contributes.screen) {
+    for (const { route } of [...manifest.contributes.screen, ...manifest.contributes['designer-tab']]) {
         assert.equal(routes.get(route).method, 'GET', route);
         assert.equal(routes.get(route).readOnly, true, route);
     }
+});
+
+test('the chat companion lists the services that the caller owns', async (t) => {
+    const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
+    t.after(backend.stop);
+    const reply = await (await backend.request('GET', '/my-services?namespace=finos')).json();
+    assert.equal(manifest.contributes.chat[0].companion, 'my-services');
+    assert.deepEqual(reply.blocks[1].rows, [['settlement-engine', 'finos'], ['settlement-reports', 'finos']]);
 });
 
 const question = (content, context) => JSON.stringify({

@@ -359,3 +359,114 @@ describe('ChatPane in the inspector', () => {
         });
     });
 });
+
+describe('ChatPane with a companion', () => {
+    const reviewer = (companion: string) => ({
+        ...knowledge,
+        routes: [
+            ...knowledge.routes,
+            { id: 'review', method: 'GET', path: '/review', scope: 'read', readOnly: true },
+            { id: 'node-review', method: 'GET', path: '/nodes/{selectedElement}', scope: 'read', readOnly: true },
+            { id: 'domain-review', method: 'GET', path: '/domains/{domain}', scope: 'read', readOnly: true },
+        ],
+        contributes: {
+            'designer-tab': [
+                { id: 'review', title: 'Review', route: 'review' },
+                { id: 'node-review', title: 'Node review', route: 'node-review' },
+                { id: 'domain-review', title: 'Domain review', route: 'domain-review' },
+            ],
+            chat: [{ ...knowledge.contributes.chat[0], companion }],
+        },
+    });
+    let loads: URL[];
+    beforeEach(() => {
+        loads = [];
+        const blocks = (text: string) => ({ hubApi: 0, blocks: [{ type: 'markdown', text }] });
+        server.use(
+            http.get('/api/calm/extensions/knowledge/api/review', ({ request }) => {
+                loads.push(new URL(request.url));
+                return HttpResponse.json(blocks('Three open risks'));
+            }),
+            http.get('/api/calm/extensions/knowledge/api/nodes/:node', ({ request, params }) => {
+                loads.push(new URL(request.url));
+                return HttpResponse.json(blocks(`Risks of ${String(params.node)}`));
+            })
+        );
+    });
+
+    it('shows the blocks of the designer tab above the conversation, and hides them on request', async () => {
+        renderPane(undefined, reviewer('review'));
+        const user = await openChat();
+        const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+        const companion = within(pane).getByTestId('chat-companion');
+        expect(await within(companion).findByText('Three open risks')).toBeInTheDocument();
+        expect(within(companion).getByRole('heading', { name: 'Review' })).toBeInTheDocument();
+        expect(loads[0].searchParams.get('version')).toBe('1.0.0');
+        // The companion comes before the composer in the pane.
+        expect(companion.compareDocumentPosition(within(pane).getByLabelText('Message to Ask Atlas')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        await user.click(within(pane).getByRole('button', { name: 'Hide Review' }));
+        expect(within(companion).queryByText('Three open risks')).not.toBeVisible();
+        expect(within(pane).getByRole('button', { name: 'Show Review' })).toHaveAttribute('aria-expanded', 'false');
+        const turn = await ask(user, 'Which risk is worst?');
+        expect(turn.body.messages).toHaveLength(1);
+    });
+
+    it('asks for a node while its designer tab needs one, then shows it for the selected node', async () => {
+        renderPane(undefined, reviewer('node-review'));
+        await openChat();
+        const companion = within(screen.getByRole('region', { name: 'Ask Atlas' })).getByTestId('chat-companion');
+        expect(within(companion).getByText('Select a node on the diagram to see this view.')).toBeInTheDocument();
+        expect(loads).toHaveLength(0);
+
+        show('api');
+        expect(await within(companion).findByText('Risks of api')).toBeInTheDocument();
+    });
+
+    async function showDetails(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(screen.getByRole('button', { name: /^Inspector view:/ }));
+        await user.click(screen.getByRole('menuitemradio', { name: 'Details' }));
+    }
+
+    it('keeps the companion, with its Hide choice, while another view shows, and loads nothing while hidden', async () => {
+        renderPane(undefined, reviewer('node-review'));
+        const user = await openChat();
+        show('api');
+        expect(await screen.findByText('Risks of api')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Hide Node review' }));
+
+        await showDetails(user);
+        show('ledger');
+        await openChat();
+        expect(screen.getByRole('button', { name: 'Show Node review' })).toBeInTheDocument();
+        expect(loads).toHaveLength(1);
+
+        await user.click(screen.getByRole('button', { name: 'Show Node review' }));
+        expect(await screen.findByText('Risks of ledger')).toBeInTheDocument();
+        expect(loads).toHaveLength(2);
+    });
+
+    it('does not load a failed companion again when the chat shows again', async () => {
+        server.use(http.get('/api/calm/extensions/knowledge/api/review', ({ request }) => {
+            loads.push(new URL(request.url));
+            return HttpResponse.json({ error: 'down' }, { status: 500 });
+        }));
+        renderPane(undefined, reviewer('review'));
+        const user = await openChat();
+        expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+        await showDetails(user);
+        await openChat();
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+        expect(loads).toHaveLength(1);
+    });
+
+    it('shows the chat alone when the designer tab cannot show for the resource', async () => {
+        renderPane(undefined, reviewer('domain-review'));
+        await openChat();
+        const pane = screen.getByRole('region', { name: 'Ask Atlas' });
+        expect(within(pane).getByLabelText('Message to Ask Atlas')).toBeInTheDocument();
+        expect(within(pane).queryByTestId('chat-companion')).not.toBeInTheDocument();
+        expect(loads).toHaveLength(0);
+    });
+});

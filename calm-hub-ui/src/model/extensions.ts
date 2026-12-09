@@ -15,6 +15,8 @@ export interface ExtensionContribution {
     suggestions?: string[];
     /** Only on a `chat` entry: the route streams the opening of a new conversation that shares a resource. */
     opensConversation?: boolean;
+    /** Only on a `chat` entry: the route of a `designer-tab` of the same extension, which the inspector chat shows. */
+    companion?: string;
 }
 export interface ExtensionRoute {
     id: string;

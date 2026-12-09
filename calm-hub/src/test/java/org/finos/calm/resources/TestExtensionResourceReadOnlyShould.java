@@ -42,7 +42,7 @@ class TestExtensionResourceReadOnlyShould {
                 .statusCode(200)
                 .body("values.id", contains("control-evaluation", "deployment", "example-services"))
                 .body("values[0].contributes.decorator-views.id", contains("control-evaluation"))
-                .body("values.find { it.id == 'example-services' }.routes.id", contains("screen", "namespace-services", "search", "chat"))
+                .body("values.find { it.id == 'example-services' }.routes.id", contains("screen", "namespace-services", "search", "chat", "my-services"))
                 .body("chat.extension", equalTo("example-services"))
                 .body("chat.contribution", equalTo("assistant"))
                 .body("values.find { it.id == 'example-services' }.commands.keySet()", contains("list-services"))
