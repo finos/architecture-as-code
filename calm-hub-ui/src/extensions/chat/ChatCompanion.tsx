@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { ExtensionContext, ExtensionSummary } from '../../model/extensions.js';
 import { resourceExtensions } from '../contributions.js';
@@ -12,6 +12,8 @@ const DEFAULT_SHARE = 35;
 const MIN_SHARE = 10;
 const MAX_SHARE = 80;
 const KEY_STEP = 5;
+/** The companion always has room for its Hide button above the handle, also when the share of a short pane is less. */
+const MIN_HEIGHT = 72;
 const SHARE_KEY = 'calmHub.chatCompanionShare';
 
 const clampShare = (share: number) => Math.min(MAX_SHARE, Math.max(MIN_SHARE, Math.round(share)));
@@ -57,6 +59,30 @@ export function ChatCompanion({ extension, route, context, storage = defaultStor
     const bodyId = useId();
     const frame = useRef<HTMLDivElement>(null);
     const drag = useRef<{ startY: number; startHeight: number; region: number } | null>(null);
+    // The share and the least share that show, which the handle reports: until a drag, and in a short pane, the
+    // companion is not at the share that the user chose.
+    const [measured, setMeasured] = useState<{ share: number; min: number }>();
+    const rendered = open && !!resourceExtensions([extension], context)[0];
+    useLayoutEffect(() => {
+        const element = frame.current;
+        const region = element?.parentElement;
+        if (!rendered || !element || !region) return;
+        const update = () => {
+            const height = region.clientHeight;
+            if (height <= 0) return;
+            const next = {
+                share: Math.round((element.offsetHeight / height) * 100),
+                min: Math.min(MAX_SHARE, Math.max(MIN_SHARE, Math.ceil((MIN_HEIGHT / height) * 100))),
+            };
+            setMeasured((current) => (current?.share === next.share && current.min === next.min ? current : next));
+        };
+        update();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(update);
+        observer.observe(element);
+        observer.observe(region);
+        return () => observer.disconnect();
+    }, [rendered, share]);
     const entry = resourceExtensions([extension], context)[0];
     const contribution = [...(entry?.tabs ?? []), ...(entry?.tabsNeedSelection ?? [])].find((tab) => tab.route === route);
     if (!entry || !contribution) return null;
@@ -110,7 +136,7 @@ export function ChatCompanion({ extension, route, context, storage = defaultStor
             ref={frame}
             data-testid="chat-companion"
             className="relative shrink-0 min-h-0 px-4 pt-2 pb-3 border-b border-base-300 flex flex-col gap-2"
-            style={open ? (share === undefined ? { maxHeight: `${DEFAULT_SHARE}%` } : { height: `${share}%` }) : undefined}
+            style={open ? { minHeight: `${MIN_HEIGHT}px`, ...(share === undefined ? { maxHeight: `${DEFAULT_SHARE}%` } : { height: `${share}%` }) } : undefined}
         >
             <button
                 type="button"
@@ -136,8 +162,9 @@ export function ChatCompanion({ extension, route, context, storage = defaultStor
                     aria-orientation="horizontal"
                     aria-label={`Resize ${contribution.title}`}
                     aria-controls={bodyId}
-                    aria-valuenow={Math.round(share ?? DEFAULT_SHARE)}
-                    aria-valuemin={MIN_SHARE}
+                    aria-valuenow={measured?.share ?? share}
+                    aria-valuetext={measured || share !== undefined ? undefined : 'Fits its content'}
+                    aria-valuemin={measured?.min ?? MIN_SHARE}
                     aria-valuemax={MAX_SHARE}
                     tabIndex={0}
                     onPointerDown={onPointerDown}

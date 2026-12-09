@@ -38,8 +38,8 @@ function saveWidth(width: number, storage: Storage | undefined, key: string) {
 }
 
 /**
- * The resizable panel on the right of a wide screen. Hidden, it keeps its content mounted. A `preferred` width, such as
- * the one an extension asks for, has its own stored width, so a resize while it shows does not change the others.
+ * The resizable panel on the right of a wide screen. Hidden, it keeps its content mounted. The content that `preferred`
+ * names, such as an extension, has its own stored width, so a resize while it shows does not change the others.
  */
 export function Sidebar({ children, id, label, hidden, preferred, storage = defaultStorage() }: SidebarProps) {
     const widthKey = preferred ? `${WIDTH_KEY}.${preferred.key}` : WIDTH_KEY;

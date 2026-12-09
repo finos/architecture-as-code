@@ -57,7 +57,7 @@ describe('Sidebar Component', () => {
 
         it('opens at the width an extension prefers, keeps a resize for that extension only, and resets to it', () => {
             const storage = createMemoryStorage();
-            const sized = (preferred?: { key: string; width: number }) => (
+            const sized = (preferred?: { key: string; width?: number }) => (
                 <Sidebar id="inspector" label="Inspector" storage={storage} preferred={preferred}>
                     <input aria-label="Draft" />
                 </Sidebar>
@@ -74,6 +74,13 @@ describe('Sidebar Component', () => {
             rerender(sized({ key: 'other', width: 2000 }));
             // Kept within 60% of the window, which jsdom makes 1024 pixels wide.
             expect(panelWidth(container)).toBe('614px');
+            // An extension that asks for no width opens at the default width, and keeps its own resize too.
+            rerender(sized({ key: 'plain' }));
+            expect(panelWidth(container)).toBe('384px');
+            fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+            expect(panelWidth(container)).toBe('416px');
+            rerender(sized());
+            expect(panelWidth(container)).toBe('384px');
             rerender(sized(reviews));
             expect(panelWidth(container)).toBe('528px');
             fireEvent.doubleClick(handle());

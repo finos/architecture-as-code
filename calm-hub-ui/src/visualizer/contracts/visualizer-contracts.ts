@@ -93,8 +93,11 @@ export interface SidebarProps {
     label: string;
     /** Hides the panel and keeps its content mounted. */
     hidden?: boolean;
-    /** A width that the content asks for, such as an extension's `inspectorWidth`, and the key of its stored width. */
-    preferred?: { key: string; width: number };
+    /**
+     * The content on show, such as an extension, which keeps its own stored width, and the width it asks for, such as an
+     * extension's `inspectorWidth`. Without a width it opens at the default width.
+     */
+    preferred?: { key: string; width?: number };
     /** Storage instance for persisting the panel width. Defaults to sessionStorage. Inject a fake in tests. */
     storage?: Storage;
 }

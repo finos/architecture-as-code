@@ -492,32 +492,58 @@ export default function Hub({ storage }: HubProps) {
             : null
     );
     const [inspectorViewIds, setInspectorViewIds] = useState<ReadonlyMap<string, string>>(() => new Map(restoredInspector?.views ?? []));
+    // Back and Forward open the inspector that was open on the entry they go to, or close it. A link keeps the inspector
+    // open on the same tab, and a link to another resource starts again with the first view of each extension. A replace
+    // that Hub makes, such as one that closes the inspector, is no link and keeps it.
+    const linkKey = useLinkKey(browserEntry.entry);
+    const [inspectorEntry, setInspectorEntry] = useState({ linkKey, entry: browserEntry.entry, pathname: location.pathname });
+    let shownMemoryTab = memoryTab;
+    if (inspectorEntry.linkKey !== linkKey) {
+        setInspectorEntry({ linkKey, entry: browserEntry.entry, pathname: location.pathname });
+        const stored = readEntryInspector(selectionStorage, location);
+        if (stored || inspectorEntry.entry !== browserEntry.entry || navigationType === NavigationType.Pop) {
+            shownMemoryTab = stored && stored.tab !== 'extensions' ? stored.tab : null;
+            setMemoryTab(shownMemoryTab);
+            setInspectorViewIds(new Map(stored?.views ?? []));
+        } else if (inspectorEntry.pathname !== location.pathname) {
+            setInspectorViewIds(new Map());
+        }
+    }
     const [focusInspector, setFocusInspector] = useState(false);
     const clearFocusInspector = useCallback(() => setFocusInspector(false), []);
-    const inspectorOpen = !!isDiagramView && (linkedExtension !== null || memoryTab !== null);
-    const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : (memoryTab ?? 'details');
+    const inspectorOpen = !!isDiagramView && (linkedExtension !== null || shownMemoryTab !== null);
+    const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : (shownMemoryTab ?? 'details');
     const chatPanes = useContext(ChatPanesContext);
     const chatProvider = useChatProvider();
-    // The extension on show asks for its own inspector width: an extension view, or the chat of the provider's extension.
-    const shownExtensionId =
-        inspectorTab === 'extensions' ? linkedExtension : inspectorTab === 'chat' ? chatProvider?.extension : undefined;
-    const preferredWidth = extensions.find((entry) => entry.id === shownExtensionId)?.inspectorWidth;
-    const inspectorPreferred = shownExtensionId && preferredWidth ? { key: shownExtensionId, width: preferredWidth } : undefined;
     // The tab and the extension shown last, by a link or by the user, so the inspector opens again on them.
     const [lastInspector, setLastInspector] = useState<{ tab: InspectorTab; extension: string }>({ tab: 'details', extension: '' });
     if (inspectorOpen && (lastInspector.tab !== inspectorTab || (linkedExtension !== null && linkedExtension !== lastInspector.extension))) {
         setLastInspector({ tab: inspectorTab, extension: linkedExtension ?? lastInspector.extension });
     }
+    // The extension that the inspector shows, chosen as DiagramInspector chooses it: an empty id is the first extension.
+    const inspectorExtensionId = linkedExtension ?? (lastInspector.extension || undefined);
+    const inspectorEntries = inspectorContext ? resourceExtensions(extensions, inspectorContext) : [];
+    const activeExtension = (
+        inspectorEntries.find(({ extension }) => extension.id === inspectorExtensionId) ?? (inspectorExtensionId ? undefined : inspectorEntries[0])
+    )?.extension;
+    // The extension on show keeps its own inspector width, and opens at the width it asks for: an extension view, or the
+    // chat of the provider's extension.
+    const shownExtension =
+        inspectorTab === 'extensions'
+            ? activeExtension
+            : inspectorTab === 'chat'
+              ? extensions.find((entry) => entry.id === chatProvider?.extension)
+              : undefined;
+    const inspectorPreferred = shownExtension ? { key: shownExtension.id, width: shownExtension.inspectorWidth } : undefined;
     // On a wide screen a selection opens the inspector, as the node details did, also a click on the item that is
     // already selected after the inspector closed, and a link or a browser move whose URL names it, also to the URL that
     // shows. A replace that changes the URL, such as closing the inspector, is not a link. A narrow screen shows the sheet.
-    const linkKey = useLinkKey(browserEntry.entry);
     const [openedFor, setOpenedFor] = useState({ id: selectedId, selections, linkKey });
     if (openedFor.id !== selectedId || openedFor.selections !== selections || openedFor.linkKey !== linkKey) {
         const opens = openedFor.id !== selectedId || openedFor.selections !== selections || selectedId === linkedNodeId;
         setOpenedFor({ id: selectedId, selections, linkKey });
         // An open chat stays open: the selection goes with its next message.
-        if (opens && selectedId !== undefined && !isMobile) setMemoryTab(memoryTab ?? 'details');
+        if (opens && selectedId !== undefined && !isMobile) setMemoryTab(shownMemoryTab ?? 'details');
     }
 
     const foreignNavigations = inspectorTrack.foreign;
@@ -772,13 +798,13 @@ export default function Hub({ storage }: HubProps) {
             context={inspectorContext}
             open={inspectorOpen}
             tab={inspectorTab}
-            extensionId={linkedExtension ?? (lastInspector.extension || undefined)}
+            extensionId={inspectorExtensionId}
             focusOnOpen={focusInspector}
             onFocused={clearFocusInspector}
             onSelectTab={selectInspectorTab}
             onClose={isMobile ? undefined : closeInspector}
             onClearSelection={closeSidebar}
-            initialViewIds={inspectorViewIds}
+            viewIds={inspectorViewIds}
             onViewIdsChange={setInspectorViewIds}
         />
     );
