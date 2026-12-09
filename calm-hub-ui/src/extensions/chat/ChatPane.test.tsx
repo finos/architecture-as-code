@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import axios from 'axios';
 import { http, HttpResponse } from 'msw';
@@ -61,6 +61,7 @@ const node = (id: string) => ({ 'unique-id': id, name: id, 'node-type': 'service
 // Holds the tab as Hub does, also while the inspector is unmounted. The test changes the selection and the version.
 function Inspector({ selected, version, mounted }: { selected?: string; version: string; mounted: boolean }) {
     const [tab, setTab] = useState<InspectorTab>('details');
+    const [viewIds, setViewIds] = useState<ReadonlyMap<string, string>>(new Map());
     if (!mounted) return null;
     const data = { id: 'trading', version, calmType: 'Architectures', name: 'finos', data: { nodes: [] } } as unknown as Data;
     return (
@@ -82,6 +83,8 @@ function Inspector({ selected, version, mounted }: { selected?: string; version:
             onSelectTab={setTab}
             onClose={() => {}}
             onClearSelection={() => {}}
+            viewIds={viewIds}
+            onViewIdsChange={setViewIds}
         />
     );
 }
@@ -459,6 +462,51 @@ describe('ChatPane with a companion', () => {
         await openChat();
         expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
         expect(loads).toHaveLength(1);
+    });
+
+    it('resizes the companion with its handle and resets it on a double click', async () => {
+        renderPane(undefined, reviewer('review'));
+        await openChat();
+        const companion = screen.getByTestId('chat-companion');
+        expect(companion.style.maxHeight).toBe('35%');
+        const handle = screen.getByRole('separator', { name: 'Resize Review' });
+        expect(handle).toHaveAttribute('aria-valuetext', 'Fits its content');
+        fireEvent.keyDown(handle, { key: 'ArrowDown' });
+        fireEvent.keyDown(handle, { key: 'ArrowDown' });
+        expect(companion.style.height).toBe('45%');
+        expect(handle).toHaveAttribute('aria-valuenow', '45');
+        for (let i = 0; i < 20; i++) fireEvent.keyDown(handle, { key: 'ArrowUp' });
+        expect(companion.style.height).toBe('10%');
+
+        fireEvent.doubleClick(handle);
+        expect(companion.style.height).toBe('');
+        expect(companion.style.maxHeight).toBe('35%');
+    });
+
+    it('keeps room for the hide button in a short pane, and reports the share that shows', async () => {
+        const height = (element: HTMLElement) =>
+            element.dataset.testid === 'chat-companion' ? 72 : element.querySelector(':scope > [data-testid="chat-companion"]') ? 240 : 0;
+        const offset = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+            return height(this);
+        });
+        const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+            return height(this);
+        });
+        try {
+            renderPane(undefined, reviewer('review'));
+            await openChat();
+            const companion = screen.getByTestId('chat-companion');
+            expect(companion.style.minHeight).toBe('72px');
+            const handle = screen.getByRole('separator', { name: 'Resize Review' });
+            // 72 of 240 pixels, not the 35% that the companion may grow to.
+            expect(handle).toHaveAttribute('aria-valuenow', '30');
+            expect(handle).toHaveAttribute('aria-valuemin', '30');
+            fireEvent.keyDown(handle, { key: 'ArrowDown' });
+            expect(companion.style.height).toBe('35%');
+        } finally {
+            offset.mockRestore();
+            client.mockRestore();
+        }
     });
 
     it('shows the chat alone when the designer tab cannot show for the resource', async () => {

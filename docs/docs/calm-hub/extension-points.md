@@ -151,7 +151,9 @@ The inspector has one view menu, with **Details** first. Each extension name gro
 views (`designer-tab`), then its node views (`detail-panel`), in manifest order within each kind.
 The menu has a filter when there are more than five extension views. Select one view at a time;
 the extension's actions stay above it. An extension with only actions has an **Actions** entry.
-The chosen view of each extension stays in memory, not in the URL. The chosen views and the state of each view
+The open tab and the chosen view of each extension are not in the URL, so a copied link does not
+carry them. A reload, Back and Forward open the inspector again on the tab and view of that page: CALM Hub keeps them for each
+browser history entry in session storage, as it keeps the selected node. The chosen views and the state of each view
 also stay when the screen changes between the wide and the narrow layout, for example when you turn a tablet. An open
 confirmation stays open on top, with focus on **Cancel**.
 
@@ -165,8 +167,13 @@ confirmation stays open on top, with focus on **Cancel**.
 - The inspector shows no extension for a document that you drop on the page, because it has no
   resource.
 - A link opens the inspector on an extension with `?extension=<extension id>`, or on the first
-  extension with `?extension=`. A fresh load shows its first view. Hub changes an old `?tab=extensions` link to `?extension=`, and keeps
+  extension with `?extension=`. A link that the browser has not shown before shows its first view. Hub changes an old `?tab=extensions` link to `?extension=`, and keeps
   the other parameters, such as `node`.
+- The inspector opens at 384 pixels, and the user can drag its left edge. An extension can ask for
+  another width with `inspectorWidth`, an integer from 320 to 1600, at the top level of its manifest.
+  The inspector then opens at that width while it shows the extension's views, or the chat when the
+  extension is the chat provider. Each extension keeps its own resize for the session, also one
+  without `inspectorWidth`. CALM Hub keeps the inspector within 60% of the window.
 - On a wide screen, each link that names the selected node with `node`, and Back or Forward to one,
   opens the inspector again, also a link to the page that shows. Closing the inspector and selecting
   another node keep the open extension and its chosen view.
@@ -808,8 +815,9 @@ selected element, so the user can read them while they chat. CALM Hub refuses a 
 `companion` is not the route of one of its designer tabs.
 
 - The companion has its own space above the conversation, at most 35% of the chat, with its own
-  scroll bar. The conversation scrolls under it and is never covered. **Hide** gives the conversation all
-  the space. The companion keeps its state, such as table filters and Hide, while the user looks at
+  scroll bar. The conversation scrolls under it and is never covered. Drag the handle under the
+  companion, or use the arrow keys on it, to give it from 10% to 80% of the chat; a double click goes
+  back to the default. **Hide** gives the conversation all the space. The companion keeps its state, such as table filters and Hide, while the user looks at
   another view.
 - When the designer tab needs a selected node, the companion asks for one, as the tab does. When the
   tab cannot show for the resource, the chat shows without it.

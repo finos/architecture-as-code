@@ -63,6 +63,12 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$"
     },
+    "inspectorWidth": {
+      "description": "The width in CSS pixels at which the inspector beside a diagram opens on this extension's views and on its chat. The user can still resize the inspector, and CALM Hub keeps it within the screen.",
+      "type": "integer",
+      "minimum": 320,
+      "maximum": 1600
+    },
     "contributes": {
       "type": "object",
       "properties": {

@@ -83,6 +83,7 @@ interface HarnessProps {
 // Holds the tab and the extension as Hub does, so the inspector's own controls change them.
 function Harness({ extensions, open = true, selected, initialTab = 'extensions', initialExtension }: HarnessProps) {
     const [state, setState] = useState<{ tab: InspectorTab; extension?: string }>({ tab: initialTab, extension: initialExtension });
+    const [viewIds, setViewIds] = useState<ReadonlyMap<string, string>>(new Map());
     return (
         <ExtensionsContext.Provider value={extensions}>
             <DiagramInspector
@@ -97,6 +98,8 @@ function Harness({ extensions, open = true, selected, initialTab = 'extensions',
                 onSelectTab={(tab, extension) => setState((current) => ({ tab, extension: extension ?? current.extension }))}
                 onClose={() => {}}
                 onClearSelection={() => {}}
+                viewIds={viewIds}
+                onViewIdsChange={setViewIds}
             />
         </ExtensionsContext.Provider>
     );

@@ -165,6 +165,22 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void read_the_inspector_width_keep_it_in_copies_and_refuse_one_out_of_range() throws Exception {
+        ExtensionManifest manifest = loader.parse(valid().put("inspectorWidth", 640).encode(), ID, "test");
+
+        assertThat(manifest.inspectorWidth(), equalTo(640));
+        assertThat(manifest.withRoutes(route -> true).withForms(List.of()).inspectorWidth(), equalTo(640));
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            assertThat(new JsonObject(jsonb.toJson(manifest)).getInteger("inspectorWidth"), equalTo(640));
+        }
+        assertThat(loader.parse(valid().encode(), ID, "test").inspectorWidth(), nullValue());
+        for (Object width : List.of(319, 1601, 640.5, "640")) {
+            assertThrows(IllegalStateException.class, () -> loader.parse(valid().put("inspectorWidth", width).encode(), ID, "test"),
+                    String.valueOf(width));
+        }
+    }
+
+    @Test
     void read_a_screen_that_the_menu_route_shows_for_each_caller() throws Exception {
         ExtensionManifest manifest = loader.parse(withCallerMenu(valid()).encode(), ID, "test");
 

@@ -68,8 +68,9 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ### 🔎 Inspector Sidebar
 - **Edge Handle**: The **Details & extensions** handle opens the inspector from a separate right-edge rail, without covering diagram or tab controls
 - **Selection Details**: Click any node or edge to see its details, readable or as JSON. The selected node or edge is drawn bold. With no selection, the inspector shows the resource
-- **View Menu**: Details comes first, followed by views grouped under each extension name. Select one view at a time; the extension's actions stay with it. Visited views keep their state without loading in the background. `?extension=<id>` opens the extension's first view on a fresh load; view choices stay in memory
-- **Chat Companion**: A chat entry can name one of its extension's designer tabs as its `companion`. The chat view then shows that tab above the conversation, in its own scrolling space, with **Hide** to give the conversation all the space
+- **View Menu**: Details comes first, followed by views grouped under each extension name. Select one view at a time; the extension's actions stay with it. Visited views keep their state without loading in the background. `?extension=<id>` opens the extension's first view on a fresh load. A reload, Back and Forward keep the open tab and the chosen views of each history entry
+- **Width**: Drag the inspector's left edge. Each extension keeps its own width for the session. An extension can set the width at which the inspector opens on its views with `inspectorWidth`
+- **Chat Companion**: A chat entry can name one of its extension's designer tabs as its `companion`. The chat view then shows that tab above the conversation, in its own scrolling space, with a handle to give the companion or the conversation more space, and **Hide** to give the conversation all of it
 - **Narrow Screens**: The inspector fills the screen, with **Back to diagram**. A change between the wide and the narrow layout, such as a turned tablet, keeps the chosen views, their state and an open confirmation
 - **Drag & Drop Upload**: Load CALM JSON files directly into the visualizer
 
