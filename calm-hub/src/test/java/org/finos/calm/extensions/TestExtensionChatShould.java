@@ -1,21 +1,30 @@
 package org.finos.calm.extensions;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import org.finos.calm.domain.extensions.ExtensionManifest.ChatAttachments;
 import org.finos.calm.security.CalmHubPermissionChecker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -250,5 +259,90 @@ class TestExtensionChatShould {
 
         assertThat(filter.test(new ExtensionEventStream.Event("delta", "not checked")), is(true));
         assertThat(filter.test(new ExtensionEventStream.Event("done", "{}")), is(true));
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ChatAttachments PNG_OR_PDF = new ChatAttachments(List.of("image/png", "application/pdf"), 20, 2);
+    private static final JsonObject PNG = new JsonObject().put("name", "diagram.png").put("type", "image/png").put("size", 8)
+            .put("content", "iVBORw0KGgo=");
+
+    private static JsonObject question(String content, JsonArray attachments) {
+        return new JsonObject().put("role", "user").put("content", content).put("attachments", attachments);
+    }
+
+    private static JsonObject withAttachments(JsonArray history, JsonArray last) {
+        JsonArray messages = new JsonArray();
+        if (history != null) {
+            messages.add(question("Explain this diagram", history)).add(new JsonObject().put("role", "assistant").put("content", "It is a platform"));
+        }
+        return message().put("messages", messages.add(question("Compare it with the ledger", last)));
+    }
+
+    private ExtensionProxyException attachmentRefusal(ChatAttachments attachments, JsonObject request) {
+        return assertThrows(ExtensionProxyException.class, () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8),
+                false, attachments, shared -> { }, files -> { }));
+    }
+
+    @Test
+    void apply_the_shared_attachment_cases() throws IOException {
+        JsonNode cases = JSON.readTree(Files.readString(Path.of("src/test/resources/extensions-test/chat-attachments.json")));
+        ChatAttachments attachments = JSON.treeToValue(cases.get("attachments"), ChatAttachments.class);
+        for (JsonNode test : cases.get("cases")) {
+            JsonNode expected = test.get("error");
+            assertThat(test.get("name").asText(), ExtensionFormFiles.attachmentError(attachments, test.get("file")),
+                    equalTo(expected.isNull() ? null : expected.asText()));
+        }
+        JsonArray three = new JsonArray().add(PNG).add(PNG).add(PNG);
+        assertThat(attachmentRefusal(attachments, withAttachments(null, three)).getMessage(), equalTo(cases.get("tooMany").asText()));
+    }
+
+    @Test
+    void send_the_files_of_the_last_message_and_the_names_of_earlier_files_and_audit_only_their_types_and_sizes() {
+        JsonObject earlier = new JsonObject().put("name", "slide.pdf").put("type", "application/pdf").put("size", 8);
+        JsonObject request = withAttachments(new JsonArray().add(earlier), new JsonArray().add(PNG));
+        AtomicReference<String> audit = new AtomicReference<>("not set");
+
+        JsonObject body = new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false,
+                PNG_OR_PDF, shared -> { }, audit::set), StandardCharsets.UTF_8));
+
+        assertThat(body.getJsonArray("messages"), equalTo(request.getJsonArray("messages")));
+        assertThat(audit.get(), equalTo("attachment:image/png:8"));
+    }
+
+    @Test
+    void audit_no_files_for_a_message_with_no_attachments() {
+        AtomicReference<String> audit = new AtomicReference<>("not set");
+
+        chat.body(alice, message().encode().getBytes(StandardCharsets.UTF_8), false, PNG_OR_PDF, shared -> { }, audit::set);
+
+        assertThat(audit.get(), nullValue());
+    }
+
+    @Test
+    void refuse_attachments_that_break_the_chat_rules() {
+        JsonObject withContent = PNG.copy();
+        // An earlier message names its files only: the content went with that message.
+        assertThat(attachmentRefusal(PNG_OR_PDF, withAttachments(new JsonArray().add(withContent), new JsonArray())).getMessage(),
+                equalTo("Attachment 1: The file cannot be read. Choose it again."));
+        JsonObject earlierText = new JsonObject().put("name", "notes.txt").put("type", "text/plain").put("size", 5);
+        assertThat(attachmentRefusal(PNG_OR_PDF, withAttachments(new JsonArray().add(earlierText), new JsonArray())).getMessage(),
+                equalTo("Attachment 1: Choose a PNG or PDF file."));
+        JsonObject earlierLarge = new JsonObject().put("name", "big.png").put("type", "image/png").put("size", 21);
+        assertThat(attachmentRefusal(PNG_OR_PDF, withAttachments(new JsonArray().add(earlierLarge), new JsonArray())).getMessage(),
+                equalTo("Attachment 1: Choose a file of at most 20 bytes."));
+        JsonObject earlierName = new JsonObject().put("name", "a/b.png").put("type", "image/png").put("size", 8);
+        assertThat(attachmentRefusal(PNG_OR_PDF, withAttachments(new JsonArray().add(earlierName), new JsonArray())).status(), is(400));
+        JsonObject bad = PNG.copy().put("type", "application/pdf");
+        assertThat(attachmentRefusal(PNG_OR_PDF, withAttachments(null, new JsonArray().add(PNG).add(bad))).getMessage(),
+                equalTo("Attachment 2: Choose a PNG or PDF file."));
+        assertThat(attachmentRefusal(null, withAttachments(null, new JsonArray().add(PNG))).getMessage(),
+                equalTo("This chat takes no attachments"));
+        assertThat(attachmentRefusal(new ChatAttachments(List.of("image/png"), 20, 1),
+                withAttachments(null, new JsonArray().add(PNG).add(PNG))).getMessage(), equalTo("Attach at most 1 file."));
+        JsonObject fromAssistant = message();
+        fromAssistant.getJsonArray("messages").getJsonObject(1).put("attachments", new JsonArray().add(PNG));
+        assertThat(attachmentRefusal(PNG_OR_PDF, fromAssistant).status(), is(400));
+        assertThat(attachmentRefusal(PNG_OR_PDF, message().put("messages", new JsonArray().add(new JsonObject().put("role", "user")
+                .put("content", "x").put("attachments", PNG)))).status(), is(400));
     }
 }

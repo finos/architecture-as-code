@@ -1282,6 +1282,30 @@ class TestExtensionProxyServiceShould {
     }
 
     @Test
+    void send_the_attachments_of_a_chat_message_and_audit_only_their_types_and_sizes() throws Exception {
+        ExtensionManifest attaches = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                CHAT_MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
+                List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask", null, null, null, null, null,
+                        new ExtensionManifest.ChatAttachments(List.of("image/png"), 100, 1))),
+                null, null, null, null));
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(attaches, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+        backend.stream(FixtureBackend.Stream.events("event: done\ndata: {}\n\n"));
+
+        chat("""
+                {"conversationId":"c1","messageId":"m1","messages":[{"role":"user","content":"Which services?",\
+                "attachments":[{"name":"secret-plan.png","type":"image/png","size":8,"content":"iVBORw0KGgo="}]}]}""")
+                .stream().close();
+
+        JsonNode file = MAPPER.readTree(backend.received().body()).get("messages").get(0).get("attachments").get(0);
+        assertThat(file.get("content").asText(), is("iVBORw0KGgo="));
+        AuditLogEntry entry = recorded();
+        assertThat(entry.getFiles(), is("attachment:image/png:8"));
+        assertThat(entry.toString(), not(containsString("secret-plan")));
+        assertThat(entry.toString(), not(containsString("iVBORw0KGgo")));
+    }
+
+    @Test
     void audit_a_chat_call_with_the_source_ip_that_the_resource_passes() {
         registerChat(limits(4096, 4096, Duration.ofSeconds(5)));
         backend.stream(FixtureBackend.Stream.events("event: done\ndata: {}\n\n"));

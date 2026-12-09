@@ -729,6 +729,28 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void read_chat_attachments_and_refuse_a_type_that_hub_cannot_detect_or_attachments_on_another_entry() {
+        JsonObject m = withChat();
+        chatEntry(m).put("attachments", new JsonObject().put("accept", new JsonArray().add("image/png")).put("max", 3));
+        JsonObject unknown = withChat();
+        chatEntry(unknown).put("attachments", new JsonObject().put("accept", new JsonArray().add("image/svg+xml")));
+        JsonObject tooMany = withChat();
+        chatEntry(tooMany).put("attachments", new JsonObject().put("accept", new JsonArray().add("image/png")).put("max", 6));
+        JsonObject screen = valid();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0)
+                .put("attachments", new JsonObject().put("accept", new JsonArray().add("image/png")));
+
+        ExtensionManifest.ChatAttachments attachments = loader.parse(m.encode(), ID, "test").contributes().chat().get(0).attachments();
+        assertThat(attachments.accept(), equalTo(List.of("image/png")));
+        assertThat(attachments.max(), is(3));
+        assertThat(loader.parse(withChat().encode(), ID, "test").contributes().chat().get(0).attachments(), nullValue());
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(unknown.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("chat 'atlas' attachments accepts 'image/svg+xml', which CALM Hub cannot detect"));
+        assertThrows(IllegalStateException.class, () -> loader.parse(tooMany.encode(), ID, "test"));
+        assertThrows(IllegalStateException.class, () -> loader.parse(screen.encode(), ID, "test"));
+    }
+
+    @Test
     void accept_a_chat_companion_only_when_it_names_a_designer_tab_route_of_the_extension() {
         JsonObject m = withChat();
         m.getJsonObject("contributes").put("designer-tab", new JsonArray().add(contribution("tab", "services")));

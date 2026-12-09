@@ -1,5 +1,6 @@
-import { ChatContext, ChatMessage, ExtensionContribution, ScreenLinkValue } from '../../model/extensions.js';
+import { ChatAttachment, ChatAttachmentRules, ChatContext, ChatMessage, ExtensionContribution, ScreenLinkValue } from '../../model/extensions.js';
 import { isDestination, isWithin } from '../../navigation/destinations.js';
+import { checkFile } from '../forms/formRules.js';
 
 /** The limits that Hub checks on each chat message (ExtensionChat). */
 export const MAX_MESSAGES = 100;
@@ -27,6 +28,8 @@ export interface ChatTurn {
     opening?: true;
     /** The resource shared with this question, if any. */
     context?: ChatContext;
+    /** The files attached to this question, with their content. Only this question sends the content. */
+    attachments?: ChatAttachment[];
     reply: string;
     citations: ScreenLinkValue[];
     /** Replies that the user can send next, from the last `suggestions` event of this reply. */
@@ -95,6 +98,28 @@ export function chatOpening(entry: ExtensionContribution): { opening?: string; s
     return { opening, suggestions: suggestionList(entry.suggestions) ?? [] };
 }
 
+/** The attachments of a chat entry, or undefined when it takes none. Hub checked them; the registry is untyped at run time. */
+export function chatAttachments(entry: ExtensionContribution): ChatAttachmentRules | undefined {
+    const value: unknown = entry.attachments;
+    if (!isObject(value) || !Array.isArray(value.accept) || value.accept.length === 0 || !value.accept.every((type) => typeof type === 'string')) {
+        return undefined;
+    }
+    const whole = (n: unknown, max: number) => (Number.isSafeInteger(n) && (n as number) >= 1 && (n as number) <= max ? (n as number) : undefined);
+    const maxBytes = whole(value.maxBytes, Number.MAX_SAFE_INTEGER);
+    return { accept: value.accept as string[], max: whole(value.max, 5) ?? 1, ...(maxBytes ? { maxBytes } : {}) };
+}
+
+/** The message for files that the chat refuses, or undefined. The same messages as ExtensionChat in calm-hub. */
+export function attachmentsError(rules: ChatAttachmentRules, files: readonly ChatAttachment[]): string | undefined {
+    const max = rules.max ?? 1;
+    if (files.length > max) return `Attach at most ${max} ${max === 1 ? 'file' : 'files'}.`;
+    for (const [index, file] of files.entries()) {
+        const error = checkFile(rules, file);
+        if (error) return `${file.name || `Attachment ${index + 1}`}: ${error}`;
+    }
+    return undefined;
+}
+
 /** An opening that failed or finished with nothing to show. The entry's opening and suggestions show in its place. */
 export const isAbsentOpening = (turn: ChatTurn) =>
     turn.opening === true &&
@@ -128,17 +153,23 @@ export function eventText(data: string, field: 'text' | 'message'): string | und
 /**
  * The messages for the next turn: each earlier question, and each reply that the user saw in full or stopped, also the
  * route's opening. A failed reply is left out. The oldest messages go first when the conversation is longer than Hub
- * allows. An opening turn sends no messages.
+ * allows. An opening turn sends no messages. A file goes with its own question only: an earlier question names each
+ * file with its name, type and size.
  */
 export function chatMessages(earlier: readonly ChatTurn[], next: ChatTurn): ChatMessage[] {
     if (next.opening) return [];
     const messages: ChatMessage[] = earlier.flatMap((turn) => [
-        ...(turn.opening ? [] : [{ role: 'user' as const, content: turn.question }]),
+        ...(turn.opening ? [] : [question(turn, false)]),
         ...((turn.status === 'done' || turn.status === 'stopped') && turn.reply.trim() !== ''
             ? [{ role: 'assistant' as const, content: turn.reply.slice(0, MAX_MESSAGE_CHARS) }]
             : []),
     ]);
-    return [...messages, { role: 'user' as const, content: next.question }].slice(-MAX_MESSAGES);
+    return [...messages, question(next, true)].slice(-MAX_MESSAGES);
+}
+
+function question(turn: ChatTurn, withContent: boolean): ChatMessage {
+    const attachments = turn.attachments?.map(({ name, type, size, content }) => (withContent ? { name, type, size, content } : { name, type, size }));
+    return { role: 'user', content: turn.question, ...(attachments?.length ? { attachments } : {}) };
 }
 
 export const contextLabel = (context: ChatContext) =>

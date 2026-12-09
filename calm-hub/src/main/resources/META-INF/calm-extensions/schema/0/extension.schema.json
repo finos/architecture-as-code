@@ -635,6 +635,40 @@
           "description": "The route of a designer-tab entry of this extension. The chat beside a resource shows that tab's blocks with the conversation.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "attachments": {
+          "description": "Lets the user attach files to a chat message, with the rules of a file form field. Each file goes only with the message that it is attached to.",
+          "type": "object",
+          "properties": {
+            "accept": {
+              "description": "Required: the media types that the chat takes, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types that it can detect.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+              },
+              "minItems": 1,
+              "maxItems": 10,
+              "uniqueItems": true
+            },
+            "maxBytes": {
+              "description": "The largest file in bytes. The files of a message, as base64, must fit in the extension's max-request-bytes, less room for the message text. With no value, CALM Hub sets the most that fits.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "max": {
+              "description": "The most files for each message.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "default": 1
+            }
+          },
+          "required": [
+            "accept"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

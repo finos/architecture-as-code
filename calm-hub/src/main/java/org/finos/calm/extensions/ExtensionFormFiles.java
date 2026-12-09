@@ -2,8 +2,10 @@ package org.finos.calm.extensions;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.finos.calm.domain.extensions.ExtensionManifest;
+import org.finos.calm.domain.extensions.ExtensionManifest.ChatAttachments;
 import org.finos.calm.domain.extensions.ExtensionManifest.Form;
 import org.finos.calm.domain.extensions.ExtensionManifest.FormField;
+import org.finos.calm.domain.extensions.ExtensionManifest.RouteContribution;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -23,9 +25,10 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The rules of a {@code file} form field. The UI sends each file in the JSON input as {@code {name, type, size,
- * content}}, with the content in base64. Hub checks the type from the bytes, never from the name or the browser, and
- * never stores or logs the content. {@code formRules.ts} in calm-hub-ui has the same rules and messages.
+ * The rules of a {@code file} form field and of chat {@code attachments}. The UI sends each file in the JSON input as
+ * {@code {name, type, size, content}}, with the content in base64. Hub checks the type from the bytes, never from the
+ * name or the browser, and never stores or logs the content. {@code formRules.ts} in calm-hub-ui has the same rules
+ * and messages.
  */
 public final class ExtensionFormFiles {
 
@@ -43,6 +46,8 @@ public final class ExtensionFormFiles {
     static final String NAME_MESSAGE = "Rename the file to one line of at most " + MAX_NAME_LENGTH + " characters, with no folder.";
     static final String REQUIRED_MESSAGE = "Choose a file.";
     private static final Set<String> FILE_KEYS = Set.of("name", "type", "size", "content");
+    /** An attachment of an earlier chat message: the UI sends it again without its content. */
+    private static final Set<String> SENT_FILE_KEYS = Set.of("name", "type", "size");
     private static final Set<String> TEXT_TYPES = Set.of("text/plain", "text/csv");
     /** The part that each Office type must hold, as the ZIP directory names it. */
     private static final Map<String, String> OFFICE_PARTS = Map.of(
@@ -86,7 +91,20 @@ public final class ExtensionFormFiles {
             problems.add(where + " is a file, so it needs accept");
             return;
         }
-        for (String type : field.accept()) {
+        checkAccept(where, field.accept(), problems);
+    }
+
+    /** Adds a problem for each chat entry whose {@code attachments} accept a type that Hub cannot detect. */
+    static void checkChats(ExtensionManifest manifest, List<String> problems) {
+        for (RouteContribution chat : chats(manifest)) {
+            if (chat.attachments() != null) {
+                checkAccept("chat '" + chat.id() + "' attachments", chat.attachments().accept(), problems);
+            }
+        }
+    }
+
+    private static void checkAccept(String where, List<String> accept, List<String> problems) {
+        for (String type : accept) {
             if (!TYPES.containsKey(type)) {
                 problems.add(where + " accepts '" + type + "', which CALM Hub cannot detect from the bytes. It detects "
                         + TYPES.keySet());
@@ -94,9 +112,14 @@ public final class ExtensionFormFiles {
         }
     }
 
+    private static List<RouteContribution> chats(ExtensionManifest manifest) {
+        List<RouteContribution> chats = manifest.contributes().chat();
+        return chats == null ? List.of() : chats;
+    }
+
     /**
-     * Adds a problem for each {@code accept} type of an extension's forms that {@code calm.extensions.file-types} does
-     * not allow. With no setting, Hub allows every type in {@link #TYPES}.
+     * Adds a problem for each {@code accept} type of an extension's forms and chat attachments that
+     * {@code calm.extensions.file-types} does not allow. With no setting, Hub allows every type in {@link #TYPES}.
      */
     static void checkAllowed(ExtensionManifest manifest, Set<String> allowed, List<String> problems) {
         List<Form> forms = manifest.contributes().form();
@@ -109,15 +132,66 @@ public final class ExtensionFormFiles {
                 }
             }
         }
+        for (RouteContribution chat : chats(manifest)) {
+            if (chat.attachments() != null) {
+                chat.attachments().accept().stream().filter(type -> !allowed.contains(type)).forEach(type -> problems.add(
+                        "extension '" + manifest.id() + "' chat '" + chat.id() + "' attachments accept '" + type
+                                + "', which calm.extensions.file-types does not allow"));
+            }
+        }
     }
 
     /**
      * Gives each file field of each form a {@code maxBytes} that fits in max-request-bytes, as base64 and with
      * {@link #reserved(Form)} for the rest of the body. A field with no {@code maxBytes} gets an equal share of the room
-     * that the others leave. Adds a problem for a form whose files cannot fit.
+     * that the others leave. Adds a problem for a form whose files cannot fit. Chat attachments get the same, with
+     * {@link #reserved(ChatAttachments)}.
      */
     static ExtensionManifest withFileLimits(ExtensionManifest manifest, String setting, int maxRequestBytes,
                                             List<String> problems) {
+        return withChatLimits(withFormLimits(manifest, setting, maxRequestBytes, problems), setting, maxRequestBytes,
+                problems);
+    }
+
+    private static ExtensionManifest withChatLimits(ExtensionManifest manifest, String setting, int maxRequestBytes,
+                                                    List<String> problems) {
+        List<RouteContribution> chats = chats(manifest);
+        if (chats.stream().noneMatch(chat -> chat.attachments() != null)) {
+            return manifest;
+        }
+        List<RouteContribution> limited = new ArrayList<>();
+        for (RouteContribution chat : chats) {
+            ChatAttachments attachments = chat.attachments();
+            if (attachments == null) {
+                limited.add(chat);
+                continue;
+            }
+            long reserved = reserved(attachments);
+            long room = maxRequestBytes - reserved;
+            long share = room / attachments.max() / 4 * 3;
+            if (attachments.maxBytes() == null ? share < 1 : attachments.max() * base64Length(attachments.maxBytes()) > room) {
+                problems.add("chat '" + chat.id() + "' takes more attachments than " + setting + " (" + maxRequestBytes
+                        + ") can carry. Each file is about a third larger in base64, and CALM Hub keeps " + reserved
+                        + " bytes for the message. Lower maxBytes or max, or raise " + setting);
+            }
+            limited.add(attachments.maxBytes() != null ? chat
+                    : chat.withAttachments(attachments.withMaxBytes((int) Math.max(1, Math.min(Integer.MAX_VALUE, share)))));
+        }
+        return manifest.withChats(limited);
+    }
+
+    /**
+     * What a chat message with attachments keeps for the rest of the body: the base, one message at 3 bytes for each
+     * character, and the name, type and size of each file. The history and a shared document can still make a body too
+     * large, and then Hub refuses it.
+     */
+    static long reserved(ChatAttachments attachments) {
+        return BASE_RESERVED_BYTES + (long) BYTES_PER_CHARACTER * ExtensionChat.MAX_MESSAGE_CHARS
+                + (long) FILE_RESERVED_BYTES * attachments.max();
+    }
+
+    private static ExtensionManifest withFormLimits(ExtensionManifest manifest, String setting, int maxRequestBytes,
+                                                    List<String> problems) {
         List<Form> forms = manifest.contributes().form();
         if (forms == null || forms.stream().noneMatch(ExtensionFormFiles::hasFiles)) {
             return manifest;
@@ -202,13 +276,53 @@ public final class ExtensionFormFiles {
     }
 
     private static String fileError(FormField field, JsonNode file) {
-        if (!file.isObject() || file.size() != FILE_KEYS.size()) {
+        return fileError(field.accept(), field.maxBytes(), file);
+    }
+
+    /** The message for a file of the message that the user sends now, or null when the chat accepts it. */
+    static String attachmentError(ChatAttachments attachments, JsonNode file) {
+        return fileError(attachments.accept(), attachments.maxBytes(), file);
+    }
+
+    /**
+     * The message for an attachment of an earlier message, which the UI sends again as {@code {name, type, size}} with
+     * no content, or null when the chat accepts it.
+     */
+    static String sentAttachmentError(ChatAttachments attachments, JsonNode file) {
+        if (!hasKeys(file, SENT_FILE_KEYS)) {
             return UNREADABLE;
         }
+        JsonNode name = file.get("name");
+        JsonNode type = file.get("type");
+        JsonNode size = file.get("size");
+        if (!name.isTextual() || !type.isTextual() || !size.isIntegralNumber() || !size.canConvertToLong()
+                || size.longValue() < 0) {
+            return UNREADABLE;
+        }
+        if (!isName(name.asText())) {
+            return NAME_MESSAGE;
+        }
+        if (attachments.maxBytes() != null && size.longValue() > attachments.maxBytes()) {
+            return "Choose a file of at most " + sizeText(attachments.maxBytes()) + ".";
+        }
+        return attachments.accept().contains(type.asText()) ? null : "Choose " + typeList(attachments.accept()) + " file.";
+    }
+
+    private static boolean hasKeys(JsonNode file, Set<String> keys) {
+        if (!file.isObject() || file.size() != keys.size()) {
+            return false;
+        }
         for (Iterator<String> names = file.fieldNames(); names.hasNext(); ) {
-            if (!FILE_KEYS.contains(names.next())) {
-                return UNREADABLE;
+            if (!keys.contains(names.next())) {
+                return false;
             }
+        }
+        return true;
+    }
+
+    private static String fileError(List<String> accept, Integer maxBytes, JsonNode file) {
+        if (!hasKeys(file, FILE_KEYS)) {
+            return UNREADABLE;
         }
         JsonNode name = file.get("name");
         JsonNode type = file.get("type");
@@ -221,15 +335,15 @@ public final class ExtensionFormFiles {
         if (!isName(name.asText())) {
             return NAME_MESSAGE;
         }
-        if (field.maxBytes() != null && size.longValue() > field.maxBytes()) {
-            return "Choose a file of at most " + sizeText(field.maxBytes()) + ".";
+        if (maxBytes != null && size.longValue() > maxBytes) {
+            return "Choose a file of at most " + sizeText(maxBytes) + ".";
         }
         byte[] bytes = decode(content.asText());
         if (bytes == null || bytes.length != size.longValue()) {
             return UNREADABLE;
         }
-        if (!field.accept().contains(type.asText()) || !matches(type.asText(), bytes)) {
-            return "Choose " + typeList(field.accept()) + " file.";
+        if (!accept.contains(type.asText()) || !matches(type.asText(), bytes)) {
+            return "Choose " + typeList(accept) + " file.";
         }
         String extension = OFFICE_EXTENSIONS.get(type.asText());
         if (extension != null && !endsWithAscii(name.asText(), extension)) {
@@ -454,5 +568,12 @@ public final class ExtensionFormFiles {
             }
         }
         return files.isEmpty() ? null : String.join(",", files);
+    }
+
+    /** What the audit entry keeps of the checked attachments of a chat message: the type and the size of each, as {@code attachment:<type>:<size>}. */
+    static String auditSummary(List<JsonNode> attachments) {
+        return attachments.isEmpty() ? null : String.join(",", attachments.stream()
+                .map(file -> "attachment:" + file.get("type").asText() + ":" + file.get("size").asLong())
+                .toList());
     }
 }
