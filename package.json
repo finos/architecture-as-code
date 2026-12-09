@@ -156,8 +156,6 @@
             "minimatch": "^3.1.4"
         },
         "docusaurus-plugin-llms": {
-            "minimatch": "^11.0.8",
-            "yaml": "^2.8.3",
             "gray-matter": {
                 "js-yaml": "^3.14.2"
             }
