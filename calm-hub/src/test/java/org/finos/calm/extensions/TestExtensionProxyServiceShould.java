@@ -1316,6 +1316,36 @@ class TestExtensionProxyServiceShould {
     }
 
     @Test
+    void send_a_chat_that_shares_a_namespace_with_the_hub_data_of_its_entry_and_audit_the_namespace() throws Exception {
+        ExtensionHubData hubData = mock(ExtensionHubData.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<JsonObject>getArgument(4).put("standards", new JsonArray().add(new JsonObject().put("id", "4")));
+            return null;
+        }).when(hubData).add(eq(alice), eq(List.of("standards")), eq("finos"), org.mockito.ArgumentMatchers.isNull(), any());
+        service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        ExtensionManifest withData = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                List.of(new Route("ask", "POST", "/chat", "authenticated", true, List.of("standards"))), null,
+                CHAT_MANIFEST.contributes());
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(withData, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+        backend.stream(FixtureBackend.Stream.events("event: done\ndata: {}\n\n"));
+
+        chat(QUESTION.replace("\"extra\":1", "\"context\":{\"namespace\":\"finos\"}")).stream().close();
+
+        JsonNode sent = MAPPER.readTree(backend.received().body());
+        assertThat(sent.get("context").toString(), is("{\"namespace\":\"finos\"}"));
+        assertThat(sent.get("hubData").toString(), is("{\"standards\":[{\"id\":\"4\"}]}"));
+        verify(hubData, never()).body(any(), any(), any(), any());
+        AuditLogEntry entry = recorded();
+        assertThat(entry.getOutcome(), is(AuditOutcome.SUCCESS));
+        assertThat(entry.getNamespace(), is("finos"));
+        assertThat(entry.getResourceType(), nullValue());
+        assertThat(entry.getResourceId(), nullValue());
+        assertThat(entry.getVersion(), nullValue());
+    }
+
+    @Test
     void audit_a_chat_call_whose_shared_context_the_caller_cannot_read_as_denied() {
         ExtensionHubData hubData = mock(ExtensionHubData.class);
         service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);

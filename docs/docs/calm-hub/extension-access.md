@@ -149,16 +149,27 @@ and no network route back to CALM Hub, so it can run anywhere, also as a hosted 
 | `document` | The resource version in the path. The call needs a `version` query parameter |
 | `detailed-architectures` | The detailed architectures that the nodes of the document link to, in the same namespace, at most 50. Needs `document` |
 | `c4-mapping` | The namespace default of that convention type, with each CALM Hub convention that it `extends`, at most 8. CALM Hub leaves out a convention that the user cannot read |
+| `patterns` | The latest version that is not archived of each pattern of the namespace, then of each parent namespace, at most 50 |
+| `standards` | The same for standards |
+| `interfaces` | The same for interfaces |
+
+For `patterns`, `standards` and `interfaces`, CALM Hub reads the namespace first, then its parents
+(`demo.team`, then `demo`). It leaves out an archived document, an archived version, a parent
+namespace that the user cannot read, and an item that it cannot read as JSON. A snapshot version is
+the latest only when the document has no release.
 
 A [`diagram-lens`](extension-points.md#diagram-lens), a [`designer-tab`](extension-points.md#designer-tab)
 and a [`detail-panel`](extension-points.md#detail-panel) can use such a route. The UI sends the context
 in the query, as for a `GET`. The route must be a `readOnly` `POST` with the `read` scope and
-`{namespace}/{resourceType}/{resourceId}` in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
+`{namespace}` in its path. With `document`, the path also needs `{resourceType}` and `{resourceId}`.
+A [`chat`](extension-points.md#data-from-calm-hub) route reads the data for the namespace that the
+message shares instead. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
 
 ```json
 { "hubApi": 0, "document": { … },
   "conventions": { "c4-mapping": { "namespace": "finos", "conventionId": "…", "version": "…", "inherited": false, "convention": { … } } },
-  "linked": { "<URL of a detailed architecture or an extends>": { … } } }
+  "linked": { "<URL of a detailed architecture or an extends>": { … } },
+  "patterns": [{ "namespace": "finos", "id": "3", "name": "Web app", "description": "…", "version": "1.2.0", "document": { … } }] }
 ```
 
 A body over `max-request-bytes` gets `413`. A missing resource version gets `404`.

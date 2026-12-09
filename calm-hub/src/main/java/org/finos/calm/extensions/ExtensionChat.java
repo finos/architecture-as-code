@@ -16,6 +16,7 @@ import org.finos.calm.security.CalmHubPermissionChecker;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -53,7 +54,13 @@ final class ExtensionChat {
             .build()
             .reader();
 
-    /** The resource version that a chat message shares, as Hub checked it. The audit entry names it. */
+    private static final String CONTEXT_MESSAGE = "The chat context must name a namespace, and for a resource also its "
+            + "resourceType (architectures or patterns), resourceId and version";
+
+    /**
+     * The namespace or the resource version that a chat message shares, as Hub checked it. The audit entry names it. A
+     * namespace alone has no resource type, id or version.
+     */
     record Context(String namespace, String resourceType, String resourceId, String version) {}
 
     private final CalmHubPermissionChecker permissions;
@@ -66,11 +73,13 @@ final class ExtensionChat {
 
     /**
      * The body for the chat route: the conversation and message ids, the messages and, only when the caller shared one,
-     * the context with the document of that version. Hub reads the document with the caller's read scope. Hub gives
-     * {@code shared} the context as soon as it is valid, before the read check, so that a refusal names it too. When the
-     * entry {@code opens} conversations, a request with no messages and a context asks the route for the opening.
+     * the context: a namespace, or a resource version with its document. Hub reads the document and the {@code hubData}
+     * of the route for the namespace of the context, with the caller's read scope. Hub gives {@code shared} the context
+     * as soon as it is valid, before the read check, so that a refusal names it too. When the entry {@code opens}
+     * conversations, a request with no messages and a context asks the route for the opening.
      */
-    byte[] body(SecurityIdentity identity, byte[] request, boolean opens, Consumer<Context> shared) {
+    byte[] body(SecurityIdentity identity, byte[] request, boolean opens, List<String> hubDataValues,
+                Consumer<Context> shared) {
         JsonObject in = parse(new String(request, StandardCharsets.UTF_8));
         String conversationId = in.getValue("conversationId") instanceof String s && ID.matcher(s).matches() ? s : null;
         String messageId = in.getValue("messageId") instanceof String s && ID.matcher(s).matches() ? s : null;
@@ -85,7 +94,14 @@ final class ExtensionChat {
                 .put("messageId", messageId)
                 .put("messages", opening ? new JsonArray() : messages(in.getValue("messages")));
         if (context != null) {
-            out.put("context", context(identity, context, shared));
+            JsonObject checked = context(identity, context, shared);
+            out.put("context", checked);
+            if (hubDataValues != null) {
+                // The context already holds the document, so hubData does not send it again.
+                JsonObject data = new JsonObject();
+                hubData.add(identity, hubDataValues, checked.getString("namespace"), checked.getJsonObject("document"), data);
+                out.put("hubData", data);
+            }
         }
         return out.encode().getBytes(StandardCharsets.UTF_8);
     }
@@ -120,12 +136,20 @@ final class ExtensionChat {
 
     private JsonObject context(SecurityIdentity identity, Object value, Consumer<Context> shared) {
         if (!(value instanceof JsonObject context)
-                || !(context.getValue("namespace") instanceof String namespace) || !NAMESPACE.matcher(namespace).matches()
-                || !(context.getValue("resourceType") instanceof String resourceType) || !RESOURCE_TYPES.contains(resourceType)
+                || !(context.getValue("namespace") instanceof String namespace) || !NAMESPACE.matcher(namespace).matches()) {
+            throw new ExtensionProxyException(400, CONTEXT_MESSAGE);
+        }
+        boolean namespaceOnly = context.getValue("resourceType") == null && context.getValue("resourceId") == null
+                && context.getValue("version") == null && context.getValue("selectedElement") == null;
+        if (namespaceOnly) {
+            shared.accept(new Context(namespace, null, null, null));
+            requireRead(identity, namespace);
+            return new JsonObject().put("namespace", namespace);
+        }
+        if (!(context.getValue("resourceType") instanceof String resourceType) || !RESOURCE_TYPES.contains(resourceType)
                 || !(context.getValue("resourceId") instanceof String resourceId) || !RESOURCE_ID.matcher(resourceId).matches()
                 || !(context.getValue("version") instanceof String version) || !VERSION.matcher(version).matches()) {
-            throw new ExtensionProxyException(400, "The chat context must name the namespace, resourceType (architectures "
-                    + "or patterns), resourceId and version of a resource");
+            throw new ExtensionProxyException(400, CONTEXT_MESSAGE);
         }
         Object element = context.getValue("selectedElement");
         if (element != null && (!(element instanceof String text) || text.isEmpty() || text.length() > MAX_ELEMENT_CHARS
@@ -133,10 +157,7 @@ final class ExtensionChat {
             throw new ExtensionProxyException(400, "The selectedElement of the chat context is not valid");
         }
         shared.accept(new Context(namespace, resourceType, resourceId, version));
-        // The same check as the page of the resource, so a shared context never names what the caller cannot read.
-        if (!permissions.canRead(identity, namespace)) {
-            throw new ExtensionProxyException(403, "You do not have read access to the resource that you shared");
-        }
+        requireRead(identity, namespace);
         JsonObject document = hubData.read(namespace, resourceType, resourceId, version)
                 .orElseThrow(() -> new ExtensionProxyException(404, "There is no such resource version"));
         JsonObject out = new JsonObject()
@@ -148,6 +169,13 @@ final class ExtensionChat {
             out.put("selectedElement", element);
         }
         return out.put("document", document);
+    }
+
+    /** The same check as the page of the namespace or the resource, so a shared context never names what the caller cannot read. */
+    private void requireRead(SecurityIdentity identity, String namespace) {
+        if (!permissions.canRead(identity, namespace)) {
+            throw new ExtensionProxyException(403, "You do not have read access to the namespace that you shared");
+        }
     }
 
     /**

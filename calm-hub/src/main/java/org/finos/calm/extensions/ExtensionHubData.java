@@ -8,6 +8,8 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.Config;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.ResourceType;
+import org.finos.calm.domain.ResourceVersion;
+import org.finos.calm.domain.Tags;
 import org.finos.calm.domain.conventions.ConventionType;
 import org.finos.calm.domain.conventions.ResolvedConventionDefault;
 import org.finos.calm.domain.extensions.ExtensionManifest;
@@ -16,14 +18,20 @@ import org.finos.calm.security.CalmHubPermissionChecker;
 import org.finos.calm.services.ConventionService;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.InterfaceStore;
 import org.finos.calm.store.PatternStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.StandardStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -41,6 +49,8 @@ public class ExtensionHubData {
     private static final Logger LOG = LoggerFactory.getLogger(ExtensionHubData.class);
     static final int MAX_DETAILED_ARCHITECTURES = 50;
     static final int MAX_EXTENDS = 8;
+    /** The most items of one namespace value (patterns, standards or interfaces), over the namespace and its parents. */
+    static final int MAX_NAMESPACE_ITEMS = 50;
     private static final java.util.regex.Pattern VERSION =
             java.util.regex.Pattern.compile(ResourceValidationConstants.SNAPSHOT_VERSION_OR_SHA_REGEX);
     private static final java.util.regex.Pattern ARCHITECTURE_PATH =
@@ -55,25 +65,62 @@ public class ExtensionHubData {
     private final CalmHubPermissionChecker permissions;
     private final ResourceIdResolver resourceIdResolver;
     private final URI baseUrl;
+    private final Map<String, Listing> listings;
+    private final ResourceMetadataStore metadata;
 
     @Inject
-    public ExtensionHubData(ArchitectureStore architectures, PatternStore patterns,
-                            ConventionService conventions, CalmHubPermissionChecker permissions, Config properties,
-                            ResourceIdResolver resourceIdResolver) {
-        this(architectures, patterns, conventions, permissions, resourceIdResolver,
+    public ExtensionHubData(ArchitectureStore architectures, PatternStore patterns, StandardStore standards,
+                            InterfaceStore interfaces, ResourceMetadataStore metadata, ConventionService conventions,
+                            CalmHubPermissionChecker permissions, Config properties, ResourceIdResolver resourceIdResolver) {
+        this(architectures, patterns, standards, interfaces, metadata, conventions, permissions, resourceIdResolver,
                 properties.getOptionalValue("calm.hub.base-url", String.class).orElse(DEFAULT_BASE_URL));
     }
 
-    ExtensionHubData(ArchitectureStore architectures, PatternStore patterns,
-                     ConventionService conventions, CalmHubPermissionChecker permissions,
-                     ResourceIdResolver resourceIdResolver, String baseUrl) {
+    ExtensionHubData(ArchitectureStore architectures, PatternStore patterns, StandardStore standards,
+                     InterfaceStore interfaces, ResourceMetadataStore metadata, ConventionService conventions,
+                     CalmHubPermissionChecker permissions, ResourceIdResolver resourceIdResolver, String baseUrl) {
         this.architectures = architectures;
         this.patterns = patterns;
         this.conventions = conventions;
         this.permissions = permissions;
         this.resourceIdResolver = resourceIdResolver;
         this.baseUrl = URI.create(baseUrl);
+        this.metadata = metadata;
+        this.listings = Map.of(
+                ExtensionManifest.Route.PATTERNS, new Listing(StampedFamily.PATTERN,
+                        ns -> patterns.getPatternsForNamespace(ns).stream()
+                                .map(s -> new Item(s.getId(), s.getName(), s.getDescription(), s.getTags())).toList(),
+                        patterns::getPatternVersions, patterns::getPatternForVersion),
+                ExtensionManifest.Route.STANDARDS, new Listing(StampedFamily.STANDARD,
+                        ns -> standards.getStandardsForNamespace(ns).stream()
+                                .map(s -> new Item(s.getId(), s.getName(), s.getDescription(), s.getTags())).toList(),
+                        standards::getStandardVersions, standards::getStandardForVersion),
+                ExtensionManifest.Route.INTERFACES, new Listing(StampedFamily.INTERFACE,
+                        ns -> interfaces.getInterfacesForNamespace(ns).stream()
+                                .map(s -> new Item(s.getId(), s.getName(), s.getDescription(), s.getTags())).toList(),
+                        interfaces::getInterfaceVersions, interfaces::getInterfaceForVersion));
     }
+
+    /** A document of a namespace list, as its summary names it. */
+    private record Item(String id, String name, String description, Tags tags) {}
+
+    @FunctionalInterface
+    private interface Read<T> {
+        T apply(String namespace) throws Exception;
+    }
+
+    @FunctionalInterface
+    private interface ReadVersions {
+        List<String> apply(String namespace, ResourceId id) throws Exception;
+    }
+
+    @FunctionalInterface
+    private interface ReadVersion {
+        String apply(String namespace, ResourceId id, String version) throws Exception;
+    }
+
+    /** How Hub reads the documents of one type in a namespace. */
+    private record Listing(StampedFamily family, Read<List<Item>> items, ReadVersions versions, ReadVersion version) {}
 
     /**
      * The body for a route with {@code hubData}. {@code parameters} come from the matched path, whose namespace Hub
@@ -82,26 +129,40 @@ public class ExtensionHubData {
     public byte[] body(SecurityIdentity identity, ExtensionManifest.Route route, Map<String, String> parameters,
                        String rawQuery) {
         String namespace = parameters.get("namespace");
-        String resourceType = parameters.get("resourceType");
-        String resourceId = parameters.get("resourceId");
         JsonObject body = new JsonObject().put("hubApi", 0);
-        JsonObject linked = new JsonObject();
+        JsonObject document = null;
         if (route.hubData().contains(ExtensionManifest.Route.DOCUMENT)) {
             String version = queryValue(rawQuery, "version")
                     .orElseThrow(() -> new ExtensionProxyException(400, "This route needs the version of the resource"));
             if (!VERSION.matcher(version).matches()) {
                 throw new ExtensionProxyException(400, "The version is not valid");
             }
-            JsonObject document = read(namespace, resourceType, resourceId, version)
+            document = read(namespace, parameters.get("resourceType"), parameters.get("resourceId"), version)
                     .orElseThrow(() -> new ExtensionProxyException(404, "There is no such resource version"));
             body.put("document", document);
-            if (route.hubData().contains(ExtensionManifest.Route.DETAILED_ARCHITECTURES)) {
-                addDetailedArchitectures(document, namespace, linked);
-            }
+        }
+        add(identity, route.hubData(), namespace, document, body);
+        return body.encode().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Adds each value of {@code hubData} except {@code document} to {@code body}: the detailed architectures that
+     * {@code document} links to (when there is a document), the conventions, and the patterns, standards and
+     * interfaces of {@code namespace} and its parents. The caller can read {@code namespace}; Hub checks each other
+     * namespace that it reads.
+     */
+    void add(SecurityIdentity identity, List<String> hubData, String namespace, JsonObject document, JsonObject body) {
+        JsonObject linked = new JsonObject();
+        if (document != null && hubData.contains(ExtensionManifest.Route.DETAILED_ARCHITECTURES)) {
+            addDetailedArchitectures(document, namespace, linked);
         }
         JsonObject named = new JsonObject();
-        for (String name : route.hubData()) {
+        for (String name : hubData) {
             ConventionType.fromName(name).ifPresent(type -> addConvention(identity, namespace, type, named, linked));
+            Listing listing = listings.get(name);
+            if (listing != null) {
+                body.put(name, latest(identity, namespace, listing));
+            }
         }
         if (!named.isEmpty()) {
             body.put("conventions", named);
@@ -109,7 +170,69 @@ public class ExtensionHubData {
         if (!linked.isEmpty()) {
             body.put("linked", linked);
         }
-        return body.encode().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * The latest version that is not archived of each document of {@code namespace}, then of each parent that the
+     * caller can read, at most {@link #MAX_NAMESPACE_ITEMS}. Hub leaves out archived documents, as the lists do, and a
+     * document that it cannot read.
+     */
+    private io.vertx.core.json.JsonArray latest(SecurityIdentity identity, String namespace, Listing listing) {
+        io.vertx.core.json.JsonArray out = new io.vertx.core.json.JsonArray();
+        for (String ns = namespace; ns != null && out.size() < MAX_NAMESPACE_ITEMS; ns = parent(ns)) {
+            if (!ns.equals(namespace) && !permissions.canRead(identity, ns)) {
+                continue;
+            }
+            List<Item> items;
+            Set<String> archived;
+            try {
+                items = listing.items().apply(ns);
+                archived = metadata.archivedDocumentIds(listing.family(), null, ns);
+            } catch (Exception e) {
+                continue;
+            }
+            for (Item item : items) {
+                if (out.size() >= MAX_NAMESPACE_ITEMS) {
+                    break;
+                }
+                if (item.id() == null || archived.contains(item.id())) {
+                    continue;
+                }
+                latest(ns, item, listing).ifPresent(out::add);
+            }
+        }
+        return out;
+    }
+
+    private Optional<JsonObject> latest(String namespace, Item item, Listing listing) {
+        try {
+            ResourceId id = resourceIdResolver.forSummary(item.id(), item.tags());
+            List<String> versions = new ArrayList<>(listing.versions().apply(namespace, id));
+            versions.removeAll(metadata.hiddenVersions(listing.family(), null, namespace, id));
+            String version = ResourceVersion.latestRelease(versions);
+            if (version == null) {
+                return Optional.empty();
+            }
+            JsonObject entry = new JsonObject().put("namespace", namespace).put("id", item.id());
+            if (item.name() != null) {
+                entry.put("name", item.name());
+            }
+            if (item.description() != null) {
+                entry.put("description", item.description());
+            }
+            return Optional.of(entry.put("version", version)
+                    .put("document", new JsonObject(listing.version().apply(namespace, id, version))));
+        } catch (DecodeException | ClassCastException e) {
+            LOG.warn("A {} of namespace {} is not a JSON object", listing.family(), namespace);
+            return Optional.empty();
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    private static String parent(String namespace) {
+        int dot = namespace.lastIndexOf('.');
+        return dot < 0 ? null : namespace.substring(0, dot);
     }
 
     /** The document of an architecture or a pattern version, or empty when there is no such version. */

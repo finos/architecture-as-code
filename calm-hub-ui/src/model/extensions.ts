@@ -269,14 +269,26 @@ export interface TableRowsReply {
     total: number;
 }
 
-/** The resource that a user shares with the chat provider. Hub checks it and sends its document with the message. */
-export interface ChatContext {
+/** A resource that a user shares with the chat provider. Hub checks it and sends its document with the message. */
+export interface ResourceChatContext {
     namespace: string;
     resourceType: 'architectures' | 'patterns';
     resourceId: string;
     version: string;
     selectedElement?: string;
 }
+
+/** A namespace that a user shares with the chat provider, before any architecture exists. */
+export interface NamespaceChatContext {
+    namespace: string;
+    resourceType?: never;
+    resourceId?: never;
+    version?: never;
+    selectedElement?: never;
+}
+
+/** What a user shares with the chat provider. Hub reads the entry's `hubData` for its namespace. */
+export type ChatContext = ResourceChatContext | NamespaceChatContext;
 
 export interface ChatMessage {
     role: 'user' | 'assistant';

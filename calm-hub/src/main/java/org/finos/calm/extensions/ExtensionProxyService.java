@@ -179,7 +179,7 @@ public class ExtensionProxyService {
         int maxBytes = extension.limits().maxRequestBytes();
         AtomicReference<ExtensionChat.Context> shared = new AtomicReference<>();
         Supplier<byte[]> message = () -> {
-            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, shared::set);
+            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, route.hubData(), shared::set);
             if (built.length > maxBytes) {
                 throw new ExtensionProxyException(413, "The conversation and its shared context are too large for "
                         + "this extension. Start a new conversation, or share no context");
@@ -269,8 +269,9 @@ public class ExtensionProxyService {
                 }
             }
             String contentType = request.contentType();
-            if (route.sendsHubData()) {
-                // Hub sends what it read for the caller, never the caller's body, so the extension can trust it.
+            if (route.sendsHubData() && build == null) {
+                // Hub sends what it read for the caller, never the caller's body, so the extension can trust it. A
+                // dedicated endpoint, such as the chat, adds the hubData to the body that it builds.
                 body = hubData.body(identity, route, access.parameters(), request.rawQuery());
                 contentType = "application/json";
                 if (body.length > limits.maxRequestBytes()) {

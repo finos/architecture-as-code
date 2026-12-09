@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { IoFolderOpenOutline } from 'react-icons/io5';
 import { colors } from '../../../theme/colors.js';
+import { ChatEntryLink } from '../../../extensions/chat/ChatEntryLink.js';
+import { useIsMobile } from '../../../hooks/useMediaQuery.js';
 import { NamespaceDescription } from './NamespaceDescription.js';
 
 interface NamespacePageHeaderProps {
@@ -16,9 +18,11 @@ interface NamespacePageHeaderProps {
 
 /**
  * Breadcrumb ("Explore / <ns>") + namespace header: rounded icon tile, title,
- * right-aligned mono "N artefacts" meta, and the description under the title.
+ * right-aligned mono "N artefacts" meta, the chat link that offers the namespace, and the description under the title.
  */
 export function NamespacePageHeader({ namespace, total, description }: NamespacePageHeaderProps) {
+    // A phone has no room for the label beside the title.
+    const isMobile = useIsMobile();
     return (
         <div>
             <nav className="text-[13px] mb-4" aria-label="Breadcrumb">
@@ -49,6 +53,7 @@ export function NamespacePageHeader({ namespace, total, description }: Namespace
                         {total} {total === 1 ? 'artefact' : 'artefacts'}
                     </span>
                 )}
+                <ChatEntryLink context={{ namespace }} compact={isMobile} />
             </div>
             {description && <NamespaceDescription key={namespace} description={description} />}
         </div>

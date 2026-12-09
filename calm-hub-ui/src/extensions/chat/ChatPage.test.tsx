@@ -187,6 +187,7 @@ function renderChat(initial: string | string[] = '/chat', svc = service()) {
                             <Route path="/chat" element={<ChatPage />} />
                             <Route path="/finos/architectures/7/1.0.0" element={<ArchitecturePage />} />
                             <Route path="/extensions/assurance/reviews" element={<ReviewScreen />} />
+                            <Route path="/namespace/finos" element={<ChatEntryLink context={{ namespace: 'finos' }} />} />
                             <Route path="/" element={<ChatEntryLink />} />
                         </Routes>
                     </MemoryRouter>
@@ -730,10 +731,28 @@ describe('ChatPage', () => {
         expect(await screen.findByText('Payments architecture')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Browser back' }));
         await user.click(await screen.findByRole('link', { name: 'Ask Atlas' }));
-        expect(await screen.findByText(/No architecture is shared/)).toBeInTheDocument();
+        expect(await screen.findByText(/Nothing is shared/)).toBeInTheDocument();
+        expect(screen.getByText(/only the architecture or namespace that you choose to share\. The conversation/)).toBeInTheDocument();
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         await user.type(screen.getByLabelText('Message to Ask Atlas'), 'After{Enter}');
         expect(lastCall().body).not.toHaveProperty('context');
+    });
+
+    it('shares a namespace from the namespace page when the user chooses to, and names the data that Hub adds', async () => {
+        const withData = { ...atlas, routes: [{ ...atlas.routes[0], hubData: ['patterns', 'detailed-architectures'] }] };
+        renderChat(['/namespace/finos'], service(undefined, [withData]));
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('link', { name: 'Ask Atlas' }));
+        expect(
+            await screen.findByText(/architecture or namespace that you choose to share, with the patterns and detailed architectures of its namespace and of the parent namespaces that you can read\./)
+        ).toBeInTheDocument();
+        const share = await screen.findByRole('checkbox', { name: /Share namespace finos with Knowledge/ });
+        expect(share).not.toBeChecked();
+
+        await user.click(share);
+        await ask('Which pattern fits?');
+        expect(lastCall().body.context).toEqual({ namespace: 'finos' });
+        expect(screen.getAllByTestId('chat-question')[0]).toHaveTextContent('Shared: namespace finos');
     });
 
     it('keeps the conversation while the user opens a cited architecture and goes back', async () => {

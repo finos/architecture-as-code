@@ -615,10 +615,18 @@ from; it fails if there is none.
   organisation branding: use it for every image that Hub serves, and do not add a remote image fetch. Give
   `ImageAsset.read` an `InputStream`, not the whole file, so that it stops reading at the size limit
 - `ExtensionHubData` builds the body of a `hubData` route, with the scope of the caller: the document, detailed
-  architectures in the same namespace only, and conventions only where `permissions.canRead` allows. The proxy
-  replaces the caller's body with it before it signs, so `bdh` covers it. Keep both limits (`MAX_*`).
+  architectures in the same namespace only, conventions only where `permissions.canRead` allows, and the latest
+  visible version of each pattern, standard and interface of the namespace and each parent that the caller can read
+  (archived documents and versions left out with `ResourceMetadataStore`, `ResourceVersion.latestRelease`). The proxy
+  replaces the caller's body with it before it signs, so `bdh` covers it. Keep the limits (`MAX_*`).
   `ExtensionManifestLoader` lets a designer tab or a detail panel name a `hubData` route (`RESOURCE_VIEW_POINTS`); a
-  screen and a landing card still need `GET` (`GET_ONLY_POINTS`)
+  screen and a landing card still need `GET` (`GET_ONLY_POINTS`). A `hubData` route needs `{namespace}`, and
+  `{resourceType}/{resourceId}` only with `document`
+- A chat route can have `hubData`, but not `document` (the context holds it). The proxy does not build its body:
+  `ExtensionChat.body` calls `ExtensionHubData.add` for the namespace of the checked context and puts the result in
+  `hubData`. The loader skips the path rules for a chat route, because the namespace comes from the context, which
+  the chat endpoint READ-checks. A context can be a namespace alone (`{"namespace": ...}`); its audit entry names
+  only the namespace
 - `ExtensionDestinations` checks a link that Hub passes on to the UI (a search result, a chat citation) against
   `blocks.schema.json` `$defs/destination` or `$defs/link`, then the limits that the schema cannot express: 8 screen
   params and 12 table and wizard step keys (any name with a dot) counted apart, 2048 form-encoded characters to the screen route, no control character

@@ -1,4 +1,4 @@
-import { ChatContext, ChatMessage, ExtensionContribution, ScreenLinkValue } from '../../model/extensions.js';
+import { ChatContext, ChatMessage, ExtensionContribution, ExtensionSummary, ScreenLinkValue } from '../../model/extensions.js';
 import { isDestination, isWithin } from '../../navigation/destinations.js';
 
 /** The limits that Hub checks on each chat message (ExtensionChat). */
@@ -39,11 +39,16 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value !== '' && value.length <= max;
 
-/** A context from router state. The UI wrote it, but history state can come from anywhere, so it is checked. */
+/**
+ * A context from router state. The UI wrote it, but history state can come from anywhere, so it is checked. A namespace
+ * alone has no other field; a resource has all of them.
+ */
 export function isChatContext(value: unknown): value is ChatContext {
+    if (!isObject(value) || !isText(value.namespace, 256)) return false;
+    if (value.resourceType === undefined && value.resourceId === undefined && value.version === undefined && value.selectedElement === undefined) {
+        return true;
+    }
     return (
-        isObject(value) &&
-        isText(value.namespace, 256) &&
         (value.resourceType === 'architectures' || value.resourceType === 'patterns') &&
         isText(value.resourceId, 256) &&
         isText(value.version, 128) &&
@@ -141,5 +146,19 @@ export function chatMessages(earlier: readonly ChatTurn[], next: ChatTurn): Chat
     return [...messages, { role: 'user' as const, content: next.question }].slice(-MAX_MESSAGES);
 }
 
+/**
+ * The data that Hub adds to a message that shares something, from the `hubData` of the chat route, in words for the
+ * notice under the composer. Undefined when the route has none.
+ */
+export function sharedHubData(extension: ExtensionSummary, entry: ExtensionContribution): string | undefined {
+    const values = extension.routes.find((route) => route.id === entry.route)?.hubData ?? [];
+    if (values.length === 0) return undefined;
+    const names = values.map((value) => value.replace(/-/g, ' '));
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    return `the ${list} of its namespace and of the parent namespaces that you can read`;
+}
+
 export const contextLabel = (context: ChatContext) =>
-    `${context.namespace} / ${context.resourceType}/${context.resourceId} ${context.version}`;
+    context.resourceType === undefined
+        ? `namespace ${context.namespace}`
+        : `${context.namespace} / ${context.resourceType}/${context.resourceId} ${context.version}`;

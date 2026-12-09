@@ -5,7 +5,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { chatContextOf } from './ChatEntryLink.js';
 import { chatPaneKey, ChatPanesContext } from './chatPanes.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { chatOpening, isAbsentOpening } from './chatSession.js';
+import { chatOpening, isAbsentOpening, sharedHubData } from './chatSession.js';
 import { ChatTranscript } from './ChatTranscript.js';
 
 /**
@@ -37,6 +37,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
     if (!panes || !chat || !extension || !offered || !key || !target) return null;
 
     const name = extension.name || extension.id;
+    const hubData = sharedHubData(extension, chat.contribution);
     const opening = chatOpening(chat.contribution);
     const busy = pane.turns.some((turn) => turn.status === 'streaming');
     const send = (question: string) => panes.send(key, target, question, pane.share ? offered : undefined);
@@ -86,7 +87,8 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                 followUp={pane.turns.some((turn) => !isAbsentOpening(turn))}
             />
             <p className="text-xs text-base-content/60 m-0">
-                CALM Hub sends {name} your messages in this conversation and, while Share is on, this version and the selected node.
+                CALM Hub sends {name} your messages in this conversation and, while Share is on, this version and the selected node
+                {hubData ? `, with ${hubData}` : ''}.
                 The conversation stays in this browser tab until you start a new one or reload the page. {name} may keep messages under
                 its own retention policy.
             </p>

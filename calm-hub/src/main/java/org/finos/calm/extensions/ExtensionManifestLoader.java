@@ -250,10 +250,13 @@ public class ExtensionManifestLoader {
         List<ExtensionManifest.RouteContribution> chats = manifest.contributes().chat();
         for (ExtensionManifest.RouteContribution chat : chats == null ? List.<ExtensionManifest.RouteContribution>of() : chats) {
             manifest.route(chat.route()).ifPresent(route -> {
-                if (!"POST".equals(route.method()) || !route.readOnly() || route.sendsHubData()
-                        || !pathParams(route.path()).isEmpty()) {
-                    problems.add("chat '" + chat.id() + "' must name a readOnly POST route with no path parameters and "
-                            + "no hubData, but route '" + route.id() + "' is not one");
+                if (!"POST".equals(route.method()) || !route.readOnly() || !pathParams(route.path()).isEmpty()) {
+                    problems.add("chat '" + chat.id() + "' must name a readOnly POST route with no path parameters, "
+                            + "but route '" + route.id() + "' is not one");
+                }
+                if (route.sendsHubData() && route.hubData().contains(ExtensionManifest.Route.DOCUMENT)) {
+                    problems.add("chat '" + chat.id() + "' names route '" + route.id() + "', whose hubData has document. "
+                            + "The chat context holds the document of a shared resource, so remove it");
                 }
             });
         }
@@ -261,6 +264,11 @@ public class ExtensionManifestLoader {
 
     private static void checkRoutes(ExtensionManifest manifest, List<String> problems) {
         Set<String> ids = new HashSet<>();
+        // A chat reads hubData for the namespace of the shared context, which the chat endpoint checks, not the path.
+        Set<String> chatRoutes = new HashSet<>();
+        if (manifest.contributes().chat() != null) {
+            manifest.contributes().chat().forEach(chat -> chatRoutes.add(chat.route()));
+        }
         for (ExtensionManifest.Route route : manifest.routes()) {
             String where = "route '" + route.id() + "'";
             if (!ids.add(route.id())) {
@@ -281,7 +289,7 @@ public class ExtensionManifestLoader {
             if (DOMAIN_SCOPES.contains(route.scope()) && !params.contains("domain")) {
                 problems.add(where + " has scope '" + route.scope() + "', so its path needs a {domain} parameter");
             }
-            if (route.sendsHubData()) {
+            if (route.sendsHubData() && !chatRoutes.contains(route.id())) {
                 checkHubData(where, route, params, problems);
             }
             if (route.callerPermissions() && !params.contains("namespace")) {
@@ -292,8 +300,9 @@ public class ExtensionManifestLoader {
     }
 
     /**
-     * Hub reads the resource of the path with the scope that it checked, and sends it as the body. So the route reads
-     * only, names the resource, and takes no body of its own.
+     * Hub reads the data of the namespace in the path, and the resource of the path for {@code document}, with the scope
+     * that it checked, and sends it as the body. So the route reads only, names what Hub reads, and takes no body of
+     * its own.
      */
     private static void checkHubData(String where, ExtensionManifest.Route route, List<String> params, List<String> problems) {
         if (!"POST".equals(route.method()) || !route.readOnly()) {
@@ -302,8 +311,11 @@ public class ExtensionManifestLoader {
         if (!"read".equals(route.scope())) {
             problems.add(where + " has hubData, so its scope must be 'read'");
         }
-        if (!params.containsAll(List.of("namespace", "resourceType", "resourceId"))) {
-            problems.add(where + " has hubData, so its path needs {namespace}, {resourceType} and {resourceId}");
+        if (route.hubData().contains(ExtensionManifest.Route.DOCUMENT)
+                && !params.containsAll(List.of("namespace", "resourceType", "resourceId"))) {
+            problems.add(where + " hubData has document, so its path needs {namespace}, {resourceType} and {resourceId}");
+        } else if (!params.contains("namespace")) {
+            problems.add(where + " has hubData, so its path needs {namespace}");
         }
         if (route.hubData().contains(ExtensionManifest.Route.DETAILED_ARCHITECTURES)
                 && !route.hubData().contains(ExtensionManifest.Route.DOCUMENT)) {

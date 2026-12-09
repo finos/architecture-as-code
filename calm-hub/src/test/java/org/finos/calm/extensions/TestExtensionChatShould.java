@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -58,12 +59,12 @@ class TestExtensionChatShould {
     }
 
     private JsonObject body(JsonObject request) {
-        return new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, shared -> { }), StandardCharsets.UTF_8));
+        return new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, null, shared -> { }), StandardCharsets.UTF_8));
     }
 
     private int refusal(JsonObject request) {
         return assertThrows(ExtensionProxyException.class,
-                () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, shared -> { })).status();
+                () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, null, shared -> { })).status();
     }
 
     @Test
@@ -124,11 +125,50 @@ class TestExtensionChatShould {
         JsonArray lastFromAssistant = message().getJsonArray("messages").copy();
         lastFromAssistant.remove(2);
         assertThat(refusal(message().put("messages", lastFromAssistant)), is(400));
-        assertThrows(ExtensionProxyException.class, () -> chat.body(alice, "[1]".getBytes(StandardCharsets.UTF_8), false, shared -> { }));
+        assertThrows(ExtensionProxyException.class, () -> chat.body(alice, "[1]".getBytes(StandardCharsets.UTF_8), false, null, shared -> { }));
+    }
+
+    @Test
+    void share_a_namespace_alone_with_its_hub_data_and_name_it_in_the_audit_context() {
+        java.util.concurrent.atomic.AtomicReference<ExtensionChat.Context> shared = new java.util.concurrent.atomic.AtomicReference<>();
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<JsonObject>getArgument(4).put("patterns", new JsonArray().add("p"));
+            return null;
+        }).when(hubData).add(eq(alice), eq(List.of("patterns")), eq("finos"), org.mockito.ArgumentMatchers.isNull(), any());
+
+        JsonObject body = new JsonObject(new String(chat.body(alice, message().put("context", new JsonObject().put("namespace", "finos"))
+                .encode().getBytes(StandardCharsets.UTF_8), false, List.of("patterns"), shared::set), StandardCharsets.UTF_8));
+
+        assertThat(body.getJsonObject("context").encode(), is("{\"namespace\":\"finos\"}"));
+        assertThat(body.getJsonObject("hubData").encode(), is("{\"patterns\":[\"p\"]}"));
+        assertThat(shared.get(), is(new ExtensionChat.Context("finos", null, null, null)));
+    }
+
+    @Test
+    void give_the_shared_document_to_hub_data_and_send_no_hub_data_without_a_context() {
+        byte[] withContext = message().put("context", context("finos")).encode().getBytes(StandardCharsets.UTF_8);
+        JsonObject body = new JsonObject(new String(chat.body(alice, withContext, false, List.of("detailed-architectures"), s -> { }),
+                StandardCharsets.UTF_8));
+        verify(hubData).add(eq(alice), eq(List.of("detailed-architectures")), eq("finos"),
+                eq(new JsonObject().put("nodes", new JsonArray())), any());
+        assertThat(body.getJsonObject("hubData").isEmpty(), is(true));
+
+        JsonObject none = new JsonObject(new String(chat.body(alice, message().encode().getBytes(StandardCharsets.UTF_8), false,
+                List.of("patterns"), s -> { }), StandardCharsets.UTF_8));
+        assertThat(none.containsKey("hubData"), is(false));
+    }
+
+    @Test
+    void refuse_a_namespace_that_the_caller_cannot_read_and_a_partial_resource_before_any_hub_data() {
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "secret"))), is(403));
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "finos").put("version", "1.0.0"))), is(400));
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "finos").put("selectedElement", "a"))), is(400));
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "fin_os"))), is(400));
+        verify(hubData, never()).add(any(), any(), any(), any(), any());
     }
 
     private byte[] opening(JsonObject request, boolean opens) {
-        return chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), opens, shared -> { });
+        return chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), opens, null, shared -> { });
     }
 
     @Test

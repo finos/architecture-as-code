@@ -119,6 +119,18 @@ test('chat opens a conversation about the shared resource when the request has n
     assert.deepEqual(received.at(-1), { event: 'done', data: {} });
 });
 
+test('chat names the patterns and standards of a shared namespace from the hubData that Hub sends', async (t) => {
+    const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
+    t.after(backend.stop);
+    const hubData = { patterns: [{ namespace: 'finos', id: '3', name: 'Web app', version: '1.0.0', document: {} }], standards: [] };
+
+    const reply = await backend.request('POST', '/chat', JSON.stringify({ hubApi: 0, conversationId: 'c1', messageId: 'm1',
+        messages: [], context: { namespace: 'finos' }, hubData }));
+
+    const text = events(await reply.text()).filter((e) => e.event === 'delta').map((e) => e.data.text).join('');
+    assert.equal(text, 'I have read the namespace finos. Its patterns: Web app. Its standards: none. Ask me which one fits your design.');
+});
+
 test('chat ends a question that asks it to fail with no done event', async (t) => {
     const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
     t.after(backend.stop);

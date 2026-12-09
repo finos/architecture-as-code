@@ -7,21 +7,22 @@ import { useChatProvider } from '../ExtensionsContext.js';
 import { CHAT_PATH } from '../../hub/routes.js';
 import { isChatContext } from './chatSession.js';
 
-/** The resource that a page offers to the chat. The chat page asks before it shares it. */
+/** The resource or the namespace that a page offers to the chat. The chat page asks before it shares it. */
 export function chatContextOf(context: ExtensionContext | null | undefined, selectedElement?: string | null): ChatContext | undefined {
     if (!context) return undefined;
+    const element = selectedElement ?? context.selectedElement;
     const value = {
         namespace: context.namespace,
-        resourceType: context.resourceType,
-        resourceId: context.resourceId,
-        version: context.version,
-        ...(selectedElement ?? context.selectedElement ? { selectedElement: selectedElement ?? context.selectedElement } : {}),
+        ...(context.resourceType !== undefined ? { resourceType: context.resourceType } : {}),
+        ...(context.resourceId !== undefined ? { resourceId: context.resourceId } : {}),
+        ...(context.version !== undefined ? { version: context.version } : {}),
+        ...(element ? { selectedElement: element } : {}),
     };
     return isChatContext(value) ? value : undefined;
 }
 
 interface ChatEntryLinkProps {
-    /** The context to offer. By default, the resource of the page and the node that its URL names. */
+    /** The context to offer: a resource or a namespace. By default, the resource of the page and the node that its URL names. */
     context?: ExtensionContext | null;
     /** Only the icon, with the title as its accessible name, where there is no room for the label. */
     compact?: boolean;

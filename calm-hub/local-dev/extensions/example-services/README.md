@@ -36,7 +36,8 @@ suggested questions about its first nodes. Its `companion` is the `My services` 
 architecture shows the caller's services above the conversation. Its `inspectorWidth` opens the inspector at 560 pixels. A
 question with `slow` in it streams slowly, so you can try Stop. A question with `fail` in it ends part way, so you
 can try Retry. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`). The log names the `messageId` of
-each request, and says when a reply ended early because Hub closed the connection.
+each request, and says when a reply ended early because Hub closed the connection. The chat route has `hubData`, so a conversation that shares a
+namespace, from the namespace page, gets the patterns and standards of that namespace and its parents, and the reply names them.
 
 The [release-tracker demo](../../demo-extensions/release-tracker/README.md) is in its own folder, `local-dev/demo-extensions`.
 
