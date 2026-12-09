@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * Marks a version write that saves an extension proposal (#4048). Inside {@link #run} the version-document helpers
- * write {@code metadata.calm.proposal} in the same write as the content. Any other version write removes the key, so it
+ * write {@code metadata.calm.proposal} in the same write as the content. Any other version write clears the key, so it
  * always describes the write that set the current content.
  */
 public final class ProposalWrites {

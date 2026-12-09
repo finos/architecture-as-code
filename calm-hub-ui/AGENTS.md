@@ -485,7 +485,12 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   in component state only: never put it in the URL, history state or storage. `ProposalReviewDialog` is a modal
   `<dialog>` that shows itself again on a `SlotHostContext` change, as `ConfirmActionDialog` does. It asks Hub to check
   the document when it opens, and shows the diff from `target.baseVersion` with `CompareView` and `InlineDiffSummary`.
+  The review renders into `document.body`, and the save form stops its submit event, because React passes it on to the
+  extension form that showed the proposal. The Review button pins the proposal when it opens, so a new reply cannot
+  change what the user saves. The diagram shows only after the schema check passes. `ProposalSaves` (the provider's,
+  keyed by extension and proposal) holds each save and its outcome, so a closed and reopened review cannot save twice.
   `ProposalSaveForm` sends nothing before the user presses Save, and blocks a second save after an unknown outcome.
+  A wizard keeps the proposal of the last saved step and shows Review in its saved and completed notices.
   `useWritableNamespaces()` only offers choices; Hub checks the grant. Call `refresh(extensionId)` only after a save
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
   that, also while the inspector is closed, so slot state stays. `SlotActiveContext` is false for a hidden slot:

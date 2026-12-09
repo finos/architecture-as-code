@@ -19,6 +19,8 @@ import { useRefreshingRequest } from '../useRefreshingRequest.js';
 import { FormBlock, FormSlot, FormView } from './FormBlock.js';
 import { useFormDrafts } from './formDrafts.js';
 import { formTarget, nextLink } from './formRules.js';
+import { parseProposal } from '../proposals/proposal.js';
+import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 
 interface WizardBlockProps {
     wizardId: string;
@@ -74,6 +76,7 @@ interface Saved {
     title: string;
     message?: string;
     next?: unknown;
+    proposal?: unknown;
 }
 
 function WizardView({
@@ -170,7 +173,7 @@ function WizardView({
         if (readOnly) setReloads((count) => count + 1);
         // `origin` is from the render that sent the save.
         if (origin !== latestOrigin.current) return;
-        setSaved({ title: step.title, message: draft?.message, next: draft?.next });
+        setSaved({ title: step.title, message: draft?.message, next: draft?.next, proposal: draft?.proposal });
         setAdvance({ view, from: step.id, before: state });
     };
     const formReadOnly = (formId: string) => {
@@ -181,6 +184,7 @@ function WizardView({
     const wizardLevel = Math.min(headingLevel + 1, 6) as HeadingLevel;
     const stepLevel = Math.min(headingLevel + 2, 6) as HeadingLevel;
     const next = nextLink(saved?.next);
+    const proposal = parseProposal(saved?.proposal);
 
     const stepContent = (step: ExtensionWizardStep) => {
         const entry = state?.steps[step.id];
@@ -310,6 +314,7 @@ function WizardView({
                                     <span>
                                         Saved {saved.title}.{saved.message && ` ${saved.message}`}
                                     </span>
+                                    {proposal && <ProposalReviewButton extension={extension} proposal={proposal} />}
                                 </div>
                             )}
                             {stepContent(open)}
@@ -319,6 +324,7 @@ function WizardView({
                             <div className="alert alert-success text-sm" data-testid="wizard-complete">
                                 <span>All steps are done.{saved?.message && ` ${saved.message}`}</span>
                                 {next && <ScreenLink link={next} className="link" />}
+                                {proposal && <ProposalReviewButton extension={extension} proposal={proposal} />}
                             </div>
                         )
                     )}

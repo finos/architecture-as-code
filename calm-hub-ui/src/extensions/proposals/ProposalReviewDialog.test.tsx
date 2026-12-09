@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserAccessContext } from '../../admin/context/UserAccessContext.js';
@@ -44,17 +45,25 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function open(proposal: ExtensionProposal, writable = ['users.alice'], state = access(writable)) {
-    render(
+function tree(proposal: ExtensionProposal, state: CurrentUserAccessState, wrap: (button: ReactNode) => ReactNode = (b) => b) {
+    return (
         <MemoryRouter>
             <UserAccessContext.Provider value={state}>
-                <ExtensionsProvider>
-                    <ProposalReviewButton extension={extension} proposal={proposal} />
-                </ExtensionsProvider>
+                <ExtensionsProvider>{wrap(<ProposalReviewButton extension={extension} proposal={proposal} />)}</ExtensionsProvider>
             </UserAccessContext.Provider>
         </MemoryRouter>
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Review: Payments platform' }));
+}
+
+function open(proposal: ExtensionProposal, writable = ['users.alice'], state = access(writable), wrap?: (button: ReactNode) => ReactNode) {
+    const view = render(tree(proposal, state, wrap));
+    fireEvent.click(screen.getByRole('button', { name: `Review: ${proposal.label}` }));
+    return view;
+}
+
+async function saveWhenReady() {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save to users.alice' })).toHaveAttribute('aria-disabled', 'false'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save to users.alice' }));
 }
 
 describe('ProposalReviewDialog', () => {
@@ -144,5 +153,65 @@ describe('ProposalReviewDialog', () => {
 
         expect(await screen.findByText(/may have been saved/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Save to users.alice' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('does not submit the extension form that showed the proposal', async () => {
+        const outer = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+        open(NEW, undefined, undefined, (button) => <form onSubmit={outer}>{button}</form>);
+
+        await saveWhenReady();
+
+        expect(await screen.findByTestId('proposal-saved')).toBeInTheDocument();
+        expect(outer).not.toHaveBeenCalled();
+    });
+
+    it('keeps a save in flight and its outcome when the review closes and opens again', async () => {
+        let finish: (outcome: { kind: 'saved' }) => void = () => undefined;
+        vi.mocked(ExtensionService.prototype.saveProposal).mockImplementation(
+            (_id, request) => new Promise((resolve) => (saves.push(request), (finish = resolve)))
+        );
+        open(NEW);
+        await saveWhenReady();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Review: Payments platform' }));
+        await screen.findByText('The document matches the CALM schema.');
+        const again = screen.getByRole('button', { name: 'Saving…' });
+        expect(again).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(again);
+        expect(saves).toHaveLength(1);
+
+        await act(async () => finish({ kind: 'saved' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Review: Payments platform' }));
+        expect(await screen.findByTestId('proposal-saved')).toHaveTextContent('Saved as users.alice / payments-platform');
+    });
+
+    it('saves the proposal that the user opened, also when a new reply replaces it', async () => {
+        const view = open(NEW);
+        await screen.findByText('The document matches the CALM schema.');
+        const replaced = { ...NEW, document: { ...document, nodes: [{ 'unique-id': 'other' }] } };
+        view.rerender(tree(replaced, access(['users.alice'])));
+
+        await saveWhenReady();
+
+        await screen.findByTestId('proposal-saved');
+        expect(saves[0].document).toEqual(document);
+    });
+
+    it('shows the schema errors of a document that the diagram cannot draw', async () => {
+        vi.mocked(ExtensionService.prototype.checkProposal).mockResolvedValue({
+            valid: false,
+            errors: [{ location: '/nodes', error: 'must be an array' }],
+            moreErrors: 0,
+        });
+        vi.spyOn(CalmService.prototype, 'fetchResourceByCustomId').mockResolvedValue({
+            id: 'payments', version: '1.2.0', name: 'finos', calmType: 'Architectures', data: { nodes: [], relationships: [] },
+        } as never);
+        open({ ...VERSION, document: { ...document, nodes: 'not-an-array' } }, ['finos']);
+
+        expect(await screen.findByText('must be an array')).toBeInTheDocument();
+        expect(screen.queryByTestId('proposal-compare')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('proposal-diagram')).not.toBeInTheDocument();
     });
 });

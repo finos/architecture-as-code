@@ -23,7 +23,14 @@ public final class ExtensionProposals {
     private static final Pattern NAMESPACE = Pattern.compile(ResourceValidationConstants.NAMESPACE_REGEX);
     /** A numeric id, or the name of a resource on the name-based API. */
     private static final Pattern ID = Pattern.compile("^(?:[1-9][0-9]{0,8}|[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)*)$");
-    private static final Pattern VERSION = Pattern.compile(ResourceValidationConstants.SNAPSHOT_VERSION_REGEX);
+    public static final int MAX_VERSION_CHARS = 64;
+    /**
+     * A version as the name-based API takes it, but with a separator between the parts and at most 9 digits in each.
+     * {@code SNAPSHOT_VERSION_REGEX} makes the separators optional, which backtracks for seconds on a long string of
+     * digits, and this check runs before any grant check.
+     */
+    private static final Pattern VERSION = Pattern.compile(
+            "^(0|[1-9][0-9]{0,8})[-.](0|[1-9][0-9]{0,8})[-.](0|[1-9][0-9]{0,8})(-SNAPSHOT)?$");
     private static final Pattern CONTROL = Pattern.compile("\\p{Cc}");
 
     private ExtensionProposals() {
@@ -57,10 +64,15 @@ public final class ExtensionProposals {
         }
         if (!target.isObject() || !only(target, TARGET_FIELDS) || !matches(target.get("namespace"), NAMESPACE)
                 || (target.has("id") && !matches(target.get("id"), ID))
-                || (target.has("baseVersion") && (!target.has("id") || !matches(target.get("baseVersion"), VERSION)))) {
+                || (target.has("baseVersion") && (!target.has("id") || !(target.get("baseVersion").isTextual() && isVersion(target.get("baseVersion").asText()))))) {
             return "The proposal target must name a namespace, and can name an id and a baseVersion of that id";
         }
         return null;
+    }
+
+    /** Whether the text is a version that a proposal can name or save. */
+    public static boolean isVersion(String version) {
+        return version != null && version.length() <= MAX_VERSION_CHARS && VERSION.matcher(version).matches();
     }
 
     private static boolean matches(JsonNode value, Pattern pattern) {

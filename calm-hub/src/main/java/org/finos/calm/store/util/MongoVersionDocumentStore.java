@@ -393,19 +393,14 @@ public class MongoVersionDocumentStore {
                 Updates.set(WriteStamp.UPDATED_BY_FIELD, stamp.by()),
                 Updates.setOnInsert(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime()),
                 Updates.setOnInsert(WriteStamp.CREATED_BY_FIELD, stamp.by())));
-        // MongoDB refuses one update that sets both metadata and a path below it, so a proposal sets only its key.
-        updates.add(proposal == null
-                ? Updates.setOnInsert(METADATA_FIELD, new Document())
-                : Updates.set(PROPOSAL_PATH, new Document(proposal.asMap())));
+        // One update writes the content and the proposal key, so a concurrent write cannot leave the key of another
+        // write. A write that is not a proposal sets it to null, which a read takes as absent, as Nitrite does.
+        updates.add(Updates.set(PROPOSAL_PATH, proposal == null ? null : new Document(proposal.asMap())));
         boolean inserted;
         try {
             Bson filter = versionFilter(namespace, resourceId, canonicalVersion);
             UpdateResult result = versionCollection.updateOne(filter, Updates.combine(updates), new UpdateOptions().upsert(true));
             inserted = result.getUpsertedId() != null;
-            if (!inserted && proposal == null) {
-                // A write that is not a proposal takes away the claim of an earlier one.
-                versionCollection.updateOne(Filters.and(filter, Filters.exists(PROPOSAL_PATH)), Updates.unset(PROPOSAL_PATH));
-            }
         } catch (MongoWriteException e) {
             LOG.error("Failed to write version [namespace={}, {}={}, version={}]",
                     namespace, idField, resourceId, canonicalVersion, e);

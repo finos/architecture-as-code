@@ -41,7 +41,6 @@ import java.util.regex.Pattern;
 
 import static org.finos.calm.resources.ResourceValidationConstants.CUSTOM_ID_REGEX;
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_REGEX;
-import static org.finos.calm.resources.ResourceValidationConstants.SNAPSHOT_VERSION_REGEX;
 import static org.finos.calm.resources.ResourceValidationConstants.STRICT_SANITIZATION_POLICY;
 
 /**
@@ -65,7 +64,6 @@ public class ExtensionProposalResource {
     private static final Pattern NAMESPACE = Pattern.compile(NAMESPACE_REGEX);
     private static final Pattern NAME = Pattern.compile(CUSTOM_ID_REGEX);
     private static final Pattern NUMERIC_ID = Pattern.compile("^[1-9][0-9]{0,8}$");
-    private static final Pattern VERSION = Pattern.compile(SNAPSHOT_VERSION_REGEX);
     private static final Pattern CONTROL = Pattern.compile("\\p{Cc}");
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -139,7 +137,7 @@ public class ExtensionProposalResource {
         if (name == null || !(NAME.matcher(name).matches() || NUMERIC_ID.matcher(name).matches())) {
             return error(400, "The name must start with a letter and have only letters, digits and single dashes");
         }
-        if (version == null || !VERSION.matcher(version).matches()) {
+        if (!ExtensionProposals.isVersion(version)) {
             return error(400, "The version must be a semantic version, such as 1.0.0 or 1.0.0-SNAPSHOT");
         }
         if (title == null || title.isBlank() || title.length() > ExtensionProposals.MAX_LABEL_CHARS
@@ -167,6 +165,8 @@ public class ExtensionProposalResource {
         if (!checked.valid()) {
             return Response.status(422).entity(result(checked)).build();
         }
+        // Compared with the proposed target as the user chose it, before a number becomes a name.
+        boolean targetChanged = targetChanged(proposed, namespace, name);
         if (NUMERIC_ID.matcher(name).matches()) {
             // A target that names an architecture by its number: save on its name.
             try {
@@ -184,7 +184,6 @@ public class ExtensionProposalResource {
         ObjectNode stored = ((ObjectNode) document).deepCopy();
         stored.remove("$id");
         String json = stored.toString();
-        boolean targetChanged = targetChanged(proposed, namespace, name);
         String savedName = name;
         return ProposalWrites.run(new ProposalWrites.Proposal(extensionId, targetChanged), () -> {
             try {

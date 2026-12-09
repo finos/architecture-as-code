@@ -992,7 +992,7 @@ An extension can propose a document in three places:
 | `label` | Yes | 1 to 200 characters, with no control character. The UI shows it on the **Review** button |
 | `resourceType` | Yes | `architectures`. Other types are not supported yet |
 | `document` | Yes | The CALM document, as a JSON object. Its `$schema` must name a CALM release that the Hub bundles |
-| `target` | No | A suggestion. `namespace`, and an optional `id`: a number or the name of an architecture. With an `id`, it proposes a new version of that architecture. `baseVersion` names the version it was made from, and needs an `id` |
+| `target` | No | A suggestion. `namespace`, and an optional `id`: a number or the name of an architecture. With an `id`, it proposes a new version of that architecture. `baseVersion` names the version it was made from, such as `1.2.0` or `1.2.0-SNAPSHOT` (at most 64 characters), and needs an `id` |
 
 CALM Hub drops a proposal of another shape from a form, wizard or chat reply.
 
@@ -1013,6 +1013,7 @@ CALM Hub saves through its name-based write path with the user's grant, so these
 
 - The user needs `WRITE` on the namespace. A refusal is `403` and is in the audit log.
 - A new name makes a new architecture, and its first version must be `1.0.0` or `1.0.0-SNAPSHOT`.
+- The version has a separator between its parts, such as `1.1.0`, and at most 64 characters.
 - A [snapshot](mcp-and-api.md#snapshot-versions) can be saved again, also with a later proposal. A
   release version cannot be overwritten (`409`).
 - A read-only Hub refuses the save (`405`). GitHub mode refuses it (`501`).

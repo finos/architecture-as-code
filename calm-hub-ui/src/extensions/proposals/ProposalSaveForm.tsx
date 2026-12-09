@@ -1,25 +1,21 @@
 import { FormEvent, useId, useState } from 'react';
-import { ProposalCheck, ProposalSaveOutcome } from '../../service/extension-service.js';
+import { ProposalCheck } from '../../service/extension-service.js';
 import { DestinationLink } from '../../navigation/DestinationLink.js';
 import { ExtensionProposal, NAME, PROPOSAL_ID, PROPOSAL_VERSION, suggestedName, suggestedVersion } from './proposal.js';
 import { useWritableNamespaces } from './useWritableNamespaces.js';
 
-export interface SaveChoice {
-    namespace: string;
-    name: string;
-    version: string;
-    title: string;
-    description: string;
-}
+import { ProposalSaveState, SaveChoice } from './proposalSaves.js';
+
+export type { SaveChoice };
 
 interface ProposalSaveFormProps {
     proposal: ExtensionProposal;
     /** Saving is off until the schema check passes. */
     check?: ProposalCheck;
-    onSave: (choice: SaveChoice) => Promise<ProposalSaveOutcome>;
+    /** The save of this proposal, kept outside the review. */
+    saved?: ProposalSaveState;
+    onSave: (choice: SaveChoice) => void;
 }
-
-type Phase = { kind: 'editing' } | { kind: 'saving' } | { kind: 'done'; choice: SaveChoice } | Exclude<ProposalSaveOutcome, { kind: 'saved' }>;
 
 /** The first choice of namespace: the target when the user can write it, else the first one they can write. */
 function firstNamespace(proposal: ExtensionProposal, namespaces: string[], canWrite: (ns: string) => boolean) {
@@ -28,7 +24,7 @@ function firstNamespace(proposal: ExtensionProposal, namespaces: string[], canWr
 }
 
 /** Where to save the proposal. Nothing goes to Hub before the user presses Save. */
-export function ProposalSaveForm({ proposal, check, onSave }: ProposalSaveFormProps) {
+export function ProposalSaveForm({ proposal, check, saved, onSave }: ProposalSaveFormProps) {
     const { namespaces, canWrite } = useWritableNamespaces();
     const listId = useId();
     const [namespace, setNamespace] = useState<string>();
@@ -40,7 +36,7 @@ export function ProposalSaveForm({ proposal, check, onSave }: ProposalSaveFormPr
     const shownVersion = version ?? (sameTarget ? suggestedVersion(proposal.target?.baseVersion) : suggestedVersion());
     const [title, setTitle] = useState(proposal.label);
     const [description, setDescription] = useState('');
-    const [phase, setPhase] = useState<Phase>({ kind: 'editing' });
+    const phase = saved ?? { kind: 'editing' as const };
 
     const problems = [
         !shownNamespace && 'Choose a namespace.',
@@ -51,13 +47,12 @@ export function ProposalSaveForm({ proposal, check, onSave }: ProposalSaveFormPr
     ].filter((p): p is string => !!p);
     const blocked = !check?.valid || problems.length > 0 || phase.kind === 'saving' || phase.kind === 'done' || phase.kind === 'unknown';
 
-    const submit = async (event: FormEvent) => {
+    const submit = (event: FormEvent) => {
         event.preventDefault();
+        // React passes a submit event on to an enclosing form, such as the extension form that showed the proposal.
+        event.stopPropagation();
         if (blocked) return;
-        const choice = { namespace: shownNamespace, name: shownName, version: shownVersion, title: title.trim(), description };
-        setPhase({ kind: 'saving' });
-        const outcome = await onSave(choice);
-        setPhase(outcome.kind === 'saved' ? { kind: 'done', choice } : outcome);
+        onSave({ namespace: shownNamespace, name: shownName, version: shownVersion, title: title.trim(), description });
     };
 
     if (phase.kind === 'done') {

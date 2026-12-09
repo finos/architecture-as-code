@@ -9,15 +9,18 @@ interface ProposalReviewButtonProps {
     className?: string;
 }
 
-/** The Review link of a proposal. The proposal stays in memory until the user saves it or leaves the page. */
+/**
+ * The Review link of a proposal. The proposal stays in memory until the user saves it or leaves the page. The review
+ * keeps the proposal that it opened with, so a new reply cannot change what the user saves.
+ */
 export function ProposalReviewButton({ extension, proposal, className = 'btn btn-sm btn-outline normal-case' }: ProposalReviewButtonProps) {
-    const [open, setOpen] = useState(false);
+    const [reviewed, setReviewed] = useState<ExtensionProposal>();
     return (
         <>
-            <button type="button" className={className} onClick={() => setOpen(true)} data-testid="proposal-review">
+            <button type="button" className={className} onClick={() => setReviewed(proposal)} data-testid="proposal-review">
                 Review: {proposal.label}
             </button>
-            {open && <ProposalReviewDialog extension={extension} proposal={proposal} onClose={() => setOpen(false)} />}
+            {reviewed && <ProposalReviewDialog extension={extension} proposal={reviewed} onClose={() => setReviewed(undefined)} />}
         </>
     );
 }

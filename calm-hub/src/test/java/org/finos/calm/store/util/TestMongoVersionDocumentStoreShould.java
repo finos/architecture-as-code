@@ -472,7 +472,6 @@ class TestMongoVersionDocumentStoreShould {
         Document update = Document.parse(asJson(updateCaptor.getValue()));
         assertThat(update.get("$set", Document.class).get("metadata.calm.proposal", Document.class),
                 is(new Document("extension", "importer").append("targetChanged", false)));
-        assertThat(update.get("$setOnInsert", Document.class).containsKey("metadata"), is(false));
         verify(versionCollection, never()).updateOne(any(Bson.class), any(Bson.class));
     }
 
@@ -484,9 +483,13 @@ class TestMongoVersionDocumentStoreShould {
 
         store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0-SNAPSHOT", new Document());
 
-        ArgumentCaptor<Bson> unset = ArgumentCaptor.forClass(Bson.class);
-        verify(versionCollection).updateOne(any(Bson.class), unset.capture());
-        assertThat(asJson(unset.getValue()), containsString("\"$unset\": {\"metadata.calm.proposal\""));
+        // In the same update as the content, so another write cannot come between them.
+        ArgumentCaptor<Bson> updateCaptor = ArgumentCaptor.forClass(Bson.class);
+        verify(versionCollection).updateOne(any(Bson.class), updateCaptor.capture(), any(UpdateOptions.class));
+        Document set = Document.parse(asJson(updateCaptor.getValue())).get("$set", Document.class);
+        assertThat(set.containsKey("metadata.calm.proposal"), is(true));
+        assertThat(set.get("metadata.calm.proposal"), is((Object) null));
+        verify(versionCollection, never()).updateOne(any(Bson.class), any(Bson.class));
     }
 
     @Test

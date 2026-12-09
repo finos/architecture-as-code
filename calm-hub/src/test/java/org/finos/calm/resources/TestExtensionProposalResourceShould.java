@@ -107,7 +107,9 @@ class TestExtensionProposalResourceShould {
     @Test
     @TestSecurity(user = "alice")
     void refuse_a_check_that_is_not_a_proposal_or_names_no_extension() {
-        for (String body : new String[]{"{\"label\":\"x\"}", "not json", "[]", "{} {}"}) {
+        String longBase = "{\"label\":\"x\",\"resourceType\":\"architectures\",\"document\":{},"
+                + "\"target\":{\"namespace\":\"finos\",\"id\":\"p\",\"baseVersion\":\"" + "1".repeat(1600) + "x\"}}";
+        for (String body : new String[]{"{\"label\":\"x\"}", "not json", "[]", "{} {}", longBase}) {
             given().contentType("application/json").body(body)
                     .when().post(BASE + "check").then().statusCode(400);
         }
@@ -206,6 +208,7 @@ class TestExtensionProposalResourceShould {
                 save("bad namespace", "payments", "1.0.0", VALID, "null"),
                 save("users.alice", "-x", "1.0.0", VALID, "null"),
                 save("users.alice", "payments", "one", VALID, "null"),
+                save("users.alice", "payments", "1".repeat(1600) + "x", VALID, "null"),
                 save("users.alice", "payments", "1.0.0", "[]", "null"),
                 save("users.alice", "payments", "1.0.0", VALID, "\"finos\""),
                 save("users.alice", "payments", "1.0.0", VALID, "null").replace("\"title\":\"Payments\"", "\"title\":\" \""),
@@ -240,7 +243,8 @@ class TestExtensionProposalResourceShould {
                     return Response.status(201).build();
                 });
 
-        given().contentType("application/json").body(save("users.alice", "7", "1.1.0", VALID, "null"))
+        given().contentType("application/json")
+                .body(save("users.alice", "7", "1.1.0", VALID, "{\"namespace\":\"users.alice\",\"id\":\"7\"}"))
                 .when().post(BASE + "save")
                 .then().statusCode(201);
 

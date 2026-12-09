@@ -636,8 +636,11 @@ from; it fails if there is none.
   with the caller's grant through `MappingControllerService.createOrAddVersion`, with the title and description from the
   request (`Details`). It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
   so the version-document helpers write `metadata.calm.proposal` in the same write as the content, and any other
-  version write removes it. Mongo cannot set `metadata` and a path below it in one update, so an upsert sets the
-  proposal path, or removes it in a second update. The test classpath has a fixture CALM 1.0 that accepts any document,
+  version write clears it. Mongo cannot set `metadata` and a path below it in one update, so an upsert sets the
+  proposal path to the proposal or to `null` in the same update as the content; a read takes `null` as absent. A
+  proposal version must have a separator in it and at most 64 characters (`ExtensionProposals.isVersion`):
+  `SNAPSHOT_VERSION_REGEX` backtracks for seconds on a long string of digits, and these checks run before the grant
+  check. The test classpath has a fixture CALM 1.0 that accepts any document,
   so a `@QuarkusTest` mocks `ArchitectureSchemaValidator`
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
   allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or

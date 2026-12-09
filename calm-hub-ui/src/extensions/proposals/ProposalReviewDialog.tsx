@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ExtensionSummary } from '../../model/extensions.js';
 import { ProposalCheck } from '../../service/extension-service.js';
 import { useExtensionRefresh } from '../extensionRefresh.js';
@@ -7,7 +8,8 @@ import { ExtensionLogo } from '../ExtensionLogo.js';
 import { useSlotHost } from '../slotActivity.js';
 import { ExtensionProposal } from './proposal.js';
 import { ProposalDiagram } from './ProposalDiagram.js';
-import { ProposalSaveForm, SaveChoice } from './ProposalSaveForm.js';
+import { ProposalSaveForm } from './ProposalSaveForm.js';
+import { proposalKey, SaveChoice, useProposalSaves, useProposalSaveState } from './proposalSaves.js';
 
 interface ProposalReviewDialogProps {
     extension: Pick<ExtensionSummary, 'id' | 'name' | 'logo'>;
@@ -60,15 +62,20 @@ export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalR
         onClose();
     };
 
-    const save = async (choice: SaveChoice) => {
-        const outcome = await service.saveProposal(extension.id, { ...choice, document: proposal.document, proposedTarget: proposal.target ?? null });
-        if (outcome.kind === 'saved') refresh.refresh(extension.id);
-        if (outcome.kind === 'failed' && outcome.check) setCheck({ status: 'loaded', check: outcome.check });
-        return outcome;
-    };
+    const saves = useProposalSaves();
+    const key = proposalKey(extension.id, proposal);
+    const saved = useProposalSaveState(saves, key);
+    const save = (choice: SaveChoice) =>
+        saves.save(key, choice, async () => {
+            const outcome = await service.saveProposal(extension.id, { ...choice, document: proposal.document, proposedTarget: proposal.target ?? null });
+            if (outcome.kind === 'saved') refresh.refresh(extension.id);
+            if (outcome.kind === 'failed' && outcome.check) setCheck({ status: 'loaded', check: outcome.check });
+            return outcome;
+        });
 
     const loaded = check.status === 'loaded' ? check.check : undefined;
-    return (
+    // In the body, so that the dialog is never inside the form of the extension that showed the proposal.
+    return createPortal(
         <dialog
             ref={ref}
             className="modal"
@@ -87,7 +94,8 @@ export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalR
                         Proposed by <ExtensionLogo extension={extension} /> {extension.name}. Nothing is saved until you save it.
                     </p>
                 </header>
-                <ProposalDiagram proposal={proposal} />
+                {/* Only a document that matches the schema has the shape that the diagram reads. */}
+                {loaded?.valid && <ProposalDiagram proposal={proposal} />}
                 <section aria-label="Schema check" className="text-sm" data-testid="proposal-check">
                     {check.status === 'loading' && <p className="m-0">Checking the document against the CALM schema…</p>}
                     {check.status === 'failed' && (
@@ -110,13 +118,14 @@ export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalR
                         </div>
                     )}
                 </section>
-                <ProposalSaveForm proposal={proposal} check={loaded} onSave={save} />
+                <ProposalSaveForm proposal={proposal} check={loaded} saved={saved} onSave={save} />
                 <div className="modal-action mt-0">
                     <button type="button" className="btn btn-ghost btn-sm" onClick={close}>
                         Close
                     </button>
                 </div>
             </div>
-        </dialog>
+        </dialog>,
+        document.body
     );
 }
