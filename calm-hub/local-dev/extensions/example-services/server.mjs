@@ -123,7 +123,22 @@ function chatReply(claims, request) {
         words.push('Share a resource with your question to ask about it.');
     }
     words.push(`You asked: "${question}". This example backend has no model, so it gives the same kind of answer each time.`);
-    return { text: words.join(' ').split(/(?<= )/), citations, slow: /slow/i.test(question), fail: /fail/i.test(question) };
+    const proposal = /propose/i.test(question) ? proposeServices(mine, context) : undefined;
+    return { text: words.join(' ').split(/(?<= )/), citations, proposal, slow: /slow/i.test(question), fail: /fail/i.test(question) };
+}
+
+// A made-up architecture with one node for each service that the caller owns. With a shared architecture it proposes a
+// new version of it, else a new architecture. Hub does not save it: the user reviews it and saves it.
+function proposeServices(mine, context) {
+    const nodes = mine.map((s) => ({ 'unique-id': s.name, 'node-type': 'service', name: s.name, description: `Owned in ${s.namespace}` }));
+    const target = context?.resourceType === 'architectures'
+        ? { namespace: context.namespace, id: context.resourceId, baseVersion: context.version } : undefined;
+    return {
+        label: 'My services',
+        resourceType: 'architectures',
+        ...(target && { target }),
+        document: { $schema: 'https://calm.finos.org/release/1.2/meta/calm.json', nodes, relationships: [] },
+    };
 }
 
 function chatOpening({ namespace, resourceType, resourceId, version, document }) {
@@ -133,7 +148,7 @@ function chatOpening({ namespace, resourceType, resourceId, version, document })
     return { text: text.split(/(?<= )/), citations: [], suggestions };
 }
 
-// Writes the reply as text/event-stream: delta events, then citation events, any suggestions, then done. Hub ends the stream for the
+// Writes the reply as text/event-stream: delta events, then citation events, any proposal and suggestions, then done. Hub ends the stream for the
 // caller when it closes, for example after Stop, and this backend then stops writing.
 function streamChat(req, res, claims, body) {
     const request = JSON.parse(body.toString('utf8'));
@@ -152,6 +167,7 @@ function streamChat(req, res, claims, body) {
         if (index < reply.text.length) return event('delta', { text: reply.text[index++] });
         clearInterval(timer);
         reply.citations.forEach((citation) => event('citation', citation));
+        if (reply.proposal) event('proposal', reply.proposal);
         if (reply.suggestions) event('suggestions', { suggestions: reply.suggestions });
         event('done', {});
         res.end();

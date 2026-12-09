@@ -479,6 +479,14 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   store: a link or Back (a new store `origin`) opens the step of the URL, and only a click or a save writes it. A link
   to a blocked or unknown step opens the usual step with a notice. Other slots have no `viewKey` and ignore the key.
   `WizardBlock` keys its view by extension and wizard id, and passes no `load` while `useSlotActive()` is false. Do not move this into an effect: lint refuses `setState` in an effect.
+- Proposals (#4048, `extensions/proposals/`): `parseProposal()` copies the rules of `ExtensionProposals` in calm-hub;
+  change both together. A form or wizard success reply (`FormDraft.proposal`), a chat `proposal` event
+  (`ChatTurn.proposals`, at most `MAX_PROPOSALS`) and a `proposal` block show `ProposalReviewButton`. The proposal stays
+  in component state only: never put it in the URL, history state or storage. `ProposalReviewDialog` is a modal
+  `<dialog>` that shows itself again on a `SlotHostContext` change, as `ConfirmActionDialog` does. It asks Hub to check
+  the document when it opens, and shows the diff from `target.baseVersion` with `CompareView` and `InlineDiffSummary`.
+  `ProposalSaveForm` sends nothing before the user presses Save, and blocks a second save after an unknown outcome.
+  `useWritableNamespaces()` only offers choices; Hub checks the grant. Call `refresh(extensionId)` only after a save
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
   that, also while the inspector is closed, so slot state stays. `SlotActiveContext` is false for a hidden slot:
   `ExtensionSlot` and its `SourceTable`s then pass no `load` to `useRefreshingRequest`, so they send no request, and

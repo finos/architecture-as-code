@@ -447,6 +447,9 @@ CALM Hub checks it as it checks a search result, and leaves it out when it is no
 namespace that the user cannot read. The UI shows it as a link after "Sent" and does not open it
 by itself.
 
+A `2xx` JSON reply can also have a [`proposal`](#proposals): a CALM document for the user to review
+and save. The UI shows a **Review** button after "Sent". A wizard step reply can have one too.
+
 Hub sets the `Calm-Extension-Dispatch` header on each reply: `not-sent` when Hub refused the call,
 `sent` for a backend reply, and `unknown` when the backend failed or did not reply in time. A
 backend cannot set it. A **Send again** with the same input and target keeps the `submission`
@@ -939,6 +942,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 | `delta` | `{"text": "..."}` | Adds the text to the reply |
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
 | `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
+| `proposal` | A [proposal](#proposals) | Shows a **Review** button under the reply. At most 5 for each reply |
 | `done` | `{}` | Ends the reply |
 | `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry**. A failed [opening](#opening-from-the-route) shows the entry `opening` in its place |
 
@@ -947,7 +951,8 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 - CALM Hub drops a `citation` that is not valid, or that names a namespace that the user cannot
   read: the `hub` namespace, or the namespace of the `screen` context. It uses the same check as
   for a [link that Hub passes on](extension-navigation.md#links-that-hub-passes-on).
-- CALM Hub drops a `suggestions` event that breaks its limits.
+- CALM Hub drops a `suggestions` event that breaks its limits, and a `proposal` event that is not a
+  proposal.
 - CALM Hub ends the stream with an `error` event when the backend is silent for
   `stream-idle-timeout-seconds`, when the stream is open for `max-stream-seconds`, or when the
   reply is larger than `max-response-bytes`. It sends a comment line every 5 seconds while the
@@ -957,6 +962,68 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 
 The [example backend](https://github.com/finos/architecture-as-code/blob/main/calm-hub/local-dev/extensions/example-services/server.mjs)
 has a chat route with no model.
+
+## Proposals
+
+An extension that makes an architecture, such as an importer or a scaffolder, does not write it to
+CALM Hub. It proposes the document, and the user reviews it and saves it with their own
+permissions. The extension needs no write grant and no CALM Hub account, and the version names the
+user as its author.
+
+An extension can propose a document in three places:
+
+| Where | How |
+|---|---|
+| A [form](#replies) or wizard step `2xx` reply | A `proposal` field beside `message` and `next` |
+| A [chat reply](#chat-reply) | A `proposal` event |
+| A blocks reply | A [`proposal` block](extension-blocks.md#proposal) |
+
+```json
+"proposal": {
+  "label": "Payments platform from the imported diagram",
+  "resourceType": "architectures",
+  "target": { "namespace": "demo", "id": "payments", "baseVersion": "1.0.0" },
+  "document": { "$schema": "https://calm.finos.org/release/1.2/meta/calm.json", "nodes": [], "relationships": [] }
+}
+```
+
+| Field | Required | Rules |
+|---|---|---|
+| `label` | Yes | 1 to 200 characters, with no control character. The UI shows it on the **Review** button |
+| `resourceType` | Yes | `architectures`. Other types are not supported yet |
+| `document` | Yes | The CALM document, as a JSON object. Its `$schema` must name a CALM release that the Hub bundles |
+| `target` | No | A suggestion. `namespace`, and an optional `id`: a number or the name of an architecture. With an `id`, it proposes a new version of that architecture. `baseVersion` names the version it was made from, and needs an `id` |
+
+CALM Hub drops a proposal of another shape from a form, wizard or chat reply.
+
+**Review.** The proposal stays in the browser only, until the user saves it or leaves the page. It
+is limited by the `max-response-bytes` of the extension. When the user opens **Review**, CALM Hub
+checks the document against the CALM schema of the release that its `$schema` names. The review
+shows the diagram, the result of the check and, when the target has a `baseVersion`, the changes
+from that version. A document that does not match the schema shows its errors and cannot be saved.
+
+**Save.** The user picks a namespace, a name and a version, and saves. Nothing goes to CALM Hub
+before that. The review offers the target namespace when the user can write it, and otherwise
+their personal namespace first, then the namespaces that their grants let them write. A global
+admin, and each user when authentication is off, gets all namespaces. It suggests a
+snapshot version: `1.0.0-SNAPSHOT` for a new architecture, and the next minor version of
+`baseVersion` for a new version.
+
+CALM Hub saves through its name-based write path with the user's grant, so these rules apply:
+
+- The user needs `WRITE` on the namespace. A refusal is `403` and is in the audit log.
+- A new name makes a new architecture, and its first version must be `1.0.0` or `1.0.0-SNAPSHOT`.
+- A [snapshot](mcp-and-api.md#snapshot-versions) can be saved again, also with a later proposal. A
+  release version cannot be overwritten (`409`).
+- A read-only Hub refuses the save (`405`). GitHub mode refuses it (`501`).
+- The version names the user in `createdBy`, and its metadata names the extension in
+  [`calm.proposal`](mcp-and-api.md#metadata-and-archive).
+- CALM Hub removes the `$id` of the document. The name-based routes make it again on read.
+
+The UI calls `POST /api/calm/extensions/{id}/proposals/check` (a `proposal`; it saves nothing, also
+on a read-only Hub) and `POST /api/calm/extensions/{id}/proposals/save` (`namespace`, `name`,
+`version`, `title`, `description`, `document` and `proposedTarget`). CALM Hub does not call the
+extension for either one.
 
 ## commands
 

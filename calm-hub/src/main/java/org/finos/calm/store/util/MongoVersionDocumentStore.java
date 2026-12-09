@@ -90,6 +90,7 @@ public class MongoVersionDocumentStore {
     private static final String ARCHIVED_BY_PATH = METADATA_FIELD + ".calm.archivedBy";
     /** Hub-internal: counts metadata patches, so that two patches of one item cannot lose each other's change. */
     private static final String REVISION_PATH = METADATA_FIELD + ".calm.revision";
+    private static final String PROPOSAL_PATH = METADATA_FIELD + ".calm." + ProposalWrites.KEY;
     private static final int MAX_PATCH_ATTEMPTS = 5;
     private static final Bson NOT_ARCHIVED = Filters.ne(STATUS_PATH, ArchiveStatus.ARCHIVED.name());
 
@@ -350,7 +351,7 @@ public class MongoVersionDocumentStore {
                 .append(idField, resourceId)
                 .append(VERSION_FIELD, canonicalVersion)
                 .append(CONTENT_FIELD, content)
-                .append(METADATA_FIELD, new Document());
+                .append(METADATA_FIELD, newVersionMetadata());
         versionDocument.putAll(createdFields(stamp));
         addDiscriminator(versionDocument);
         try {
@@ -385,18 +386,26 @@ public class MongoVersionDocumentStore {
         // version field from the canonical form via the filter's equality conditions.
         String canonicalVersion = versionScheme.canonicalise(version);
         WriteStamp stamp = stamper.stamp();
-        Bson update = Updates.combine(
+        ProposalWrites.Proposal proposal = ProposalWrites.current();
+        List<Bson> updates = new ArrayList<>(List.of(
                 Updates.set(CONTENT_FIELD, content),
                 Updates.set(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime()),
                 Updates.set(WriteStamp.UPDATED_BY_FIELD, stamp.by()),
                 Updates.setOnInsert(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime()),
-                Updates.setOnInsert(WriteStamp.CREATED_BY_FIELD, stamp.by()),
-                Updates.setOnInsert(METADATA_FIELD, new Document()));
+                Updates.setOnInsert(WriteStamp.CREATED_BY_FIELD, stamp.by())));
+        // MongoDB refuses one update that sets both metadata and a path below it, so a proposal sets only its key.
+        updates.add(proposal == null
+                ? Updates.setOnInsert(METADATA_FIELD, new Document())
+                : Updates.set(PROPOSAL_PATH, new Document(proposal.asMap())));
         boolean inserted;
         try {
-            UpdateResult result = versionCollection.updateOne(
-                    versionFilter(namespace, resourceId, canonicalVersion), update, new UpdateOptions().upsert(true));
+            Bson filter = versionFilter(namespace, resourceId, canonicalVersion);
+            UpdateResult result = versionCollection.updateOne(filter, Updates.combine(updates), new UpdateOptions().upsert(true));
             inserted = result.getUpsertedId() != null;
+            if (!inserted && proposal == null) {
+                // A write that is not a proposal takes away the claim of an earlier one.
+                versionCollection.updateOne(Filters.and(filter, Filters.exists(PROPOSAL_PATH)), Updates.unset(PROPOSAL_PATH));
+            }
         } catch (MongoWriteException e) {
             LOG.error("Failed to write version [namespace={}, {}={}, version={}]",
                     namespace, idField, resourceId, canonicalVersion, e);
@@ -794,6 +803,13 @@ public class MongoVersionDocumentStore {
         return Updates.combine(updates);
     }
 
+    /** The metadata of a new version: empty, or the proposal that it saves (#4048). */
+    private static Document newVersionMetadata() {
+        ProposalWrites.Proposal proposal = ProposalWrites.current();
+        return proposal == null ? new Document()
+                : new Document("calm", new Document(ProposalWrites.KEY, new Document(proposal.asMap())));
+    }
+
     private static MetadataState stateOf(Document document) {
         Document metadata = document.get(METADATA_FIELD, Document.class);
         if (metadata == null) {
@@ -804,7 +820,9 @@ public class MongoVersionDocumentStore {
         return new MetadataState(ArchiveStatus.ofStored(metadata.getString("status")),
                 user == null ? Map.of() : new LinkedHashMap<>(user),
                 calm == null ? null : calm.getString("archivedDateTime"),
-                calm == null ? null : calm.getString("archivedBy"));
+                calm == null ? null : calm.getString("archivedBy"),
+                calm == null || calm.get(ProposalWrites.KEY, Document.class) == null
+                        ? null : new LinkedHashMap<>(calm.get(ProposalWrites.KEY, Document.class)));
     }
 
     private static Long revisionOf(Document document) {
