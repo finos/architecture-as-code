@@ -397,6 +397,28 @@ describe('ChatPage', () => {
         expect(calls).toHaveLength(sent ? 1 : 0);
     });
 
+    it('sends a file with a search follow-up when the chat entry takes attachments', async () => {
+        const attaches = { ...atlas, contributes: { chat: [{ ...atlas.contributes.chat[0], attachments: { accept: ['image/png'] } }] } };
+        renderChat('/search?q=payments', service(undefined, [attaches]));
+        await waitFor(() => expect(calls).toHaveLength(1));
+        act(() => {
+            lastCall().send('delta', { text: 'Payments answer.' });
+            lastCall().send('done', {});
+        });
+        const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'diagram.png');
+        fireEvent.change(await screen.findByLabelText('Attach'), { target: { files: [png] } });
+        await screen.findByRole('list', { name: 'Attached files' });
+        fireEvent.change(screen.getByLabelText('Message to Ask Atlas'), { target: { value: 'Compare it' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+        await waitFor(() => expect(calls).toHaveLength(2));
+        expect((lastCall().body.messages as unknown[]).at(-1)).toEqual({
+            role: 'user',
+            content: 'Compare it',
+            attachments: [{ name: 'diagram.png', type: 'image/png', size: 8, content: 'iVBORw0KGgo=' }],
+        });
+    });
+
     it('does not ask again on Back or Forward between searches, but allows an explicit fresh answer', async () => {
         renderChat('/search?q=payments');
         const user = userEvent.setup();

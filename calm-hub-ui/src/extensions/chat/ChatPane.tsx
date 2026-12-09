@@ -39,7 +39,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
     const name = extension.name || extension.id;
     const opening = chatOpening(chat.contribution);
     const busy = pane.turns.some((turn) => turn.status === 'streaming');
-    const send = (question: string, files: ChatAttachment[] = []) => panes.send(key, target, question, pane.share ? offered : undefined, files);
+    const send = (question: string, files?: ChatAttachment[]) => panes.send(key, target, question, pane.share ? offered : undefined, files);
     const replyState = pane.turns.at(-1)?.status;
     const announcement =
         replyState === 'streaming' ? `${name} is replying` : replyState === 'done' ? 'Reply complete' : replyState === 'stopped' ? 'Reply stopped' : '';

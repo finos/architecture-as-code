@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { IoAttachOutline } from 'react-icons/io5';
 import { ChatAttachment, ChatAttachmentRules } from '../../model/extensions.js';
 import { readFile, sizeText } from '../forms/formRules.js';
@@ -8,28 +8,55 @@ interface ChatAttachmentsProps {
     rules: ChatAttachmentRules;
     files: ChatAttachment[];
     onChange: (files: ChatAttachment[]) => void;
+    /** True while a chosen file is being read, so the composer does not send the message without it. */
+    onReading: (reading: boolean) => void;
     disabled: boolean;
     errorId: string;
 }
 
 /** The attach button and the files of the next message, each with its size and a remove button. */
-export function ChatAttachments({ rules, files, onChange, disabled, errorId }: ChatAttachmentsProps) {
+export function ChatAttachments({ rules, files, onChange, onReading, disabled, errorId }: ChatAttachmentsProps) {
     const input = useRef<HTMLInputElement>(null);
     const inputId = useId();
     const max = rules.max ?? 1;
-    // Added to the latest list, so a second choice before the first read ends keeps both.
-    const latest = useRef(files);
-    useLayoutEffect(() => {
-        latest.current = files;
-    });
+    // A read that ends after a send, a new conversation or a remount is obsolete, so it changes nothing.
+    const reads = useRef({ generation: 0, pending: 0, value: files });
+
+    useEffect(() => {
+        // A change that this list did not make, such as the clear after a send or a new conversation.
+        if (files !== reads.current.value) {
+            reads.current.generation += 1;
+            reads.current.pending = 0;
+            onReading(false);
+        }
+        reads.current.value = files;
+    }, [files, onReading]);
+    useEffect(() => {
+        const current = reads.current;
+        return () => {
+            current.generation += 1;
+        };
+    }, []);
+
+    const set = (next: ChatAttachment[]) => {
+        // Before the render, so a second read that ends first adds to this list, not to the one before it.
+        reads.current.value = next;
+        onChange(next);
+    };
     const error = attachmentsError(rules, files);
     const add = async (chosen: File[]) => {
         if (chosen.length === 0) return;
+        const generation = reads.current.generation;
+        reads.current.pending += 1;
+        onReading(true);
         const read = await Promise.all(chosen.map((file) => readFile(rules, file)));
-        onChange([...latest.current, ...read]);
+        if (generation !== reads.current.generation) return;
+        reads.current.pending -= 1;
+        if (reads.current.pending === 0) onReading(false);
+        set([...reads.current.value, ...read]);
     };
     const remove = (index: number) => {
-        onChange(latest.current.filter((_, i) => i !== index));
+        set(reads.current.value.filter((_, i) => i !== index));
         input.current?.focus();
     };
     return (

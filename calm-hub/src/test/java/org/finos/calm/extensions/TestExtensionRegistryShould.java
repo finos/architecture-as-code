@@ -405,10 +405,18 @@ class TestExtensionRegistryShould {
         write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("image/png")).put("max", 2)));
         properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
 
-        // 1 MiB less 8 KiB, 48000 bytes for the message text and 1 KiB for each file, shared by 2 files as base64.
-        long room = 1048576 - 8192 - 3 * 16000 - 2 * 1024;
-        assertThat(registry(dir(), NO_BUILTINS).available().getFirst().contributes().chat().getFirst().attachments()
-                .maxBytes(), is((int) (room / 2 / 4 * 3)));
+        int maxBytes = registry(dir(), NO_BUILTINS).available().getFirst().contributes().chat().getFirst().attachments()
+                .maxBytes();
+        // The largest message that the UI can send: the longest ids, text that JSON escapes, and both files at maxBytes
+        // with the longest names.
+        JsonObject file = new JsonObject().put("name", "€".repeat(255)).put("type", "image/png").put("size", maxBytes)
+                .put("content", "A".repeat((maxBytes + 2) / 3 * 4));
+        JsonObject question = new JsonObject().put("role", "user").put("content", "\u001b".repeat(16000))
+                .put("attachments", new JsonArray().add(file).add(file.copy()));
+        JsonObject request = new JsonObject().put("hubApi", 0).put("conversationId", "c".repeat(64))
+                .put("messageId", "m".repeat(64)).put("messages", new JsonArray().add(question));
+        assertThat(request.encode().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1048576, is(true));
+        assertThat(maxBytes > 350_000, is(true));
 
         write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("image/png"))
                 .put("max", 2).put("maxBytes", 524288)));

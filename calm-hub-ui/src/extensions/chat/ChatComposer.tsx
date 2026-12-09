@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useId } from 'react';
+import { FormEvent, KeyboardEvent, useId, useState } from 'react';
 import { IoSendOutline, IoStopCircleOutline } from 'react-icons/io5';
 import { ChatAttachment, ChatAttachmentRules, ChatContext } from '../../model/extensions.js';
 import { ChatAttachments } from './ChatAttachments.js';
@@ -43,7 +43,8 @@ export function ChatComposer({
     const shareId = useId();
     const errorId = useId();
     const attached = attachments && onFilesChange ? files : [];
-    const refused = attachments !== undefined && attachmentsError(attachments, attached) !== undefined;
+    const [reading, setReading] = useState(false);
+    const refused = attachments !== undefined && (reading || attachmentsError(attachments, attached) !== undefined);
     const submit = (event?: FormEvent) => {
         event?.preventDefault();
         if (busy || !question.trim() || refused) return;
@@ -69,7 +70,14 @@ export function ChatComposer({
                 onKeyDown={onKeyDown}
             />
             {attachments && onFilesChange && (
-                <ChatAttachments rules={attachments} files={attached} onChange={onFilesChange} disabled={busy} errorId={errorId} />
+                <ChatAttachments
+                    rules={attachments}
+                    files={attached}
+                    onChange={onFilesChange}
+                    onReading={setReading}
+                    disabled={busy}
+                    errorId={errorId}
+                />
             )}
             <div className="flex flex-wrap items-center gap-3 justify-between">
                 {offeredContext ? (

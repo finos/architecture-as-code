@@ -42,6 +42,8 @@ public final class ExtensionFormFiles {
     static final int FILE_RESERVED_BYTES = 1024;
     /** The most bytes that one character of a JSON string can take: a BMP character in UTF-8, or an escape such as {@code \n}. */
     static final int BYTES_PER_CHARACTER = 3;
+    /** The most bytes that one character of chat text can take in JSON: a control character is a {@code \\u00XX} escape. */
+    static final int BYTES_PER_CHAT_CHARACTER = 6;
     static final String UNREADABLE = "The file cannot be read. Choose it again.";
     static final String NAME_MESSAGE = "Rename the file to one line of at most " + MAX_NAME_LENGTH + " characters, with no folder.";
     static final String REQUIRED_MESSAGE = "Choose a file.";
@@ -181,12 +183,12 @@ public final class ExtensionFormFiles {
     }
 
     /**
-     * What a chat message with attachments keeps for the rest of the body: the base, one message at 3 bytes for each
+     * What a chat message with attachments keeps for the rest of the body: the base, one message at 6 bytes for each
      * character, and the name, type and size of each file. The history and a shared document can still make a body too
      * large, and then Hub refuses it.
      */
     static long reserved(ChatAttachments attachments) {
-        return BASE_RESERVED_BYTES + (long) BYTES_PER_CHARACTER * ExtensionChat.MAX_MESSAGE_CHARS
+        return BASE_RESERVED_BYTES + (long) BYTES_PER_CHAT_CHARACTER * ExtensionChat.MAX_MESSAGE_CHARS
                 + (long) FILE_RESERVED_BYTES * attachments.max();
     }
 

@@ -64,7 +64,8 @@ export class ChatPanes {
         this.notify();
     }
 
-    send(key: string, target: ChatTarget, question: string, context?: ChatContext, files: ChatAttachment[] = []) {
+    /** Only the composer passes `files`: it sends the draft files and clears them. A suggestion keeps them. */
+    send(key: string, target: ChatTarget, question: string, context?: ChatContext, files?: ChatAttachment[]) {
         const text = question.trim();
         const earlier = this.get(key).turns;
         if (!text || earlier.some((turn) => turn.status === 'streaming')) return;
@@ -73,12 +74,12 @@ export class ChatPanes {
             attempt: newId(),
             question: text,
             ...(context ? { context } : {}),
-            ...(files.length ? { attachments: files } : {}),
+            ...(files?.length ? { attachments: files } : {}),
             reply: '',
             citations: [],
             status: 'streaming',
         };
-        this.change(key, (pane) => ({ ...pane, turns: [...earlier, turn], files: [] }));
+        this.change(key, (pane) => ({ ...pane, turns: [...earlier, turn], ...(files ? { files: [] } : {}) }));
         this.run(key, target, turn, earlier);
     }
 
@@ -122,7 +123,8 @@ export class ChatPanes {
     newConversation(key: string) {
         this.flights.get(key)?.controller.abort();
         this.flights.delete(key);
-        this.panes.delete(key);
+        // A new list, so that a file read that is still pending does not reach the new conversation.
+        this.panes.set(key, { ...this.empty, files: [], conversationId: newId() });
         this.notify();
     }
 
@@ -131,6 +133,7 @@ export class ChatPanes {
         this.flights.forEach((flight) => flight.controller.abort());
         this.flights.clear();
         this.panes.clear();
+        this.empty = { ...this.empty, files: [] };
         this.notify();
     }
 

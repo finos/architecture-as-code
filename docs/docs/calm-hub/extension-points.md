@@ -888,7 +888,7 @@ message, for example an exported diagram or a slide.
 | Field | Rule |
 |---|---|
 | `accept` | Required. As for a form [file field](#files): the same types, the same checks of the bytes, the name and the size, and `calm.extensions.file-types` |
-| `maxBytes` | Optional. The largest file. The files of one message, in base64, must fit in the extension's `max-request-bytes`, less a reserve of 8 KiB, 48000 bytes for the message text and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `maxBytes` | Optional. The largest file. The files of one message, in base64, must fit in the extension's `max-request-bytes`, less a reserve of 8 KiB, 96000 bytes for the message text and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
 | `max` | Optional. 1 to 5 files for each message. The default is 1 |
 
 - A user message sends each file as a form sends it: `{ name, type, size, content }`, in an
