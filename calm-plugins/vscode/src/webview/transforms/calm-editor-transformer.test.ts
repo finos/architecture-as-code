@@ -207,6 +207,32 @@ describe('flowToCalm - definition-id handling', () => {
         const arch = flowToCalm(nodes, []);
         expect(arch.nodes![0].metadata).toEqual({ 'standard-node-style': { background: '#1c4587' } });
     });
+
+    it('drops metadata.validation from local node and architecture controls, keeping other metadata', () => {
+        const withCopy = (extra?: Record<string, unknown>) => ({
+            requirements: [{ 'requirement-url': './controls/tls.json', config: { 'control-id': 'tls' } }],
+            metadata: { validation: { identity: { controlId: 'tls' }, properties: {} }, ...extra },
+        });
+        const nodes: Node[] = [{
+            id: 'svc-local',
+            type: 'service',
+            position: { x: 0, y: 0 },
+            data: {
+                calmId: 'svc-local',
+                calmType: 'service',
+                label: 'Local Service',
+                description: '',
+                controls: { tls: withCopy(), audit: withCopy({ owner: 'payments' }) },
+            },
+        }];
+
+        const arch = flowToCalm(nodes, [], { 'doc-tls': withCopy({ owner: 'platform' }) });
+        const ctrl = arch.nodes![0].controls as Record<string, any>;
+        expect(ctrl.tls.metadata).toBeUndefined();
+        expect(ctrl.tls.requirements[0].config).toEqual({ 'control-id': 'tls' });
+        expect(ctrl.audit.metadata).toEqual({ owner: 'payments' });
+        expect((arch.controls as Record<string, any>)['doc-tls'].metadata).toEqual({ owner: 'platform' });
+    });
 });
 
 
