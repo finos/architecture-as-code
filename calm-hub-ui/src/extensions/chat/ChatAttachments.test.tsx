@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import SHARED from '../../../../calm-hub/src/test/resources/extensions-test/chat-attachments.json' with { type: 'json' };
 import { ChatAttachment, ChatAttachmentRules } from '../../model/extensions.js';
 import { checkFile } from '../forms/formRules.js';
-import { ExtensionService } from '../../service/extension-service.js';
+import { ChatCallError, ExtensionService } from '../../service/extension-service.js';
 import { startMswServer } from '../../test-support/msw-server.js';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
 import { ChatComposer } from './ChatComposer.js';
@@ -199,6 +199,24 @@ describe('ChatComposer file reads', () => {
 
 const FILE: ChatAttachment = { name: 'diagram.png', type: 'image/png', size: 8, content: 'iVBORw0KGgo=' };
 
+describe('ChatComposer read failures', () => {
+    it('shows a file that cannot be read with its error, and sends once the user removes it', async () => {
+        const onSend = vi.fn();
+        render(<Composer attachments={RULES} onSend={onSend} />);
+        fireEvent.change(screen.getByLabelText('Message to Ask'), { target: { value: 'Compare it' } });
+        const gone = new File([PNG], 'moved.png', { type: 'image/png' });
+        Object.defineProperty(gone, 'arrayBuffer', { value: () => Promise.reject(new DOMException('Gone', 'NotFoundError')) });
+        choose([gone]);
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('moved.png: The file cannot be read. Choose it again.');
+        expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Remove moved.png' }));
+        expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        expect(onSend).toHaveBeenCalledWith('Compare it', []);
+    });
+});
+
 describe('ChatPanes draft files', () => {
     const target = { service: { sendChatMessage: vi.fn(() => new Promise<void>(() => {})) } as unknown as ExtensionService, provider: { extension: 'x', contribution: { id: 'a' } } };
 
@@ -216,6 +234,28 @@ describe('ChatPanes draft files', () => {
         panes.send('k', target, 'Compare it', undefined, [FILE]);
         expect(panes.get('k').files).toEqual([]);
         expect(panes.get('k').turns[0].attachments).toEqual([FILE]);
+    });
+
+    it('gives the files back to the draft when Hub refuses the message as too large', async () => {
+        const panes = new ChatPanes();
+        const refusing = {
+            ...target,
+            service: { sendChatMessage: vi.fn(() => Promise.reject(new ChatCallError('Too large', 413))) } as unknown as ExtensionService,
+        };
+        panes.send('k', refusing, 'Compare it', undefined, [FILE]);
+        await waitFor(() => expect(panes.get('k').files).toEqual([FILE]));
+        expect(panes.get('k').turns[0].status).toBe('failed');
+    });
+
+    it('does not give the files back after another failure', async () => {
+        const panes = new ChatPanes();
+        const failing = {
+            ...target,
+            service: { sendChatMessage: vi.fn(() => Promise.reject(new ChatCallError('Down', 502))) } as unknown as ExtensionService,
+        };
+        panes.send('k', failing, 'Compare it', undefined, [FILE]);
+        await waitFor(() => expect(panes.get('k').turns[0].status).toBe('failed'));
+        expect(panes.get('k').files).toEqual([]);
     });
 
     it('gives a new conversation a new list, so a pending read is dropped', () => {
@@ -262,6 +302,18 @@ describe('ChatSessionProvider draft files', () => {
         await waitFor(() => expect(bodies).toHaveLength(1));
         expect(bodies[0].messages[0].attachments).toBeUndefined();
         expect(result.current.files).toEqual([FILE]);
+    });
+
+    it('gives the files back to the draft when Hub refuses the message as too large', async () => {
+        fetchFn.mockImplementationOnce(async (_input, init) => {
+            bodies.push(JSON.parse(String(init!.body)));
+            return new Response(JSON.stringify({ message: 'Too large' }), { status: 413, headers: { 'Content-Type': 'application/json' } });
+        });
+        const { result } = await session();
+        await act(async () => result.current.send('Compare it', [FILE]));
+        await waitFor(() => expect(result.current.turns[0]?.status).toBe('failed'));
+        expect(bodies[0].messages[0].attachments).toEqual([FILE]);
+        await waitFor(() => expect(result.current.files).toEqual([FILE]));
     });
 
     it('does not replace an attachment-only draft with an initial search', async () => {

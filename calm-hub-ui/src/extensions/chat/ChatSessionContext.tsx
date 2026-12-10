@@ -76,9 +76,15 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
                 messages: chatMessages(earlier, turn),
                 ...(turn.context ? { context: turn.context } : {}),
             };
-            void streamReply(service, provider, request, controller, (change) => update(turn.attempt, change)).finally(() => {
-                if (inFlight.current === flight) inFlight.current = null;
-            });
+            void streamReply(service, provider, request, controller, (change) => update(turn.attempt, change))
+                .then((tooLarge) => {
+                    // The user can stop sharing or pick a smaller file, and send again. Not into a newer conversation or draft.
+                    const current = turnsRef.current.some((t) => t.attempt === turn.attempt);
+                    if (tooLarge && current && turn.attachments?.length) setFiles((files) => (files.length ? files : turn.attachments!));
+                })
+                .finally(() => {
+                    if (inFlight.current === flight) inFlight.current = null;
+                });
         },
         [provider, service, update]
     );

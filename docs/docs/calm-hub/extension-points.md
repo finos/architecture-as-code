@@ -901,7 +901,9 @@ message, for example an exported diagram or a slide.
 - The audit entry names only the type and size of each file of the message (`files`), never its
   name or content. The UI keeps the files of a draft in memory only.
 - The history, a shared document and the files together must still fit in `max-request-bytes`, or
-  the UI gets `413`.
+  the UI gets `413`. The UI then puts the files back in the draft, so the user can stop sharing or
+  choose a smaller file and send again. A file that the browser cannot read shows "The file cannot
+  be read" with **Remove**.
 
 ### Chat request
 

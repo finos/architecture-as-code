@@ -165,9 +165,17 @@ export class ChatPanes {
             messages: chatMessages(earlier, turn),
             ...(turn.context ? { context: turn.context } : {}),
         };
-        void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change)).finally(() => {
-            if (this.flights.get(key) === flight) this.flights.delete(key);
-        });
+        void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change))
+            .then((tooLarge) => {
+                // The user can stop sharing or pick a smaller file, and send again. Not into a newer conversation or draft.
+                const pane = this.panes.get(key);
+                if (tooLarge && turn.attachments?.length && pane?.turns.some((t) => t.attempt === turn.attempt) && pane.files.length === 0) {
+                    this.change(key, (p) => ({ ...p, files: turn.attachments! }));
+                }
+            })
+            .finally(() => {
+                if (this.flights.get(key) === flight) this.flights.delete(key);
+            });
     }
 }
 

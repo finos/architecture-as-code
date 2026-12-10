@@ -49,7 +49,10 @@ export function ChatAttachments({ rules, files, onChange, onReading, disabled, e
         const generation = reads.current.generation;
         reads.current.pending += 1;
         onReading(true);
-        const read = await Promise.all(chosen.map((file) => readFile(rules, file)));
+        // A file that cannot be read, such as one moved or an offline placeholder, gets no content, so it shows its error.
+        const read = await Promise.all(
+            chosen.map((file) => readFile(rules, file).catch(() => ({ name: file.name, type: file.type, size: file.size, content: '' })))
+        );
         if (generation !== reads.current.generation) return;
         reads.current.pending -= 1;
         if (reads.current.pending === 0) onReading(false);
