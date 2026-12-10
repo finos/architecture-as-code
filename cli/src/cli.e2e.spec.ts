@@ -830,6 +830,23 @@ describe('CLI Integration Tests', () => {
         expect(actualContent).toEqual(expectedContent);
     });
 
+    test('template command loads a TypeScript transformer', async () => {
+        const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');
+        const outputDir = path.join(tempDir, 'output-ts');
+        const outputFile = path.join(outputDir, 'cli-e2e-output.html');
+
+        await cli.run([
+            'template',
+            '--architecture', path.join(fixtureDir, 'model/document-system.json'),
+            '--bundle', path.join(fixtureDir, 'template-bundles/doc-system-ts'),
+            '--output', outputDir,
+            '--url-to-local-file-mapping', path.join(fixtureDir, 'model/url-to-file-directory.json')
+        ]);
+
+        const actualContent = fs.readFileSync(outputFile, 'utf8').trim();
+        const expectedContent = fs.readFileSync(path.join(fixtureDir, 'expected-output/cli-e2e-output.html'), 'utf8').trim();
+        expect(actualContent).toEqual(expectedContent);
+    });
 
     test('template command works with --template mode', async () => {
         const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');
