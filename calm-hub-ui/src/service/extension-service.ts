@@ -2,6 +2,7 @@ import axios, { AxiosInstance, isAxiosError } from 'axios';
 import { getAuthHeaders } from '../authService.js';
 import { isBuiltInExtension } from '../extensions/extensionIdentity.js';
 import type { FormInput } from '../extensions/forms/formRules.js';
+import type { ExtensionProposal, ProposalTarget } from '../extensions/proposals/proposal.js';
 import {
     CallerMenu,
     ChatProviderRef,
@@ -170,8 +171,42 @@ export interface FormSubmission {
  * on it, such as after a timeout or a 5xx, so the UI must not send it again by itself.
  */
 export type FormOutcome =
-    | { kind: 'success'; message?: string; next?: unknown }
+    | { kind: 'success'; message?: string; next?: unknown; proposal?: unknown }
     | { kind: 'failed'; sent: boolean; message?: string; fields?: Record<string, string> }
+    | { kind: 'unknown' };
+
+/** The schema check of a proposed document: the first errors, each with a JSON Pointer, and how many more. */
+export interface ProposalCheck {
+    valid: boolean;
+    errors: { location: string; error: string }[];
+    moreErrors: number;
+}
+
+export function proposalCheck(data: unknown): ProposalCheck | undefined {
+    if (!isObject(data) || typeof data.valid !== 'boolean' || !Array.isArray(data.errors)) return undefined;
+    const errors = data.errors.flatMap((e) =>
+        isObject(e) && typeof e.location === 'string' && typeof e.error === 'string'
+            ? [{ location: e.location.slice(0, 500), error: e.error.slice(0, 500) }]
+            : []
+    );
+    return { valid: data.valid, errors, moreErrors: typeof data.moreErrors === 'number' ? data.moreErrors : 0 };
+}
+
+/** What the user confirmed in the review. `proposedTarget` lets Hub record whether the user changed it. */
+export interface ProposalSave {
+    namespace: string;
+    name: string;
+    version: string;
+    title: string;
+    description: string;
+    document: Record<string, unknown>;
+    proposedTarget: ProposalTarget | null;
+}
+
+/** `failed` saved nothing. `unknown` means that Hub may have saved it, such as after a timeout. */
+export type ProposalSaveOutcome =
+    | { kind: 'saved' }
+    | { kind: 'failed'; status?: number; message?: string; check?: ProposalCheck }
     | { kind: 'unknown' };
 
 /** The header in which Hub says whether it sent a submission to the backend. A backend cannot set it. */
@@ -183,7 +218,12 @@ export function formOutcome(status: number, dispatch: unknown, data: unknown): F
     if (status >= 200 && status < 300) {
         const body = isObject(data) ? data : {};
         // Hub checked the link and dropped it if the caller cannot read its namespace. The form checks its shape again.
-        return { kind: 'success', message: text(body.message), ...(body.next !== undefined ? { next: body.next } : {}) };
+        return {
+            kind: 'success',
+            message: text(body.message),
+            ...(body.next !== undefined ? { next: body.next } : {}),
+            ...(body.proposal !== undefined ? { proposal: body.proposal } : {}),
+        };
     }
     // Only the header tells a refusal by Hub from a backend reply: a backend can copy the body of a Hub error, not the header.
     // A 5xx from the backend, or from a proxy in front of Hub, can come after the backend acted.
@@ -292,6 +332,7 @@ export class ExtensionService {
     private registry?: Promise<Registry>;
     private callerMenuMap: ReadonlyMap<string, CallerMenu> = new Map();
     private readonly callerMenuCalls = new Set<string>();
+    private callerMenuFailedSet: ReadonlySet<string> = new Set();
     private readonly callerMenuListeners = new Set<() => void>();
     private core?: Promise<Notation>;
 
@@ -460,6 +501,50 @@ export class ExtensionService {
             });
     }
 
+    /** Checks a proposed document against the CALM schema that it names. Saves nothing. */
+    public async checkProposal(id: string, proposal: ExtensionProposal): Promise<ProposalCheck> {
+        const headers = await getAuthHeaders();
+        return this.ax
+            .post<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/proposals/check`, proposal, { headers })
+            .then((res) => {
+                const check = proposalCheck(res.data);
+                if (!check) throw new Error('The check reply is not valid');
+                return check;
+            })
+            .catch((error) => {
+                console.error('%s', 'Error checking a proposal:', error);
+                return Promise.reject(new ExtensionCallError(problemOf(error)));
+            });
+    }
+
+    /**
+     * Saves a proposal that the user reviewed, with the user's own grant. Never throws: a request with no reply is
+     * `unknown`, because Hub may have saved it.
+     */
+    public async saveProposal(id: string, request: ProposalSave): Promise<ProposalSaveOutcome> {
+        let headers: Record<string, string>;
+        try {
+            headers = await getAuthHeaders();
+        } catch {
+            return { kind: 'failed', message: 'Sign in again, then save.' };
+        }
+        return this.ax
+            .post<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/proposals/save`, request, { headers, validateStatus: () => true })
+            .then((res): ProposalSaveOutcome => {
+                if (res.status >= 200 && res.status < 300) return { kind: 'saved' };
+                // 501: this Hub cannot write (GitHub mode), so nothing was saved.
+                if (res.status >= 500 && res.status !== 501) return { kind: 'unknown' };
+                const body = isObject(res.data) ? res.data : {};
+                const check = res.status === 422 ? proposalCheck(res.data) : undefined;
+                const message = typeof body.error === 'string' ? body.error.slice(0, 500) : typeof res.data === 'string' && res.data ? res.data.slice(0, 500) : undefined;
+                return { kind: 'failed', status: res.status, message, ...(check ? { check } : {}) };
+            })
+            .catch((error): ProposalSaveOutcome => {
+                console.error('%s', 'Error saving a proposal:', error);
+                return { kind: 'unknown' };
+            });
+    }
+
     /** One page of results from a search provider. Hub leaves out each result that the caller cannot read. */
     public async search(id: string, provider: string, query: string, cursor?: string, signal?: AbortSignal): Promise<ExtensionSearchPage> {
         const headers = await getAuthHeaders();
@@ -503,7 +588,12 @@ export class ExtensionService {
         return this.callerMenuMap;
     }
 
-    /** Calls `listener` each time `callerMenus()` changes. Returns the unsubscribe function. */
+    /** The extensions whose last menu route request failed. A new request takes an extension out until it fails again. */
+    public callerMenuFailures(): ReadonlySet<string> {
+        return this.callerMenuFailedSet;
+    }
+
+    /** Calls `listener` each time `callerMenus()` or `callerMenuFailures()` changes. Returns the unsubscribe function. */
     public subscribeCallerMenus(listener: () => void): () => void {
         this.callerMenuListeners.add(listener);
         return () => this.callerMenuListeners.delete(listener);
@@ -518,6 +608,7 @@ export class ExtensionService {
             const route = extension.routes.find((entry) => entry.id === extension.menuRoute);
             if (!route || this.callerMenuMap.has(extension.id) || this.callerMenuCalls.has(extension.id)) continue;
             this.callerMenuCalls.add(extension.id);
+            this.setCallerMenuFailed(extension.id, false);
             this.call(extension.id, route, {})
                 .then((data) => {
                     const ids = (key: string) => {
@@ -529,9 +620,19 @@ export class ExtensionService {
                 })
                 .catch(() => {
                     // call() logged it. The caller entries stay hidden until a later request.
+                    this.setCallerMenuFailed(extension.id, true);
                 })
                 .finally(() => this.callerMenuCalls.delete(extension.id));
         }
+    }
+
+    private setCallerMenuFailed(id: string, failed: boolean): void {
+        if (this.callerMenuFailedSet.has(id) === failed) return;
+        const next = new Set(this.callerMenuFailedSet);
+        if (failed) next.add(id);
+        else next.delete(id);
+        this.callerMenuFailedSet = next;
+        this.callerMenuListeners.forEach((listener) => listener());
     }
 
     public async call(id: string, route: ExtensionRoute, context: ExtensionQuery, signal?: AbortSignal): Promise<unknown> {

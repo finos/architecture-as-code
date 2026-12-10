@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { ChatCallError, ExtensionService, extensionRequest, formOutcome, MAX_REQUEST_LINE, readEventStream, wizardState } from './extension-service.js';
+import { ChatCallError, ExtensionCallError, ExtensionService, extensionRequest, formOutcome, MAX_REQUEST_LINE, readEventStream, wizardState } from './extension-service.js';
 import { ExtensionRoute } from '../model/extensions.js';
 import { startMswServer } from '../test-support/msw-server.js';
 import { fakeExtension, withCallerScreen } from '../test-support/fake-extensions.js';
@@ -122,10 +122,12 @@ describe('ExtensionService', () => {
         await vi.waitFor(() => expect(requests).toHaveLength(1));
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(service.callerMenus().has('ext-1')).toBe(false);
+        expect(service.callerMenuFailures().has('ext-1')).toBe(true);
         server.use(http.get('/api/calm/extensions/ext-1/api/menu', () => HttpResponse.json({ screens: ['admin', 7, null, 'other'], chats: ['ask', false] })));
         service.requestCallerMenus([extension]);
-        await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(service.callerMenus().has('ext-1')).toBe(true));
         expect(service.callerMenus().get('ext-1')).toEqual({ screens: new Set(['admin', 'other']), chats: new Set(['ask']) });
+        expect(service.callerMenuFailures().has('ext-1')).toBe(false);
         service.requestCallerMenus([extension]);
         expect(requests).toHaveLength(2);
     });
@@ -333,6 +335,11 @@ describe('form submissions', () => {
         expect(formOutcome(status, (headers as Record<string, string>)['calm-extension-dispatch'], data)).toEqual(outcome);
     });
 
+    it('passes on a proposal in a success reply for the form to check', () => {
+        const proposal = { label: 'Imported', resourceType: 'architectures', document: {} };
+        expect(formOutcome(201, 'sent', { message: 'Done', proposal })).toEqual({ kind: 'success', message: 'Done', proposal });
+    });
+
     it('posts the submission to the form endpoint of Hub', async () => {
         server.use(http.post('/api/calm/extensions/release%20tracker/forms/request-review', () => HttpResponse.json({ message: 'Done' }, { status: 201, headers: sent })));
         expect(await new ExtensionService(ax).submitForm('release tracker', 'request-review', body)).toEqual({ kind: 'success', message: 'Done' });
@@ -477,5 +484,47 @@ describe('wizards', () => {
             .toEqual({ steps: { a: { status: 'todo' }, d: { status: 'blocked', message: 'Wait' } } });
         expect(wizardState({})).toEqual({ steps: {} });
         expect(() => wizardState({ steps: [] })).toThrow();
+    });
+});
+
+describe('proposals', () => {
+    const proposal = { label: 'Imported', resourceType: 'architectures' as const, document: { nodes: [] } };
+    const save = { namespace: 'users.alice', name: 'payments', version: '1.0.0', title: 'Payments', description: '', document: {}, proposedTarget: null };
+
+    it('checks a proposal with Hub and reads the result', async () => {
+        server.use(http.post('/api/calm/extensions/importer/proposals/check', () =>
+            HttpResponse.json({ valid: false, errors: [{ location: '/nodes', error: 'must be an array' }, { bad: 1 }], moreErrors: 4 })));
+        expect(await new ExtensionService(ax).checkProposal('importer', proposal)).toEqual({
+            valid: false,
+            errors: [{ location: '/nodes', error: 'must be an array' }],
+            moreErrors: 4,
+        });
+        expect(await requests[0].json()).toEqual(proposal);
+    });
+
+    it('rejects a check reply that is not a check', async () => {
+        server.use(http.post('/api/calm/extensions/importer/proposals/check', () => HttpResponse.json({ ok: true })));
+        await expect(new ExtensionService(ax).checkProposal('importer', proposal)).rejects.toBeInstanceOf(ExtensionCallError);
+    });
+
+    it.each([
+        ['a save', 201, null, { kind: 'saved' }],
+        ['a refused grant', 403, { error: 'You cannot write to namespace finos' }, { kind: 'failed', status: 403, message: 'You cannot write to namespace finos' }],
+        ['a release that exists', 409, 'Version 1.0.0 already exists', { kind: 'failed', status: 409, message: 'Version 1.0.0 already exists' }],
+        ['a schema refusal', 422, { valid: false, errors: [], moreErrors: 0 }, { kind: 'failed', status: 422, check: { valid: false, errors: [], moreErrors: 0 } }],
+        ['a server failure', 502, null, { kind: 'unknown' }],
+        ['a Hub that cannot write', 501, { error: 'Not supported' }, { kind: 'failed', status: 501, message: 'Not supported' }],
+    ])('reads %s', async (_name, status, data, outcome) => {
+        server.use(http.post('/api/calm/extensions/importer/proposals/save', () =>
+            typeof data === 'string' ? HttpResponse.text(data, { status }) : HttpResponse.json(data, { status })));
+        expect(await new ExtensionService(ax).saveProposal('importer', save)).toEqual(outcome);
+    });
+
+    it('reports an unknown outcome when no reply comes back, and sends nothing it cannot sign', async () => {
+        server.use(http.post('/api/calm/extensions/importer/proposals/save', () => HttpResponse.error()));
+        expect(await new ExtensionService(ax).saveProposal('importer', save)).toEqual({ kind: 'unknown' });
+        vi.mocked(getAuthHeaders).mockRejectedValueOnce(new Error('expired'));
+        expect(await new ExtensionService(ax).saveProposal('importer', save)).toEqual({ kind: 'failed', message: 'Sign in again, then save.' });
+        expect(requests).toHaveLength(1);
     });
 });

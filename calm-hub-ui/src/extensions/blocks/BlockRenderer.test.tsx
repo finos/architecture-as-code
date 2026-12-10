@@ -5,6 +5,7 @@ import { BlockRenderer } from './BlockRenderer.js';
 import { HubTarget, ScreenBlock } from '../../model/extensions.js';
 import { safeHref } from '../../navigation/destinations.js';
 import { ScreenErrorBoundary } from '../ScreenErrorBoundary.js';
+import { BlockScope, BlockScopeContext } from './BlockScope.js';
 
 function draw(block: ScreenBlock) {
     return render(
@@ -26,6 +27,25 @@ describe('extension blocks', () => {
     ] as ScreenBlock[])('renders $type', (block) => {
         draw(block);
         expect(screen.getByText(/hello/)).toBeInTheDocument();
+    });
+
+    it('shows a Review link for a proposal block only in a slot, and only for a proposal', () => {
+        const proposal = { label: 'Imported design', resourceType: 'architectures', document: {} };
+        const scope = { extension: { id: 'importer', name: 'Importer', hubApi: 0, routes: [], contributes: {} } } as unknown as BlockScope;
+        const { unmount } = render(
+            <MemoryRouter>
+                <BlockScopeContext.Provider value={scope}>
+                    <BlockRenderer block={{ type: 'proposal', proposal }} />
+                    <BlockRenderer block={{ type: 'proposal', proposal: { ...proposal, document: 'x' } }} />
+                </BlockScopeContext.Provider>
+            </MemoryRouter>
+        );
+        expect(screen.getByRole('button', { name: 'Review: Imported design' })).toBeInTheDocument();
+        expect(screen.getByText('This place cannot show a proposal.')).toBeInTheDocument();
+        unmount();
+
+        draw({ type: 'proposal', proposal });
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
     it('ignores raw HTML, unsafe Markdown links and remote images', () => {

@@ -276,6 +276,17 @@ class TestExtensionChatShould {
     }
 
     @Test
+    void pass_on_a_proposal_event_only_when_it_is_a_proposal() {
+        var filter = chat.events(alice);
+        assertThat(filter.test(new ExtensionEventStream.Event("proposal",
+                "{\"label\":\"Draft\",\"resourceType\":\"architectures\",\"target\":{\"namespace\":\"finos\"},\"document\":{\"nodes\":[]}}")), is(true));
+        assertThat(filter.test(new ExtensionEventStream.Event("proposal",
+                "{\"label\":\"\",\"resourceType\":\"architectures\",\"document\":{}}")), is(false));
+        assertThat(filter.test(new ExtensionEventStream.Event("proposal",
+                "{\"label\":\"Draft\",\"resourceType\":\"architectures\",\"document\":{}} {}")), is(false));
+    }
+
+    @Test
     void pass_on_every_other_event() {
         Predicate<ExtensionEventStream.Event> filter = chat.events(alice);
 

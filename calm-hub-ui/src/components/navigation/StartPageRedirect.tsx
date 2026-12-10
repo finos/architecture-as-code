@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useChatProvider, useExtensions, useExtensionsStatus } from '../../extensions/ExtensionsContext.js';
+import { useChatChoice, useExtensions, useExtensionsStatus } from '../../extensions/ExtensionsContext.js';
 import { useUiConfigStatus } from '../ui-config/ui-config-status.js';
 import { useNavigationSettings } from './navigation-settings.js';
 import { startPageTarget } from './start-page.js';
@@ -22,11 +22,12 @@ export function StartPageRedirect({ children }: StartPageRedirectProps) {
     const location = useLocation();
     const navigate = useNavigate();
     const { startPage } = useNavigationSettings();
+    const chat = useChatChoice();
     const target = startPageTarget(startPage, {
         configStatus: useUiConfigStatus(),
         extensions: useExtensions(),
         extensionsStatus: useExtensionsStatus(),
-        chatAvailable: useChatProvider() !== undefined,
+        chatAvailable: chat?.availability === 'loading' ? 'pending' : chat?.availability === 'shown',
     });
     // Decided once, so a config or registry that loads after a fallback does not move the user away from the overview.
     const opening = location.pathname === '/' && location.key === 'default';

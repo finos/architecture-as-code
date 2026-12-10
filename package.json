@@ -107,6 +107,7 @@
         "brace-expansion@^1.0.0": "^1.1.21",
         "brace-expansion@^2.0.0": "^2.1.7",
         "brace-expansion@^5.0.0": "^5.0.12",
+        "css-what": "^8.1.0",
         "devalue": "^5.9.2",
         "dompurify": "^3.4.16",
         "esbuild": "^0.28.2",

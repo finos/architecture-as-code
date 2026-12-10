@@ -1,11 +1,14 @@
 import { ChatContext, ChatMessage, ExtensionContribution, ScreenLinkValue } from '../../model/extensions.js';
 import { isDestination, isWithin } from '../../navigation/destinations.js';
+import type { ExtensionProposal } from '../proposals/proposal.js';
 
 /** The limits that Hub checks on each chat message (ExtensionChat). */
 export const MAX_MESSAGES = 100;
 export const MAX_MESSAGE_CHARS = 16_000;
 /** More citations than this in one reply are left out, so that one reply cannot fill the page. */
 export const MAX_CITATIONS = 20;
+/** More proposals than this in one reply are left out. */
+export const MAX_PROPOSALS = 5;
 /** The limits of the opening and the suggestions of a chat entry and of a `suggestions` event (ExtensionChat). */
 export const MAX_OPENING_CHARS = 500;
 export const MAX_SUGGESTIONS = 4;
@@ -31,6 +34,8 @@ export interface ChatTurn {
     context?: ChatContext;
     reply: string;
     citations: ScreenLinkValue[];
+    /** Documents that the provider proposed in this reply, for the user to review and save (#4048). */
+    proposals?: ExtensionProposal[];
     /** Replies that the user can send next, from the last `suggestions` event of this reply. */
     suggestions?: string[];
     /** What the route is doing, from the last `status` event before the reply had text. Not part of the reply. */
@@ -126,6 +131,7 @@ export const isAbsentOpening = (turn: ChatTurn) =>
     (turn.status === 'failed' || turn.status === 'done') &&
     turn.reply.trim() === '' &&
     turn.citations.length === 0 &&
+    !turn.proposals?.length &&
     !turn.suggestions?.length;
 
 /** The turn that asks the route for the opening of a new conversation that shares `context`. */

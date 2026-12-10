@@ -2,6 +2,7 @@ import { ScreenBlock } from '../../model/extensions.js';
 import { FormBlock, FormSlot } from '../forms/FormBlock.js';
 import { WizardBlock } from '../forms/WizardBlock.js';
 import type { HeadingLevel } from '../Heading.js';
+import { ProposalBlock } from '../proposals/ProposalBlock.js';
 import { alertClass } from '../tone.js';
 import { CardsBlock } from './CardsBlock.js';
 import { KeyValueBlock } from './KeyValueBlock.js';
@@ -65,6 +66,8 @@ export function BlockRenderer({ block, headingLevel = 2, formSlot, depth = 0 }: 
             ) : (
                 <p className="text-sm text-base-content/50 italic">This place cannot show a wizard.</p>
             );
+        case 'proposal':
+            return <ProposalBlock proposal={block.proposal} />;
         default:
             return <p className="text-sm text-base-content/50 italic">This screen has a block type that this CALM Hub cannot show.</p>;
     }

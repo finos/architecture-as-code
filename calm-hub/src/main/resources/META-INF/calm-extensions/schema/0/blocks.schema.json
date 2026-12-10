@@ -371,6 +371,22 @@
             "wizard"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "proposal"
+            },
+            "proposal": {
+              "$ref": "#/$defs/proposal"
+            }
+          },
+          "required": [
+            "type",
+            "proposal"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -781,6 +797,57 @@
         "hubApi",
         "rows",
         "total"
+      ],
+      "additionalProperties": false
+    },
+    "proposal": {
+      "description": "A CALM document that the extension proposes. The user reviews it in CALM Hub and saves it with their own grant. Hub never saves it before the user confirms (#4048).",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "resourceType": {
+          "const": "architectures"
+        },
+        "target": {
+          "description": "Where the extension suggests the user saves it. With an id, a new version of that architecture, made from baseVersion. With no id, a new architecture.",
+          "type": "object",
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,8}|[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)*)$"
+            },
+            "baseVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "namespace"
+          ],
+          "dependentRequired": {
+            "baseVersion": [
+              "id"
+            ]
+          },
+          "additionalProperties": false
+        },
+        "document": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "resourceType",
+        "document"
       ],
       "additionalProperties": false
     }

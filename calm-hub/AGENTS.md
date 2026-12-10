@@ -527,7 +527,7 @@ from; it fails if there is none.
 - `mcp/tools/ExtensionTools` registers the command tools after `ExtensionRegistry` loads (observer priority).
   `ToolManager` lists them after the `@Tool` methods, in registration order, so it registers them sorted.
   The MCP server does not check arguments against `inputSchema`, so the handler does
-- `ReadOnlyRequestFilter` exempts only the proxy and form paths, `^/api/calm/extensions/[^/]+/(api|forms)(/|$)`, the chat endpoint, `^/api/calm/extensions/[^/]+/chat/<entry id>$`, and the wizard step endpoint, `^/api/calm/extensions/[^/]+/wizards/<wizard>/steps/<step>$`, in normal form. The proxy then allows a non-GET method only on a `readOnly` route
+- `ReadOnlyRequestFilter` exempts only the proxy and form paths, `^/api/calm/extensions/[^/]+/(api|forms)(/|$)`, the chat endpoint, `^/api/calm/extensions/[^/]+/chat/<entry id>$`, the wizard step endpoint, `^/api/calm/extensions/[^/]+/wizards/<wizard>/steps/<step>$`, and the proposal check, `^/api/calm/extensions/[^/]+/proposals/check$`, in normal form. The proposal save is not exempt. The proxy then allows a non-GET method only on a `readOnly` route
 - A form route (`contributes.form`) is a dedicated route: `ExtensionManifest.dedicatedRoutes()`. Only
   `ExtensionFormService` calls it, through `ExtensionProxyService.callDedicated`, after it checks the target and the
   input. `authorise(..., dedicatedRoute)` refuses it on the generic proxy and MCP with a 404, and
@@ -596,6 +596,9 @@ from; it fails if there is none.
   is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no
   path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen or chat entry together. The registry refuses `send-identity=false`
   with a `menuRoute`. Hub does not read the reply: it hides links only and is no access check
+- A chat entry with `availability: "caller"` (`availableByCaller()`) shows anywhere in the UI only when the `menuRoute`
+  reply lists it in `chats`. The loader needs a `menuRoute` for it, and a `menuRoute` accepts it in place of a
+  `"caller"` menu entry. It hides the chat only: the route scope still controls access
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
   a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never
@@ -625,6 +628,22 @@ from; it fails if there is none.
   or lone surrogate, and an `href` whose host and port a browser accepts (an IDN host goes through `IDN.toASCII`).
   The schema and the UI count lengths in code points. It returns the namespaces that the caller must READ-check. calm-hub-ui
   `navigation/destinations.ts` has the same limits; change both together
+- A `proposal` (#4048) is a CALM document that an extension returns in a form or wizard `2xx` reply, a chat `proposal`
+  event or a `proposal` block. `ExtensionProposals` holds its shape (`blocks.schema.json` `$defs/proposal` has the same);
+  `ExtensionFormService` and `ExtensionChat.events` drop one that does not match. The extension never writes:
+  `ExtensionProposalResource` checks the document (`ArchitectureSchemaValidator`, against `core.json` of the release that
+  `$schema` names, because Hub does not bundle the JSON Schema meta-schema that `calm.json` also names; it decides
+  validity with `OutputFormat.Flag`, and lists errors only up to `MAX_LISTED_VALUES`, because the validator makes every
+  error before it returns; both endpoints refuse a body over the extension's `max-response-bytes`) and saves it
+  with the caller's grant through `MappingControllerService.createOrAddVersion`, with the title and description from the
+  request (`Details`). It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
+  so the version-document helpers write `metadata.calm.proposal` in the same write as the content, and any other
+  version write clears it. Mongo cannot set `metadata` and a path below it in one update, so an upsert sets the
+  proposal path to the proposal or to `null` in the same update as the content; a read takes `null` as absent. A
+  proposal version must have a separator in it and at most 64 characters (`ExtensionProposals.isVersion`):
+  `SNAPSHOT_VERSION_REGEX` backtracks for seconds on a long string of digits, and these checks run before the grant
+  check. The test classpath has a fixture CALM 1.0 that accepts any document,
+  so a `@QuarkusTest` mocks `ArchitectureSchemaValidator`
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
   allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or
   a `GET` that is not `readOnly`, then has no `jti` in its entry.
