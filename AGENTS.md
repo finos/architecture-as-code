@@ -59,7 +59,6 @@ architecture-as-code/
 ├── calm-docusaurus-plugin/    # Docs diagram embed, <CalmDiagram> (@finos/calm-docusaurus-plugin)
 ├── calm-widgets/              # React visualization components
 ├── calm-ai/                   # AI agent tools & prompts
-├── calm-guard/                # Next.js continuous-compliance platform (CALMGuard)
 ├── shared/                    # Shared TypeScript utilities
 ├── docs/                      # Docusaurus documentation site
 ├── examples/                  # Example CALM documents — source of truth for the CALM Hub seed scripts
@@ -70,13 +69,6 @@ architecture-as-code/
 └── scripts/                   # Repo maintenance scripts (e.g. lockfile validation)
 ```
 
-### Nested workspaces
-
-`calm-guard/` is a product with its own internal structure: a Next.js (App Router)
-continuous-compliance platform (`calmguard`), plus its Docusaurus docs (`calmguard-docs`). Both are
-wired directly into the **root** npm workspaces. Run all npm commands from the repo root, never from
-inside this folder.
-
 ## Technology Stack
 
 - **TypeScript/Node.js** — every package except the Java modules below. Built with tsup (esbuild),
@@ -86,7 +78,7 @@ inside this folder.
   (Quarkus LTS releases only, MongoDB/NitriteDB, TestContainers) and `calm-models` (a plain jar). `cli`, `calm`,
   `docs` and `shared` are POM-only placeholders. Note that `calm-models` is built by both toolchains
   — it is an npm workspace *and* a Maven module.
-- **Documentation** — Docusaurus, both for the main site and CALMGuard's `calmguard-docs`.
+- **Documentation** — Docusaurus, for the main site.
 
 ## Node Version Requirements
 
@@ -212,7 +204,6 @@ Read the guide for a package before working on its code, tests, or build.
 - **[calm-plugins/vscode/AGENTS.md](calm-plugins/vscode/AGENTS.md)** - VSCode extension, MVVM architecture
 - **[calm-widgets/AGENTS.md](calm-widgets/AGENTS.md)** - Widget system, Handlebars templates, common pitfalls
 - **[shared/AGENTS.md](shared/AGENTS.md)** - Shared TypeScript utilities consumed across packages
-- **[calm-guard/AGENTS.md](calm-guard/AGENTS.md)** - CALMGuard compliance platform, agents/skills
 
 ## Key Commands
 

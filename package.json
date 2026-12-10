@@ -20,8 +20,6 @@
         "calm-hub-extensions/ea-layers",
         "calm-lab",
         "calm-plugins/vscode",
-        "calm-guard",
-        "calm-guard/docs",
         "docs"
     ],
     "scripts": {
