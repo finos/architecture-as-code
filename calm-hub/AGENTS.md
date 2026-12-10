@@ -632,7 +632,9 @@ from; it fails if there is none.
   event or a `proposal` block. `ExtensionProposals` holds its shape (`blocks.schema.json` `$defs/proposal` has the same);
   `ExtensionFormService` and `ExtensionChat.events` drop one that does not match. The extension never writes:
   `ExtensionProposalResource` checks the document (`ArchitectureSchemaValidator`, against `core.json` of the release that
-  `$schema` names, because Hub does not bundle the JSON Schema meta-schema that `calm.json` also names) and saves it
+  `$schema` names, because Hub does not bundle the JSON Schema meta-schema that `calm.json` also names; it decides
+  validity with `OutputFormat.Flag`, and lists errors only up to `MAX_LISTED_VALUES`, because the validator makes every
+  error before it returns; both endpoints refuse a body over the extension's `max-response-bytes`) and saves it
   with the caller's grant through `MappingControllerService.createOrAddVersion`, with the title and description from the
   request (`Details`). It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
   so the version-document helpers write `metadata.calm.proposal` in the same write as the content, and any other

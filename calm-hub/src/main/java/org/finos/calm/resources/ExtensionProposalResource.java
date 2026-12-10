@@ -25,6 +25,7 @@ import org.finos.calm.domain.audit.AuditEntityType;
 import org.finos.calm.domain.exception.MappingNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.extensions.ExtensionProposals;
+import org.finos.calm.extensions.RegisteredExtension;
 import org.finos.calm.extensions.ExtensionRegistry;
 import org.finos.calm.security.AuditRequestFilter;
 import org.finos.calm.security.CalmHubPermissionChecker;
@@ -36,6 +37,7 @@ import org.finos.calm.store.util.ProposalWrites;
 import java.net.URISyntaxException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -56,8 +58,11 @@ import static org.finos.calm.resources.ResourceValidationConstants.STRICT_SANITI
 @Produces(MediaType.APPLICATION_JSON)
 public class ExtensionProposalResource {
 
-    /** The largest request that Hub reads. A proposal is bounded by the extension's max-response-bytes before this. */
-    static final int MAX_BODY_CHARS = 8 * 1024 * 1024;
+    /**
+     * The request beside the document: the save fields. The document came in a reply of the extension, so the largest
+     * request is its max-response-bytes plus this.
+     */
+    static final int ENVELOPE_CHARS = 16 * 1024;
     private static final int MAX_DESCRIPTION_CHARS = 2000;
     private static final Set<String> SAVE_FIELDS = Set.of("namespace", "name", "version", "title", "description",
             "document", "proposedTarget");
@@ -94,8 +99,12 @@ public class ExtensionProposalResource {
                     + "document's $schema names. Saves nothing. The reply has valid, errors (the first 20, each with a "
                     + "JSON Pointer location) and moreErrors.")
     public Response check(@PathParam("id") String extensionId, String body) {
-        if (registry.find(extensionId).isEmpty()) {
+        Optional<RegisteredExtension> extension = registry.find(extensionId);
+        if (extension.isEmpty()) {
             return error(404, "There is no such extension");
+        }
+        if (tooLarge(body, extension.get())) {
+            return error(413, "The proposal is larger than the extension can send");
         }
         JsonNode proposal = read(body);
         if (proposal == null) {
@@ -117,8 +126,12 @@ public class ExtensionProposalResource {
                     + "that fails the schema check is refused (422). The version metadata records the extension under "
                     + "calm.proposal.")
     public Response save(@PathParam("id") String extensionId, String body) throws URISyntaxException {
-        if (registry.find(extensionId).isEmpty()) {
+        Optional<RegisteredExtension> extension = registry.find(extensionId);
+        if (extension.isEmpty()) {
             return error(404, "There is no such extension");
+        }
+        if (tooLarge(body, extension.get())) {
+            return error(413, "The proposal is larger than the extension can send");
         }
         JsonNode request = read(body);
         if (request == null || !only(request)) {
@@ -228,8 +241,12 @@ public class ExtensionProposalResource {
         return value != null && value.isTextual() ? value.asText() : null;
     }
 
+    private static boolean tooLarge(String body, RegisteredExtension extension) {
+        return body != null && body.length() > (long) extension.limits().maxResponseBytes() + ENVELOPE_CHARS;
+    }
+
     private static JsonNode read(String body) {
-        if (body == null || body.isBlank() || body.length() > MAX_BODY_CHARS) {
+        if (body == null || body.isBlank()) {
             return null;
         }
         try {

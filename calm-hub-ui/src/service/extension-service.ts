@@ -532,7 +532,8 @@ export class ExtensionService {
             .post<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/proposals/save`, request, { headers, validateStatus: () => true })
             .then((res): ProposalSaveOutcome => {
                 if (res.status >= 200 && res.status < 300) return { kind: 'saved' };
-                if (res.status >= 500) return { kind: 'unknown' };
+                // 501: this Hub cannot write (GitHub mode), so nothing was saved.
+                if (res.status >= 500 && res.status !== 501) return { kind: 'unknown' };
                 const body = isObject(res.data) ? res.data : {};
                 const check = res.status === 422 ? proposalCheck(res.data) : undefined;
                 const message = typeof body.error === 'string' ? body.error.slice(0, 500) : typeof res.data === 'string' && res.data ? res.data.slice(0, 500) : undefined;

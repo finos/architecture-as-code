@@ -513,6 +513,7 @@ describe('proposals', () => {
         ['a release that exists', 409, 'Version 1.0.0 already exists', { kind: 'failed', status: 409, message: 'Version 1.0.0 already exists' }],
         ['a schema refusal', 422, { valid: false, errors: [], moreErrors: 0 }, { kind: 'failed', status: 422, check: { valid: false, errors: [], moreErrors: 0 } }],
         ['a server failure', 502, null, { kind: 'unknown' }],
+        ['a Hub that cannot write', 501, { error: 'Not supported' }, { kind: 'failed', status: 501, message: 'Not supported' }],
     ])('reads %s', async (_name, status, data, outcome) => {
         server.use(http.post('/api/calm/extensions/importer/proposals/save', () =>
             typeof data === 'string' ? HttpResponse.text(data, { status }) : HttpResponse.json(data, { status })));

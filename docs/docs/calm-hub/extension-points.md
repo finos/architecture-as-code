@@ -997,17 +997,23 @@ An extension can propose a document in three places:
 CALM Hub drops a proposal of another shape from a form, wizard or chat reply.
 
 **Review.** The proposal stays in the browser only, until the user saves it or leaves the page. It
-is limited by the `max-response-bytes` of the extension. When the user opens **Review**, CALM Hub
-checks the document against the CALM schema of the release that its `$schema` names. The review
-shows the diagram, the result of the check and, when the target has a `baseVersion`, the changes
-from that version. A document that does not match the schema shows its errors and cannot be saved.
+is limited by the `max-response-bytes` of the extension, and CALM Hub refuses a check or a save
+that is larger (`413`). When the user opens **Review**, CALM Hub checks the document against the
+CALM schema of the release that its `$schema` names. The review shows the diagram, the result of the
+check and, when the target has a `baseVersion`, the changes from that version. A document that does
+not match the schema shows its errors and cannot be saved. For a document of more than 5,000 JSON
+values, the check says only that it does not match.
 
 **Save.** The user picks a namespace, a name and a version, and saves. Nothing goes to CALM Hub
 before that. The review offers the target namespace when the user can write it, and otherwise
 their personal namespace first, then the namespaces that their grants let them write. A global
 admin, and each user when authentication is off, gets all namespaces. It suggests a
 snapshot version: `1.0.0-SNAPSHOT` for a new architecture, and the next minor version of
-`baseVersion` for a new version.
+`baseVersion` for a new version. A save writes the title and description to the architecture, so
+for an architecture that exists the review starts with its own title and description. The review
+warns when the version that the user picks exists already, because a save replaces a snapshot.
+When CALM Hub does not reply, the review says that the proposal may have been saved, and the user
+can save again.
 
 CALM Hub saves through its name-based write path with the user's grant, so these rules apply:
 

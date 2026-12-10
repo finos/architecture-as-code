@@ -28,10 +28,10 @@ export class ProposalSaves {
         return this.states.get(key);
     }
 
-    /** Saves, unless a save of the same proposal is in flight, has saved it, or may have saved it. */
+    /** Saves, unless a save of the same proposal is in flight or has saved it. A save after an unknown outcome is safe. */
     async save(key: string, choice: SaveChoice, run: () => Promise<ProposalSaveOutcome>): Promise<void> {
         const current = this.states.get(key)?.kind;
-        if (current === 'saving' || current === 'done' || current === 'unknown') return;
+        if (current === 'saving' || current === 'done') return;
         this.set(key, { kind: 'saving' });
         const outcome = await run();
         this.set(key, outcome.kind === 'saved' ? { kind: 'done', choice } : outcome);

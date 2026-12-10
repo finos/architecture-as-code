@@ -67,6 +67,35 @@ class TestArchitectureSchemaValidatorShould {
     }
 
     @Test
+    void say_a_large_document_does_not_match_without_making_each_error() {
+        // 2,000,000 nodes that each fail would make millions of errors and run a 1 GB heap out of memory.
+        JsonArray nodes = new JsonArray();
+        for (int i = 0; i < 2_000_000; i++) {
+            nodes.add(0);
+        }
+        ArchitectureSchemaValidator.Result result = VALIDATOR.validate(architecture(nodes));
+
+        assertThat(result.valid(), is(false));
+        assertThat(result.errors().size(), is(1));
+        assertThat(result.errors().get(0).error(), containsString("does not list the errors"));
+        assertThat(result.moreErrors(), is(0));
+    }
+
+    @Test
+    void list_the_errors_of_a_document_at_the_value_limit_and_not_above_it() {
+        JsonArray at = new JsonArray();
+        // The document itself, its $schema, nodes and relationships arrays are 4 values.
+        for (int i = 0; i < ArchitectureSchemaValidator.MAX_LISTED_VALUES - 4; i++) {
+            at.add(0);
+        }
+        assertThat(VALIDATOR.validate(architecture(at)).errors().stream()
+                .map(ArchitectureSchemaValidator.SchemaError::location).toList(), hasItem("/nodes/0"));
+
+        at.add(0);
+        assertThat(VALIDATOR.validate(architecture(at)).errors().get(0).location(), is(""));
+    }
+
+    @Test
     void refuse_a_schema_that_this_hub_does_not_have() {
         for (Object schema : new Object[]{null, "https://calm.finos.org/release/9.9/meta/calm.json", 7}) {
             ArchitectureSchemaValidator.Result result = VALIDATOR.validate(

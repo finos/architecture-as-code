@@ -42,6 +42,7 @@ beforeEach(() => {
         return { kind: 'saved' };
     });
     vi.spyOn(PersonalNamespaceService.prototype, 'fetchPersonalNamespace').mockResolvedValue({ status: 'owned', name: 'users.alice' });
+    vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -143,16 +144,43 @@ describe('ProposalReviewDialog', () => {
         expect([...window.document.querySelectorAll('datalist option')].map((o) => o.getAttribute('value'))).toEqual(['finos', 'demo']);
     });
 
-    it('says when Hub may have saved it and does not offer to save again', async () => {
-        vi.mocked(ExtensionService.prototype.saveProposal).mockResolvedValue({ kind: 'unknown' });
+    it('says when Hub may have saved it and lets the user save again', async () => {
+        vi.mocked(ExtensionService.prototype.saveProposal).mockImplementation(async (_id, request) => {
+            saves.push(request);
+            return saves.length === 1 ? { kind: 'unknown' } : { kind: 'saved' };
+        });
         open(NEW);
-        await screen.findByText('The document matches the CALM schema.');
-        await waitFor(() => expect(screen.getByLabelText('Namespace')).toHaveValue('users.alice'));
-
-        fireEvent.click(screen.getByRole('button', { name: 'Save to users.alice' }));
+        await saveWhenReady();
 
         expect(await screen.findByText(/may have been saved/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Save to users.alice' })).toHaveAttribute('aria-disabled', 'true');
+        await saveWhenReady();
+
+        expect(await screen.findByTestId('proposal-saved')).toBeInTheDocument();
+        expect(saves).toHaveLength(2);
+    });
+
+    it('keeps the title and description of the architecture that it adds a version to, and warns before it replaces a version', async () => {
+        vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockResolvedValue([
+            { id: '7', customId: 'payments', name: 'Payments platform', description: 'Takes card payments' },
+        ] as never);
+        vi.spyOn(CalmService.prototype, 'fetchVersionsByCustomId').mockResolvedValue(['1.2.0', '1.3.0-SNAPSHOT']);
+        vi.spyOn(CalmService.prototype, 'fetchResourceByCustomId').mockResolvedValue({
+            id: 'payments', version: '1.2.0', name: 'finos', calmType: 'Architectures', data: { nodes: [], relationships: [] },
+        } as never);
+        open({ ...VERSION, label: 'Imported changes' }, ['finos']);
+
+        await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Payments platform'));
+        expect(screen.getByLabelText('Description (optional)')).toHaveValue('Takes card payments');
+        expect(screen.getByLabelText('Version')).toHaveValue('1.3.0-SNAPSHOT');
+        expect(screen.getByTestId('proposal-replaces')).toHaveTextContent('already has version 1.3.0-SNAPSHOT');
+
+        fireEvent.change(screen.getByLabelText('Version'), { target: { value: '1.4.0-SNAPSHOT' } });
+        expect(screen.queryByTestId('proposal-replaces')).not.toBeInTheDocument();
+        await screen.findByText('The document matches the CALM schema.');
+        fireEvent.click(screen.getByRole('button', { name: 'Save to finos' }));
+
+        await screen.findByTestId('proposal-saved');
+        expect(saves[0]).toMatchObject({ name: 'payments', title: 'Payments platform', description: 'Takes card payments' });
     });
 
     it('does not submit the extension form that showed the proposal', async () => {

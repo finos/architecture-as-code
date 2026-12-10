@@ -1,7 +1,9 @@
-import { FormEvent, useId, useState } from 'react';
+import { FormEvent, useId, useMemo, useState } from 'react';
+import { CalmService } from '../../service/calm-service.js';
 import { ProposalCheck } from '../../service/extension-service.js';
 import { DestinationLink } from '../../navigation/DestinationLink.js';
 import { ExtensionProposal, NAME, PROPOSAL_ID, PROPOSAL_VERSION, suggestedName, suggestedVersion } from './proposal.js';
+import { useExistingArchitecture } from './useExistingArchitecture.js';
 import { useWritableNamespaces } from './useWritableNamespaces.js';
 
 import { ProposalSaveState, SaveChoice } from './proposalSaves.js';
@@ -15,6 +17,7 @@ interface ProposalSaveFormProps {
     /** The save of this proposal, kept outside the review. */
     saved?: ProposalSaveState;
     onSave: (choice: SaveChoice) => void;
+    calmService?: CalmService;
 }
 
 /** The first choice of namespace: the target when the user can write it, else the first one they can write. */
@@ -24,7 +27,7 @@ function firstNamespace(proposal: ExtensionProposal, namespaces: string[], canWr
 }
 
 /** Where to save the proposal. Nothing goes to Hub before the user presses Save. */
-export function ProposalSaveForm({ proposal, check, saved, onSave }: ProposalSaveFormProps) {
+export function ProposalSaveForm({ proposal, check, saved, onSave, calmService }: ProposalSaveFormProps) {
     const { namespaces, canWrite } = useWritableNamespaces();
     const listId = useId();
     const [namespace, setNamespace] = useState<string>();
@@ -34,8 +37,15 @@ export function ProposalSaveForm({ proposal, check, saved, onSave }: ProposalSav
     const shownName = name ?? (sameTarget ? proposal.target!.id! : suggestedName(proposal.label));
     const [version, setVersion] = useState<string>();
     const shownVersion = version ?? (sameTarget ? suggestedVersion(proposal.target?.baseVersion) : suggestedVersion());
-    const [title, setTitle] = useState(proposal.label);
-    const [description, setDescription] = useState('');
+    const service = useMemo(() => calmService ?? new CalmService(), [calmService]);
+    // A save writes the title and description to the architecture, so a new version keeps them unless the user edits them.
+    const existing = useExistingArchitecture(service, shownNamespace, shownName);
+    const found = existing.status === 'found' ? existing : undefined;
+    const [title, setTitle] = useState<string>();
+    const shownTitle = title ?? (found?.title || proposal.label);
+    const [description, setDescription] = useState<string>();
+    const shownDescription = description ?? found?.description ?? '';
+    const replaces = !!found && found.versions.includes(shownVersion);
     const phase = saved ?? { kind: 'editing' as const };
 
     const problems = [
@@ -43,16 +53,18 @@ export function ProposalSaveForm({ proposal, check, saved, onSave }: ProposalSav
         shownNamespace && !canWrite(shownNamespace) && `You cannot write to ${shownNamespace}.`,
         !(NAME.test(shownName) || (PROPOSAL_ID.test(shownName) && sameTarget)) && 'The name must start with a letter and have only letters, digits and single dashes.',
         !PROPOSAL_VERSION.test(shownVersion) && 'The version must be like 1.0.0 or 1.0.0-SNAPSHOT.',
-        !title.trim() && 'Enter a title.',
+        !shownTitle.trim() && 'Enter a title.',
     ].filter((p): p is string => !!p);
-    const blocked = !check?.valid || problems.length > 0 || phase.kind === 'saving' || phase.kind === 'done' || phase.kind === 'unknown';
+    // After an unknown outcome the user can save again: a snapshot is overwritten with the same content, and a release
+    // that was saved is refused with 409.
+    const blocked = !check?.valid || problems.length > 0 || existing.status === 'loading' || phase.kind === 'saving' || phase.kind === 'done';
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         // React passes a submit event on to an enclosing form, such as the extension form that showed the proposal.
         event.stopPropagation();
         if (blocked) return;
-        onSave({ namespace: shownNamespace, name: shownName, version: shownVersion, title: title.trim(), description });
+        onSave({ namespace: shownNamespace, name: shownName, version: shownVersion, title: shownTitle.trim(), description: shownDescription });
     };
 
     if (phase.kind === 'done') {
@@ -92,16 +104,22 @@ export function ProposalSaveForm({ proposal, check, saved, onSave }: ProposalSav
             </div>
             <label className="flex flex-col gap-1 min-w-0">
                 <span className="text-sm font-medium">Title</span>
-                <input className="input input-bordered input-sm w-full" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+                <input className="input input-bordered input-sm w-full" value={shownTitle} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
             </label>
             <label className="flex flex-col gap-1 min-w-0">
                 <span className="text-sm font-medium">Description (optional)</span>
-                <textarea className="textarea textarea-bordered textarea-sm w-full" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
+                <textarea className="textarea textarea-bordered textarea-sm w-full" value={shownDescription} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
             </label>
             {sameTarget && (
                 <p className="text-sm m-0 text-base-content/70">
                     This adds a version to {shownNamespace} / {shownName}. A release version cannot be saved again; a -SNAPSHOT version can.
                 </p>
+            )}
+            {replaces && (
+                <div role="alert" className="alert alert-warning text-sm" data-testid="proposal-replaces">
+                    {shownNamespace} / {shownName} already has version {shownVersion}. Save replaces it with this proposal. The changes shown are
+                    from the base version, not from {shownVersion}.
+                </div>
             )}
             {problems.length > 0 && (
                 <ul className="text-sm text-error m-0 pl-5" data-testid="proposal-problems">

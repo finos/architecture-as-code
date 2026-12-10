@@ -272,4 +272,18 @@ class TestExtensionProposalResourceShould {
                 .when().post(BASE + "save")
                 .then().statusCode(500);
     }
+
+    @Test
+    @TestSecurity(user = "alice")
+    void refuse_a_proposal_larger_than_the_extension_can_send() {
+        // The test extension has the default max-response-bytes, 1 MiB.
+        String nodes = "[" + "0,".repeat(600_000) + "0]";
+        String document = "{\"$schema\":\"https://calm.finos.org/release/1.2/meta/calm.json\",\"nodes\":" + nodes + "}";
+
+        given().contentType("application/json").body(proposal(document))
+                .when().post(BASE + "check").then().statusCode(413);
+        given().contentType("application/json").body(save("users.alice", "payments", "1.0.0", document, "null"))
+                .when().post(BASE + "save").then().statusCode(413);
+        verify(mockValidator, never()).validate(any());
+    }
 }

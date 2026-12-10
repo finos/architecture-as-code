@@ -489,7 +489,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   extension form that showed the proposal. The Review button pins the proposal when it opens, so a new reply cannot
   change what the user saves. The diagram shows only after the schema check passes. `ProposalSaves` (the provider's,
   keyed by extension and proposal) holds each save and its outcome, so a closed and reopened review cannot save twice.
-  `ProposalSaveForm` sends nothing before the user presses Save, and blocks a second save after an unknown outcome.
+  `ProposalSaveForm` sends nothing before the user presses Save. After an unknown outcome it warns and allows Save
+  again: a snapshot is overwritten with the same content, and a release returns 409. For an architecture that exists
+  (`useExistingArchitecture`) it starts with the header's title and description, because the save writes both, and
+  warns when the chosen version exists.
   A wizard keeps the proposal of the last saved step and shows Review in its saved and completed notices.
   `useWritableNamespaces()` only offers choices; Hub checks the grant. Call `refresh(extensionId)` only after a save
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after
