@@ -46,6 +46,9 @@ import static org.finos.calm.resources.ResourceValidationConstants.STRICT_SANITI
 @ApplicationScoped
 public class MappingControllerService {
 
+    /** The name and description of a resource, when they do not come from the document. */
+    public record Details(String name, String description) {}
+
     private final Logger logger = LoggerFactory.getLogger(MappingControllerService.class);
 
     private final ResourceMappingStore mappingStore;
@@ -100,6 +103,18 @@ public class MappingControllerService {
                                        String name, String requestBody,
                                        CalmDocumentParser.VersionSpec versionSpec)
             throws URISyntaxException {
+        return createOrAddVersion(namespace, resourceType, name, requestBody, versionSpec, null);
+    }
+
+    /**
+     * As {@link #createOrAddVersion(String, ResourceType, String, String, CalmDocumentParser.VersionSpec)}, with the
+     * name and description of the resource given apart from the document. A CALM architecture need not have a
+     * {@code title}, so a save from the UI names it (#4048). {@code null} reads both from the document.
+     */
+    public Response createOrAddVersion(String namespace, ResourceType resourceType,
+                                       String name, String requestBody,
+                                       CalmDocumentParser.VersionSpec versionSpec, Details details)
+            throws URISyntaxException {
         try {
             ResourceMapping existing;
             try {
@@ -108,9 +123,9 @@ public class MappingControllerService {
                 existing = null;
             }
             if (existing == null) {
-                return createNewResource(namespace, resourceType, name, requestBody, versionSpec);
+                return createNewResource(namespace, resourceType, name, requestBody, versionSpec, details);
             } else {
-                return addNewVersion(namespace, name, existing, requestBody, versionSpec);
+                return addNewVersion(namespace, name, existing, requestBody, versionSpec, details);
             }
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when creating/updating resource",
@@ -574,7 +589,8 @@ public class MappingControllerService {
      * {@code 400 Bad Request}.</p>
      */
     private Response createNewResource(String namespace, ResourceType resourceType,
-                                       String name, String json, CalmDocumentParser.VersionSpec versionSpec) throws URISyntaxException {
+                                       String name, String json, CalmDocumentParser.VersionSpec versionSpec,
+                                       Details details) throws URISyntaxException {
         String finalVersion = versionSpec.version() != null ? versionSpec.version() : "1.0.0";
         // The request's release spelling must be canonicalised before comparison — releaseVersion
         // alone leaves "100-SNAPSHOT" as "100", which would never equal "1.0.0".
@@ -584,12 +600,12 @@ public class MappingControllerService {
                             + STRICT_SANITIZATION_POLICY.sanitize(finalVersion) + " was requested")
                     .build();
         }
-        String title = documentParser.extractTitle(json, resourceType);
+        String title = details != null ? details.name() : documentParser.extractTitle(json, resourceType);
         if (title.isBlank()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(CalmDocumentParser.missingTitleMessage(resourceType)).build();
         }
-        String description = documentParser.extractStringField(json, "description");
+        String description = details != null ? details.description() : documentParser.extractStringField(json, "description");
         try {
             mappingStore.createMapping(namespace, name, resourceType, 0);
             try {
@@ -635,7 +651,8 @@ public class MappingControllerService {
      * returns {@code 409} if the version already exists.</p>
      */
     private Response addNewVersion(String namespace, String name,
-                                   ResourceMapping mapping, String json, CalmDocumentParser.VersionSpec versionSpec) throws URISyntaxException {
+                                   ResourceMapping mapping, String json, CalmDocumentParser.VersionSpec versionSpec,
+                                   Details details) throws URISyntaxException {
         try {
             List<String> versions = getVersionsForMapping(mapping);
             if (versions.isEmpty()) {
@@ -662,12 +679,12 @@ public class MappingControllerService {
                         newVersion, mapping.getResourceType(), name, namespace);
             }
 
-            String title = documentParser.extractTitle(json, mapping.getResourceType());
+            String title = details != null ? details.name() : documentParser.extractTitle(json, mapping.getResourceType());
             if (title.isBlank()) {
                 return Response.status(Response.Status.BAD_REQUEST)
                         .entity(CalmDocumentParser.missingTitleMessage(mapping.getResourceType())).build();
             }
-            String description = documentParser.extractStringField(json, "description");
+            String description = details != null ? details.description() : documentParser.extractStringField(json, "description");
 
             if (overwriting) {
                 // The resource layer stages a provisional CREATE before it knows whether this

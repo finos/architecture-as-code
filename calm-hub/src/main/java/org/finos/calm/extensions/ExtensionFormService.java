@@ -153,7 +153,8 @@ public class ExtensionFormService {
 
     /**
      * A {@code 2xx} JSON reply can name the next page in {@code next}, a link. Hub drops a link that is not valid, or
-     * that names a namespace that the caller cannot read, as it does for a search result. It checks any body that is a
+     * that names a namespace that the caller cannot read, as it does for a search result. It also drops a
+     * {@code proposal} that does not have the shape of one (#4048). It checks any body that is a
      * JSON object, whatever its content type, because the browser parses JSON under {@code text/plain} too.
      */
     private ExtensionProxyResponse withCheckedNext(SecurityIdentity identity, ExtensionProxyResponse reply) {
@@ -166,14 +167,25 @@ public class ExtensionFormService {
         } catch (IOException e) {
             return reply;
         }
-        if (body == null || !body.isObject() || !body.has("next")) {
+        if (body == null || !body.isObject() || !(body.has("next") || body.has("proposal"))) {
             return reply;
         }
-        Optional<Set<String>> namespaces = ExtensionDestinations.link(body.get("next"));
-        if (namespaces.isPresent() && namespaces.get().stream().allMatch(ns -> permissions.canRead(identity, ns))) {
+        boolean changed = false;
+        if (body.has("next")) {
+            Optional<Set<String>> namespaces = ExtensionDestinations.link(body.get("next"));
+            if (namespaces.isEmpty() || !namespaces.get().stream().allMatch(ns -> permissions.canRead(identity, ns))) {
+                ((ObjectNode) body).remove("next");
+                changed = true;
+            }
+        }
+        // A proposal is checked again when the user reviews it, so Hub drops only one that is not a proposal (#4048).
+        if (body.has("proposal") && !ExtensionProposals.isProposal(body.get("proposal"))) {
+            ((ObjectNode) body).remove("proposal");
+            changed = true;
+        }
+        if (!changed) {
             return reply;
         }
-        ((ObjectNode) body).remove("next");
         try {
             return new ExtensionProxyResponse(reply.status(), reply.headers(), MAPPER.writeValueAsBytes(body));
         } catch (IOException e) {

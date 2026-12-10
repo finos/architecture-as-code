@@ -171,9 +171,11 @@ describe('WizardBlock', () => {
             kind: 'success',
             message: 'Sent for approval.',
             next: { label: 'Open the approval', screen: { extension: 'release-tracker', screen: 'approval' } },
+            proposal: { label: 'Onboarded service', resourceType: 'architectures', document: {} },
         });
 
         const complete = screen.getByTestId('wizard-complete');
+        expect(within(complete).getByRole('button', { name: 'Review: Onboarded service' })).toBeInTheDocument();
         expect(complete).toHaveTextContent('All steps are done. Sent for approval.');
         expect(within(complete).getByRole('link', { name: 'Open the approval' })).toBeInTheDocument();
         expect(saves[0].body.input).toEqual({});

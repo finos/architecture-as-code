@@ -169,4 +169,17 @@ describe('ChatTranscript scrolling', () => {
         show({ turns: [turn('1', 'Part of a reply', 'streaming'), turn('2', '', 'streaming')] }, 1400);
         expect(box.scrollTop).toBe(0);
     });
+    it('shows a Review link for each proposal of a reply', () => {
+        render(
+            <MemoryRouter>
+                <ChatTranscript
+                    turns={[{ ...turn('1', 'Here is a draft.'), proposals: [{ label: 'Payments draft', resourceType: 'architectures', document: {} }] }]}
+                    extension={extension}
+                    onRetry={() => {}}
+                />
+            </MemoryRouter>
+        );
+        expect(screen.getByRole('list', { name: 'Proposals' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Review: Payments draft' })).toBeInTheDocument();
+    });
 });

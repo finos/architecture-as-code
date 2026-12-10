@@ -245,6 +245,8 @@ export type ScreenBlock =
     | { type: 'links'; items: ScreenLinkValue[] }
     | { type: 'form'; form: string; values?: Record<string, FormBlockValue>; fixedTarget?: boolean }
     | { type: 'wizard'; wizard: string }
+    /** A CALM document for the user to review and save (#4048). The UI checks its shape before it shows it. */
+    | { type: 'proposal'; proposal: unknown }
     | SectionBlockValue;
 
 /** Blocks under a heading that the user can open and close. Sections nest at most 2 levels. */

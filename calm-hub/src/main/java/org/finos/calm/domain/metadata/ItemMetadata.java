@@ -7,10 +7,15 @@ import java.util.Map;
  *
  * <p>{@code status} is the item's own stored value. For a version, the archive date and user are the earlier of its
  * own and its document's, and {@code archivedVia} says which one: {@code document} or {@code version}. A document has
- * no {@code archivedVia}.</p>
+ * no {@code archivedVia}. {@code proposal} is the version's own (#4048); a document has none.</p>
  */
 public record ItemMetadata(ArchiveStatus status, Map<String, Object> user, String archivedDateTime, String archivedBy,
-                           String archivedVia) {
+                           String archivedVia, Map<String, Object> proposal) {
+
+    public ItemMetadata(ArchiveStatus status, Map<String, Object> user, String archivedDateTime, String archivedBy,
+                        String archivedVia) {
+        this(status, user, archivedDateTime, archivedBy, archivedVia, null);
+    }
 
     public static final String VIA_DOCUMENT = "document";
     public static final String VIA_VERSION = "version";
@@ -24,7 +29,7 @@ public record ItemMetadata(ArchiveStatus status, Map<String, Object> user, Strin
         boolean documentArchived = document.archivedDateTime() != null;
         boolean versionArchived = version.archivedDateTime() != null;
         if (!documentArchived && !versionArchived) {
-            return new ItemMetadata(version.status(), version.user(), null, null, null);
+            return new ItemMetadata(version.status(), version.user(), null, null, null, version.proposal());
         }
         // The earlier time wins, so a retention period runs from the first archive that covered the version. A tie goes
         // to the document, because the document archive covers every version.
@@ -32,6 +37,6 @@ public record ItemMetadata(ArchiveStatus status, Map<String, Object> user, Strin
                 && (!versionArchived || document.archivedDateTime().compareTo(version.archivedDateTime()) <= 0);
         MetadataState source = fromDocument ? document : version;
         return new ItemMetadata(version.status(), version.user(), source.archivedDateTime(), source.archivedBy(),
-                fromDocument ? VIA_DOCUMENT : VIA_VERSION);
+                fromDocument ? VIA_DOCUMENT : VIA_VERSION, version.proposal());
     }
 }
