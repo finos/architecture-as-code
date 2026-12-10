@@ -11,7 +11,8 @@ export default defineConfig({
     remark: 'src/remark.ts',
   },
   format: ['esm', 'cjs'],
-  dts: true,
+  // tsup 8 adds baseUrl to the declaration build, which TypeScript 6 deprecates.
+  dts: { compilerOptions: { ignoreDeprecations: '6.0' } },
   clean: true,
   external: ['@finos/calm-diagram', 'react', 'react/jsx-runtime'],
   onSuccess: 'cp src/theme/CalmDiagram/styles.css dist/styles.css',
