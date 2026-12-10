@@ -278,16 +278,18 @@ public record ExtensionManifest(
      * route stream the opening of a conversation that shares a resource, from a request with no messages.
      * {@code companion} names the route of a {@code designer-tab} of the same extension, which the inspector chat
      * shows with the conversation. {@code refreshCompanion} is {@code "never"} or {@code "after-reply"}: the UI then
-     * loads the companion again after each reply that ends with {@code done}.
+     * loads the companion again after each reply that ends with {@code done}. {@code availability} {@code "caller"} on
+     * a {@code chat} entry shows the chat anywhere in the UI only when the {@code menuRoute} reply lists it.
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions", "opensConversation", "companion",
-            "refreshCompanion"})
+            "refreshCompanion", "availability"})
     public record RouteContribution(String id, String title, String route, Object menu, String opening,
                                     List<String> suggestions, Boolean opensConversation, String companion,
-                                    String refreshCompanion) {
+                                    String refreshCompanion, String availability) {
 
         public static final String MENU_CALLER = "caller";
+        public static final String AVAILABILITY_CALLER = "caller";
 
         @JsonCreator
         public RouteContribution {
@@ -295,12 +297,17 @@ public record ExtensionManifest(
         }
 
         public RouteContribution(String id, String title, String route) {
-            this(id, title, route, null, null, null, null, null, null);
+            this(id, title, route, null, null, null, null, null, null, null);
         }
 
         /** True when the {@code menuRoute} reply decides whether the menu shows this screen or chat. */
         public boolean menuByCaller() {
             return MENU_CALLER.equals(menu);
+        }
+
+        /** True when the {@code menuRoute} reply decides whether the UI shows this chat at all. */
+        public boolean availableByCaller() {
+            return AVAILABILITY_CALLER.equals(availability);
         }
     }
 

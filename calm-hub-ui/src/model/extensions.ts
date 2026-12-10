@@ -9,6 +9,11 @@ export interface ExtensionContribution {
      * there only when the extension's `menuRoute` lists it for the user. A link still opens it.
      */
     menu?: boolean | 'caller';
+    /**
+     * Only on a `chat` entry: with `caller`, the UI shows the chat anywhere, in the menu, on the home card, in the
+     * inspector, in search and at `/chat`, only when the extension's `menuRoute` lists it for the user.
+     */
+    availability?: 'caller';
     /** Only on a `chat` entry: the first assistant message of a conversation. */
     opening?: string;
     /** Only on a `chat` entry: replies that the user can send with one click, under the opening. */
@@ -44,7 +49,8 @@ export interface ExtensionSummary {
     hubApi: number;
     routes: ExtensionRoute[];
     /**
-     * The GET `readOnly` route that lists the `caller` screens and chat entries that show for the user:
+     * The GET `readOnly` route that lists the `caller` screens, and the chat entries with menu or availability `caller`,
+     * that show for the user:
      * `{ "screens": ["<id>"], "chats": ["<id>"] }`.
      */
     menuRoute?: string;

@@ -104,6 +104,7 @@ function renderPane(url = '/finos/architectures/trading/1.0.0', extension = know
     );
     const view = render(tree(undefined, '1.0.0'));
     show = (selected, version = '1.0.0', mounted = true) => view.rerender(tree(selected, version, mounted));
+    return svc;
 }
 
 async function openChat() {
@@ -128,6 +129,33 @@ beforeEach(() => {
 });
 
 describe('ChatPane in the inspector', () => {
+    it.each([
+        ['lists the chat', HttpResponse.json({ chats: ['atlas'] }), ['Details', 'Ask Atlas']],
+        ['lists another chat', HttpResponse.json({ chats: ['other'], screens: ['atlas'] }), ['Details']],
+        ['fails', new HttpResponse(null, { status: 503 }), ['Details']],
+        ['still loads', undefined, ['Details']],
+    ])('offers a chat with availability caller only when the menu route reply %s', async (_case, reply, items) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        let asked = false;
+        // Without a reply the request stays open, so the chat stays loading.
+        server.use(http.get('/api/calm/extensions/knowledge/api/menu', () => {
+            asked = true;
+            return reply ?? new Promise<Response>(() => {});
+        }));
+        const svc = renderPane('/finos/architectures/trading/1.0.0', {
+            ...knowledge,
+            menuRoute: 'menu',
+            routes: [...knowledge.routes, { id: 'menu', method: 'GET', path: '/menu', scope: 'authenticated', readOnly: true }],
+            contributes: { chat: [{ ...knowledge.contributes.chat[0], availability: 'caller' }] },
+        } as typeof knowledge);
+        await waitFor(() => expect(asked).toBe(true));
+        const settled = () => svc.callerMenus().has('knowledge') || svc.callerMenuFailures().has('knowledge');
+        await waitFor(() => expect(settled()).toBe(reply !== undefined));
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: /^Inspector view:/ }));
+        expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent).slice(0, 2)).toEqual(items);
+    });
+
     it('names what it shares and the recipient, and sends the resource and the selected node in one conversation', async () => {
         renderPane();
         const user = await openChat();

@@ -59,7 +59,7 @@
       "additionalProperties": false
     },
     "menuRoute": {
-      "description": "A GET readOnly route with no path parameters that lists, for the caller, the screens and chat entries with menu caller that the side menu and the home page card show. Each list is optional: {\"screens\": [\"<screen id>\"], \"chats\": [\"<chat id>\"]}.",
+      "description": "A GET readOnly route with no path parameters that lists, for the caller, the screens and chat entries with menu caller that the side menu and the home page card show, and the chat entries with availability caller that the UI shows. Each list is optional: {\"screens\": [\"<screen id>\"], \"chats\": [\"<chat id>\"]}.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$"
     },
@@ -630,6 +630,12 @@
             "caller"
           ],
           "default": true
+        },
+        "availability": {
+          "description": "When caller, the UI shows the chat in the side menu, on the home page card, in the inspector, in search and at /chat only when the chats list of the menuRoute reply names it for the caller. Needs a menuRoute. This only hides the chat: the route scope still controls access.",
+          "enum": [
+            "caller"
+          ]
         },
         "companion": {
           "description": "The route of a designer-tab entry of this extension. The chat beside a resource shows that tab's blocks with the conversation.",

@@ -140,6 +140,24 @@ optional:
 - The service must get the identity assertion, so `send-identity=false` is not allowed with a
   `menuRoute`.
 
+#### Chat for each caller
+
+`"menu": "caller"` hides only the chat links. To give the chat to some users only, for example a
+pilot group, give the chat entry `"availability": "caller"`:
+
+```json
+{ "id": "assistant", "title": "Ask Atlas", "route": "chat", "availability": "caller" }
+```
+
+- The UI then shows the chat in the menu, on the card, in the inspector, in search and at `/chat`
+  only when the `chats` list of the menu route reply names the entry.
+- While the reply loads, and when the call fails, the chat does not show. `/chat` tells the user
+  that the chat is loading, could not be loaded, or is not available to them.
+- A chat entry with `availability` needs a `menuRoute`. It can also have `menu`: then the menu and
+  the card follow both.
+- This hides the chat only. The route `scope` still controls access, and the service must still
+  check each message.
+
 ## The inspector
 
 Actions, designer tabs and detail panels show in the **inspector** beside the diagram of an
@@ -791,7 +809,9 @@ recipient before submission and warns that provider charges and retention polici
 extension card and Details pane also link to `/chat`, where the user can choose to share an offered
 architecture. The entry `menu` controls the menu and card links as it does for a
 [screen](#screen): `false` leaves them out, and `"caller"` shows them only when the `chats` list of
-the [menu route](#menu-entries-for-each-caller) names the entry. The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
+the [menu route](#menu-entries-for-each-caller) names the entry. The entry `availability` hides
+the whole chat for the users that the menu route does not list (see
+[Chat for each caller](#chat-for-each-caller)). The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
 
 ### Chat beside a resource
 

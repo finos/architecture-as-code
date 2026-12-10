@@ -597,6 +597,9 @@ from; it fails if there is none.
   is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no
   path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen or chat entry together. The registry refuses `send-identity=false`
   with a `menuRoute`. Hub does not read the reply: it hides links only and is no access check
+- A chat entry with `availability: "caller"` (`availableByCaller()`) shows anywhere in the UI only when the `menuRoute`
+  reply lists it in `chats`. The loader needs a `menuRoute` for it, and a `menuRoute` accepts it in place of a
+  `"caller"` menu entry. It hides the chat only: the route scope still controls access
 - A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
   `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
   a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never
