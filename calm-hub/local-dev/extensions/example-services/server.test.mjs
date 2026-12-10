@@ -82,7 +82,7 @@ function events(text) {
     });
 }
 
-test('chat streams deltas, then citations, then done', async (t) => {
+test('chat streams its status, then deltas, then citations, then done', async (t) => {
     const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
     t.after(backend.stop);
     const context = { namespace: 'finos', resourceType: 'architectures', resourceId: '1', version: '1.0.0',
@@ -93,6 +93,11 @@ test('chat streams deltas, then citations, then done', async (t) => {
     assert.equal(reply.status, 200);
     assert.equal(reply.headers.get('content-type'), 'text/event-stream');
     const received = events(await reply.text());
+    assert.deepEqual(received.slice(0, 3).map((e) => [e.event, e.data.text]), [
+        ['status', 'Looking up the services you own'],
+        ['status', 'Reading architectures/1 1.0.0'],
+        ['delta', 'You '],
+    ]);
     const text = received.filter((e) => e.event === 'delta').map((e) => e.data.text).join('');
     assert.match(text, /^You own 2 service\(s\): settlement-engine, settlement-reports\. You shared architectures\/1 1\.0\.0 in finos, which has 2 node\(s\), with api-gateway selected\./);
     assert.deepEqual(received.filter((e) => e.event === 'citation').map((e) => e.data), [

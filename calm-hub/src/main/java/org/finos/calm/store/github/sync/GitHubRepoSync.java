@@ -53,7 +53,17 @@ public class GitHubRepoSync {
         this.gitTimeoutSeconds = gitTimeoutSeconds;
     }
 
+    static boolean isValidBranchName(String branch) {
+        return branch != null
+                && !branch.isEmpty()
+                && Repository.isValidRefName("refs/heads/" + branch);
+    }
+
     public boolean cloneRepo(String repoFullName, String branch, Path targetDir, String token) {
+        if (!isValidBranchName(branch)) {
+            LOG.error("Not cloning {}: invalid branch name '{}'", repoFullName, branch);
+            return false;
+        }
         String url = repoUrl(repoFullName);
         try {
             Files.createDirectories(targetDir);
@@ -73,7 +83,7 @@ public class GitHubRepoSync {
                 LOG.info("Cloned {} (branch: {}) to {}", repoFullName, branch, targetDir);
                 return true;
             }
-        } catch (GitAPIException | IOException e) {
+        } catch (GitAPIException | IOException | RuntimeException e) {
             LOG.error("Failed to clone {}: {}", repoFullName, e.getMessage());
             return false;
         }
@@ -95,6 +105,10 @@ public class GitHubRepoSync {
      * {@code origin} again: JGit reads the remote config again for each lookup.
      */
     public boolean pullRepo(Path repoDir, String repoFullName, String branch, String token) {
+        if (!isValidBranchName(branch)) {
+            LOG.error("Not syncing {}: invalid branch name '{}'", repoDir.getFileName(), branch);
+            return false;
+        }
         try (Git git = Git.open(repoDir.toFile())) {
             URIish expected;
             try {
@@ -125,7 +139,7 @@ public class GitHubRepoSync {
 
             LOG.debug("Fetched and reset {} to origin/{}", repoDir.getFileName(), branch);
             return true;
-        } catch (GitAPIException | IOException e) {
+        } catch (GitAPIException | IOException | RuntimeException e) {
             LOG.error("Failed to sync {}: {}", repoDir.getFileName(), e.getMessage());
             return false;
         }

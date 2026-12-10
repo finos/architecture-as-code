@@ -112,7 +112,7 @@ export class ChatPanes {
         const { turns, share } = this.get(key);
         const last = turns.at(-1);
         if (!last || (last.status !== 'failed' && last.status !== 'stopped') || (last.opening && !share)) return;
-        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, status: 'streaming', error: undefined };
+        const again: ChatTurn = { ...last, attempt: newId(), reply: '', citations: [], suggestions: undefined, progress: undefined, status: 'streaming', error: undefined };
         this.change(key, (pane) => ({ ...pane, turns: [...turns.slice(0, -1), again] }));
         this.run(key, target, again, turns.slice(0, -1));
     }

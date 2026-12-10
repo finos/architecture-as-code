@@ -8,6 +8,8 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const HUB_URL = process.env.CALM_HUB_URL ?? 'http://localhost:8080';
 // The pause between the words of a chat reply. A question that contains "slow" waits longer, so you can try Stop.
 const WORD_DELAY_MS = Number(process.env.CHAT_WORD_DELAY_MS ?? 60);
+// How long each status of a chat reply shows before the next one or the first word.
+const STATUS_DELAY_MS = WORD_DELAY_MS * 15;
 const ISSUER = process.env.CALM_HUB_ISSUER ?? HUB_URL;
 
 // Made-up data: the services that each namespace owns, and the owner of each service.
@@ -113,9 +115,12 @@ function chatReply(claims, request) {
         { label: 'CALM documentation', href: 'https://calm.finos.org/' },
     ];
     const { context, hubData } = request;
+    const status = ['Looking up the services you own'];
     if (context && !context.resourceType) {
+        status.push(`Reading the namespace ${context.namespace}`);
         words.push(`You shared the namespace ${context.namespace}.`, namespaceSummary(hubData));
     } else if (context) {
+        status.push(`Reading ${context.resourceType}/${context.resourceId} ${context.version}`);
         const nodes = Array.isArray(context.document?.nodes) ? context.document.nodes.length : 0;
         words.push(`You shared ${context.resourceType}/${context.resourceId} ${context.version} in ${context.namespace},`,
             `which has ${nodes} node(s)${context.selectedElement ? `, with ${context.selectedElement} selected` : ''}.`);
@@ -126,7 +131,7 @@ function chatReply(claims, request) {
     }
     words.push(`You asked: "${question}". This example backend has no model, so it gives the same kind of answer each time.`);
     const proposal = /propose/i.test(question) ? proposeServices(mine, context) : undefined;
-    return { text: words.join(' ').split(/(?<= )/), citations, proposal, slow: /slow/i.test(question), fail: /fail/i.test(question) };
+    return { status, text: words.join(' ').split(/(?<= )/), citations, proposal, slow: /slow/i.test(question), fail: /fail/i.test(question) };
 }
 
 // A made-up architecture with one node for each service that the caller owns. With a shared architecture it proposes a
@@ -160,7 +165,7 @@ function chatOpening({ namespace, resourceType, resourceId, version, document },
     return { text: text.split(/(?<= )/), citations: [], suggestions };
 }
 
-// Writes the reply as text/event-stream: delta events, then citation events, any proposal and suggestions, then done. Hub ends the stream for the
+// Writes the reply as text/event-stream: any status events, delta events, then citation events, any proposal and suggestions, then done. Hub ends the stream for the
 // caller when it closes, for example after Stop, and this backend then stops writing.
 function streamChat(req, res, claims, body) {
     const request = JSON.parse(body.toString('utf8'));
@@ -169,8 +174,10 @@ function streamChat(req, res, claims, body) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
     const event = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
     const delay = reply.slow ? WORD_DELAY_MS * 10 : WORD_DELAY_MS;
+    const status = [...(reply.status ?? [])];
     let index = 0;
-    const timer = setInterval(() => {
+    let timer;
+    const words = () => (timer = setInterval(() => {
         if (reply.fail && index === 3) {
             clearInterval(timer);
             // Ends the connection with no done event, as a backend that fails part way does.
@@ -184,7 +191,13 @@ function streamChat(req, res, claims, body) {
         event('done', {});
         res.end();
         console.log(`chat ${request.messageId} for ${claims.sub} done after ${index} word(s)`);
-    }, delay);
+    }, delay));
+    const next = () => {
+        if (status.length === 0) return words();
+        event('status', { text: status.shift() });
+        timer = setTimeout(next, STATUS_DELAY_MS);
+    };
+    next();
     res.on('close', () => {
         if (!res.writableFinished) console.log(`chat ${request.messageId} for ${claims.sub} stopped after ${index} word(s)`);
         clearInterval(timer);

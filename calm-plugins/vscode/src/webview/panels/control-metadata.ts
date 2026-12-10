@@ -6,10 +6,10 @@
 import type {
     ParsedRequirement,
     RequirementIdentity,
-    RequirementPropertyDef,
 } from '../../extension/services/requirement-parser';
 import type { ControlIdentity } from '../../extension/types/messages';
 import { tagsFromIdentity } from '../../extension/services/hub-client';
+import { makeControlMapKey } from '../../extension/services/control-curie';
 
 export interface ControlRequirement {
     'requirement-url'?: string;
@@ -17,15 +17,11 @@ export interface ControlRequirement {
     config?: Record<string, unknown>;
 }
 
-export interface NewControlMetadata {
-    identity: RequirementIdentity;
-    properties: Record<string, RequirementPropertyDef>;
-}
-
 export interface ControlEntry {
     description?: string;
     requirements?: ControlRequirement[];
-    metadata?: { validation?: unknown };
+    /** `validation` is the copy of the requirement that older canvas versions wrote. */
+    metadata?: Record<string, unknown> & { validation?: unknown };
     /** Hub identity from the picker, used to resolve enrichment without parsing the CURIE. */
     hubIdentity?: ControlIdentity;
 }
@@ -41,26 +37,38 @@ export function seedBaseConstants(
     };
 }
 
-/** Discriminate the new multi-property metadata shape from the legacy single-value one. */
-export function isNewControlMetadata(
-    validation: unknown
-): validation is NewControlMetadata {
-    return (
-        !!validation &&
-        typeof validation === 'object' &&
-        'properties' in (validation as Record<string, unknown>) &&
-        !!(validation as NewControlMetadata).properties
-    );
-}
-
-/** True when the control still uses the legacy single `config.value` shape. */
-export function isLegacyControl(control: ControlEntry): boolean {
-    return !isNewControlMetadata(control?.metadata?.validation);
+/** The requirement now lives in canvas state, so the copy that older versions wrote is removed. */
+export function stripValidationMetadata(control: ControlEntry): ControlEntry {
+    if (!control?.metadata || !('validation' in control.metadata)) return control;
+    const metadata = { ...control.metadata };
+    delete metadata.validation;
+    const result: ControlEntry = { ...control, metadata };
+    if (Object.keys(metadata).length === 0) delete result.metadata;
+    return result;
 }
 
 /** The first requirement's `requirement-url`, if any. */
 export function getRequirementUrl(control: ControlEntry): string | undefined {
     return control?.requirements?.[0]?.['requirement-url'];
+}
+
+/**
+ * Key of a resolved requirement in canvas state. Tagged GitHub controls can share a CURIE, so
+ * their key adds the Hub identity, as `makeControlMapKey` does. Other controls use the
+ * requirement-url itself, which keeps local paths that differ only in punctuation apart.
+ */
+export function requirementCacheKey(ref: string, identity?: ControlIdentity): string {
+    const identityKey = makeControlMapKey(ref, identity);
+    return identityKey === makeControlMapKey(ref) ? ref : `${ref}#${identityKey}`;
+}
+
+/** The resolved requirement of a control's first requirement-url, if any. */
+export function getResolvedRequirement(
+    control: ControlEntry,
+    resolved: Record<string, ParsedRequirement> = {}
+): ParsedRequirement | undefined {
+    const ref = getRequirementUrl(control);
+    return ref ? resolved[requirementCacheKey(ref, control?.hubIdentity)] : undefined;
 }
 
 /** Whether the first requirement pins a `config-url` (inline config is then read-only). */
@@ -108,18 +116,12 @@ export function buildControlEntry(
                 config: seedBaseConstants(parsed.identity),
             },
         ],
-        metadata: {
-            validation: {
-                identity: parsed.identity,
-                properties: parsed.properties,
-            },
-        },
     };
 }
 
 /**
- * Attach resolved requirement metadata to an existing control entry and seed any
- * missing base constants — preserving values the user has already filled in.
+ * Seed any missing base constants from a resolved requirement — preserving values
+ * the user has already filled in — and drop a `metadata.validation` copy.
  * Used by the webview enrichment flow after `requestControlResolve` succeeds.
  */
 export function enrichControlWithRequirement(
@@ -142,26 +144,19 @@ export function enrichControlWithRequirement(
             ? parsed.identity.description
             : control.description;
 
-    return {
+    return stripValidationMetadata({
         ...control,
         description,
         requirements: reqs,
-        metadata: {
-            ...(control.metadata ?? {}),
-            validation: {
-                identity: parsed.identity,
-                properties: parsed.properties,
-            },
-        },
-    };
+    });
 }
 
-/** Whether a control needs enrichment: it has a requirement-url but no resolved property metadata. */
-export function needsEnrichment(control: ControlEntry): boolean {
-    if (!getRequirementUrl(control)) return false;
-    const validation = control?.metadata?.validation;
-    if (!isNewControlMetadata(validation)) return true;
-    return !validation.identity;
+/** Whether a control has a requirement-url whose requirement schema is not resolved yet. */
+export function needsEnrichment(
+    control: ControlEntry,
+    resolved: Record<string, ParsedRequirement> = {}
+): boolean {
+    return !!getRequirementUrl(control) && !getResolvedRequirement(control, resolved)?.schema;
 }
 
 /** Sort ascending Hub versions and return the latest (last element), or undefined. */

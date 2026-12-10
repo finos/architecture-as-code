@@ -5,7 +5,7 @@ export default defineConfig({
     format: ['cjs'],
     sourcemap: false,
     clean: true,
-    external: ['canvas', 'fsevents', /node_modules/, 'ts-node', 'playwright-core', 'mermaid', '@mermaid-js/layout-elk'],
+    external: ['canvas', 'fsevents', /node_modules/, 'playwright-core', 'mermaid', '@mermaid-js/layout-elk'],
     noExternal: ['@finos/calm-shared', '@finos/calm-widgets', '@finos/calm-models', /tsup/],
     bundle: true,
     splitting: false,

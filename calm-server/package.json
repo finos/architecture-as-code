@@ -34,8 +34,7 @@
     "dependencies": {
         "commander": "^15.0.0",
         "express": "^5.2.1",
-        "express-rate-limit": "^8.5.0",
-        "ts-node": "10.9.2"
+        "express-rate-limit": "^8.5.0"
     },
     "devDependencies": {
         "@types/express": "^5.0.0",

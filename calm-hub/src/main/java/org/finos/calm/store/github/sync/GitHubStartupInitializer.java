@@ -82,14 +82,20 @@ public class GitHubStartupInitializer {
         }
 
         for (String entry : configs) {
-            String[] parts = entry.split("\\|");
-            if (parts.length < 2) {
+            // Keep trailing empty fields so an explicit empty branch (e.g. "ns|owner/repo|")
+            // is rejected below instead of silently falling back to "main".
+            String[] parts = entry.split("\\|", -1);
+            if (parts.length < 2 || parts[1].isBlank()) {
                 LOG.warn("Invalid namespace config entry (expected 'name|repo|branch[|accessGroups]'): {}", entry);
                 continue;
             }
             String name = parts[0].trim();
             String repo = parts[1].trim();
             String branch = parts.length > 2 ? parts[2].trim() : "main";
+            if (!GitHubRepoSync.isValidBranchName(branch)) {
+                LOG.warn("Invalid branch '{}' for namespace [{}] — skipping entry", branch, name);
+                continue;
+            }
             Set<String> accessGroups = parts.length > 3 ? parseGroups(parts[3]) : Set.of();
             cloneManager.registerNamespace(name, repo, branch, accessGroups);
             LOG.info("Registered namespace [{}] → repo [{}] branch [{}] accessGroups={}",
