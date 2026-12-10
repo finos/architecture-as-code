@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AppLayout } from '../../components/navigation/AppLayout.js';
 import { ReturnPointProvider } from '../../navigation/ReturnPointProvider.js';
-import { useChatProvider, useExtensions, useExtensionsStatus } from '../ExtensionsContext.js';
+import { useChatChoice, useChatProvider, useExtensions, useExtensionsStatus } from '../ExtensionsContext.js';
 import { ChatComposer } from './ChatComposer.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { useChatSession } from './ChatSessionContext.js';
@@ -19,6 +19,7 @@ function offeredByEntry(state: unknown) {
 function ChatBody() {
     const status = useExtensionsStatus();
     const chat = useChatProvider();
+    const availability = useChatChoice()?.availability;
     const extension = useExtensions().find((entry) => entry.id === chat?.extension);
     const session = useChatSession();
     const location = useLocation();
@@ -44,6 +45,12 @@ function ChatBody() {
             <p role="alert">Sign in to use the chat.</p>
         ) : status === 'failed' ? (
             <p role="alert">Extensions could not be loaded, so the chat is not available.</p>
+        ) : availability === 'loading' ? (
+            <p role="status">Loading chat…</p>
+        ) : availability === 'failed' ? (
+            <p role="alert">The chat could not be loaded. Reload the page to try again.</p>
+        ) : availability === 'hidden' ? (
+            <p>The chat is not available to you.</p>
         ) : !chat || !extension ? (
             <p>The operator has not chosen a chat provider for this CALM Hub.</p>
         ) : undefined;

@@ -893,6 +893,16 @@ describe('FormBlock with saved values, a fixed target, a next link, options from
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
         await reply({ kind: 'success', next: { label: 'Bad', href: 'javascript:alert(1)' } });
         expect(within(screen.getByTestId('form-success')).queryByRole('link')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await reply({ kind: 'success', proposal: { label: 'Imported design', resourceType: 'architectures', document: {} } });
+        expect(within(screen.getByTestId('form-success')).getByRole('button', { name: 'Review: Imported design' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' }));
+        await reply({ kind: 'success', proposal: { label: 'Pattern', resourceType: 'patterns', document: {} } });
+        expect(within(screen.getByTestId('form-success')).queryByRole('button')).not.toBeInTheDocument();
     });
 });
 

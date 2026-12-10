@@ -338,6 +338,17 @@ example `?onboard-service.step=owner`. A screen link opens a step with the key i
   load the screen again. It counts with the table keys in the limit of 12.
 - A `designer-tab` or a `detail-panel` ignores the key.
 
+### proposal
+
+A CALM document for the user to review and save. See [Proposals](extension-points.md#proposals).
+
+```json
+{ "type": "proposal", "proposal": { "label": "Scaffolded service", "resourceType": "architectures", "target": { "namespace": "demo" }, "document": { "$schema": "https://calm.finos.org/release/1.2/meta/calm.json", "nodes": [], "relationships": [] } } }
+```
+
+The block shows a **Review** button. It shows only in a screen, a designer tab or a detail panel,
+not in a landing card. A proposal that is not valid shows "This place cannot show a proposal".
+
 ## Tones
 
 | Tone | Colour |

@@ -461,6 +461,70 @@ describe('ChatPage', () => {
         expect(calls).toHaveLength(1);
     });
 
+    describe('with a chat that has availability caller', () => {
+        const callerAtlas = {
+            ...atlas,
+            menuRoute: 'menu',
+            routes: [...atlas.routes, { id: 'menu', method: 'GET', path: '/menu', scope: 'authenticated', readOnly: true }],
+            contributes: { chat: [{ ...atlas.contributes.chat[0], availability: 'caller' }] },
+        };
+        const listed = () => HttpResponse.json({ chats: ['atlas'] });
+        const notListed = () => HttpResponse.json({ chats: [], screens: ['atlas'] });
+        const failed = () => new HttpResponse(null, { status: 503 });
+
+        /** The menu route answers with `reply`, or without one stays open, so the chat stays loading. */
+        async function renderCaller(path: string, reply?: () => Response) {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            let asked = false;
+            server.use(
+                http.get('*/api/calm/extensions/knowledge/api/menu', () => {
+                    asked = true;
+                    return reply ? reply() : new Promise<Response>(() => {});
+                })
+            );
+            const svc = service(undefined, [callerAtlas]);
+            renderChat(path, svc);
+            await waitFor(() => expect(asked).toBe(true));
+            const settled = () => svc.callerMenus().has('knowledge') || svc.callerMenuFailures().has('knowledge');
+            await waitFor(() => expect(settled()).toBe(reply !== undefined));
+        }
+
+        it.each([
+            ['lists it', listed, { level: 1, name: 'Ask Atlas' }],
+            ['does not list it', notListed, 'The chat is not available to you.'],
+            ['fails', failed, 'The chat could not be loaded. Reload the page to try again.'],
+        ])('shows /chat only when the menu route reply %s', async (_case, reply, shown) => {
+            await renderCaller('/chat', reply);
+            if (typeof shown === 'string') expect(await screen.findByText(shown)).toBeInTheDocument();
+            else expect(await screen.findByRole('heading', shown)).toBeInTheDocument();
+            expect(screen.queryByLabelText('Message to Ask Atlas') !== null).toBe(typeof shown !== 'string');
+        });
+
+        it('shows no chat on /chat while the menu route reply loads', async () => {
+            await renderCaller('/chat');
+            expect(screen.getByRole('heading', { level: 1, name: 'Chat' })).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Loading chat…');
+            expect(screen.queryByLabelText('Message to Ask Atlas')).not.toBeInTheDocument();
+        });
+
+        it('answers a search when the menu route reply lists the chat', async () => {
+            await renderCaller('/search?q=payments', listed);
+            expect(await screen.findByRole('heading', { name: 'Assistant answer' })).toBeInTheDocument();
+            await waitFor(() => expect(calls).toHaveLength(1));
+        });
+
+        it.each([
+            ['does not list it', notListed],
+            ['fails', failed],
+            ['still loads', undefined],
+        ])('does not answer a search when the menu route reply %s', async (_case, reply) => {
+            await renderCaller('/search?q=payments', reply);
+            expect(await screen.findByText('Available catalogue result')).toBeInTheDocument();
+            expect(screen.queryByRole('heading', { name: 'Assistant answer' })).not.toBeInTheDocument();
+            expect(calls).toHaveLength(0);
+        });
+    });
+
     it('keeps search without a chat action when no provider is chosen', async () => {
         renderChat('/search-entry', service(null));
         const user = userEvent.setup();

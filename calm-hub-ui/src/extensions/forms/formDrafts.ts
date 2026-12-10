@@ -34,6 +34,8 @@ export interface FormDraft {
     labels?: Record<string, string>;
     /** The link that a success reply named as the next page. The form checks it before it shows it. */
     next?: unknown;
+    /** A proposal in the success reply, for the user to review. The form checks it before it shows a Review link. */
+    proposal?: unknown;
 }
 
 export const EMPTY_DRAFT: FormDraft = { values: {}, dirty: false, phase: 'editing', fieldErrors: {} };
@@ -100,7 +102,7 @@ export class FormDrafts {
             dirty: true,
             target: draft.target ?? target,
             fieldErrors: without(draft.fieldErrors, fieldId),
-            ...(draft.phase === 'success' ? { phase: 'editing' as const, message: undefined, next: undefined } : {}),
+            ...(draft.phase === 'success' ? { phase: 'editing' as const, message: undefined, next: undefined, proposal: undefined } : {}),
         }));
     }
 
@@ -146,6 +148,7 @@ export class FormDrafts {
                 phase: 'success',
                 message: outcome.message,
                 next: outcome.next,
+                proposal: outcome.proposal,
                 sentTo: target,
                 target: keepTarget ? target : undefined,
             });

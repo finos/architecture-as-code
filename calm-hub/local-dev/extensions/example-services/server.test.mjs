@@ -131,6 +131,22 @@ test('chat names the patterns and standards of a shared namespace from the hubDa
     assert.equal(text, 'I have read the namespace finos. Its patterns: Web app. Its standards: none. Ask me which one fits your design.');
 });
 
+test('chat proposes a new version of the shared architecture when the question asks it to propose', async (t) => {
+    const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
+    t.after(backend.stop);
+    const context = { namespace: 'finos', resourceType: 'architectures', resourceId: 'payments', version: '1.0.0', document: { nodes: [] } };
+
+    const received = events(await (await backend.request('POST', '/chat', question('Propose my services', context))).text());
+
+    const proposal = received.find((e) => e.event === 'proposal').data;
+    assert.deepEqual(proposal.target, { namespace: 'finos', id: 'payments', baseVersion: '1.0.0' });
+    assert.deepEqual(proposal.document.nodes.map((n) => n['unique-id']), ['settlement-engine', 'settlement-reports']);
+    assert.deepEqual(received.at(-1), { event: 'done', data: {} });
+
+    const plain = events(await (await backend.request('POST', '/chat', question('What do I own?'))).text());
+    assert.equal(plain.some((e) => e.event === 'proposal'), false);
+});
+
 test('chat ends a question that asks it to fail with no done event', async (t) => {
     const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
     t.after(backend.stop);
