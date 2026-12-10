@@ -122,10 +122,12 @@ describe('ExtensionService', () => {
         await vi.waitFor(() => expect(requests).toHaveLength(1));
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(service.callerMenus().has('ext-1')).toBe(false);
+        expect(service.callerMenuFailures().has('ext-1')).toBe(true);
         server.use(http.get('/api/calm/extensions/ext-1/api/menu', () => HttpResponse.json({ screens: ['admin', 7, null, 'other'], chats: ['ask', false] })));
         service.requestCallerMenus([extension]);
-        await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(service.callerMenus().has('ext-1')).toBe(true));
         expect(service.callerMenus().get('ext-1')).toEqual({ screens: new Set(['admin', 'other']), chats: new Set(['ask']) });
+        expect(service.callerMenuFailures().has('ext-1')).toBe(false);
         service.requestCallerMenus([extension]);
         expect(requests).toHaveLength(2);
     });
