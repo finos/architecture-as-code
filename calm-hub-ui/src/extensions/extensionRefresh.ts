@@ -8,34 +8,23 @@ export class ExtensionRefresh {
     private readonly revisions = new Map<string, number>();
     private readonly listeners = new Set<() => void>();
 
-    /**
-     * With a `parent`, the store is for one part of the page, such as the chat companion: its revisions are those of
-     * the parent plus its own, so `raise` loads only the slots under it again. A `refresh` still goes to the parent.
-     */
-    constructor(private readonly parent?: ExtensionRefresh) {}
-
     revision(extensionId: string): number {
-        return (this.parent?.revision(extensionId) ?? 0) + (this.revisions.get(extensionId) ?? 0);
+        return this.revisions.get(extensionId) ?? 0;
     }
 
-    /** Call only after a confirmed success (2xx). A failure or an unknown outcome changed nothing that Hub can show. */
+    /**
+     * Call only after a confirmed success: a 2xx write, or a chat reply that ends with `done` for a companion with
+     * `refreshCompanion`. A failure or an unknown outcome changed nothing that Hub can show.
+     */
     refresh(extensionId: string): void {
-        if (this.parent) this.parent.refresh(extensionId);
-        else this.raise(extensionId);
-    }
-
-    /** Loads the slots and tables of this store again, and not those of its parent. */
-    raise(extensionId: string): void {
-        this.revisions.set(extensionId, (this.revisions.get(extensionId) ?? 0) + 1);
+        this.revisions.set(extensionId, this.revision(extensionId) + 1);
         this.listeners.forEach((listener) => listener());
     }
 
     subscribe(listener: () => void): () => void {
         this.listeners.add(listener);
-        const unsubscribe = this.parent?.subscribe(listener);
         return () => {
             this.listeners.delete(listener);
-            unsubscribe?.();
         };
     }
 }

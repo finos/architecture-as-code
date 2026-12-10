@@ -1,9 +1,9 @@
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { ExtensionContext, ExtensionSummary } from '../../model/extensions.js';
 import { resourceExtensions } from '../contributions.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
-import { ExtensionRefresh, ExtensionRefreshContext, useExtensionRefresh } from '../extensionRefresh.js';
+import { useExtensionRefresh } from '../extensionRefresh.js';
 import { Hint } from '../inspector/ExtensionInspectorSection.js';
 import { designerTabHint } from '../inspector/inspectorViews.js';
 import { SlotActiveContext, useSlotActive } from '../slotActivity.js';
@@ -52,8 +52,9 @@ interface ChatCompanionProps {
  * The designer tab that a chat entry names as its `companion`, above the conversation. It takes its own share of the
  * chat, with its own scroll bar, so it never covers the conversation. The user drags the handle under it to give the
  * companion or the conversation more space. Nothing shows when the tab does not apply to the resource. Its slot loads
- * only while the chat shows and the user has not hidden it. With a `replyKey`, it loads again in place after each reply
- * of that pane that ends with `done`, and keeps its blocks and filters while it loads.
+ * only while the chat shows and the user has not hidden it. With a `replyKey`, each reply of that pane that ends with
+ * `done` refreshes the extension, as a confirmed write does: the companion loads again in place and keeps its blocks
+ * and filters, and the other views of the extension load again when they next show.
  */
 export function ChatCompanion({ extension, route, context, replyKey, storage = defaultStorage() }: ChatCompanionProps) {
     const shareKey = `${SHARE_KEY}.${extension.id}`;
@@ -68,16 +69,14 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
     // companion is not at the share that the user chose.
     const [measured, setMeasured] = useState<{ share: number; min: number }>();
     const rendered = open && !!resourceExtensions([extension], context)[0];
-    // Its own store, so a reply loads only the companion again. A write in it still refreshes the whole extension.
-    const parent = useExtensionRefresh();
-    const refresh = useMemo(() => new ExtensionRefresh(parent), [parent]);
+    const refresh = useExtensionRefresh();
     const panes = useContext(ChatPanesContext);
     useEffect(() => {
         if (!panes || replyKey === undefined) return;
         let seen = panes.repliesDone(replyKey);
         return panes.subscribe(() => {
             const count = panes.repliesDone(replyKey);
-            if (count > seen) refresh.raise(extension.id);
+            if (count > seen) refresh.refresh(extension.id);
             seen = count;
         });
     }, [panes, replyKey, refresh, extension.id]);
@@ -167,13 +166,11 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
             </button>
             <div id={bodyId} hidden={!open} className="min-h-0 flex-1 overflow-auto">
                 <SlotActiveContext.Provider value={active && open}>
-                    <ExtensionRefreshContext.Provider value={refresh}>
-                        {hint ? (
-                            <Hint title={contribution.title} level={2} text={hint} />
-                        ) : (
-                            <ExtensionSlot point="designer-tab" extension={extension} contribution={contribution} context={context} headingLevel={2} />
-                        )}
-                    </ExtensionRefreshContext.Provider>
+                    {hint ? (
+                        <Hint title={contribution.title} level={2} text={hint} />
+                    ) : (
+                        <ExtensionSlot point="designer-tab" extension={extension} contribution={contribution} context={context} headingLevel={2} />
+                    )}
                 </SlotActiveContext.Provider>
             </div>
             {open && (

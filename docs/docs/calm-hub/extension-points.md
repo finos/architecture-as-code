@@ -837,9 +837,10 @@ shows, for example when the assistant fixes a finding:
 | `"never"` (default) | Only when the chat shows and when the context changes |
 | `"after-reply"` | Also after each reply that ends with `done`. Not after an `error` event or **Stop** |
 
-The companion keeps its blocks and its state, such as table filters, while it loads again, as after
-a confirmed write. Only the companion loads again, not the other views of the extension. A hidden
-companion loads when the user shows it again. CALM Hub refuses `refreshCompanion` on an entry with
+A reply refreshes the extension as a confirmed write does. The companion keeps its blocks and its
+state, such as table filters, while it loads again. The other views of the extension, such as the
+same designer tab in the inspector views, load again when they next show. A hidden view or companion
+sends no request until the user shows it again. CALM Hub refuses `refreshCompanion` on an entry with
 no `companion`.
 
 ### Opening and suggestions

@@ -593,9 +593,10 @@ describe('ChatPane with a companion that loads again after each reply', () => {
         expect(await screen.findByText('Review 2')).toBeInTheDocument();
         expect(screen.getByRole('searchbox', { name: 'Filter risks' })).toHaveValue('fixed');
         expect(screen.queryByText('open risk')).not.toBeInTheDocument();
-        // Only the companion loads again: the other view of the extension does not load when it shows again.
-        await showOther(user);
+        // The reply refreshes the whole extension: the other view loads again when it shows again, not while hidden.
         expect(otherLoads).toBe(1);
+        await showOther(user);
+        await waitFor(() => expect(otherLoads).toBe(2));
     });
 
     it('does not load the companion again after an error or Stop', async () => {
