@@ -5,6 +5,7 @@ import { ScreenLink } from '../ScreenLink.js';
 import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { ChatTurn, contextLabel, isAbsentOpening } from './chatSession.js';
+import { sizeText } from '../forms/formRules.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
 import { useFollowConversation } from './useFollowConversation.js';
 
@@ -102,6 +103,15 @@ export function ChatTranscript({
                     {!turn.opening && (!searchAnswer || index > 0) && (
                         <div className="self-end max-w-[85%] rounded-2xl bg-primary/10 px-4 py-2" data-testid="chat-question">
                             <p className="whitespace-pre-wrap wrap-anywhere m-0">{turn.question}</p>
+                            {turn.attachments?.length ? (
+                                <ul className="list-none p-0 mt-1 mb-0 text-xs text-base-content/60" aria-label="Attached files">
+                                    {turn.attachments.map((file, at) => (
+                                        <li key={at} className="wrap-anywhere">
+                                            {file.name} ({sizeText(file.size)})
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : null}
                             {turn.context && (
                                 <p className="text-xs text-base-content/60 mt-1 mb-0 wrap-anywhere">
                                     Shared: {contextLabel(turn.context)}

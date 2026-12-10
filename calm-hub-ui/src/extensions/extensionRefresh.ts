@@ -12,7 +12,10 @@ export class ExtensionRefresh {
         return this.revisions.get(extensionId) ?? 0;
     }
 
-    /** Call only after a confirmed success (2xx). A failure or an unknown outcome changed nothing that Hub can show. */
+    /**
+     * Call only after a confirmed success: a 2xx write, or a chat reply that ends with `done` for a companion with
+     * `refreshCompanion`. A failure or an unknown outcome changed nothing that Hub can show.
+     */
     refresh(extensionId: string): void {
         this.revisions.set(extensionId, this.revision(extensionId) + 1);
         this.listeners.forEach((listener) => listener());

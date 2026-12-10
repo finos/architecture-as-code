@@ -3,19 +3,23 @@ package org.finos.calm.extensions;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.core.json.DecodeException;
+import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import org.finos.calm.domain.extensions.ExtensionManifest.ChatAttachments;
 import org.finos.calm.resources.ResourceValidationConstants;
 import org.finos.calm.security.CalmHubPermissionChecker;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -25,7 +29,9 @@ import java.util.regex.Pattern;
 /**
  * The chat contract of hubApi 0. Hub checks each message before it goes to the chat route, and builds the body that the
  * extension gets, so the extension can trust the context in it. Hub passes back a citation only when the caller can open
- * it, with the check that Hub does for the page that the citation names.
+ * it, with the check that Hub does for the page that the citation names. A user message can carry attachments, with the
+ * checks of {@link ExtensionFormFiles}: the last message with the content of each file, earlier ones with only the name,
+ * type and size.
  */
 final class ExtensionChat {
 
@@ -53,6 +59,7 @@ final class ExtensionChat {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build()
             .reader();
+    private static final ObjectMapper FILE_READER = new ObjectMapper();
 
     /** The bytes of {@code ,"hubData":} in the chat body. */
     private static final int HUB_DATA_KEY_BYTES = 12;
@@ -82,6 +89,17 @@ final class ExtensionChat {
      */
     byte[] body(SecurityIdentity identity, byte[] request, boolean opens, List<String> hubDataValues, int maxBytes,
                 Consumer<Context> shared) {
+        return body(identity, request, opens, hubDataValues, maxBytes, null, shared, files -> { });
+    }
+
+    /**
+     * As {@link #body(SecurityIdentity, byte[], boolean, List, int, Consumer)}, for an entry that takes
+     * {@code attachments}, or null for one that takes none. {@code files} gets the audit summary of the files that the
+     * last message sends, or null. Hub builds the messages, with their files, before {@code hubData}, so the hubData
+     * lists get only the bytes that the attachments leave.
+     */
+    byte[] body(SecurityIdentity identity, byte[] request, boolean opens, List<String> hubDataValues, int maxBytes,
+                ChatAttachments attachments, Consumer<Context> shared, Consumer<String> files) {
         JsonObject in = parse(new String(request, StandardCharsets.UTF_8));
         String conversationId = in.getValue("conversationId") instanceof String s && ID.matcher(s).matches() ? s : null;
         String messageId = in.getValue("messageId") instanceof String s && ID.matcher(s).matches() ? s : null;
@@ -90,11 +108,13 @@ final class ExtensionChat {
         }
         Object context = in.getValue("context");
         boolean opening = opens && context != null && in.getValue("messages") instanceof JsonArray list && list.isEmpty();
+        List<JsonNode> sent = new ArrayList<>();
         JsonObject out = new JsonObject()
                 .put("hubApi", 0)
                 .put("conversationId", conversationId)
                 .put("messageId", messageId)
-                .put("messages", opening ? new JsonArray() : messages(in.getValue("messages")));
+                .put("messages", opening ? new JsonArray() : messages(in.getValue("messages"), attachments, sent));
+        files.accept(ExtensionFormFiles.auditSummary(sent));
         if (context != null) {
             JsonObject checked = context(identity, context, shared);
             out.put("context", checked);
@@ -118,7 +138,7 @@ final class ExtensionChat {
         }
     }
 
-    private static JsonArray messages(Object value) {
+    private static JsonArray messages(Object value, ChatAttachments attachments, List<JsonNode> sent) {
         if (!(value instanceof JsonArray messages) || messages.isEmpty() || messages.size() > MAX_MESSAGES) {
             throw new ExtensionProxyException(400, "The chat message needs 1 to " + MAX_MESSAGES + " messages");
         }
@@ -130,12 +150,62 @@ final class ExtensionChat {
                 throw new ExtensionProxyException(400, "Each chat message needs a role of user or assistant, and content "
                         + "of 1 to " + MAX_MESSAGE_CHARS + " characters");
             }
-            out.add(new JsonObject().put("role", role).put("content", content));
+            JsonObject checked = new JsonObject().put("role", role).put("content", content);
+            Object files = message.getValue("attachments");
+            if (files != null) {
+                boolean last = out.size() == messages.size() - 1;
+                JsonArray checkedFiles = attachments(files, role, last, attachments, sent);
+                if (!checkedFiles.isEmpty()) {
+                    checked.put("attachments", checkedFiles);
+                }
+            }
+            out.add(checked);
         }
         if (!"user".equals(out.getJsonObject(out.size() - 1).getString("role"))) {
             throw new ExtensionProxyException(400, "The last chat message must be from the user");
         }
         return out;
+    }
+
+    /**
+     * The checked attachments of one message. Only the last message sends the content of its files; earlier messages
+     * name each file with its name, type and size, as the UI sent it with that message. {@code sent} gets the files of
+     * the last message, for the audit entry.
+     */
+    private static JsonArray attachments(Object value, String role, boolean last, ChatAttachments attachments,
+                                         List<JsonNode> sent) {
+        if (attachments == null) {
+            throw new ExtensionProxyException(400, "This chat takes no attachments");
+        }
+        if (!"user".equals(role) || !(value instanceof JsonArray files)) {
+            throw new ExtensionProxyException(400, "Only a user message can have attachments, as a list");
+        }
+        if (files.size() > attachments.max()) {
+            throw new ExtensionProxyException(400, "Attach at most " + attachments.max()
+                    + (attachments.max() == 1 ? " file." : " files."));
+        }
+        JsonArray out = new JsonArray();
+        for (int i = 0; i < files.size(); i++) {
+            JsonNode file = fileNode(files.getValue(i));
+            String error = last ? ExtensionFormFiles.attachmentError(attachments, file)
+                    : ExtensionFormFiles.sentAttachmentError(attachments, file);
+            if (error != null) {
+                throw new ExtensionProxyException(400, "Attachment " + (i + 1) + ": " + error);
+            }
+            if (last) {
+                sent.add(file);
+            }
+            out.add(files.getValue(i));
+        }
+        return out;
+    }
+
+    private static JsonNode fileNode(Object value) {
+        try {
+            return FILE_READER.readTree(Json.encode(value));
+        } catch (IOException e) {
+            throw new ExtensionProxyException(400, "Attachment cannot be read");
+        }
     }
 
     private JsonObject context(SecurityIdentity identity, Object value, Consumer<Context> shared) {

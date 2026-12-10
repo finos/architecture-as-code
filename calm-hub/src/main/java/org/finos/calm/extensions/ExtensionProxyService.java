@@ -158,7 +158,7 @@ public class ExtensionProxyService {
      * Sends a chat message to the route of a {@code chat} entry and streams the reply (hubApi 0 chat contract). Hub
      * checks the message and its context, builds the body, and passes back only the citations that the caller can open.
      * Each chat call is audited as a READ, with the resource that it shares, because the message and any shared document
-     * leave Hub. The entry never holds the message text. {@code sourceIp} is for the audit entry only, as in
+     * leave Hub. The entry never holds the message text, and names only the type and size of each attachment. {@code sourceIp} is for the audit entry only, as in
      * {@link ExtensionProxyRequest}.
      */
     public ExtensionProxyResponse chat(SecurityIdentity identity, String extensionId, String entryId, String contentType,
@@ -178,17 +178,19 @@ public class ExtensionProxyService {
                 "text/event-stream", acceptLanguage, null, null, sourceIp, null);
         int maxBytes = extension.limits().maxRequestBytes();
         AtomicReference<ExtensionChat.Context> shared = new AtomicReference<>();
+        AtomicReference<String> files = new AtomicReference<>();
         Supplier<byte[]> message = () -> {
-            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, route.hubData(), maxBytes, shared::set);
+            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, route.hubData(), maxBytes,
+                    entry.attachments(), shared::set, files::set);
             if (built.length > maxBytes) {
-                throw new ExtensionProxyException(413, "The conversation, its shared context and the hubData that "
-                        + "CALM Hub adds are too large for this extension. Start a new conversation, share no context, or "
-                        + "ask the operator to raise its max-request-bytes");
+                throw new ExtensionProxyException(413, "The conversation, its attachments, its shared context and the "
+                        + "hubData that CALM Hub adds are too large for this extension. Start a new conversation, attach "
+                        + "smaller files, share no context, or ask the operator to raise its max-request-bytes");
             }
             return built;
         };
         return call(identity, request, route.id(), message,
-                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared, null);
+                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared, files::get);
     }
 
     /**
@@ -198,7 +200,7 @@ public class ExtensionProxyService {
      * max-request-bytes. Without it, Hub sends the caller's body. {@code stream} is null when the caller chooses an event stream with Accept; otherwise the backend must
      * reply with one, and the policy filters and ends it. {@code chatContext} is set only for a chat call, which is
      * always audited: the body builder puts the context that the message shares in it. {@code files}, or null, names
-     * the files of a form body in the audit entry.
+     * the files of a form body or of the attachments of a chat message in the audit entry.
      */
     private ExtensionProxyResponse call(SecurityIdentity identity, ExtensionProxyRequest request, String dedicatedRoute,
                                         Supplier<byte[]> build, ExtensionEventStream.Policy streamPolicy,
@@ -334,7 +336,7 @@ public class ExtensionProxyService {
             }
             if (chatContext != null) {
                 audit(identity, AuditAction.READ, extension, route, access.namespace(), access.domain(), chatContext.get(),
-                        null, sentJti, outcome, request.sourceIp());
+                        files == null ? null : files.get(), sentJti, outcome, request.sourceIp());
             } else if (!route.readOnly()) {
                 audit(identity, action(method), extension, route, access.namespace(), access.domain(), null,
                         files == null ? null : files.get(), sentJti, outcome, request.sourceIp());

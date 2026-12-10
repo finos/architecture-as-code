@@ -847,6 +847,26 @@ selected element, so the user can read them while they chat. CALM Hub refuses a 
   tab cannot show for the resource, the chat shows without it.
 - The designer tab also stays in the inspector views. The chat page (`/chat`) has no companion.
 
+By default the companion loads when the chat shows and when the version or the selected node
+changes. Set `refreshCompanion` to `"after-reply"` when a reply can change what the companion
+shows, for example when the assistant fixes a finding:
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the reviewer", "route": "chat", "companion": "review",
+  "refreshCompanion": "after-reply" }]
+```
+
+| Value | When the companion loads again |
+|---|---|
+| `"never"` (default) | Only when the chat shows and when the context changes |
+| `"after-reply"` | Also after each reply that ends with `done`. Not after an `error` event or **Stop** |
+
+A reply refreshes the extension as a confirmed write does. The companion keeps its blocks and its
+state, such as table filters, while it loads again. The other views of the extension, such as the
+same designer tab in the inspector views, load again when they next show. A hidden view or companion
+sends no request until the user shows it again. CALM Hub refuses `refreshCompanion` on an entry with
+no `companion`.
+
 ### Opening and suggestions
 
 ```json
@@ -901,6 +921,36 @@ entry names the namespace. The entry never holds the
 message text. A shared resource that the user cannot read gives a `DENIED` entry. A read-only
 CALM Hub writes only the audit log line, not a stored entry.
 
+### Attachments
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask", "route": "chat",
+  "attachments": { "accept": ["image/png", "application/pdf"], "maxBytes": 524288, "max": 3 } }]
+```
+
+With `attachments`, the chat shows an **Attach** button, and the user can attach files to a
+message, for example an exported diagram or a slide.
+
+| Field | Rule |
+|---|---|
+| `accept` | Required. As for a form [file field](#files): the same types, the same checks of the bytes, the name and the size, and `calm.extensions.file-types` |
+| `maxBytes` | Optional. The largest file. The files of one message, in base64, must fit in the extension's `max-request-bytes`, less a reserve of 8 KiB, 96000 bytes for the message text and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `max` | Optional. 1 to 5 files for each message. The default is 1 |
+
+- A user message sends each file as a form sends it: `{ name, type, size, content }`, in an
+  `attachments` list.
+- A file goes only with the message that it is attached to. When the UI sends the conversation
+  again, an earlier message names each file with `{ name, type, size }` and no content. Keep what
+  you need of a file for the rest of the conversation.
+- CALM Hub refuses with `400` an attachment that breaks these rules, an attachment on an
+  `assistant` message, and any attachment for an entry with no `attachments`.
+- The audit entry names only the type and size of each file of the message (`files`), never its
+  name or content. The UI keeps the files of a draft in memory only.
+- The history, a shared document and the files together must still fit in `max-request-bytes`, or
+  the UI gets `413`. [`hubData`](#data-from-calm-hub) gets only the bytes that they leave. The UI then puts the files back in the draft, so the user can stop sharing or
+  choose a smaller file and send again. A file that the browser cannot read shows "The file cannot
+  be read" with **Remove**.
+
 ### Chat request
 
 CALM Hub checks the message and builds the body that the route gets. It drops other fields.
@@ -927,7 +977,7 @@ CALM Hub checks the message and builds the body that the route gets. It drops ot
 | Field | Rule |
 |---|---|
 | `conversationId`, `messageId` | 1 to 64 letters, digits, `_` or `-`. A retry sends the same `messageId` again |
-| `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. The last message is from the user. An opening request of an entry with `opensConversation` has no messages and a `context` |
+| `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. A user message of an entry with [attachments](#attachments) can have `attachments`. The last message is from the user. An opening request of an entry with `opensConversation` has no messages and a `context` |
 | `context` | Only when the user selects **Share** for the resource or the namespace that they came from. A namespace alone is `{ "namespace": "demo" }`. CALM Hub gives `403` if the user cannot read the namespace, and `404` if the version does not exist. For a resource it adds the document of that version as `document`. `selectedElement` is the node that was selected, if any |
 | `hubData` | Only with a `context`, when the route has [`hubData`](#data-from-calm-hub) |
 
@@ -958,10 +1008,10 @@ user, and adds it to the chat request as `hubData`:
 - `document` is not allowed: `context.document` already holds the shared resource.
 - `detailed-architectures` needs a shared resource. With a namespace alone it gives nothing.
 - A message that shares no context gets no `hubData`.
-- The lists fit in `max-request-bytes` after the conversation and the context. When CALM Hub cuts
+- The lists fit in `max-request-bytes` after the conversation, its attachments and the context. When CALM Hub cuts
   a list, `hubData.truncated` names it (see [the limits](extension-access.md#let-calm-hub-send-the-data)).
 - A request that is still over `max-request-bytes`, for example a long conversation, gets `413`.
-  Start a new conversation, share no context, or ask the operator to raise the limit.
+  Start a new conversation, attach smaller files, share no context, or ask the operator to raise the limit.
 - When CALM Hub cannot read the data, the message gets `503` and goes nowhere.
 
 ### Chat reply

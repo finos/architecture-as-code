@@ -79,6 +79,12 @@ public record ExtensionManifest(
                 contributes.withForm(forms), menuRoute, inspectorWidth);
     }
 
+    /** A copy with these chat entries in place of the declared ones. */
+    public ExtensionManifest withChats(List<RouteContribution> chats) {
+        return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, routes, commands,
+                contributes.withChat(chats), menuRoute, inspectorWidth);
+    }
+
     /** A copy with this logo in place of the declared one. */
     public ExtensionManifest withLogo(Logo replacement) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, replacement, routes, commands,
@@ -247,6 +253,12 @@ public record ExtensionManifest(
                     decoratorViews, lenses, form, wizard);
         }
 
+        /** A copy with these chat entries in place of the declared ones. */
+        public Contributions withChat(List<RouteContribution> chats) {
+            return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chats,
+                    decoratorViews, diagramLens, form, wizard);
+        }
+
         /** A copy with these forms in place of the declared ones. */
         public Contributions withForm(List<Form> forms) {
             return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chat,
@@ -283,15 +295,17 @@ public record ExtensionManifest(
      * {@code suggestions}, replies that the user can send with one click, and {@code opensConversation}: true lets the
      * route stream the opening of a conversation that shares a resource, from a request with no messages.
      * {@code companion} names the route of a {@code designer-tab} of the same extension, which the inspector chat
-     * shows with the conversation. {@code availability} {@code "caller"} on a {@code chat} entry shows the chat
-     * anywhere in the UI only when the {@code menuRoute} reply lists it.
+     * shows with the conversation. {@code refreshCompanion} is {@code "never"} or {@code "after-reply"}: the UI then
+     * loads the companion again after each reply that ends with {@code done}. {@code availability} {@code "caller"} on
+     * a {@code chat} entry shows the chat anywhere in the UI only when the {@code menuRoute} reply lists it.
+     * {@code attachments} lets the user attach files to a chat message.
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions", "opensConversation", "companion",
-            "availability"})
+            "refreshCompanion", "availability", "attachments"})
     public record RouteContribution(String id, String title, String route, Object menu, String opening,
                                     List<String> suggestions, Boolean opensConversation, String companion,
-                                    String availability) {
+                                    String refreshCompanion, String availability, ChatAttachments attachments) {
 
         public static final String MENU_CALLER = "caller";
         public static final String AVAILABILITY_CALLER = "caller";
@@ -302,7 +316,19 @@ public record ExtensionManifest(
         }
 
         public RouteContribution(String id, String title, String route) {
-            this(id, title, route, null, null, null, null, null, null);
+            this(id, title, route, null, null, null, null, null, null, null, null);
+        }
+
+        public RouteContribution(String id, String title, String route, Object menu, String opening,
+                                 List<String> suggestions, Boolean opensConversation, String companion,
+                                 String refreshCompanion, String availability) {
+            this(id, title, route, menu, opening, suggestions, opensConversation, companion, refreshCompanion,
+                    availability, null);
+        }
+
+        public RouteContribution withAttachments(ChatAttachments replacement) {
+            return new RouteContribution(id, title, route, menu, opening, suggestions, opensConversation, companion,
+                    refreshCompanion, availability, replacement);
         }
 
         /** True when the {@code menuRoute} reply decides whether the menu shows this screen or chat. */
@@ -313,6 +339,25 @@ public record ExtensionManifest(
         /** True when the {@code menuRoute} reply decides whether the UI shows this chat at all. */
         public boolean availableByCaller() {
             return AVAILABILITY_CALLER.equals(availability);
+        }
+    }
+
+    /**
+     * The files that a user can attach to one chat message: {@code accept} and {@code maxBytes} as for a {@code file}
+     * form field, and at most {@code max} files, 1 by default.
+     */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"accept", "maxBytes", "max"})
+    public record ChatAttachments(List<String> accept, Integer maxBytes, Integer max) {
+
+        @JsonCreator
+        public ChatAttachments {
+            accept = accept == null ? List.of() : List.copyOf(accept);
+            max = max == null ? 1 : max;
+        }
+
+        public ChatAttachments withMaxBytes(int replacement) {
+            return new ChatAttachments(accept, replacement, max);
         }
     }
 

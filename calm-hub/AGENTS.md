@@ -549,7 +549,10 @@ from; it fails if there is none.
   `accept` type that is not one), canonical base64, the name and the size. It detects an Office file from the names in
   its ZIP directory and never unpacks it. The check is on part names only: do not describe it as proof that a file
   has no macros. `extensions-test/office/` holds real Office files that both sides test.
-  `ExtensionRegistry` refuses an `accept` type that `calm.extensions.file-types` does not allow. `ExtensionRegistry` sets each `maxBytes` that
+  Chat `attachments` (`ExtensionManifest.ChatAttachments`) use the same rules: `ExtensionChat` checks the files of the
+  last user message with `attachmentError` and earlier ones, which have no `content`, with `sentAttachmentError`.
+  `extensions-test/chat-attachments.json` holds the cases that both sides test.
+  `ExtensionRegistry` refuses an `accept` type that `calm.extensions.file-types` does not allow, for forms and chats. `ExtensionRegistry` sets each `maxBytes` that
   the manifest leaves out, and refuses files that do not fit in `max-request-bytes` as base64. The audit entry gets
   only `files` (`field:type:size`). Never log or store a file's name or content
 - The loader reads the manifest records from the text, not from the Vert.x `JsonObject`, which holds each decimal as
@@ -588,9 +591,10 @@ from; it fails if there is none.
   shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
   names a namespace the caller cannot read, and a `suggestions` event over the limits of a chat entry's `suggestions`
   (`ExtensionChat.events`). It parses both strictly (no duplicate key, nothing after it), because Hub sends the data on
-  as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions`, `opensConversation` and `companion`: the schema's
-  `chatEntry` allows them, `routeContribution` does not. The loader needs a `companion` to be the route of a
-  `designer-tab` of the same extension (`checkCompanion`). With `opensConversation`, `ExtensionChat.body` accepts an
+  as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions`, `opensConversation`, `companion` and
+  `refreshCompanion`: the schema's `chatEntry` allows them, `routeContribution` does not. The loader needs a `companion` to
+  be the route of a `designer-tab` of the same extension, and refuses `refreshCompanion` without a `companion`
+  (`checkCompanion`). With `opensConversation`, `ExtensionChat.body` accepts an
   opening request: an empty `messages` list, only with a `context`
 - A screen or chat entry with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
   is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no

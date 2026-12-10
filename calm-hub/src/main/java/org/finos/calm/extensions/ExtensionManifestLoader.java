@@ -198,6 +198,7 @@ public class ExtensionManifestLoader {
         checkContributions(manifest, problems);
         checkMenuRoute(manifest, problems);
         ExtensionForms.check(manifest, problems);
+        ExtensionFormFiles.checkChats(manifest, problems);
         ExtensionWizards.check(manifest, problems);
         checkDedicatedRoutes(manifest, problems);
         return problems;
@@ -448,6 +449,9 @@ public class ExtensionManifestLoader {
                                        List<String> problems) {
         String companion = entry.companion();
         if (companion == null) {
+            if (entry.refreshCompanion() != null) {
+                problems.add(where + " has refreshCompanion but no companion");
+            }
             return;
         }
         List<ExtensionManifest.RouteContribution> tabs = manifest.contributes().designerTab();

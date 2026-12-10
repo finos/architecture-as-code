@@ -13,6 +13,9 @@ export interface FormFile {
  * What a field holds while the user edits it: a number stays text until the form is sent. A file field holds what it
  * sends: one file, a list when it takes several, or `''` for none.
  */
+/** The rules that a file must meet: those of a `file` form field, or of the attachments of a chat entry. */
+export type FileRules = Pick<ExtensionFormField, 'accept' | 'maxBytes'>;
+
 export type FieldValue = string | boolean | FormFile | FormFile[];
 export type FormInput = Record<string, string | number | boolean | FormFile | FormFile[]>;
 
@@ -234,10 +237,29 @@ function decode(file: Record<string, unknown>, content: string): Uint8Array | nu
 }
 
 /** The type that the bytes hold, from the types that the field accepts. The browser's type wins a tie, such as text. */
-export function detectType(field: ExtensionFormField, browserType: string, bytes: Uint8Array): string {
+export function detectType(field: FileRules, browserType: string, bytes: Uint8Array): string {
     const accept = field.accept ?? [];
     const match = [browserType, ...accept].find((type) => accept.includes(type) && SIGNATURES[type]?.(bytes));
     return match ?? browserType;
+}
+
+function base64(bytes: Uint8Array): string {
+    let binary = '';
+    // In chunks: one call with every byte as an argument overflows the stack for a large file.
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+}
+
+/**
+ * Reads a file into the value that the form sends. A file over `maxBytes` is not read: it keeps its size, so the form
+ * shows the size message, and no content. The type comes from the bytes, as Hub reads it.
+ */
+export async function readFile(field: FileRules, file: File): Promise<FormFile> {
+    if (field.maxBytes !== undefined && file.size > field.maxBytes) {
+        return { name: file.name, type: file.type, size: file.size, content: '' };
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return { name: file.name, type: detectType(field, file.type, bytes), size: bytes.length, content: base64(bytes) };
 }
 
 /** A size as people read it, never more than the number of bytes: 900 bytes, 1.5 KB, 5 MB. */
@@ -262,7 +284,8 @@ export function fileNameError(name: string): string | undefined {
     return ok ? undefined : NAME_MESSAGE;
 }
 
-function oneFileError(field: ExtensionFormField, file: unknown): string | undefined {
+/** The message for one file that Hub refuses, or undefined. */
+export function checkFile(field: FileRules, file: unknown): string | undefined {
     if (!isRecord(file) || Object.keys(file).length !== FILE_KEYS.length || Object.keys(file).some((key) => !FILE_KEYS.includes(key))) {
         return UNREADABLE;
     }
@@ -288,7 +311,7 @@ function fileError(field: ExtensionFormField, value: unknown): string | undefine
     const files = multiple ? (value as unknown[]) : [value];
     if (files.length > MAX_FILES) return `Choose at most ${MAX_FILES} files.`;
     for (const file of files) {
-        const error = oneFileError(field, file);
+        const error = checkFile(field, file);
         if (error) return error;
     }
     return undefined;

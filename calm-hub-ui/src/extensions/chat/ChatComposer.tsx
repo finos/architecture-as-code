@@ -1,7 +1,8 @@
-import { FormEvent, KeyboardEvent, useId } from 'react';
+import { FormEvent, KeyboardEvent, useId, useState } from 'react';
 import { IoSendOutline, IoStopCircleOutline } from 'react-icons/io5';
-import { ChatContext } from '../../model/extensions.js';
-import { contextLabel, MAX_MESSAGE_CHARS } from './chatSession.js';
+import { ChatAttachment, ChatAttachmentRules, ChatContext } from '../../model/extensions.js';
+import { ChatAttachments } from './ChatAttachments.js';
+import { attachmentsError, contextLabel, MAX_MESSAGE_CHARS } from './chatSession.js';
 
 interface ChatComposerProps {
     title: string;
@@ -12,9 +13,13 @@ interface ChatComposerProps {
     offeredContext?: ChatContext;
     shareContext: boolean;
     onShareContext: (share: boolean) => void;
-    onSend: (question: string) => void;
+    onSend: (question: string, files: ChatAttachment[]) => void;
     onStop: () => void;
     followUp?: boolean;
+    /** The files that the chat entry takes. Without them, there is no attach button. */
+    attachments?: ChatAttachmentRules;
+    files?: ChatAttachment[];
+    onFilesChange?: (files: ChatAttachment[]) => void;
 }
 
 /** The message box, the choice to share the offered resource, and Send or Stop. */
@@ -30,14 +35,22 @@ export function ChatComposer({
     onSend,
     onStop,
     followUp = false,
+    attachments,
+    files = [],
+    onFilesChange,
 }: ChatComposerProps) {
     const inputId = useId();
     const shareId = useId();
+    const errorId = useId();
+    const attached = attachments && onFilesChange ? files : [];
+    const [reading, setReading] = useState(false);
+    const refused = attachments !== undefined && (reading || attachmentsError(attachments, attached) !== undefined);
     const submit = (event?: FormEvent) => {
         event?.preventDefault();
-        if (busy || !question.trim()) return;
-        onSend(question);
+        if (busy || !question.trim() || refused) return;
+        onSend(question, attached);
         onQuestionChange('');
+        onFilesChange?.([]);
     };
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
@@ -56,6 +69,16 @@ export function ChatComposer({
                 onChange={(event) => onQuestionChange(event.target.value)}
                 onKeyDown={onKeyDown}
             />
+            {attachments && onFilesChange && (
+                <ChatAttachments
+                    rules={attachments}
+                    files={attached}
+                    onChange={onFilesChange}
+                    onReading={setReading}
+                    disabled={busy}
+                    errorId={errorId}
+                />
+            )}
             <div className="flex flex-wrap items-center gap-3 justify-between">
                 {offeredContext ? (
                     <label htmlFor={shareId} className="flex items-start gap-2 text-sm min-w-0 flex-1 cursor-pointer">
@@ -90,7 +113,7 @@ export function ChatComposer({
                         Stop
                     </button>
                 ) : (
-                    <button type="submit" className="btn btn-primary btn-sm gap-2" disabled={!question.trim()}>
+                    <button type="submit" className="btn btn-primary btn-sm gap-2" disabled={!question.trim() || refused}>
                         <IoSendOutline className="h-4 w-4" aria-hidden="true" />
                         Send
                     </button>

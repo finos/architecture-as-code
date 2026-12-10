@@ -394,7 +394,7 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   the filters from the address, also when its query is that of a write. It ends the filters in memory and changes
   `origin`. A search box replaces its text only when `origin` or Clear filters changes its `resetKey`.
 - Reload: `ExtensionRefresh` (`extensions/extensionRefresh.ts`), one per `ExtensionsProvider`. Call
-  `refresh(extensionId)` only after a confirmed 2xx write, never after a failure or an unknown outcome. Slots and
+  `refresh(extensionId)` only after a confirmed 2xx write or a chat reply that ends with `done` (`refreshCompanion`), never after a failure or an unknown outcome. Slots and
   source tables read `useExtensionRevision()` and load again through `useRefreshingRequest`, which keeps the earlier
   value, shows a value only for the view (context, filters) it was loaded for, and drops a late reply. Do not add a
   second refresh store.
@@ -431,6 +431,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   The chat region stays mounted, hidden, once it has shown, so the companion keeps its Hide choice and slot state while
   the inspector closes or shows another view; its slot is active only while the chat shows and it is not hidden. The
   `ChatPane` itself mounts only while the chat shows, so a hidden chat sends no opening.
+  With `refreshCompanion: 'after-reply'`, `DiagramInspector` gives the companion the pane key, and the companion calls
+  `ExtensionRefresh.refresh()` for its extension after each reply of that pane that ends with `done`
+  (`ChatPanes.repliesDone()`, a count that never goes down). This is the one other call of `refresh()` besides a
+  confirmed write: the companion loads again in place, and the other views of the extension when they next show.
   `useFollowConversation` keeps the end of the conversation in view in its nearest scroll box. A send or a Retry (a new
   `attempt` on the last turn) goes to the end. After any other render, such as a reply chunk, a new opening or a move
   to another `SlotHostContext` host, it follows only while the reader is at the end. Any scroll up stops following,
@@ -470,6 +474,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   `ExtensionForms` and `ExtensionFormFiles` in calm-hub, and `formRules.test.ts` reads the shared cases. A `file` field
   (`FileFieldInput`) holds the `{name, type, size, content}` that it sends, so a draft keeps a file in memory only and
   **Send again** sends the same bytes. It takes the type from the bytes (`detectType`), as Hub does.
+- Chat attachments: a chat entry with `attachments` (`chatAttachments()`) shows `ChatAttachments` in `ChatComposer`. It
+  reads files with `readFile()` and checks them with `checkFile()` and `attachmentsError()`, the form file rules. The draft
+  files live in `ChatSessionProvider` and `ChatPanes`, in memory only. `chatMessages()` sends the `content` of a file only
+  with its own question; history names each file with `{name, type, size}`. A file whose read fails is kept with no `content`, so `checkFile()` shows its error. After a `413` (`streamReply()` resolves `true`), the turn's files go back to an empty draft.
 - Wizards: a `wizard` block draws `WizardBlock` (`extensions/forms/`) from `contributes.wizard`, where a form block shows.
   It reads the progress with `fetchWizardState()` (`useRefreshingRequest`, so a refresh reloads it) and always sends to
   the slot context, with no picker. A step with `fields` is a `FormView` with `wizardStep`: its draft key is
