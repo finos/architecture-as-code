@@ -919,7 +919,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 | `delta` | `{"text": "..."}` | Adds the text to the reply |
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
 | `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
-| `status` | `{"text": "..."}`: 1 to 200 characters with no control character, such as `Reading the payments pattern` | Shows the text in the reply in a muted style while the reply has no text, in place of the earlier status. It goes at the first `delta` or when the reply ends. It is not part of the reply and is not sent again as history. A screen reader hears it |
+| `status` | `{"text": "..."}`: 1 to 200 characters with no control character, such as `Reading the payments pattern` | Shows the text in the reply in a muted style while the reply has no text, in place of the earlier status. It goes at the first `delta` with text or when the reply ends. It is not part of the reply and is not sent again as history. A screen reader hears it |
 | `done` | `{}` | Ends the reply |
 | `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry**. A failed [opening](#opening-from-the-route) shows the entry `opening` in its place |
 

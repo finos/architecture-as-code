@@ -33,7 +33,7 @@ export interface ChatTurn {
     citations: ScreenLinkValue[];
     /** Replies that the user can send next, from the last `suggestions` event of this reply. */
     suggestions?: string[];
-    /** What the route is doing, from the last `status` event before the first `delta`. Not part of the reply. */
+    /** What the route is doing, from the last `status` event before the reply had text. Not part of the reply. */
     progress?: string;
     status: ReplyStatus;
     error?: string;
@@ -111,7 +111,7 @@ export function replyAnnouncement(turn: ChatTurn | undefined, name: string): str
     return turn?.status === 'done' ? 'Reply complete' : turn?.status === 'stopped' ? 'Reply stopped' : '';
 }
 
-/** The progress to show: only while the reply streams. The first delta clears it. */
+/** The progress to show: only while the reply streams. The first delta with text clears it. */
 export const progressOf = (turn: ChatTurn) => (turn.status === 'streaming' ? turn.progress : undefined);
 
 /** The opening and the suggestions of a chat entry. Hub checked them at start-up; the registry is untyped at run time. */

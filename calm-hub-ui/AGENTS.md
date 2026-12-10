@@ -422,7 +422,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   `messageId` again and replaces the failed reply, so the question shows once. The live status (`replyAnnouncement()`)
   says only the state of the reply (replying, complete, stopped) or its progress, never its text; a failure has its own
   alert. A `status` event (`parseStatus()`) sets the turn's `progress`, which shows (`progressOf()`) only while the reply
-  streams with no text, and never goes to the provider as history.
+  streams. The first `delta` with text clears it, and a later `status` is ignored; an empty `delta` does neither. It
+  never goes to the provider as history.
   An entry with `companion` shows that designer tab above the conversation (`ChatCompanion`, in `DiagramInspector`), at
   most 35% of the chat region, with its own scroll bar, which the user can hide. Its separator (drag, arrow keys, double
   click to reset) sets a share from 10% to 80%, kept in session storage for each extension. The conversation scrolls in its own box under it, so

@@ -17,8 +17,6 @@ export function streamReply(
         update(change);
         controller.abort();
     };
-    // The first delta ends the progress of this attempt, also when its text is empty.
-    let answering = false;
     return service
         .sendChatMessage(
             provider.extension,
@@ -28,10 +26,7 @@ export function streamReply(
                 if (controller.signal.aborted) return;
                 if (event.name === 'delta') {
                     const text = eventText(event.data, 'text');
-                    if (text === undefined) return;
-                    const first = !answering;
-                    answering = true;
-                    if (text || first) update((t) => ({ ...t, reply: t.reply + text, progress: undefined }));
+                    if (text) update((t) => ({ ...t, reply: t.reply + text, progress: undefined }));
                 } else if (event.name === 'citation') {
                     const citation = parseCitation(event.data);
                     if (citation)
@@ -45,7 +40,8 @@ export function streamReply(
                     if (suggestions) update((t) => ({ ...t, suggestions }));
                 } else if (event.name === 'status') {
                     const progress = parseStatus(event.data);
-                    if (progress && !answering) update((t) => ({ ...t, progress }));
+                    // An empty delta is not an answer, so a status can still show until the reply has text.
+                    if (progress) update((t) => (t.reply ? t : { ...t, progress }));
                 } else if (event.name === 'done') {
                     finish((t) => ({ ...t, status: 'done' }));
                 } else if (event.name === 'error') {
