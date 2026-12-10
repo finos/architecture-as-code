@@ -51,6 +51,8 @@ public class ExtensionHubData {
     static final int MAX_EXTENDS = 8;
     /** The most items of one namespace value (patterns, standards or interfaces), over the namespace and its parents. */
     static final int MAX_NAMESPACE_ITEMS = 50;
+    /** Room that the namespace lists leave for their keys and the {@code truncated} marker. */
+    static final int LIST_RESERVE_BYTES = 256;
     private static final java.util.regex.Pattern VERSION =
             java.util.regex.Pattern.compile(ResourceValidationConstants.SNAPSHOT_VERSION_OR_SHA_REGEX);
     private static final java.util.regex.Pattern ARCHITECTURE_PATH =
@@ -124,10 +126,10 @@ public class ExtensionHubData {
 
     /**
      * The body for a route with {@code hubData}. {@code parameters} come from the matched path, whose namespace Hub
-     * checked for the read scope.
+     * checked for the read scope. The namespace lists stop before the body is larger than {@code maxBytes}.
      */
     public byte[] body(SecurityIdentity identity, ExtensionManifest.Route route, Map<String, String> parameters,
-                       String rawQuery) {
+                       String rawQuery, int maxBytes) {
         String namespace = parameters.get("namespace");
         JsonObject body = new JsonObject().put("hubApi", 0);
         JsonObject document = null;
@@ -141,7 +143,7 @@ public class ExtensionHubData {
                     .orElseThrow(() -> new ExtensionProxyException(404, "There is no such resource version"));
             body.put("document", document);
         }
-        add(identity, route.hubData(), namespace, document, body);
+        add(identity, route.hubData(), namespace, document, body, maxBytes);
         return body.encode().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -149,9 +151,11 @@ public class ExtensionHubData {
      * Adds each value of {@code hubData} except {@code document} to {@code body}: the detailed architectures that
      * {@code document} links to (when there is a document), the conventions, and the patterns, standards and
      * interfaces of {@code namespace} and its parents. The caller can read {@code namespace}; Hub checks each other
-     * namespace that it reads.
+     * namespace that it reads. The namespace lists share what is left of {@code maxBytes}, the most that {@code body}
+     * may hold, in manifest order. {@code truncated} names each list that Hub cut at a limit.
      */
-    void add(SecurityIdentity identity, List<String> hubData, String namespace, JsonObject document, JsonObject body) {
+    void add(SecurityIdentity identity, List<String> hubData, String namespace, JsonObject document, JsonObject body,
+             int maxBytes) {
         JsonObject linked = new JsonObject();
         if (document != null && hubData.contains(ExtensionManifest.Route.DETAILED_ARCHITECTURES)) {
             addDetailedArchitectures(document, namespace, linked);
@@ -159,10 +163,6 @@ public class ExtensionHubData {
         JsonObject named = new JsonObject();
         for (String name : hubData) {
             ConventionType.fromName(name).ifPresent(type -> addConvention(identity, namespace, type, named, linked));
-            Listing listing = listings.get(name);
-            if (listing != null) {
-                body.put(name, latest(identity, namespace, listing));
-            }
         }
         if (!named.isEmpty()) {
             body.put("conventions", named);
@@ -170,16 +170,34 @@ public class ExtensionHubData {
         if (!linked.isEmpty()) {
             body.put("linked", linked);
         }
+        int[] left = {maxBytes - body.encode().getBytes(StandardCharsets.UTF_8).length - LIST_RESERVE_BYTES};
+        io.vertx.core.json.JsonArray truncated = new io.vertx.core.json.JsonArray();
+        for (String name : hubData) {
+            Listing listing = listings.get(name);
+            if (listing != null) {
+                io.vertx.core.json.JsonArray out = new io.vertx.core.json.JsonArray();
+                if (latest(identity, namespace, listing, out, left)) {
+                    truncated.add(name);
+                }
+                body.put(name, out);
+            }
+        }
+        if (!truncated.isEmpty()) {
+            body.put("truncated", truncated);
+        }
     }
 
     /**
-     * The latest version that is not archived of each document of {@code namespace}, then of each parent that the
-     * caller can read, at most {@link #MAX_NAMESPACE_ITEMS}. Hub leaves out archived documents, as the lists do, and a
-     * document that it cannot read.
+     * Adds the latest version that is not archived of each document of {@code namespace}, then of each parent that the
+     * caller can read, to {@code out}, at most {@link #MAX_NAMESPACE_ITEMS} and within {@code left[0]} bytes, which it
+     * lowers. Hub leaves out archived documents, as the lists do, and a document that is not there. A store failure
+     * fails the call, so that the extension never takes a failed read for an empty list.
+     *
+     * @return true when Hub stopped at a limit with a visible document left out
      */
-    private io.vertx.core.json.JsonArray latest(SecurityIdentity identity, String namespace, Listing listing) {
-        io.vertx.core.json.JsonArray out = new io.vertx.core.json.JsonArray();
-        for (String ns = namespace; ns != null && out.size() < MAX_NAMESPACE_ITEMS; ns = parent(ns)) {
+    private boolean latest(SecurityIdentity identity, String namespace, Listing listing,
+                           io.vertx.core.json.JsonArray out, int[] left) {
+        for (String ns = namespace; ns != null; ns = parent(ns)) {
             if (!ns.equals(namespace) && !permissions.canRead(identity, ns)) {
                 continue;
             }
@@ -188,20 +206,32 @@ public class ExtensionHubData {
             try {
                 items = listing.items().apply(ns);
                 archived = metadata.archivedDocumentIds(listing.family(), null, ns);
+            } catch (RuntimeException e) {
+                throw unreadable(listing, ns, e);
             } catch (Exception e) {
+                // The namespace is not there.
                 continue;
             }
             for (Item item : items) {
-                if (out.size() >= MAX_NAMESPACE_ITEMS) {
-                    break;
-                }
                 if (item.id() == null || archived.contains(item.id())) {
                     continue;
                 }
-                latest(ns, item, listing).ifPresent(out::add);
+                if (out.size() >= MAX_NAMESPACE_ITEMS) {
+                    return true;
+                }
+                Optional<JsonObject> entry = latest(ns, item, listing);
+                if (entry.isEmpty()) {
+                    continue;
+                }
+                int size = entry.get().encode().getBytes(StandardCharsets.UTF_8).length + 1;
+                if (size > left[0]) {
+                    return true;
+                }
+                left[0] -= size;
+                out.add(entry.get());
             }
         }
-        return out;
+        return false;
     }
 
     private Optional<JsonObject> latest(String namespace, Item item, Listing listing) {
@@ -225,9 +255,17 @@ public class ExtensionHubData {
         } catch (DecodeException | ClassCastException e) {
             LOG.warn("A {} of namespace {} is not a JSON object", listing.family(), namespace);
             return Optional.empty();
+        } catch (RuntimeException e) {
+            throw unreadable(listing, namespace, e);
         } catch (Exception e) {
+            // The document or the version was removed after the list was read.
             return Optional.empty();
         }
+    }
+
+    private static ExtensionProxyException unreadable(Listing listing, String namespace, RuntimeException e) {
+        LOG.error("CALM Hub could not read the {} of namespace {} for an extension", listing.family(), namespace, e);
+        return new ExtensionProxyException(503, "CALM Hub could not read the data for this extension. Try again later");
     }
 
     private static String parent(String namespace) {

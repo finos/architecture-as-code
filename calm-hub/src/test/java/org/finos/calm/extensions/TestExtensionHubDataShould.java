@@ -255,19 +255,75 @@ class TestExtensionHubDataShould {
     }
 
     @Test
-    void send_at_most_fifty_interfaces() throws Exception {
+    void send_at_most_fifty_interfaces_and_mark_the_list_cut_only_when_a_visible_one_is_left_out() throws Exception {
         Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("interfaces"));
         when(resourceIdResolver.forSummary(anyString(), any()))
                 .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
-        List<NamespaceInterfaceSummary> many = java.util.stream.IntStream.rangeClosed(1, 60)
-                .mapToObj(i -> new NamespaceInterfaceSummary("I" + i, null, i)).toList();
-        when(interfaces.getInterfacesForNamespace("finos")).thenReturn(many);
-        when(interfaces.getInterfaceVersions(eq("finos"), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
-        when(interfaces.getInterfaceForVersion(eq("finos"), any(ResourceId.class), eq("1.0.0"))).thenReturn("{}");
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        when(interfaces.getInterfacesForNamespace("finos.team")).thenReturn(interfaces(1, 50));
+        when(interfaces.getInterfaceVersions(any(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+        when(interfaces.getInterfaceForVersion(any(), any(ResourceId.class), eq("1.0.0"))).thenReturn("{}");
 
-        JsonObject body = body(route, Map.of("namespace", "finos"), null);
+        JsonObject exactly = body(route, Map.of("namespace", "finos.team"), null);
+        assertThat(exactly.getJsonArray("interfaces").size(), is(ExtensionHubData.MAX_NAMESPACE_ITEMS));
+        assertThat(exactly.getValue("truncated"), nullValue());
 
-        assertThat(body.getJsonArray("interfaces").size(), is(ExtensionHubData.MAX_NAMESPACE_ITEMS));
+        // One more in the parent: the 50 of the child hide it, and the extension must know.
+        when(interfaces.getInterfacesForNamespace("finos")).thenReturn(interfaces(51, 51));
+        JsonObject cut = body(route, Map.of("namespace", "finos.team"), null);
+        assertThat(cut.getJsonArray("interfaces").size(), is(ExtensionHubData.MAX_NAMESPACE_ITEMS));
+        assertThat(cut.getJsonArray("truncated").encode(), is("[\"interfaces\"]"));
+
+        // An archived parent item is not visible, so leaving it out cuts nothing.
+        when(metadata.archivedDocumentIds(StampedFamily.INTERFACE, null, "finos")).thenReturn(Set.of("51"));
+        assertThat(body(route, Map.of("namespace", "finos.team"), null).getValue("truncated"), nullValue());
+    }
+
+    private static List<NamespaceInterfaceSummary> interfaces(int from, int to) {
+        return java.util.stream.IntStream.rangeClosed(from, to).mapToObj(i -> new NamespaceInterfaceSummary("I" + i, null, i)).toList();
+    }
+
+    @Test
+    void stop_the_lists_before_the_body_passes_the_byte_limit_and_mark_each_list_cut() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("patterns", "standards"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(patterns.getPatternsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("P1", null, 1, 1),
+                new NamespaceResourceSummary("P2", null, 2, 1), new NamespaceResourceSummary("P3", null, 3, 1)));
+        when(patterns.getPatternVersions(eq("finos"), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+        String large = "{\"text\":\"" + "x".repeat(1000) + "\"}";
+        when(patterns.getPatternForVersion(eq("finos"), any(ResourceId.class), eq("1.0.0"))).thenReturn(large);
+        when(standards.getStandardsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("S1", null, 4, 1)));
+        when(standards.getStandardVersions("finos", new NumericResourceId(4))).thenReturn(List.of("1.0.0"));
+        when(standards.getStandardForVersion("finos", new NumericResourceId(4), "1.0.0")).thenReturn(large);
+        // Room for two patterns of about 1.1 KB each, not for a third pattern or the standard.
+        int maxBytes = 2600;
+
+        byte[] encoded = hubData.body(alice, route, Map.of("namespace", "finos"), null, maxBytes);
+        JsonObject body = new JsonObject(new String(encoded, StandardCharsets.UTF_8));
+
+        assertThat(encoded.length <= maxBytes, is(true));
+        assertThat(body.getJsonArray("patterns").size(), is(2));
+        assertThat(body.getJsonArray("standards").size(), is(0));
+        assertThat(body.getJsonArray("truncated").encode(), is("[\"patterns\",\"standards\"]"));
+    }
+
+    @Test
+    void fail_the_call_when_a_store_fails_rather_than_send_an_empty_list() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("standards"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(standards.getStandardsForNamespace("finos")).thenThrow(new IllegalStateException("Mongo timeout"));
+
+        ExtensionProxyException list = assertThrows(ExtensionProxyException.class,
+                () -> body(route, Map.of("namespace", "finos"), null));
+        assertThat(list.status(), is(503));
+
+        org.mockito.Mockito.reset(standards);
+        when(standards.getStandardsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("S1", null, 4, 1)));
+        when(standards.getStandardVersions("finos", new NumericResourceId(4))).thenThrow(new IllegalStateException("Mongo timeout"));
+        assertThat(assertThrows(ExtensionProxyException.class, () -> body(route, Map.of("namespace", "finos"), null)).status(),
+                is(503));
     }
 
     @Test
@@ -308,7 +364,7 @@ class TestExtensionHubDataShould {
     }
 
     private JsonObject body(Route route, Map<String, String> path, String query) {
-        return new JsonObject(new String(hubData.body(alice, route, path, query), StandardCharsets.UTF_8));
+        return new JsonObject(new String(hubData.body(alice, route, path, query, 1 << 20), StandardCharsets.UTF_8));
     }
 
     private void stored(int id, String version, String json) throws Exception {

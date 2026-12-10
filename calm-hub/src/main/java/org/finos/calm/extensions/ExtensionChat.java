@@ -54,6 +54,8 @@ final class ExtensionChat {
             .build()
             .reader();
 
+    /** The bytes of {@code ,"hubData":} in the chat body. */
+    private static final int HUB_DATA_KEY_BYTES = 12;
     private static final String CONTEXT_MESSAGE = "The chat context must name a namespace, and for a resource also its "
             + "resourceType (architectures or patterns), resourceId and version";
 
@@ -78,7 +80,7 @@ final class ExtensionChat {
      * as soon as it is valid, before the read check, so that a refusal names it too. When the entry {@code opens}
      * conversations, a request with no messages and a context asks the route for the opening.
      */
-    byte[] body(SecurityIdentity identity, byte[] request, boolean opens, List<String> hubDataValues,
+    byte[] body(SecurityIdentity identity, byte[] request, boolean opens, List<String> hubDataValues, int maxBytes,
                 Consumer<Context> shared) {
         JsonObject in = parse(new String(request, StandardCharsets.UTF_8));
         String conversationId = in.getValue("conversationId") instanceof String s && ID.matcher(s).matches() ? s : null;
@@ -99,7 +101,9 @@ final class ExtensionChat {
             if (hubDataValues != null) {
                 // The context already holds the document, so hubData does not send it again.
                 JsonObject data = new JsonObject();
-                hubData.add(identity, hubDataValues, checked.getString("namespace"), checked.getJsonObject("document"), data);
+                int left = maxBytes - out.encode().getBytes(StandardCharsets.UTF_8).length - HUB_DATA_KEY_BYTES;
+                hubData.add(identity, hubDataValues, checked.getString("namespace"), checked.getJsonObject("document"), data,
+                        left);
                 out.put("hubData", data);
             }
         }

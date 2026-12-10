@@ -217,7 +217,7 @@ class TestExtensionProxyServiceShould {
                 Optional.of(backend.url("/base")), new ExtensionLimits(Duration.ofSeconds(2), Duration.ofSeconds(5), 1024, 1024, 0))));
 
         assertThat(status(request("POST", "/lens/finos/architectures/7", "version=1.0.0", "{}")), is(503));
-        verify(hubData, never()).body(any(), any(), any(), any());
+        verify(hubData, never()).body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -230,7 +230,7 @@ class TestExtensionProxyServiceShould {
         when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
                 Optional.of(backend.url("/base")), limits(1024, 1024, Duration.ofSeconds(5)), false)));
         String hubBody = "{\"hubApi\":0,\"document\":{\"nodes\":[]}}";
-        when(hubData.body(any(), any(), any(), any())).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
+        when(hubData.body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
         backend.reply(FixtureBackend.Reply.json(200, "{}"));
 
         service.call(alice, request("POST", "/lens/finos/architectures/7", "version=1.0.0", "{}"));
@@ -251,7 +251,7 @@ class TestExtensionProxyServiceShould {
                 Optional.of(backend.url("/base")), limits(64, 1024, Duration.ofSeconds(5)))));
         String hubBody = "{\"hubApi\":0,\"document\":{\"nodes\":[]}}";
         when(hubData.body(eq(alice), eq(lens), eq(Map.of("namespace", "finos", "resourceType", "architectures", "resourceId", "7")),
-                eq("version=1.0.0"))).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
+                eq("version=1.0.0"), eq(64))).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
         backend.reply(FixtureBackend.Reply.json(200, "{}"));
 
         service.call(alice, new ExtensionProxyRequest("team-services", "POST", "/lens/finos/architectures/7", "version=1.0.0",
@@ -265,7 +265,7 @@ class TestExtensionProxyServiceShould {
                 MessageDigest.getInstance("SHA-256").digest(hubBody.getBytes(StandardCharsets.UTF_8)));
         assertThat(claims(received.header("X-Calm-Hub-Identity")).get("bdh").asText(), is(hash));
 
-        when(hubData.body(any(), any(), any(), any())).thenReturn(new byte[65]);
+        when(hubData.body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(new byte[65]);
         assertThat(status(request("POST", "/lens/finos/architectures/7", "version=1.0.0", "{}")), is(413));
     }
 
@@ -1321,7 +1321,7 @@ class TestExtensionProxyServiceShould {
         org.mockito.Mockito.doAnswer(call -> {
             call.<JsonObject>getArgument(4).put("standards", new JsonArray().add(new JsonObject().put("id", "4")));
             return null;
-        }).when(hubData).add(eq(alice), eq(List.of("standards")), eq("finos"), org.mockito.ArgumentMatchers.isNull(), any());
+        }).when(hubData).add(eq(alice), eq(List.of("standards")), eq("finos"), org.mockito.ArgumentMatchers.isNull(), any(), org.mockito.ArgumentMatchers.anyInt());
         service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
         when(permissions.canRead(alice, "finos")).thenReturn(true);
         ExtensionManifest withData = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
@@ -1336,13 +1336,36 @@ class TestExtensionProxyServiceShould {
         JsonNode sent = MAPPER.readTree(backend.received().body());
         assertThat(sent.get("context").toString(), is("{\"namespace\":\"finos\"}"));
         assertThat(sent.get("hubData").toString(), is("{\"standards\":[{\"id\":\"4\"}]}"));
-        verify(hubData, never()).body(any(), any(), any(), any());
+        verify(hubData, never()).body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
         AuditLogEntry entry = recorded();
         assertThat(entry.getOutcome(), is(AuditOutcome.SUCCESS));
         assertThat(entry.getNamespace(), is("finos"));
         assertThat(entry.getResourceType(), nullValue());
         assertThat(entry.getResourceId(), nullValue());
         assertThat(entry.getVersion(), nullValue());
+    }
+
+    @Test
+    void refuse_a_chat_whose_hub_data_cannot_be_read_and_audit_it_as_a_failure() {
+        ExtensionHubData hubData = mock(ExtensionHubData.class);
+        org.mockito.Mockito.doThrow(new ExtensionProxyException(503, "CALM Hub could not read the data for this extension"))
+                .when(hubData).add(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        ExtensionManifest withData = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                List.of(new Route("ask", "POST", "/chat", "authenticated", true, List.of("standards"))), null,
+                CHAT_MANIFEST.contributes());
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(withData, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+
+        assertThat(assertThrows(ExtensionProxyException.class,
+                () -> chat(QUESTION.replace("\"extra\":1", "\"context\":{\"namespace\":\"finos\"}"))).status(), is(503));
+
+        assertThat(backend.received(), nullValue());
+        AuditLogEntry entry = recorded();
+        assertThat(entry.getOutcome(), is(AuditOutcome.FAILURE));
+        assertThat(entry.getNamespace(), is("finos"));
+        assertThat(entry.getJti(), nullValue());
     }
 
     @Test

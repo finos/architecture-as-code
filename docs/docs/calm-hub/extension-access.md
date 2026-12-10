@@ -158,6 +158,18 @@ For `patterns`, `standards` and `interfaces`, CALM Hub reads the namespace first
 namespace that the user cannot read, and an item that it cannot read as JSON. A snapshot version is
 the latest only when the document has no release.
 
+The lists stop at 50 items each, and before the body passes `max-request-bytes`. They share the
+bytes in the order of `hubData`, and a list stops at the first item that does not fit. When a list
+leaves out an item that it could send, `truncated` names it, so the extension knows that the list is
+not complete:
+
+```json
+{ "hubApi": 0, "patterns": [ … ], "standards": [], "truncated": ["patterns", "standards"] }
+```
+
+When CALM Hub cannot read a list, for example because its database does not answer, the call fails
+with `503`. CALM Hub never sends an empty list in place of one that it could not read.
+
 A [`diagram-lens`](extension-points.md#diagram-lens), a [`designer-tab`](extension-points.md#designer-tab)
 and a [`detail-panel`](extension-points.md#detail-panel) can use such a route. The UI sends the context
 in the query, as for a `GET`. The route must be a `readOnly` `POST` with the `read` scope and
@@ -172,7 +184,7 @@ message shares instead. CALM Hub replaces the body of the caller, so `bdh` cover
   "patterns": [{ "namespace": "finos", "id": "3", "name": "Web app", "description": "…", "version": "1.2.0", "document": { … } }] }
 ```
 
-A body over `max-request-bytes` gets `413`. A missing resource version gets `404`.
+A body over `max-request-bytes` gets `413`, for example a document that is larger than the limit. A missing resource version gets `404`.
 
 ### Show only what the caller can do
 

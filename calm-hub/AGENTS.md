@@ -618,7 +618,10 @@ from; it fails if there is none.
   architectures in the same namespace only, conventions only where `permissions.canRead` allows, and the latest
   visible version of each pattern, standard and interface of the namespace and each parent that the caller can read
   (archived documents and versions left out with `ResourceMetadataStore`, `ResourceVersion.latestRelease`). The proxy
-  replaces the caller's body with it before it signs, so `bdh` covers it. Keep the limits (`MAX_*`).
+  replaces the caller's body with it before it signs, so `bdh` covers it. Keep the limits (`MAX_*`). The namespace
+  lists also stop before the body passes `max-request-bytes` and name each cut list in `truncated`. A store failure
+  (a `RuntimeException`) fails the call with `503`; only a checked not-found skips an item. Never turn a failed read
+  into an empty list
   `ExtensionManifestLoader` lets a designer tab or a detail panel name a `hubData` route (`RESOURCE_VIEW_POINTS`); a
   screen and a landing card still need `GET` (`GET_ONLY_POINTS`). A `hubData` route needs `{namespace}`, and
   `{resourceType}/{resourceId}` only with `document`

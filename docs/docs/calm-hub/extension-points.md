@@ -935,7 +935,11 @@ user, and adds it to the chat request as `hubData`:
 - `document` is not allowed: `context.document` already holds the shared resource.
 - `detailed-architectures` needs a shared resource. With a namespace alone it gives nothing.
 - A message that shares no context gets no `hubData`.
-- A request over `max-request-bytes` gets `413`. Share no context, or ask the operator to raise the limit.
+- The lists fit in `max-request-bytes` after the conversation and the context. When CALM Hub cuts
+  a list, `hubData.truncated` names it (see [the limits](extension-access.md#let-calm-hub-send-the-data)).
+- A request that is still over `max-request-bytes`, for example a long conversation, gets `413`.
+  Start a new conversation, share no context, or ask the operator to raise the limit.
+- When CALM Hub cannot read the data, the message gets `503` and goes nowhere.
 
 ### Chat reply
 
