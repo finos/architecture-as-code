@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChatContext } from '../../model/extensions.js';
+import { ChatAttachment, ChatContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensionService } from '../ExtensionsContext.js';
 import { ChatPanes, ChatPanesContext } from './chatPanes.js';
 import { streamReply } from './chatReply.js';
@@ -9,11 +9,15 @@ export interface ChatSession {
     turns: ChatTurn[];
     draft: string;
     setDraft: (text: string) => void;
+    /** The files attached to the draft, in memory only. */
+    files: ChatAttachment[];
+    setFiles: (files: ChatAttachment[]) => void;
     /** The resource that the page the user came from offers to share. It goes only with a question that shares it. */
     offeredContext?: ChatContext;
     shareContext: boolean;
     busy: boolean;
-    send: (question: string) => void;
+    /** Sends a question. Only the composer passes `files`: it sends the draft files and clears them. A suggestion keeps them. */
+    send: (question: string, files?: ChatAttachment[]) => void;
     stop: () => void;
     /** Sends the last question again with the same message id, so the transcript shows it once. */
     retry: () => void;
@@ -42,6 +46,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
     const [searchQuery, setSearchQuery] = useState<string>();
     const [turns, setTurns] = useState<ChatTurn[]>([]);
     const [draft, setDraft] = useState('');
+    const [files, setFiles] = useState<ChatAttachment[]>([]);
     const [offeredContext, setOfferedContext] = useState<ChatContext>();
     const [shareContext, setShareContext] = useState(false);
     const inFlight = useRef<{ attempt: string; controller: AbortController } | null>(null);
@@ -71,9 +76,15 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
                 messages: chatMessages(earlier, turn),
                 ...(turn.context ? { context: turn.context } : {}),
             };
-            void streamReply(service, provider, request, controller, (change) => update(turn.attempt, change)).finally(() => {
-                if (inFlight.current === flight) inFlight.current = null;
-            });
+            void streamReply(service, provider, request, controller, (change) => update(turn.attempt, change))
+                .then((tooLarge) => {
+                    // The user can stop sharing or pick a smaller file, and send again. Not into a newer conversation or draft.
+                    const current = turnsRef.current.some((t) => t.attempt === turn.attempt);
+                    if (tooLarge && current && turn.attachments?.length) setFiles((files) => (files.length ? files : turn.attachments!));
+                })
+                .finally(() => {
+                    if (inFlight.current === flight) inFlight.current = null;
+                });
         },
         [provider, service, update]
     );
@@ -81,7 +92,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
     const busy = turns.some((turn) => turn.status === 'streaming');
 
     const send = useCallback(
-        (question: string) => {
+        (question: string, attached?: ChatAttachment[]) => {
             const text = question.trim();
             if (!text || turnsRef.current.some((turn) => turn.status === 'streaming')) return;
             initialSearchAllowed.current = false;
@@ -90,6 +101,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
                 attempt: newId(),
                 question: text,
                 ...(shareContext && offeredContext ? { context: offeredContext } : {}),
+                ...(attached?.length ? { attachments: attached } : {}),
                 reply: '',
                 citations: [],
                 status: 'streaming',
@@ -97,6 +109,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             const earlier = turnsRef.current;
             turnsRef.current = [...earlier, turn];
             setTurns(turnsRef.current);
+            if (attached) setFiles([]);
             run(turn, earlier);
         },
         [shareContext, offeredContext, run]
@@ -138,6 +151,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         turnsRef.current = [];
         setTurns([]);
         setDraft('');
+        setFiles([]);
         conversationId.current = newId();
         searchQueryRef.current = undefined;
         setSearchQuery(undefined);
@@ -148,7 +162,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         (query: string, options?: { initial: boolean }) => {
             const text = query.trim();
             if (!provider || !text) return;
-            if (options?.initial && searchQueryRef.current !== text && (!initialSearchAllowed.current || draft)) return;
+            if (options?.initial && searchQueryRef.current !== text && (!initialSearchAllowed.current || draft || files.length > 0)) return;
             offeredRef.current = undefined;
             setOfferedContext(undefined);
             setShareContext(false);
@@ -162,7 +176,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             setTurns([turn]);
             run(turn, []);
         },
-        [provider, newConversation, run, draft]
+        [provider, newConversation, run, draft, files]
     );
 
     // A new page offers another context: the user must choose again to share it.
@@ -183,6 +197,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
         if (sessionProvider !== undefined) {
             setTurns([]);
             setDraft('');
+            setFiles([]);
             setSearchQuery(undefined);
             setShareContext(false);
         }
@@ -213,6 +228,8 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             turns,
             draft,
             setDraft,
+            files,
+            setFiles,
             offeredContext,
             shareContext,
             busy,
@@ -226,7 +243,7 @@ export function ChatSessionProvider({ children }: { children: ReactNode }) {
             offerContext,
             setShareContext,
         }),
-        [turns, draft, offeredContext, shareContext, busy, send, stop, retry, newConversation, openConversation, startSearch, searchQuery, offerContext]
+        [turns, draft, files, offeredContext, shareContext, busy, send, stop, retry, newConversation, openConversation, startSearch, searchQuery, offerContext]
     );
     return (
         <ChatPanesContext.Provider value={panes}>

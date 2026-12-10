@@ -1,6 +1,6 @@
 import { DragEvent, useEffect, useRef, useState } from 'react';
 import { ExtensionFormField } from '../../model/extensions.js';
-import { detectType, FieldValue, FormFile, MAX_FILES, sizeText } from './formRules.js';
+import { FieldValue, FormFile, MAX_FILES, readFile, sizeText } from './formRules.js';
 
 interface FileFieldInputProps {
     field: ExtensionFormField;
@@ -10,25 +10,6 @@ interface FileFieldInputProps {
     /** While a submission is pending. The draft ignores the edit, so the field must not keep it either. */
     disabled: boolean;
     onChange: (value: FieldValue) => void;
-}
-
-function base64(bytes: Uint8Array): string {
-    let binary = '';
-    // In chunks: one call with every byte as an argument overflows the stack for a large file.
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(binary);
-}
-
-/**
- * Reads a file into the value that the form sends. A file over `maxBytes` is not read: it keeps its size, so the form
- * shows the size message, and no content. The type comes from the bytes, as Hub reads it.
- */
-async function readFile(field: ExtensionFormField, file: File): Promise<FormFile> {
-    if (field.maxBytes !== undefined && file.size > field.maxBytes) {
-        return { name: file.name, type: file.type, size: file.size, content: '' };
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    return { name: file.name, type: detectType(field, file.type, bytes), size: bytes.length, content: base64(bytes) };
 }
 
 const filesOf = (value: FieldValue): FormFile[] =>

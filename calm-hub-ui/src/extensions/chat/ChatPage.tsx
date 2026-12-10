@@ -7,7 +7,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { useChatSession } from './ChatSessionContext.js';
 import { ChatTranscript } from './ChatTranscript.js';
-import { chatOpening, isChatContext, replyAnnouncement } from './chatSession.js';
+import { chatAttachments, chatOpening, isChatContext, replyAnnouncement } from './chatSession.js';
 
 /** The page state that a chat entry point sets: the resource that the page offers, or none. */
 function offeredByEntry(state: unknown) {
@@ -85,7 +85,7 @@ function ChatBody() {
                         type="button"
                         className="btn btn-outline btn-sm"
                         onClick={session.newConversation}
-                        disabled={session.turns.length === 0 && !session.draft}
+                        disabled={session.turns.length === 0 && !session.draft && session.files.length === 0}
                     >
                         New conversation
                     </button>
@@ -115,6 +115,9 @@ function ChatBody() {
                     onShareContext={session.setShareContext}
                     onSend={session.send}
                     onStop={session.stop}
+                    attachments={chatAttachments(chat.contribution)}
+                    files={session.files}
+                    onFilesChange={session.setFiles}
                 />
                 <p className="text-xs text-base-content/60 m-0">
                     CALM Hub sends {name} your messages in this conversation and only the architecture that you choose to share. The

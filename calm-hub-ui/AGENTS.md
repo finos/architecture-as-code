@@ -475,6 +475,10 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   `ExtensionForms` and `ExtensionFormFiles` in calm-hub, and `formRules.test.ts` reads the shared cases. A `file` field
   (`FileFieldInput`) holds the `{name, type, size, content}` that it sends, so a draft keeps a file in memory only and
   **Send again** sends the same bytes. It takes the type from the bytes (`detectType`), as Hub does.
+- Chat attachments: a chat entry with `attachments` (`chatAttachments()`) shows `ChatAttachments` in `ChatComposer`. It
+  reads files with `readFile()` and checks them with `checkFile()` and `attachmentsError()`, the form file rules. The draft
+  files live in `ChatSessionProvider` and `ChatPanes`, in memory only. `chatMessages()` sends the `content` of a file only
+  with its own question; history names each file with `{name, type, size}`. A file whose read fails is kept with no `content`, so `checkFile()` shows its error. After a `413` (`streamReply()` resolves `true`), the turn's files go back to an empty draft.
 - Wizards: a `wizard` block draws `WizardBlock` (`extensions/forms/`) from `contributes.wizard`, where a form block shows.
   It reads the progress with `fetchWizardState()` (`useRefreshingRequest`, so a refresh reloads it) and always sends to
   the slot context, with no picker. A step with `fields` is a `FormView` with `wizardStep`: its draft key is

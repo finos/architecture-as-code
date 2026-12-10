@@ -3,9 +3,12 @@ package org.finos.calm.store.github.sync;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.transport.Transport;
@@ -336,5 +339,79 @@ class TestGitHubRepoSyncShould {
     @Test
     void return_null_head_sha_when_directory_is_not_a_repo() {
         assertThat(repoSync.headSha(tempDir), is(nullValue()));
+    }
+
+    @Test
+    void accept_valid_branch_names() {
+        assertThat(GitHubRepoSync.isValidBranchName("main"), is(true));
+        assertThat(GitHubRepoSync.isValidBranchName("release/1.0"), is(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "*", "a*b*", ":", "bad..branch", "has space", "/main", "main/", "main.lock"})
+    void return_false_when_pull_receives_an_invalid_branch_name(String invalidBranch) throws GitAPIException, IOException {
+        Path originDir = commitToNewRepo("origin-invalid-pull", "initial");
+        Path cloneDir = cloneOf("origin-invalid-pull", "clone-invalid-pull");
+        commitChange(originDir, "updated");
+
+        boolean result = localRepoSync.pullRepo(cloneDir, "origin-invalid-pull", invalidBranch, null);
+
+        assertThat(result, is(false));
+        assertThat(Files.readString(cloneDir.resolve("content.txt")), is("initial"));
+    }
+
+    @Test
+    void return_false_when_pull_receives_a_null_branch_name() throws GitAPIException, IOException {
+        commitToNewRepo("origin-null-pull", "initial");
+        Path cloneDir = cloneOf("origin-null-pull", "clone-null-pull");
+
+        assertThat(localRepoSync.pullRepo(cloneDir, "origin-null-pull", null, null), is(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "*", "a*b*", ":", "bad..branch"})
+    void return_false_when_clone_receives_an_invalid_branch_name(String invalidBranch) {
+        Path cloneTarget = tempDir.resolve("clone-invalid-branch");
+
+        boolean result = localRepoSync.cloneRepo("origin", invalidBranch, cloneTarget, null);
+
+        assertThat(result, is(false));
+        assertThat(Files.exists(cloneTarget), is(false));
+    }
+
+    @Test
+    void return_false_when_clone_receives_a_null_branch_name() {
+        Path cloneTarget = tempDir.resolve("clone-null-branch");
+
+        assertThat(localRepoSync.cloneRepo("origin", null, cloneTarget, null), is(false));
+        assertThat(Files.exists(cloneTarget), is(false));
+    }
+
+    @Test
+    void return_false_when_pull_targets_a_branch_missing_from_origin() throws GitAPIException, IOException {
+        commitToNewRepo("origin-missing-branch", "initial");
+        Path cloneDir = cloneOf("origin-missing-branch", "clone-missing-branch");
+
+        boolean result = localRepoSync.pullRepo(cloneDir, "origin-missing-branch", "does-not-exist", null);
+
+        assertThat(result, is(false));
+        assertThat(Files.readString(cloneDir.resolve("content.txt")), is("initial"));
+    }
+
+    @Test
+    void return_false_when_pull_encounters_an_unchecked_jgit_exception() throws GitAPIException, IOException {
+        commitToNewRepo("origin-unchecked", "initial");
+        Path cloneDir = cloneOf("origin-unchecked", "clone-unchecked");
+
+        GitHubRepoSync throwingSync = new GitHubRepoSync(localBaseUrl, 30) {
+            @Override
+            Transport openTransport(Repository repository, URIish uri) {
+                throw new JGitInternalException("Invalid ref name");
+            }
+        };
+
+        boolean result = throwingSync.pullRepo(cloneDir, "origin-unchecked", "main", null);
+
+        assertThat(result, is(false));
     }
 }

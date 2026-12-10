@@ -5,7 +5,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { useChatSession } from './ChatSessionContext.js';
 import { ChatTranscript } from './ChatTranscript.js';
-import { replyAnnouncement } from './chatSession.js';
+import { chatAttachments, replyAnnouncement } from './chatSession.js';
 
 /** No provider means ordinary search, with no empty assistant panel. */
 export function SearchAnswer({ query }: { query: string }) {
@@ -72,6 +72,9 @@ function Answer({ query }: { query: string }) {
                     onShareContext={session.setShareContext}
                     onSend={session.send}
                     onStop={session.stop}
+                    attachments={chatAttachments(chat.contribution)}
+                    files={session.files}
+                    onFilesChange={session.setFiles}
                     followUp
                 />
             )}

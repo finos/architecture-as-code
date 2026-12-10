@@ -24,6 +24,15 @@ export interface ExtensionContribution {
     companion?: string;
     /** Only on a `chat` entry with a `companion`: `after-reply` loads the companion again after each reply that ends with `done`. */
     refreshCompanion?: 'never' | 'after-reply';
+    /** Only on a `chat` entry: the files that the user can attach to a message. Hub sets `maxBytes` and `max`. */
+    attachments?: ChatAttachmentRules;
+}
+
+/** The files that a chat entry takes with each message: the rules of a `file` form field, and at most `max` files. */
+export interface ChatAttachmentRules {
+    accept: string[];
+    maxBytes?: number;
+    max?: number;
 }
 export interface ExtensionRoute {
     id: string;
@@ -288,9 +297,18 @@ export interface ChatContext {
     selectedElement?: string;
 }
 
+/** A file of a user message. Only the message that the user sends now has the `content`, in base64. */
+export interface ChatAttachment {
+    name: string;
+    type: string;
+    size: number;
+    content?: string;
+}
+
 export interface ChatMessage {
     role: 'user' | 'assistant';
     content: string;
+    attachments?: ChatAttachment[];
 }
 
 /** The body of `POST /api/calm/extensions/<id>/chat/<entry>`. */

@@ -1,11 +1,11 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { ExtensionContext } from '../../model/extensions.js';
+import { ChatAttachment, ExtensionContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensions, useExtensionService } from '../ExtensionsContext.js';
 import { ChatComposer } from './ChatComposer.js';
 import { chatContextOf } from './ChatEntryLink.js';
 import { chatPaneKey, ChatPanesContext } from './chatPanes.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { chatOpening, isAbsentOpening, replyAnnouncement } from './chatSession.js';
+import { chatAttachments, chatOpening, isAbsentOpening, replyAnnouncement } from './chatSession.js';
 import { ChatTranscript } from './ChatTranscript.js';
 
 /**
@@ -39,7 +39,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
     const name = extension.name || extension.id;
     const opening = chatOpening(chat.contribution);
     const busy = pane.turns.some((turn) => turn.status === 'streaming');
-    const send = (question: string) => panes.send(key, target, question, pane.share ? offered : undefined);
+    const send = (question: string, files?: ChatAttachment[]) => panes.send(key, target, question, pane.share ? offered : undefined, files);
     const announcement = replyAnnouncement(pane.turns.at(-1), name);
     return (
         <div className="p-4 flex flex-col gap-4">
@@ -51,7 +51,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                     type="button"
                     className="btn btn-outline btn-xs"
                     onClick={() => panes.newConversation(key)}
-                    disabled={pane.turns.length === 0 && !pane.draft}
+                    disabled={pane.turns.length === 0 && !pane.draft && pane.files.length === 0}
                 >
                     New conversation
                 </button>
@@ -81,6 +81,9 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                 onShareContext={(share) => panes.setShare(share)}
                 onSend={send}
                 onStop={() => panes.stop(key)}
+                attachments={chatAttachments(chat.contribution)}
+                files={pane.files}
+                onFilesChange={(files) => panes.setFiles(key, files)}
                 followUp={pane.turns.some((turn) => !isAbsentOpening(turn))}
             />
             <p className="text-xs text-base-content/60 m-0">
@@ -93,4 +96,4 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
 }
 
 const noSubscription = () => () => {};
-const noPane = { turns: [], draft: '', share: false };
+const noPane = { turns: [], draft: '', files: [], share: false };
