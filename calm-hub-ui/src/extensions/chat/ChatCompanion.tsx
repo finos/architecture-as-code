@@ -1,11 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { ExtensionContext, ExtensionSummary } from '../../model/extensions.js';
 import { resourceExtensions } from '../contributions.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
+import { useExtensionRefresh } from '../extensionRefresh.js';
 import { Hint } from '../inspector/ExtensionInspectorSection.js';
 import { designerTabHint } from '../inspector/inspectorViews.js';
 import { SlotActiveContext, useSlotActive } from '../slotActivity.js';
+import { ChatPanesContext } from './chatPanes.js';
 
 /** The share of the chat region that the companion takes, in percent, until the user drags its handle. */
 const DEFAULT_SHARE = 35;
@@ -40,6 +42,8 @@ interface ChatCompanionProps {
     extension: ExtensionSummary;
     route: string;
     context: ExtensionContext;
+    /** The pane of the conversation on show, when the entry has `refreshCompanion: "after-reply"`. */
+    replyKey?: string;
     /** Keeps the share that the user drags to for the session. Defaults to sessionStorage. Inject a fake in tests. */
     storage?: Storage;
 }
@@ -48,9 +52,11 @@ interface ChatCompanionProps {
  * The designer tab that a chat entry names as its `companion`, above the conversation. It takes its own share of the
  * chat, with its own scroll bar, so it never covers the conversation. The user drags the handle under it to give the
  * companion or the conversation more space. Nothing shows when the tab does not apply to the resource. Its slot loads
- * only while the chat shows and the user has not hidden it.
+ * only while the chat shows and the user has not hidden it. With a `replyKey`, each reply of that pane that ends with
+ * `done` refreshes the extension, as a confirmed write does: the companion loads again in place and keeps its blocks
+ * and filters, and the other views of the extension load again when they next show.
  */
-export function ChatCompanion({ extension, route, context, storage = defaultStorage() }: ChatCompanionProps) {
+export function ChatCompanion({ extension, route, context, replyKey, storage = defaultStorage() }: ChatCompanionProps) {
     const shareKey = `${SHARE_KEY}.${extension.id}`;
     const [open, setOpen] = useState(true);
     // Undefined until the user drags: the companion then takes only the height it needs, up to the default share.
@@ -63,6 +69,17 @@ export function ChatCompanion({ extension, route, context, storage = defaultStor
     // companion is not at the share that the user chose.
     const [measured, setMeasured] = useState<{ share: number; min: number }>();
     const rendered = open && !!resourceExtensions([extension], context)[0];
+    const refresh = useExtensionRefresh();
+    const panes = useContext(ChatPanesContext);
+    useEffect(() => {
+        if (!panes || replyKey === undefined) return;
+        let seen = panes.repliesDone(replyKey);
+        return panes.subscribe(() => {
+            const count = panes.repliesDone(replyKey);
+            if (count > seen) refresh.refresh(extension.id);
+            seen = count;
+        });
+    }, [panes, replyKey, refresh, extension.id]);
     useLayoutEffect(() => {
         const element = frame.current;
         const region = element?.parentElement;

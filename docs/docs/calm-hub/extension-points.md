@@ -846,6 +846,26 @@ selected element, so the user can read them while they chat. CALM Hub refuses a 
   tab cannot show for the resource, the chat shows without it.
 - The designer tab also stays in the inspector views. The chat page (`/chat`) has no companion.
 
+By default the companion loads when the chat shows and when the version or the selected node
+changes. Set `refreshCompanion` to `"after-reply"` when a reply can change what the companion
+shows, for example when the assistant fixes a finding:
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the reviewer", "route": "chat", "companion": "review",
+  "refreshCompanion": "after-reply" }]
+```
+
+| Value | When the companion loads again |
+|---|---|
+| `"never"` (default) | Only when the chat shows and when the context changes |
+| `"after-reply"` | Also after each reply that ends with `done`. Not after an `error` event or **Stop** |
+
+A reply refreshes the extension as a confirmed write does. The companion keeps its blocks and its
+state, such as table filters, while it loads again. The other views of the extension, such as the
+same designer tab in the inspector views, load again when they next show. A hidden view or companion
+sends no request until the user shows it again. CALM Hub refuses `refreshCompanion` on an entry with
+no `companion`.
+
 ### Opening and suggestions
 
 ```json

@@ -546,3 +546,126 @@ describe('ChatPane with a companion', () => {
         expect(loads).toHaveLength(0);
     });
 });
+
+describe('ChatPane with a companion that loads again after each reply', () => {
+    const refreshing = (refreshCompanion?: string) => ({
+        ...knowledge,
+        routes: [
+            ...knowledge.routes,
+            { id: 'review', method: 'GET', path: '/review', scope: 'read', readOnly: true },
+            { id: 'other', method: 'GET', path: '/other', scope: 'read', readOnly: true },
+        ],
+        contributes: {
+            'designer-tab': [
+                { id: 'review', title: 'Review', route: 'review' },
+                { id: 'other', title: 'Other view', route: 'other' },
+            ],
+            chat: [{ ...knowledge.contributes.chat[0], companion: 'review', ...(refreshCompanion && { refreshCompanion }) }],
+        },
+    });
+    let loads: number;
+    let otherLoads: number;
+    let gate: Promise<void> | undefined;
+    beforeEach(() => {
+        loads = 0;
+        otherLoads = 0;
+        gate = undefined;
+        server.use(
+            http.get('/api/calm/extensions/knowledge/api/review', async () => {
+                const load = ++loads;
+                await gate;
+                return HttpResponse.json({
+                    hubApi: 0,
+                    blocks: [
+                        { type: 'markdown', text: `Review ${load}` },
+                        { type: 'table', id: 'risks', columns: ['Risk'], rows: [['open risk'], ['fixed risk']], search: { label: 'Filter risks' } },
+                    ],
+                });
+            }),
+            http.get('/api/calm/extensions/knowledge/api/other', () => {
+                otherLoads += 1;
+                return HttpResponse.json({ hubApi: 0, blocks: [{ type: 'markdown', text: 'Other' }] });
+            })
+        );
+    });
+
+    async function showOther(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(screen.getByRole('button', { name: /^Inspector view:/ }));
+        await user.click(screen.getByRole('menuitemradio', { name: 'Other view' }));
+        expect(await screen.findByText('Other')).toBeVisible();
+    }
+
+    it('loads the companion again after a reply ends with done, keeps its filters and shows the earlier blocks meanwhile', async () => {
+        renderPane(undefined, refreshing('after-reply'));
+        const user = userEvent.setup();
+        // Another view of the extension stays mounted while the chat shows.
+        await screen.findByRole('button', { name: /^Inspector view:/ });
+        await showOther(user);
+        expect(otherLoads).toBe(1);
+        await openChat();
+        expect(await screen.findByText('Review 1')).toBeInTheDocument();
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Filter risks' }), { target: { value: 'fixed' } });
+
+        let release!: () => void;
+        gate = new Promise((resolve) => (release = resolve));
+        const turn = await ask(user, 'Fix the open risk');
+        expect(loads).toBe(1);
+        act(() => {
+            turn.send('delta', { text: 'Fixed.' });
+            turn.send('done', {});
+        });
+        await waitFor(() => expect(loads).toBe(2));
+        expect(screen.getByText('Review 1')).toBeInTheDocument();
+
+        release();
+        expect(await screen.findByText('Review 2')).toBeInTheDocument();
+        expect(screen.getByRole('searchbox', { name: 'Filter risks' })).toHaveValue('fixed');
+        expect(screen.queryByText('open risk')).not.toBeInTheDocument();
+        // The reply refreshes the whole extension: the other view loads again when it shows again, not while hidden.
+        expect(otherLoads).toBe(1);
+        await showOther(user);
+        await waitFor(() => expect(otherLoads).toBe(2));
+    });
+
+    it('does not load the companion again after an error or Stop', async () => {
+        renderPane(undefined, refreshing('after-reply'));
+        const user = await openChat();
+        expect(await screen.findByText('Review 1')).toBeInTheDocument();
+
+        const failed = await ask(user, 'Fail please');
+        act(() => failed.send('error', { message: 'The model is down' }));
+        expect(await screen.findByText(/The model is down/)).toBeInTheDocument();
+
+        const stopped = await ask(user, 'Take your time');
+        act(() => stopped.send('delta', { text: 'Thinking' }));
+        await user.click(screen.getByRole('button', { name: 'Stop' }));
+        expect(await screen.findByText('Reply stopped')).toBeInTheDocument();
+        expect(loads).toBe(1);
+    });
+
+    it('loads a hidden companion only when it shows again after a reply', async () => {
+        renderPane(undefined, refreshing('after-reply'));
+        const user = await openChat();
+        expect(await screen.findByText('Review 1')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Hide Review' }));
+
+        const turn = await ask(user, 'Fix it');
+        act(() => turn.send('done', {}));
+        expect(await screen.findByText('Reply complete')).toBeInTheDocument();
+        expect(loads).toBe(1);
+
+        await user.click(screen.getByRole('button', { name: 'Show Review' }));
+        expect(await screen.findByText('Review 2')).toBeInTheDocument();
+    });
+
+    it.each([undefined, 'never'])('does not load the companion again with refreshCompanion %s', async (refreshCompanion) => {
+        renderPane(undefined, refreshing(refreshCompanion));
+        const user = await openChat();
+        expect(await screen.findByText('Review 1')).toBeInTheDocument();
+
+        const turn = await ask(user, 'Fix it');
+        act(() => turn.send('done', {}));
+        expect(await screen.findByText('Reply complete')).toBeInTheDocument();
+        expect(loads).toBe(1);
+    });
+});
