@@ -198,6 +198,7 @@ public class ExtensionManifestLoader {
         checkContributions(manifest, problems);
         checkMenuRoute(manifest, problems);
         ExtensionForms.check(manifest, problems);
+        ExtensionFormFiles.checkChats(manifest, problems);
         ExtensionWizards.check(manifest, problems);
         checkDedicatedRoutes(manifest, problems);
         return problems;

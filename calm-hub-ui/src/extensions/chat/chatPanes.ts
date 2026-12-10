@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import { ChatContext } from '../../model/extensions.js';
+import { ChatAttachment, ChatContext } from '../../model/extensions.js';
 import { ExtensionService } from '../../service/extension-service.js';
 import { streamReply } from './chatReply.js';
 import { ChatTurn, chatMessages, newId, openingTurn } from './chatSession.js';
@@ -8,6 +8,8 @@ import { ChatTurn, chatMessages, newId, openingTurn } from './chatSession.js';
 export interface ChatPane {
     turns: ChatTurn[];
     draft: string;
+    /** The files attached to the draft, in memory only. */
+    files: ChatAttachment[];
     /** The pane shares the resource on show and the selected node until the user turns it off. */
     share: boolean;
 }
@@ -36,7 +38,7 @@ export class ChatPanes {
     // The replies of each pane that ended with done. A new conversation keeps the count, so it only goes up.
     private readonly done = new Map<string, number>();
     // Share is one value for every pane, so an opt-out holds for a new conversation, another version and another provider.
-    private empty: ChatPane = { turns: [], draft: '', share: true };
+    private empty: ChatPane = { turns: [], draft: '', files: [], share: true };
     // The version that gets the route's opening: the first one a pane shows after the user picks the chat. It lives
     // here, not in the pane, because Hub unmounts the pane between versions.
     private opening: { key?: string } = {};
@@ -57,13 +59,18 @@ export class ChatPanes {
         this.change(key, (pane) => ({ ...pane, draft }));
     }
 
+    setFiles(key: string, files: ChatAttachment[]) {
+        this.change(key, (pane) => ({ ...pane, files }));
+    }
+
     setShare(share: boolean) {
         this.empty = { ...this.empty, share };
         this.panes.forEach((pane, key) => this.panes.set(key, { ...pane, share }));
         this.notify();
     }
 
-    send(key: string, target: ChatTarget, question: string, context?: ChatContext) {
+    /** Only the composer passes `files`: it sends the draft files and clears them. A suggestion keeps them. */
+    send(key: string, target: ChatTarget, question: string, context?: ChatContext, files?: ChatAttachment[]) {
         const text = question.trim();
         const earlier = this.get(key).turns;
         if (!text || earlier.some((turn) => turn.status === 'streaming')) return;
@@ -72,11 +79,12 @@ export class ChatPanes {
             attempt: newId(),
             question: text,
             ...(context ? { context } : {}),
+            ...(files?.length ? { attachments: files } : {}),
             reply: '',
             citations: [],
             status: 'streaming',
         };
-        this.change(key, (pane) => ({ ...pane, turns: [...earlier, turn] }));
+        this.change(key, (pane) => ({ ...pane, turns: [...earlier, turn], ...(files ? { files: [] } : {}) }));
         this.run(key, target, turn, earlier);
     }
 
@@ -120,7 +128,8 @@ export class ChatPanes {
     newConversation(key: string) {
         this.flights.get(key)?.controller.abort();
         this.flights.delete(key);
-        this.panes.delete(key);
+        // A new list, so that a file read that is still pending does not reach the new conversation.
+        this.panes.set(key, { ...this.empty, files: [], conversationId: newId() });
         this.notify();
     }
 
@@ -129,6 +138,7 @@ export class ChatPanes {
         this.flights.forEach((flight) => flight.controller.abort());
         this.flights.clear();
         this.panes.clear();
+        this.empty = { ...this.empty, files: [] };
         this.notify();
     }
 
@@ -160,13 +170,21 @@ export class ChatPanes {
             messages: chatMessages(earlier, turn),
             ...(turn.context ? { context: turn.context } : {}),
         };
-        void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change)).finally(() => {
-            if (this.flights.get(key) === flight) this.flights.delete(key);
-            if (this.panes.get(key)?.turns.some((t) => t.attempt === turn.attempt && t.status === 'done')) {
-                this.done.set(key, this.repliesDone(key) + 1);
-                this.notify();
-            }
-        });
+        void streamReply(target.service, target.provider, request, controller, (change) => this.update(key, turn.attempt, change))
+            .then((tooLarge) => {
+                // The user can stop sharing or pick a smaller file, and send again. Not into a newer conversation or draft.
+                const pane = this.panes.get(key);
+                if (tooLarge && turn.attachments?.length && pane?.turns.some((t) => t.attempt === turn.attempt) && pane.files.length === 0) {
+                    this.change(key, (p) => ({ ...p, files: turn.attachments! }));
+                }
+            })
+            .finally(() => {
+                if (this.flights.get(key) === flight) this.flights.delete(key);
+                if (this.panes.get(key)?.turns.some((t) => t.attempt === turn.attempt && t.status === 'done')) {
+                    this.done.set(key, this.repliesDone(key) + 1);
+                    this.notify();
+                }
+            });
     }
 }
 

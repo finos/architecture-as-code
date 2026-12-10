@@ -380,6 +380,51 @@ class TestExtensionRegistryShould {
         assertThat(ids(registry(dir(), NO_BUILTINS)), contains("team-services"));
     }
 
+    private static JsonObject withChatAttachments(JsonObject attachments) {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withChat();
+        manifest.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("attachments", attachments);
+        return manifest;
+    }
+
+    @Test
+    void refuse_a_chat_attachment_type_that_calm_extensions_file_types_does_not_allow() throws IOException {
+        write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("application/pdf").add("image/png"))));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.file-types", "application/pdf");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("extension 'team-services' chat 'atlas' attachments accept 'image/png', "
+                + "which calm.extensions.file-types does not allow"));
+
+        properties.put("calm.extensions.file-types", "application/pdf,image/png");
+        assertThat(ids(registry(dir(), NO_BUILTINS)), contains("team-services"));
+    }
+
+    @Test
+    void give_chat_attachments_the_max_bytes_that_fit_and_refuse_attachments_that_do_not() throws IOException {
+        write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("image/png")).put("max", 2)));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        int maxBytes = registry(dir(), NO_BUILTINS).available().getFirst().contributes().chat().getFirst().attachments()
+                .maxBytes();
+        // The largest message that the UI can send: the longest ids, text that JSON escapes, and both files at maxBytes
+        // with the longest names.
+        JsonObject file = new JsonObject().put("name", "€".repeat(255)).put("type", "image/png").put("size", maxBytes)
+                .put("content", "A".repeat((maxBytes + 2) / 3 * 4));
+        JsonObject question = new JsonObject().put("role", "user").put("content", "\u001b".repeat(16000))
+                .put("attachments", new JsonArray().add(file).add(file.copy()));
+        JsonObject request = new JsonObject().put("hubApi", 0).put("conversationId", "c".repeat(64))
+                .put("messageId", "m".repeat(64)).put("messages", new JsonArray().add(question));
+        assertThat(request.encode().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1048576, is(true));
+        assertThat(maxBytes > 350_000, is(true));
+
+        write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("image/png"))
+                .put("max", 2).put("maxBytes", 524288)));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("chat 'atlas' takes more attachments than "
+                + "calm.extensions.\"team-services\".max-request-bytes (1048576) can carry"));
+    }
+
     @Test
     void refuse_a_file_type_in_calm_extensions_file_types_that_hub_cannot_detect() {
         properties.put("calm.extensions.file-types", "application/pdf,application/zip");
