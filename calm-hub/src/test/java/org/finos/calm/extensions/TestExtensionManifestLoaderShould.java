@@ -304,7 +304,7 @@ class TestExtensionManifestLoaderShould {
                 .add(route("writes", "POST", "/b/{namespace}/{resourceType}/{resourceId}", "write")
                         .put("hubData", new JsonArray().add("document")))
                 .add(route("no-resource", "POST", "/c/{namespace}", "read").put("readOnly", true)
-                        .put("hubData", new JsonArray().add("c4-mapping")))
+                        .put("hubData", new JsonArray().add("document")))
                 .add(route("links-only", "POST", "/d/{namespace}/{resourceType}/{resourceId}", "read").put("readOnly", true)
                         .put("hubData", new JsonArray().add("detailed-architectures")));
 
@@ -312,8 +312,27 @@ class TestExtensionManifestLoaderShould {
 
         assertThat(e.getMessage(), containsString("route 'get' has hubData, so it must be a POST route with readOnly true"));
         assertThat(e.getMessage(), containsString("route 'writes' has hubData, so its scope must be 'read'"));
-        assertThat(e.getMessage(), containsString("route 'no-resource' has hubData, so its path needs {namespace}, {resourceType} and {resourceId}"));
+        assertThat(e.getMessage(), containsString("route 'no-resource' hubData has document, so its path needs {namespace}, {resourceType} and {resourceId}"));
         assertThat(e.getMessage(), containsString("route 'links-only' hubData has detailed-architectures, so it needs document too"));
+    }
+
+    @Test
+    void accept_namespace_hub_data_on_a_route_with_only_a_namespace_and_refuse_it_with_no_namespace() {
+        JsonObject m = valid();
+        m.getJsonArray("routes").add(route("namespace-data", "POST", "/e/{namespace}", "read").put("readOnly", true)
+                .put("hubData", new JsonArray().add("patterns").add("standards").add("interfaces").add("c4-mapping")));
+        m.getJsonObject("contributes").put("designer-tab", new JsonArray()
+                .add(new JsonObject().put("id", "rules").put("title", "Rules").put("route", "namespace-data")));
+
+        assertThat(loader.parse(m.encode(), ID, "test").routes().stream()
+                .filter(r -> r.id().equals("namespace-data")).findFirst().orElseThrow().hubData(),
+                is(List.of("patterns", "standards", "interfaces", "c4-mapping")));
+
+        JsonObject none = valid();
+        none.getJsonArray("routes").add(route("no-namespace", "POST", "/e", "authenticated").put("readOnly", true)
+                .put("hubData", new JsonArray().add("patterns")));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(none.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("route 'no-namespace' has hubData, so its path needs {namespace}"));
     }
 
     @Test
@@ -842,7 +861,7 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
-    void refuse_a_chat_route_that_can_write_has_path_parameters_or_has_hub_data() {
+    void refuse_a_chat_route_that_can_write_or_has_path_parameters() {
         JsonObject writes = withChat();
         writes.getJsonArray("routes").getJsonObject(4).remove("readOnly");
         JsonObject get = withChat();
@@ -852,9 +871,22 @@ class TestExtensionManifestLoaderShould {
 
         for (JsonObject manifest : List.of(writes, get, parameters)) {
             IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(manifest.encode(), ID, "test"));
-            assertThat(e.getMessage(), containsString("chat 'atlas' must name a readOnly POST route with no path parameters and "
-                    + "no hubData, but route 'chat' is not one"));
+            assertThat(e.getMessage(), containsString("chat 'atlas' must name a readOnly POST route with no path parameters, "
+                    + "but route 'chat' is not one"));
         }
+    }
+
+    @Test
+    void accept_namespace_hub_data_on_a_chat_route_but_not_document() {
+        JsonObject data = withChat();
+        data.getJsonArray("routes").getJsonObject(4).put("hubData", new JsonArray().add("patterns").add("standards")
+                .add("interfaces").add("detailed-architectures").add("c4-mapping"));
+        assertThat(loader.parse(data.encode(), ID, "test").routes().get(4).hubData().size(), is(5));
+
+        JsonObject document = withChat();
+        document.getJsonArray("routes").getJsonObject(4).put("hubData", new JsonArray().add("document"));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(document.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("chat 'atlas' names route 'chat', whose hubData has document"));
     }
 
     @Test

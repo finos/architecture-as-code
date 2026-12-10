@@ -104,7 +104,7 @@ export function ChatComposer({
                     <span className="text-sm text-base-content/60">
                         {followUp
                             ? 'Continue this conversation'
-                            : 'No architecture is shared. Open the chat from an architecture to offer it.'}
+                            : 'Nothing is shared. Open the chat from a namespace or an architecture to offer it.'}
                     </span>
                 )}
                 {busy ? (

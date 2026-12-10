@@ -191,13 +191,16 @@
           "default": false
         },
         "hubData": {
-          "description": "The data that CALM Hub reads, with the scope of the caller, and sends as the body of a POST route: document (the resource version in the path, which needs a version query parameter), detailed-architectures (the detailed architectures that its nodes link to, in the same namespace), or the name of a convention type (the namespace default, with each CALM Hub convention that it extends). The route must be a readOnly POST with the read scope and {namespace}/{resourceType}/{resourceId} in its path. The service then needs no account and no route back to CALM Hub.",
+          "description": "The data that CALM Hub reads, with the scope of the caller, and sends as the body of a POST route: document (the resource version in the path, which needs a version query parameter), detailed-architectures (the detailed architectures that its nodes link to, in the same namespace), the name of a convention type (the namespace default, with each CALM Hub convention that it extends), or patterns, standards or interfaces (the latest version that is not archived of each, in the namespace and its parents, at most 50). The route must be a readOnly POST with the read scope and {namespace} in its path, and {resourceType} and {resourceId} for document. A chat route reads the data for the namespace of the shared context instead, and cannot have document. The service then needs no account and no route back to CALM Hub.",
           "type": "array",
           "items": {
             "enum": [
               "document",
               "detailed-architectures",
-              "c4-mapping"
+              "c4-mapping",
+              "patterns",
+              "standards",
+              "interfaces"
             ]
           },
           "minItems": 1,

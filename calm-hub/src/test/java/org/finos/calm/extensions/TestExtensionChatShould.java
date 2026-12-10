@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -67,12 +68,12 @@ class TestExtensionChatShould {
     }
 
     private JsonObject body(JsonObject request) {
-        return new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, shared -> { }), StandardCharsets.UTF_8));
+        return new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, null, 4096, shared -> { }), StandardCharsets.UTF_8));
     }
 
     private int refusal(JsonObject request) {
         return assertThrows(ExtensionProxyException.class,
-                () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, shared -> { })).status();
+                () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, null, 4096, shared -> { })).status();
     }
 
     @Test
@@ -133,11 +134,50 @@ class TestExtensionChatShould {
         JsonArray lastFromAssistant = message().getJsonArray("messages").copy();
         lastFromAssistant.remove(2);
         assertThat(refusal(message().put("messages", lastFromAssistant)), is(400));
-        assertThrows(ExtensionProxyException.class, () -> chat.body(alice, "[1]".getBytes(StandardCharsets.UTF_8), false, shared -> { }));
+        assertThrows(ExtensionProxyException.class, () -> chat.body(alice, "[1]".getBytes(StandardCharsets.UTF_8), false, null, 4096, shared -> { }));
+    }
+
+    @Test
+    void share_a_namespace_alone_with_its_hub_data_and_name_it_in_the_audit_context() {
+        java.util.concurrent.atomic.AtomicReference<ExtensionChat.Context> shared = new java.util.concurrent.atomic.AtomicReference<>();
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<JsonObject>getArgument(4).put("patterns", new JsonArray().add("p"));
+            return null;
+        }).when(hubData).add(eq(alice), eq(List.of("patterns")), eq("finos"), org.mockito.ArgumentMatchers.isNull(), any(), org.mockito.ArgumentMatchers.anyInt());
+
+        JsonObject body = new JsonObject(new String(chat.body(alice, message().put("context", new JsonObject().put("namespace", "finos"))
+                .encode().getBytes(StandardCharsets.UTF_8), false, List.of("patterns"), 4096, shared::set), StandardCharsets.UTF_8));
+
+        assertThat(body.getJsonObject("context").encode(), is("{\"namespace\":\"finos\"}"));
+        assertThat(body.getJsonObject("hubData").encode(), is("{\"patterns\":[\"p\"]}"));
+        assertThat(shared.get(), is(new ExtensionChat.Context("finos", null, null, null)));
+    }
+
+    @Test
+    void give_the_shared_document_to_hub_data_and_send_no_hub_data_without_a_context() {
+        byte[] withContext = message().put("context", context("finos")).encode().getBytes(StandardCharsets.UTF_8);
+        JsonObject body = new JsonObject(new String(chat.body(alice, withContext, false, List.of("detailed-architectures"), 4096, s -> { }),
+                StandardCharsets.UTF_8));
+        verify(hubData).add(eq(alice), eq(List.of("detailed-architectures")), eq("finos"),
+                eq(new JsonObject().put("nodes", new JsonArray())), any(), org.mockito.ArgumentMatchers.anyInt());
+        assertThat(body.getJsonObject("hubData").isEmpty(), is(true));
+
+        JsonObject none = new JsonObject(new String(chat.body(alice, message().encode().getBytes(StandardCharsets.UTF_8), false,
+                List.of("patterns"), 4096, s -> { }), StandardCharsets.UTF_8));
+        assertThat(none.containsKey("hubData"), is(false));
+    }
+
+    @Test
+    void refuse_a_namespace_that_the_caller_cannot_read_and_a_partial_resource_before_any_hub_data() {
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "secret"))), is(403));
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "finos").put("version", "1.0.0"))), is(400));
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "finos").put("selectedElement", "a"))), is(400));
+        assertThat(refusal(message().put("context", new JsonObject().put("namespace", "fin_os"))), is(400));
+        verify(hubData, never()).add(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     private byte[] opening(JsonObject request, boolean opens) {
-        return chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), opens, shared -> { });
+        return chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), opens, null, 4096, shared -> { });
     }
 
     @Test
@@ -322,7 +362,7 @@ class TestExtensionChatShould {
 
     private ExtensionProxyException attachmentRefusal(ChatAttachments attachments, JsonObject request) {
         return assertThrows(ExtensionProxyException.class, () -> chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8),
-                false, attachments, shared -> { }, files -> { }));
+                false, null, 4096, attachments, shared -> { }, files -> { }));
     }
 
     @Test
@@ -345,17 +385,35 @@ class TestExtensionChatShould {
         AtomicReference<String> audit = new AtomicReference<>("not set");
 
         JsonObject body = new JsonObject(new String(chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false,
-                PNG_OR_PDF, shared -> { }, audit::set), StandardCharsets.UTF_8));
+                null, 4096, PNG_OR_PDF, shared -> { }, audit::set), StandardCharsets.UTF_8));
 
         assertThat(body.getJsonArray("messages"), equalTo(request.getJsonArray("messages")));
         assertThat(audit.get(), equalTo("attachment:image/png:8"));
     }
 
     @Test
+    void give_hub_data_only_the_bytes_that_the_attachments_leave() {
+        List<Integer> left = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(call -> left.add(call.getArgument(5)))
+                .when(hubData).add(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        JsonObject namespace = new JsonObject().put("namespace", "finos");
+        JsonObject withFile = withAttachments(null, new JsonArray().add(PNG)).put("context", namespace);
+        JsonObject withoutFile = withAttachments(null, new JsonArray()).put("context", namespace);
+
+        for (JsonObject request : List.of(withoutFile, withFile)) {
+            chat.body(alice, request.encode().getBytes(StandardCharsets.UTF_8), false, List.of("patterns"), 4096,
+                    PNG_OR_PDF, shared -> { }, files -> { });
+        }
+
+        int fileBytes = (",\"attachments\":[" + PNG.encode() + "]").getBytes(StandardCharsets.UTF_8).length;
+        assertThat(left.get(0) - left.get(1), is(fileBytes));
+    }
+
+    @Test
     void audit_no_files_for_a_message_with_no_attachments() {
         AtomicReference<String> audit = new AtomicReference<>("not set");
 
-        chat.body(alice, message().encode().getBytes(StandardCharsets.UTF_8), false, PNG_OR_PDF, shared -> { }, audit::set);
+        chat.body(alice, message().encode().getBytes(StandardCharsets.UTF_8), false, null, 4096, PNG_OR_PDF, shared -> { }, audit::set);
 
         assertThat(audit.get(), nullValue());
     }

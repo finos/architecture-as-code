@@ -12,12 +12,20 @@ import org.finos.calm.domain.conventions.ConventionType;
 import org.finos.calm.domain.conventions.ResolvedConventionDefault;
 import org.finos.calm.domain.exception.ArchitectureNotFoundException;
 import org.finos.calm.domain.exception.MappingNotFoundException;
+import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.domain.exception.StandardNotFoundException;
+import org.finos.calm.domain.interfaces.NamespaceInterfaceSummary;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.domain.extensions.ExtensionManifest.Route;
 import org.finos.calm.security.CalmHubPermissionChecker;
 import org.finos.calm.services.ConventionService;
 import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.InterfaceStore;
 import org.finos.calm.store.PatternStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.StandardStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -50,6 +59,9 @@ class TestExtensionHubDataShould {
 
     private final ArchitectureStore architectures = mock(ArchitectureStore.class);
     private final PatternStore patterns = mock(PatternStore.class);
+    private final StandardStore standards = mock(StandardStore.class);
+    private final InterfaceStore interfaces = mock(InterfaceStore.class);
+    private final ResourceMetadataStore metadata = mock(ResourceMetadataStore.class);
     private final ConventionService conventions = mock(ConventionService.class);
     private final CalmHubPermissionChecker permissions = mock(CalmHubPermissionChecker.class);
     private final ResourceIdResolver resourceIdResolver = mock(ResourceIdResolver.class);
@@ -58,8 +70,8 @@ class TestExtensionHubDataShould {
 
     @BeforeEach
     void setup() throws Exception {
-        hubData = new ExtensionHubData(architectures, patterns, conventions, permissions, resourceIdResolver,
-                "https://hub.example.com");
+        hubData = new ExtensionHubData(architectures, patterns, standards, interfaces, metadata, conventions, permissions,
+                resourceIdResolver, "https://hub.example.com");
         when(resourceIdResolver.forStorage(anyString(), any(), any()))
                 .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
         when(resourceIdResolver.forName(anyString(), any(), anyString(), any(), any()))
@@ -206,14 +218,141 @@ class TestExtensionHubDataShould {
     }
 
     @Test
+    void send_the_latest_visible_version_of_each_pattern_of_the_namespace_and_each_parent_that_the_caller_can_read() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("patterns", "standards"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        when(patterns.getPatternsForNamespace("finos.team")).thenReturn(List.of(
+                new NamespaceResourceSummary("Web", "Three tiers", 1, 3),
+                new NamespaceResourceSummary("Old", null, 2, 1)));
+        when(patterns.getPatternsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("Base", null, 3, 1)));
+        when(metadata.archivedDocumentIds(StampedFamily.PATTERN, null, "finos.team")).thenReturn(Set.of("2"));
+        when(patterns.getPatternVersions("finos.team", new NumericResourceId(1))).thenReturn(List.of("1.0.0", "2.0.0", "3.0.0-SNAPSHOT"));
+        when(metadata.hiddenVersions(StampedFamily.PATTERN, null, "finos.team", new NumericResourceId(1))).thenReturn(Set.of("2.0.0"));
+        when(patterns.getPatternForVersion("finos.team", new NumericResourceId(1), "1.0.0")).thenReturn("{\"nodes\": []}");
+        when(patterns.getPatternVersions("finos", new NumericResourceId(3))).thenReturn(List.of("1.0.0"));
+        when(patterns.getPatternForVersion("finos", new NumericResourceId(3), "1.0.0")).thenReturn("{\"base\": true}");
+        when(standards.getStandardsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("Shared", null, 8, 1)));
+        when(standards.getStandardVersions("finos", new NumericResourceId(8))).thenReturn(List.of("1.0.0"));
+        when(standards.getStandardForVersion("finos", new NumericResourceId(8), "1.0.0")).thenReturn("{}");
+
+        JsonObject body = body(route, Map.of("namespace", "finos.team"), null);
+
+        assertThat(body.getJsonArray("patterns").encode(), is(new io.vertx.core.json.JsonArray()
+                .add(new JsonObject().put("namespace", "finos.team").put("id", "1").put("name", "Web")
+                        .put("description", "Three tiers").put("version", "1.0.0").put("document", new JsonObject().put("nodes", new io.vertx.core.json.JsonArray())))
+                .add(new JsonObject().put("namespace", "finos").put("id", "3").put("name", "Base").put("version", "1.0.0")
+                        .put("document", new JsonObject().put("base", true))).encode()));
+        assertThat(body.getJsonArray("standards").getJsonObject(0).getString("name"), is("Shared"));
+        assertThat(body.getValue("document"), nullValue());
+
+        // The same parent, when the caller cannot read it, gives nothing.
+        when(permissions.canRead(alice, "finos")).thenReturn(false);
+        JsonObject denied = body(route, Map.of("namespace", "finos.team"), null);
+        assertThat(denied.getJsonArray("patterns").size(), is(1));
+        assertThat(denied.getJsonArray("standards").size(), is(0));
+    }
+
+    @Test
+    void send_at_most_fifty_interfaces_and_mark_the_list_cut_only_when_a_visible_one_is_left_out() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("interfaces"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        when(interfaces.getInterfacesForNamespace("finos.team")).thenReturn(interfaces(1, 50));
+        when(interfaces.getInterfaceVersions(any(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+        when(interfaces.getInterfaceForVersion(any(), any(ResourceId.class), eq("1.0.0"))).thenReturn("{}");
+
+        JsonObject exactly = body(route, Map.of("namespace", "finos.team"), null);
+        assertThat(exactly.getJsonArray("interfaces").size(), is(ExtensionHubData.MAX_NAMESPACE_ITEMS));
+        assertThat(exactly.getValue("truncated"), nullValue());
+
+        // One more in the parent: the 50 of the child hide it, and the extension must know.
+        when(interfaces.getInterfacesForNamespace("finos")).thenReturn(interfaces(51, 51));
+        JsonObject cut = body(route, Map.of("namespace", "finos.team"), null);
+        assertThat(cut.getJsonArray("interfaces").size(), is(ExtensionHubData.MAX_NAMESPACE_ITEMS));
+        assertThat(cut.getJsonArray("truncated").encode(), is("[\"interfaces\"]"));
+
+        // An archived parent item is not visible, so leaving it out cuts nothing.
+        when(metadata.archivedDocumentIds(StampedFamily.INTERFACE, null, "finos")).thenReturn(Set.of("51"));
+        assertThat(body(route, Map.of("namespace", "finos.team"), null).getValue("truncated"), nullValue());
+    }
+
+    private static List<NamespaceInterfaceSummary> interfaces(int from, int to) {
+        return java.util.stream.IntStream.rangeClosed(from, to).mapToObj(i -> new NamespaceInterfaceSummary("I" + i, null, i)).toList();
+    }
+
+    @Test
+    void stop_the_lists_before_the_body_passes_the_byte_limit_and_mark_each_list_cut() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("patterns", "standards"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(patterns.getPatternsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("P1", null, 1, 1),
+                new NamespaceResourceSummary("P2", null, 2, 1), new NamespaceResourceSummary("P3", null, 3, 1)));
+        when(patterns.getPatternVersions(eq("finos"), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+        String large = "{\"text\":\"" + "x".repeat(1000) + "\"}";
+        when(patterns.getPatternForVersion(eq("finos"), any(ResourceId.class), eq("1.0.0"))).thenReturn(large);
+        when(standards.getStandardsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("S1", null, 4, 1)));
+        when(standards.getStandardVersions("finos", new NumericResourceId(4))).thenReturn(List.of("1.0.0"));
+        when(standards.getStandardForVersion("finos", new NumericResourceId(4), "1.0.0")).thenReturn(large);
+        // Room for two patterns of about 1.1 KB each, not for a third pattern or the standard.
+        int maxBytes = 2600;
+
+        byte[] encoded = hubData.body(alice, route, Map.of("namespace", "finos"), null, maxBytes);
+        JsonObject body = new JsonObject(new String(encoded, StandardCharsets.UTF_8));
+
+        assertThat(encoded.length <= maxBytes, is(true));
+        assertThat(body.getJsonArray("patterns").size(), is(2));
+        assertThat(body.getJsonArray("standards").size(), is(0));
+        assertThat(body.getJsonArray("truncated").encode(), is("[\"patterns\",\"standards\"]"));
+    }
+
+    @Test
+    void fail_the_call_when_a_store_fails_rather_than_send_an_empty_list() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("standards"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(standards.getStandardsForNamespace("finos")).thenThrow(new IllegalStateException("Mongo timeout"));
+
+        ExtensionProxyException list = assertThrows(ExtensionProxyException.class,
+                () -> body(route, Map.of("namespace", "finos"), null));
+        assertThat(list.status(), is(503));
+
+        org.mockito.Mockito.reset(standards);
+        when(standards.getStandardsForNamespace("finos")).thenReturn(List.of(new NamespaceResourceSummary("S1", null, 4, 1)));
+        when(standards.getStandardVersions("finos", new NumericResourceId(4))).thenThrow(new IllegalStateException("Mongo timeout"));
+        assertThat(assertThrows(ExtensionProxyException.class, () -> body(route, Map.of("namespace", "finos"), null)).status(),
+                is(503));
+    }
+
+    @Test
+    void leave_out_an_item_that_hub_cannot_read_and_a_namespace_that_hub_cannot_list() throws Exception {
+        Route route = new Route("rules", "POST", "/rules/{namespace}", "read", true, List.of("standards"));
+        when(resourceIdResolver.forSummary(anyString(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        when(standards.getStandardsForNamespace("finos.team")).thenReturn(List.of(
+                new NamespaceResourceSummary("Broken", null, 1, 1), new NamespaceResourceSummary("Empty", null, 2, 0),
+                new NamespaceResourceSummary("Text", null, 3, 1)));
+        when(standards.getStandardVersions("finos.team", new NumericResourceId(1))).thenThrow(new StandardNotFoundException());
+        when(standards.getStandardVersions("finos.team", new NumericResourceId(2))).thenReturn(List.of());
+        when(standards.getStandardVersions("finos.team", new NumericResourceId(3))).thenReturn(List.of("1.0.0"));
+        when(standards.getStandardForVersion("finos.team", new NumericResourceId(3), "1.0.0")).thenReturn("[1]");
+        when(standards.getStandardsForNamespace("finos")).thenThrow(new NamespaceNotFoundException());
+
+        assertThat(body(route, Map.of("namespace", "finos.team"), null).getJsonArray("standards").size(), is(0));
+    }
+
+    @Test
     void take_the_hub_base_url_from_the_configuration() {
         Config config = mock(Config.class);
         when(config.getOptionalValue("calm.hub.base-url", String.class)).thenReturn(Optional.of("https://calm.example.com"));
         Config none = mock(Config.class);
         when(none.getOptionalValue("calm.hub.base-url", String.class)).thenReturn(Optional.empty());
 
-        ExtensionHubData configured = new ExtensionHubData(architectures, patterns, conventions, permissions, config, resourceIdResolver);
-        ExtensionHubData local = new ExtensionHubData(architectures, patterns, conventions, permissions, none, resourceIdResolver);
+        ExtensionHubData configured = new ExtensionHubData(architectures, patterns, standards, interfaces, metadata, conventions, permissions, config, resourceIdResolver);
+        ExtensionHubData local = new ExtensionHubData(architectures, patterns, standards, interfaces, metadata, conventions, permissions, none, resourceIdResolver);
 
         assertThat(configured.hubPath("https://calm.example.com/calm/x"), is(Optional.of("/calm/x")));
         assertThat(configured.hubPath("http://localhost:8080/calm/x").stream().toList(), empty());
@@ -225,7 +364,7 @@ class TestExtensionHubDataShould {
     }
 
     private JsonObject body(Route route, Map<String, String> path, String query) {
-        return new JsonObject(new String(hubData.body(alice, route, path, query), StandardCharsets.UTF_8));
+        return new JsonObject(new String(hubData.body(alice, route, path, query, 1 << 20), StandardCharsets.UTF_8));
     }
 
     private void stored(int id, String version, String json) throws Exception {

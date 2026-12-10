@@ -173,9 +173,15 @@ public record ExtensionManifest(
     public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData,
                         boolean callerPermissions) {
 
-        /** The data that Hub reads and sends as the body of the route: the document, its links, conventions. */
+        /**
+         * The data that Hub reads and sends as the body of the route: the document, its links, conventions, and the
+         * patterns, standards and interfaces of the namespace.
+         */
         public static final String DOCUMENT = "document";
         public static final String DETAILED_ARCHITECTURES = "detailed-architectures";
+        public static final String PATTERNS = "patterns";
+        public static final String STANDARDS = "standards";
+        public static final String INTERFACES = "interfaces";
 
         @JsonCreator
         public Route {

@@ -24,7 +24,7 @@ An extension manifest lists its extension points in `contributes`, and its CLI a
 | [`decorator-views`](#decorator-views) | Hub UI | No route | Decorators |
 | [`diagram-lens`](#diagram-lens) | Hub UI | `GET` | Resource |
 | [`search-provider`](#search-provider) | Hub UI search | `POST`, `readOnly` | The query |
-| [`chat`](#chat) | Hub UI, one chat that the operator chooses: a page and a view of the inspector | `POST` | A resource, only when the user shares it |
+| [`chat`](#chat) | Hub UI, one chat that the operator chooses: a page and a view of the inspector | `POST` | A resource or a namespace, only when the user shares it, and the route's `hubData` |
 | [`commands`](#commands) | CLI and MCP | Any | Command input |
 
 ## Shared fields
@@ -206,7 +206,8 @@ A view of the resource in the [inspector](#the-inspector).
 
 - The route returns blocks. It gets the selected node or relationship, if there is one.
 - The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data):
-  CALM Hub then reads the resource version with the scope of the user and sends it as the body.
+  CALM Hub then reads the data, such as the resource version or the patterns of the namespace, with
+  the scope of the user and sends it as the body.
 - The UI hides a designer tab whose route path needs a placeholder other than `namespace`,
   `resourceType`, `resourceId`, `version` and `selectedElement`, such as `{resource}`. CALM Hub logs a
   warning for such a tab at start up.
@@ -809,8 +810,8 @@ clears it. Search queries are in the URL; follow-up drafts are not.
 
 Search sends only the query, never a previous conversation or an architecture. The UI names the
 recipient before submission and warns that provider charges and retention policies apply. The menu,
-extension card and Details pane also link to `/chat`, where the user can choose to share an offered
-architecture. The entry `menu` controls the menu and card links as it does for a
+extension card, Details pane and namespace page also link to `/chat`, where the user can choose to
+share the offered architecture or namespace. The entry `menu` controls the menu and card links as it does for a
 [screen](#screen): `false` leaves them out, and `"caller"` shows them only when the `chats` list of
 the [menu route](#menu-entries-for-each-caller) names the entry. The entry `availability` hides
 the whole chat for the users that the menu route does not list (see
@@ -908,13 +909,15 @@ have citations and `suggestions`.
 - CALM Hub accepts an empty `messages` list only for an entry with `opensConversation` and only with a
   `context`. It audits the request as any other chat message.
 
-The route must be a `readOnly` `POST` with no path parameters and no `hubData`. No other entry
+The route must be a `readOnly` `POST` with no path parameters. It can have
+[`hubData`](#data-from-calm-hub), but not `document`. No other entry
 and no command can name it. The UI sends each message to
 `POST /api/calm/extensions/<id>/chat/<entry>`. The proxy and MCP refuse the route with `404`, so
 CALM Hub always checks what goes to the route and what comes back. Because the route is
 `readOnly`, the chat works on a read-only CALM Hub. CALM Hub audits each message of a signed-in user as a `READ`
 of the extension, with the chat route and the assertion `jti`. When the message shares a
-resource, the entry also names its namespace, type, id and version. The entry never holds the
+resource, the entry also names its namespace, type, id and version. When it shares a namespace, the
+entry names the namespace. The entry never holds the
 message text. A shared resource that the user cannot read gives a `DENIED` entry. A read-only
 CALM Hub writes only the audit log line, not a stored entry.
 
@@ -944,7 +947,7 @@ message, for example an exported diagram or a slide.
 - The audit entry names only the type and size of each file of the message (`files`), never its
   name or content. The UI keeps the files of a draft in memory only.
 - The history, a shared document and the files together must still fit in `max-request-bytes`, or
-  the UI gets `413`. The UI then puts the files back in the draft, so the user can stop sharing or
+  the UI gets `413`. [`hubData`](#data-from-calm-hub) gets only the bytes that they leave. The UI then puts the files back in the draft, so the user can stop sharing or
   choose a smaller file and send again. A file that the browser cannot read shows "The file cannot
   be read" with **Remove**.
 
@@ -975,12 +978,41 @@ CALM Hub checks the message and builds the body that the route gets. It drops ot
 |---|---|
 | `conversationId`, `messageId` | 1 to 64 letters, digits, `_` or `-`. A retry sends the same `messageId` again |
 | `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. A user message of an entry with [attachments](#attachments) can have `attachments`. The last message is from the user. An opening request of an entry with `opensConversation` has no messages and a `context` |
-| `context` | Only when the user selects **Share** for the resource that they came from. CALM Hub gives `403` if the user cannot read the namespace, and `404` if the version does not exist. It adds the document of that version as `document`. `selectedElement` is the node that was selected, if any |
+| `context` | Only when the user selects **Share** for the resource or the namespace that they came from. A namespace alone is `{ "namespace": "demo" }`. CALM Hub gives `403` if the user cannot read the namespace, and `404` if the version does not exist. For a resource it adds the document of that version as `document`. `selectedElement` is the node that was selected, if any |
+| `hubData` | Only with a `context`, when the route has [`hubData`](#data-from-calm-hub) |
 
 The body must not be larger than `max-request-bytes`, or the UI gets `413`. The UI keeps the
 conversation in the browser tab only, and sends all of it with each message. A reload or
 **New conversation** starts again. CALM Hub and the UI store no history. A failed reply is not
 sent again as history.
+
+### Data from CALM Hub
+
+```json
+"routes": [{ "id": "chat", "method": "POST", "path": "/chat", "scope": "authenticated", "readOnly": true,
+  "hubData": ["patterns", "standards"] }],
+"contributes": { "chat": [{ "id": "assistant", "title": "Ask", "route": "chat" }] }
+```
+
+A chat route can have [`hubData`](extension-access.md#let-calm-hub-send-the-data). When a message
+shares a context, CALM Hub reads the data for the namespace of the context, with the scope of the
+user, and adds it to the chat request as `hubData`:
+
+```json
+"hubData": {
+  "patterns": [{ "namespace": "demo", "id": "3", "name": "Web app", "version": "1.2.0", "document": { … } }],
+  "standards": []
+}
+```
+
+- `document` is not allowed: `context.document` already holds the shared resource.
+- `detailed-architectures` needs a shared resource. With a namespace alone it gives nothing.
+- A message that shares no context gets no `hubData`.
+- The lists fit in `max-request-bytes` after the conversation, its attachments and the context. When CALM Hub cuts
+  a list, `hubData.truncated` names it (see [the limits](extension-access.md#let-calm-hub-send-the-data)).
+- A request that is still over `max-request-bytes`, for example a long conversation, gets `413`.
+  Start a new conversation, attach smaller files, share no context, or ask the operator to raise the limit.
+- When CALM Hub cannot read the data, the message gets `503` and goes nowhere.
 
 ### Chat reply
 

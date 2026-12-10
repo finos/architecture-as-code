@@ -39,7 +39,8 @@ question with `slow` in it streams slowly, so you can try Stop. A question with 
 can try Retry. A question with `propose` in it also sends a [proposal](../../../../docs/docs/calm-hub/extension-points.md#proposals):
 an architecture with a node for each service that the caller owns, as a new version of the shared architecture, if any.
 Its **Review** button lets you check and save it. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`), and each status shows for 15 times that pause. The log names the `messageId` of
-each request, and says when a reply ended early because Hub closed the connection.
+each request, and says when a reply ended early because Hub closed the connection. The chat route has `hubData`, so a conversation that shares a
+namespace, from the namespace page, gets the patterns and standards of that namespace and its parents, and the reply names them.
 
 The [release-tracker demo](../../demo-extensions/release-tracker/README.md) is in its own folder, `local-dev/demo-extensions`.
 

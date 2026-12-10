@@ -101,11 +101,11 @@ function handle(req, claims, url, body) {
 }
 
 // A made-up chat: no model, so it shows the hubApi 0 chat contract and nothing else. It answers from the services
-// that the caller owns and from the resource that the caller shared, if any. Hub checked the caller's read access
-// to that resource and sent its document.
+// that the caller owns and from the resource or the namespace that the caller shared, if any. Hub checked the caller's
+// read access to it, and sent the document of a resource and the hubData of the namespace.
 function chatReply(claims, request) {
     // An opening request has no messages and the shared resource: the backend opens the conversation about it.
-    if (request.messages.length === 0) return chatOpening(request.context);
+    if (request.messages.length === 0) return chatOpening(request.context, request.hubData);
     const question = request.messages.at(-1).content;
     const mine = Object.entries(services).flatMap(([ns, list]) =>
         list.filter((s) => s.owner === claims.sub).map((s) => ({ namespace: ns, name: s.name })));
@@ -114,9 +114,12 @@ function chatReply(claims, request) {
         { label: 'Services screen', screen: { extension: 'example-services', screen: 'services' } },
         { label: 'CALM documentation', href: 'https://calm.finos.org/' },
     ];
-    const { context } = request;
+    const { context, hubData } = request;
     const status = ['Looking up the services you own'];
-    if (context) {
+    if (context && !context.resourceType) {
+        status.push(`Reading the namespace ${context.namespace}`);
+        words.push(`You shared the namespace ${context.namespace}.`, namespaceSummary(hubData));
+    } else if (context) {
         status.push(`Reading ${context.resourceType}/${context.resourceId} ${context.version}`);
         const nodes = Array.isArray(context.document?.nodes) ? context.document.nodes.length : 0;
         words.push(`You shared ${context.resourceType}/${context.resourceId} ${context.version} in ${context.namespace},`,
@@ -145,7 +148,17 @@ function proposeServices(mine, context) {
     };
 }
 
-function chatOpening({ namespace, resourceType, resourceId, version, document }) {
+// Hub sends the patterns and standards of the shared namespace and its parents, as the hubData of the chat route asks.
+function namespaceSummary(hubData = {}) {
+    const names = (list) => (Array.isArray(list) && list.length ? list.map((item) => item.name ?? item.id).join(', ') : 'none');
+    return `Its patterns: ${names(hubData.patterns)}. Its standards: ${names(hubData.standards)}.`;
+}
+
+function chatOpening({ namespace, resourceType, resourceId, version, document }, hubData) {
+    if (!resourceType) {
+        const text = `I have read the namespace ${namespace}. ${namespaceSummary(hubData)} Ask me which one fits your design.`;
+        return { text: text.split(/(?<= )/), citations: [], suggestions: ['Which pattern fits a web app?'] };
+    }
     const nodes = Array.isArray(document?.nodes) ? document.nodes : [];
     const text = `I have read ${resourceType}/${resourceId} ${version} in ${namespace}. It has ${nodes.length} node(s). Ask me about any of them.`;
     const suggestions = ['Which services do I own?', ...nodes.slice(0, 2).map((node) => `What does ${node['unique-id']} do?`)];

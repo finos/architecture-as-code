@@ -7,7 +7,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { useChatSession } from './ChatSessionContext.js';
 import { ChatTranscript } from './ChatTranscript.js';
-import { chatAttachments, chatOpening, isChatContext, replyAnnouncement } from './chatSession.js';
+import { chatAttachments, chatOpening, isChatContext, replyAnnouncement, sharedHubData } from './chatSession.js';
 
 /** The page state that a chat entry point sets: the resource that the page offers, or none. */
 function offeredByEntry(state: unknown) {
@@ -65,6 +65,7 @@ function ChatBody() {
         );
     }
     const name = extension.name || extension.id;
+    const hubData = sharedHubData(extension, chat.contribution);
     const opening = chatOpening(chat.contribution);
     // A failure has its own alert.
     const announcement = replyAnnouncement(session.turns.at(-1), name);
@@ -120,7 +121,8 @@ function ChatBody() {
                     onFilesChange={session.setFiles}
                 />
                 <p className="text-xs text-base-content/60 m-0">
-                    CALM Hub sends {name} your messages in this conversation and only the architecture that you choose to share. The
+                    CALM Hub sends {name} your messages in this conversation and only the architecture or namespace that you choose to
+                    share{hubData ? `, with ${hubData}` : ''}. The
                     conversation stays in this browser tab until you start a new one or reload the page. {name} may keep messages under its
                     own retention policy.
                 </p>

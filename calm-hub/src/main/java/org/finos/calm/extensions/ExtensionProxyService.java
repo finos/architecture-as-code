@@ -180,11 +180,12 @@ public class ExtensionProxyService {
         AtomicReference<ExtensionChat.Context> shared = new AtomicReference<>();
         AtomicReference<String> files = new AtomicReference<>();
         Supplier<byte[]> message = () -> {
-            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, entry.attachments(), shared::set,
-                    files::set);
+            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, route.hubData(), maxBytes,
+                    entry.attachments(), shared::set, files::set);
             if (built.length > maxBytes) {
-                throw new ExtensionProxyException(413, "The conversation, its attachments and its shared context are "
-                        + "too large for this extension. Start a new conversation, attach smaller files, or share no context");
+                throw new ExtensionProxyException(413, "The conversation, its attachments, its shared context and the "
+                        + "hubData that CALM Hub adds are too large for this extension. Start a new conversation, attach "
+                        + "smaller files, share no context, or ask the operator to raise its max-request-bytes");
             }
             return built;
         };
@@ -271,12 +272,13 @@ public class ExtensionProxyService {
                 }
             }
             String contentType = request.contentType();
-            if (route.sendsHubData()) {
-                // Hub sends what it read for the caller, never the caller's body, so the extension can trust it.
-                body = hubData.body(identity, route, access.parameters(), request.rawQuery());
+            if (route.sendsHubData() && build == null) {
+                // Hub sends what it read for the caller, never the caller's body, so the extension can trust it. A
+                // dedicated endpoint, such as the chat, adds the hubData to the body that it builds.
+                body = hubData.body(identity, route, access.parameters(), request.rawQuery(), limits.maxRequestBytes());
                 contentType = "application/json";
                 if (body.length > limits.maxRequestBytes()) {
-                    throw new ExtensionProxyException(413, "The document is too large for this extension. "
+                    throw new ExtensionProxyException(413, "The document and the hubData are too large for this extension. "
                             + "The operator can raise its max-request-bytes");
                 }
             }
