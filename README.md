@@ -65,7 +65,7 @@ Architecture as Code is one of three repositories that make up the FINOS Archite
 
 | Repository | Contents |
 |------------|----------|
-| **architecture-as-code** | This repository. The tools that use the CALM specification: CLI, server, shared libraries, data models, widgets, CALM Hub and its UI, the VS Code extension, CALM Guard, the documentation site and CALM Lab. |
+| **architecture-as-code** | This repository. The tools that use the CALM specification: CLI, server, shared libraries, data models, widgets, CALM Hub and its UI, the VS Code extension, the documentation site and CALM Lab. |
 | [calm-schema](https://github.com/finos/calm-schema) | The CALM Meta Schema, its documentation and validation test suite. Published to npm as [`@finos/calm-schema`](https://www.npmjs.com/package/@finos/calm-schema), which the tools here depend on, and to [calm.finos.org](https://calm.finos.org). |
 | [calm-governance](https://github.com/finos/calm-governance) | The governance home: project-wide governance, contribution guidelines, Maintainer roster and Code of Conduct. Holds no code. |
 
