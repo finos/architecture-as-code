@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
+import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { ChatTurn, contextLabel, isAbsentOpening } from './chatSession.js';
 import { sizeText } from '../forms/formRules.js';
@@ -145,6 +146,15 @@ export function ChatTranscript({
                                 ))}
                             </ul>
                         )}
+                        {turn.proposals?.length ? (
+                            <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Proposals">
+                                {turn.proposals.map((proposal, at) => (
+                                    <li key={at}>
+                                        <ProposalReviewButton extension={extension} proposal={proposal} />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
                         <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={turn.opening && !sharing ? undefined : onRetry} />
                         {onSuggestion && turn.status === 'done' && index === turns.length - 1 && turn.suggestions?.length ? (
                             <Suggestions suggestions={turn.suggestions} onSuggestion={onSuggestion} />

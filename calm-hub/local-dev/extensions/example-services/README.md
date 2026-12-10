@@ -35,7 +35,9 @@ the caller shares, then citations: the shared resource, the `Services` screen an
 suggested questions about its first nodes. Its `companion` is the `My services` designer tab, so the chat beside an
 architecture shows the caller's services above the conversation. Its `inspectorWidth` opens the inspector at 560 pixels. A
 question with `slow` in it streams slowly, so you can try Stop. A question with `fail` in it ends part way, so you
-can try Retry. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`). The log names the `messageId` of
+can try Retry. A question with `propose` in it also sends a [proposal](../../../../docs/docs/calm-hub/extension-points.md#proposals):
+an architecture with a node for each service that the caller owns, as a new version of the shared architecture, if any.
+Its **Review** button lets you check and save it. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`). The log names the `messageId` of
 each request, and says when a reply ended early because Hub closed the connection.
 
 The [release-tracker demo](../../demo-extensions/release-tracker/README.md) is in its own folder, `local-dev/demo-extensions`.

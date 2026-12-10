@@ -4,11 +4,17 @@ import java.util.Map;
 
 /**
  * What Hub stores in {@code metadata} for one document or version that a user or Hub writes (#2856). The archive
- * date and user exist only while the item is archived.
+ * date and user exist only while the item is archived. {@code proposal} names the extension whose proposal set the
+ * content of a version (#4048), and is {@code null} otherwise. Only a version write sets it.
  */
-public record MetadataState(ArchiveStatus status, Map<String, Object> user, String archivedDateTime, String archivedBy) {
+public record MetadataState(ArchiveStatus status, Map<String, Object> user, String archivedDateTime, String archivedBy,
+                            Map<String, Object> proposal) {
 
     public static final MetadataState EMPTY = new MetadataState(ArchiveStatus.ACTIVE, Map.of(), null, null);
+
+    public MetadataState(ArchiveStatus status, Map<String, Object> user, String archivedDateTime, String archivedBy) {
+        this(status, user, archivedDateTime, archivedBy, null);
+    }
 
     public MetadataState {
         status = status == null ? ArchiveStatus.ACTIVE : status;
@@ -34,6 +40,6 @@ public record MetadataState(ArchiveStatus status, Map<String, Object> user, Stri
             who = alreadyArchived ? archivedBy : by;
         }
         Map<String, Object> nextUser = patch.userPresent() ? patch.mergeUser(user) : user;
-        return new MetadataState(next, nextUser, at, who);
+        return new MetadataState(next, nextUser, at, who, proposal);
     }
 }

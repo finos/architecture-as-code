@@ -136,13 +136,18 @@ A document and each of its versions have metadata that CALM Hub keeps outside th
 |:----|:-----------|:--------|
 | `status` | User | `ACTIVE` or `ARCHIVED`. `null` removes it, and a missing `status` is `ACTIVE` |
 | `user` | User | Free data. Keys of 1 to 64 letters, digits, `_` or `-`. At most 5 levels, 50 keys at one level and 16 KiB |
-| `calm` | CALM Hub | The fields of [Who Wrote a Version](#who-wrote-a-version) and, for an archived item, `archivedDateTime`, `archivedBy` and, for a version, `archivedVia` |
+| `calm` | CALM Hub | The fields of [Who Wrote a Version](#who-wrote-a-version) and, for an archived item, `archivedDateTime`, `archivedBy` and, for a version, `archivedVia`. For a version that a user saved from an [extension proposal](extension-points.md#proposals), `proposal` |
 
 | Request | Effect |
 |:--------|:-------|
 | `GET .../{id}/metadata` | The metadata of the document. The path of an ADR is `.../adrs/{id}/metadata`, of a control requirement `.../controls/{id}/requirement/metadata`, and of a control configuration `.../configurations/{id}/metadata`. A named resource uses `/calm/namespaces/{namespace}/{type}/{name}/metadata` |
 | `GET .../versions/{version}/metadata` | The metadata of a version (`.../revisions/{revision}/metadata` for an ADR) |
 | `PATCH` on either path | Changes the metadata and returns the result. The scope is `WRITE` on the namespace (`DOMAIN_WRITE` for a control) |
+
+`calm.proposal` is `{"extension": "<extension id>", "targetChanged": true}`. `targetChanged` is
+`true` when the user saved the proposal somewhere other than the target that the extension
+proposed. The key describes the write that set the content of the version: a later write of a
+snapshot that is not a proposal removes it. A metadata `PATCH` does not change it.
 
 A `PATCH` is a JSON merge patch ([RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396)) with `Content-Type: application/merge-patch+json`. Any other content type gets `415`. A key other than `status` and `user`, a bad value or a limit that is exceeded gets `400`. A `null` removes a key.
 

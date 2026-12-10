@@ -2,6 +2,7 @@ import { createContext, ReactNode, useContext, useEffect, useMemo, useRef, useSt
 import { ChatProviderRef, ExtensionContribution, ExtensionSummary } from '../model/extensions.js';
 import { ExtensionRegistryError, ExtensionService } from '../service/extension-service.js';
 import { ActionRuns, ActionRunsContext } from './actionRuns.js';
+import { ProposalSaves, ProposalSavesContext } from './proposals/proposalSaves.js';
 import { ExtensionRefresh, ExtensionRefreshContext } from './extensionRefresh.js';
 import { FormDrafts, FormDraftsContext, useUnsentWarning } from './forms/formDrafts.js';
 
@@ -33,6 +34,7 @@ export function ExtensionsProvider({ children, service }: { children: ReactNode;
     // The failures in a row for one service. A success or a new service starts the backoff again.
     const failures = useRef({ service: svc, count: 0 });
     const [runs] = useState(() => new ActionRuns());
+    const [proposalSaves] = useState(() => new ProposalSaves());
     const [refresh] = useState(() => new ExtensionRefresh());
     const [drafts] = useState(() => new FormDrafts());
     useUnsentWarning(drafts);
@@ -70,15 +72,17 @@ export function ExtensionsProvider({ children, service }: { children: ReactNode;
     return (
         <ExtensionServiceContext.Provider value={svc}>
             <ActionRunsContext.Provider value={runs}>
-                <ExtensionRefreshContext.Provider value={refresh}>
-                    <FormDraftsContext.Provider value={drafts}>
-                        <ExtensionsStatusContext.Provider value={current.status}>
-                            <ExtensionsContext.Provider value={current.extensions}>
-                                <ChatProviderContext.Provider value={current.chat}>{children}</ChatProviderContext.Provider>
-                            </ExtensionsContext.Provider>
-                        </ExtensionsStatusContext.Provider>
-                    </FormDraftsContext.Provider>
-                </ExtensionRefreshContext.Provider>
+                <ProposalSavesContext.Provider value={proposalSaves}>
+                    <ExtensionRefreshContext.Provider value={refresh}>
+                        <FormDraftsContext.Provider value={drafts}>
+                            <ExtensionsStatusContext.Provider value={current.status}>
+                                <ExtensionsContext.Provider value={current.extensions}>
+                                    <ChatProviderContext.Provider value={current.chat}>{children}</ChatProviderContext.Provider>
+                                </ExtensionsContext.Provider>
+                            </ExtensionsStatusContext.Provider>
+                        </FormDraftsContext.Provider>
+                    </ExtensionRefreshContext.Provider>
+                </ProposalSavesContext.Provider>
             </ActionRunsContext.Provider>
         </ExtensionServiceContext.Provider>
     );

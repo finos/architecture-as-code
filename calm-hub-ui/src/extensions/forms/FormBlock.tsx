@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ExtensionContext, ExtensionForm, ExtensionRoute, ExtensionSummary, FormBlockValue } from '../../model/extensions.js';
 import { ScreenLink } from '../ScreenLink.js';
+import { parseProposal } from '../proposals/proposal.js';
+import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 import { ConfirmActionDialog } from '../ConfirmActionDialog.js';
 import { useExtensionService } from '../ExtensionsContext.js';
 import { useExtensionRefresh } from '../extensionRefresh.js';
@@ -133,6 +135,7 @@ export function FormView({
     const saved = savedOf(draft);
     const labels = { ...initialLabels(saved), ...draft?.labels };
     const next = nextLink(draft?.next);
+    const proposal = parseProposal(draft?.proposal);
     const phase = draft?.phase ?? 'editing';
     // A saved value that its field refuses shows its error at once, until the user edits it.
     const savedErrors = Object.fromEntries(
@@ -356,6 +359,7 @@ export function FormView({
                         {sentTo}.{draft?.message && ` ${draft.message}`}
                     </span>
                     {next && <ScreenLink link={next} className="link" />}
+                    {proposal && <ProposalReviewButton extension={extension} proposal={proposal} />}
                 </div>
             )}
 

@@ -158,6 +158,24 @@ class TestExtensionFormServiceShould {
     }
 
     @Test
+    void pass_on_a_proposal_and_drop_one_that_is_not_a_proposal() throws IOException {
+        String proposal = "{\"label\":\"Imported\",\"resourceType\":\"architectures\",\"target\":{\"namespace\":\"finos\",\"id\":\"7\",\"baseVersion\":\"1.0.0\"},\"document\":{\"nodes\":[]}}";
+        backend.reply(FixtureBackend.Reply.json(201, "{\"message\":\"Saved\",\"proposal\":" + proposal + "}"));
+        assertThat(JSON.readTree(submit(body(CONTEXT, INPUT)).body()),
+                equalTo(JSON.readTree("{\"message\":\"Saved\",\"proposal\":" + proposal + "}")));
+        String[] notProposals = {
+                "{\"label\":\"Imported\",\"resourceType\":\"patterns\",\"document\":{}}",
+                "{\"label\":\"Imported\",\"resourceType\":\"architectures\",\"document\":[]}",
+                "{\"label\":\"Imported\",\"resourceType\":\"architectures\",\"document\":{},\"target\":{\"namespace\":\"finos\",\"baseVersion\":\"1.0.0\"}}",
+                "{\"label\":\"Imported\",\"resourceType\":\"architectures\",\"document\":{},\"extra\":1}"
+        };
+        for (String notProposal : notProposals) {
+            backend.reply(FixtureBackend.Reply.json(201, "{\"message\":\"Saved\",\"proposal\":" + notProposal + "}"));
+            assertThat(notProposal, JSON.readTree(submit(body(CONTEXT, INPUT)).body()), equalTo(JSON.readTree("{\"message\":\"Saved\"}")));
+        }
+    }
+
+    @Test
     void check_a_next_link_in_a_json_body_that_the_backend_labels_as_plain_text() throws IOException {
         when(permissions.canRead(any(), any())).thenReturn(false);
         backend.reply(new FixtureBackend.Reply(201, Map.of("Content-Type", "text/plain"), ("{\"message\":\"Saved\",\"next\":{\"label\":\"Open\",\"hub\":{\"namespace\":\"secret\",\"type\":\"architectures\",\"id\":\"7\",\"version\":\"1.0.0\"}}}").getBytes(StandardCharsets.UTF_8), 0));

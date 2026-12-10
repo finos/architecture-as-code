@@ -336,7 +336,7 @@ public class NitriteVersionDocumentStore {
                     .put(idField, resourceId)
                     .put(VERSION_FIELD, canonicalVersion)
                     .put(CONTENT_FIELD, content)
-                    .put(METADATA_FIELD, Document.createDocument());
+                    .put(METADATA_FIELD, newVersionMetadata());
             putCreatedFields(versionDocument, stamp);
             addDiscriminator(versionDocument);
             versionCollection.insert(versionDocument);
@@ -369,7 +369,7 @@ public class NitriteVersionDocumentStore {
                         .put(idField, resourceId)
                         .put(VERSION_FIELD, canonicalVersion)
                         .put(CONTENT_FIELD, content)
-                        .put(METADATA_FIELD, Document.createDocument());
+                        .put(METADATA_FIELD, newVersionMetadata());
                 putCreatedFields(versionDocument, stamp);
                 addDiscriminator(versionDocument);
                 versionCollection.insert(versionDocument);
@@ -378,11 +378,53 @@ public class NitriteVersionDocumentStore {
             }
             existing.put(CONTENT_FIELD, content);
             putUpdatedFields(existing, stamp);
+            setProposal(existing);
             versionCollection.update(filter, existing);
             recordVersionWrite(namespace, resourceId, stamp, false);
         } finally {
             lock.writeLock().unlock();
         }
+    }
+
+    /** The metadata of a new version: empty, or the proposal that it saves (#4048). */
+    private static Document newVersionMetadata() {
+        ProposalWrites.Proposal proposal = ProposalWrites.current();
+        Document metadata = Document.createDocument();
+        if (proposal != null) {
+            metadata.put("calm", Document.createDocument().put(ProposalWrites.KEY, proposalDocument(proposal)));
+        }
+        return metadata;
+    }
+
+    /** Sets or removes {@code metadata.calm.proposal} of an overwritten version, and keeps its other metadata. */
+    private static void setProposal(Document version) {
+        ProposalWrites.Proposal proposal = ProposalWrites.current();
+        Document metadata = version.get(METADATA_FIELD, Document.class);
+        Document calm = metadata == null ? null : metadata.get("calm", Document.class);
+        if (proposal == null) {
+            if (calm != null && calm.get(ProposalWrites.KEY) != null) {
+                // An update merges nested documents, so a removed key is written as null, as patchMetadata does.
+                calm.put(ProposalWrites.KEY, null);
+                metadata.put("calm", calm);
+                version.put(METADATA_FIELD, metadata);
+            }
+            return;
+        }
+        if (metadata == null) {
+            metadata = Document.createDocument();
+        }
+        if (calm == null) {
+            calm = Document.createDocument();
+        }
+        calm.put(ProposalWrites.KEY, proposalDocument(proposal));
+        metadata.put("calm", calm);
+        version.put(METADATA_FIELD, metadata);
+    }
+
+    private static Document proposalDocument(ProposalWrites.Proposal proposal) {
+        return Document.createDocument()
+                .put("extension", proposal.extension())
+                .put("targetChanged", proposal.targetChanged());
     }
 
     /**
@@ -842,7 +884,9 @@ public class NitriteVersionDocumentStore {
         return new MetadataState(ArchiveStatus.ofStored(metadata.get("status", String.class)),
                 user == null ? Map.of() : toMap(user),
                 calm == null ? null : calm.get("archivedDateTime", String.class),
-                calm == null ? null : calm.get("archivedBy", String.class));
+                calm == null ? null : calm.get("archivedBy", String.class),
+                calm == null || calm.get(ProposalWrites.KEY, Document.class) == null
+                        ? null : toMap(calm.get(ProposalWrites.KEY, Document.class)));
     }
 
     /** A Nitrite document is not a {@link Map}, so nested documents are converted on the way out and in. */

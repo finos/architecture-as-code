@@ -220,13 +220,14 @@ final class ExtensionChat {
     }
 
     /**
-     * Passes every event except a citation that is not valid or that names a namespace the caller cannot read, and a
-     * suggestions event that breaks its limits.
+     * Passes every event except a citation that is not valid or that names a namespace the caller cannot read, a
+     * suggestions event that breaks its limits, and a proposal event that is not a proposal (#4048).
      */
     Predicate<ExtensionEventStream.Event> events(SecurityIdentity identity) {
         return event -> switch (event.name()) {
             case "citation" -> canOpen(identity, event.data());
             case "suggestions" -> isSuggestions(event.data());
+            case "proposal" -> ExtensionProposals.isProposal(read(event.data()));
             default -> true;
         };
     }

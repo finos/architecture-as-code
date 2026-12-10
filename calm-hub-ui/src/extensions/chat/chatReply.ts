@@ -1,6 +1,7 @@
 import { ChatRequest } from '../../model/extensions.js';
 import { ChatCallError, ExtensionService } from '../../service/extension-service.js';
-import { ChatTurn, eventText, MAX_CITATIONS, parseCitation, parseSuggestions } from './chatSession.js';
+import { parseProposalEvent } from '../proposals/proposal.js';
+import { ChatTurn, eventText, MAX_CITATIONS, MAX_PROPOSALS, parseCitation, parseSuggestions } from './chatSession.js';
 
 /**
  * Streams one reply into its turn. `update` must change only the streaming turn of this attempt. A terminal event ends
@@ -35,6 +36,12 @@ export function streamReply(
                             t.citations.length >= MAX_CITATIONS || t.citations.some((c) => JSON.stringify(c) === JSON.stringify(citation))
                                 ? t
                                 : { ...t, citations: [...t.citations, citation] }
+                        );
+                } else if (event.name === 'proposal') {
+                    const proposal = parseProposalEvent(event.data);
+                    if (proposal)
+                        update((t) =>
+                            (t.proposals?.length ?? 0) >= MAX_PROPOSALS ? t : { ...t, proposals: [...(t.proposals ?? []), proposal] }
                         );
                 } else if (event.name === 'suggestions') {
                     const suggestions = parseSuggestions(event.data);
