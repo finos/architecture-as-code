@@ -707,6 +707,66 @@ describe('ChatPage', () => {
         expect(live()).toBeEmptyDOMElement();
     });
 
+    it('shows and announces the latest status until the reply has text or ends, and never sends it as history', async () => {
+        renderChat();
+        const user = await ask('First');
+        const live = () => screen.getByRole('status');
+        const reply = () => screen.getAllByTestId('chat-reply').at(-1)!;
+        act(() => lastCall().send('status', { text: 'Reading the payments pattern' }));
+        expect(await within(reply()).findByText('Reading the payments pattern')).toBeInTheDocument();
+        expect(within(reply()).queryByText('Replying…')).not.toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Reading the payments pattern$/);
+
+        act(() => lastCall().send('status', { text: 'Checking the controls' }));
+        expect(await within(reply()).findByText('Checking the controls')).toBeInTheDocument();
+        expect(within(reply()).queryByText('Reading the payments pattern')).not.toBeInTheDocument();
+        act(() => {
+            lastCall().send('status', { text: 'bad\u0007' });
+            lastCall().send('status', { text: 'x'.repeat(201) });
+            lastCall().send('status', { text: ' ' });
+            lastCall().send('citation', { label: 'Runbook', href: 'https://runbooks.example.com/payments' });
+        });
+        await within(reply()).findByRole('link', { name: /Runbook/ });
+        expect(within(reply()).getByText('Checking the controls')).toBeInTheDocument();
+        // An empty delta is not an answer, so a later status still shows.
+        act(() => {
+            lastCall().send('delta', { text: '' });
+            lastCall().send('status', { text: 'Still checking' });
+        });
+        expect(await within(reply()).findByText('Still checking')).toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Still checking$/);
+        act(() => lastCall().send('delta', { text: 'Payments platform' }));
+        await within(reply()).findByText('Payments platform');
+        expect(within(reply()).queryByText('Checking the controls')).not.toBeInTheDocument();
+        expect(within(reply()).getByText('Replying…')).toBeInTheDocument();
+        act(() => lastCall().send('status', { text: 'Too late' }));
+        await act(async () => {});
+        expect(within(reply()).getByText('Replying…')).toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Knowledge is replying$/);
+        act(() => lastCall().send('done', {}));
+        await waitFor(() => expect(live()).toHaveTextContent(/^Reply complete$/));
+        expect(reply()).not.toHaveTextContent(/Checking the controls|Still checking|Too late/);
+
+        await user.type(screen.getByLabelText('Message to Ask Atlas'), 'Second{Enter}');
+        expect(lastCall().body.messages).toEqual([
+            { role: 'user', content: 'First' },
+            { role: 'assistant', content: 'Payments platform' },
+            { role: 'user', content: 'Second' },
+        ]);
+        act(() => lastCall().send('status', { text: 'Searching the catalogue' }));
+        expect(await within(reply()).findByText('Searching the catalogue')).toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Searching the catalogue$/);
+        act(() => lastCall().send('error', { message: 'The extension stopped replying' }));
+        await screen.findByRole('alert');
+        expect(screen.queryByText('Searching the catalogue')).not.toBeInTheDocument();
+        expect(live()).toBeEmptyDOMElement();
+
+        // A retry starts with no status from the failed attempt.
+        await user.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(await within(reply()).findByText('Replying…')).toBeInTheDocument();
+        expect(screen.queryByText('Searching the catalogue')).not.toBeInTheDocument();
+    });
+
     it('shows an error event, a refusal and an interrupted stream as failures that can be retried', async () => {
         renderChat();
         const user = await ask('First');

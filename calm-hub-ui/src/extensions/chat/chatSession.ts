@@ -14,6 +14,8 @@ export const MAX_PROPOSALS = 5;
 export const MAX_OPENING_CHARS = 500;
 export const MAX_SUGGESTIONS = 4;
 export const MAX_SUGGESTION_CHARS = 200;
+/** The limit of the text of a `status` event (ExtensionChat). */
+export const MAX_STATUS_CHARS = 200;
 
 export const newId = () =>
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -39,6 +41,8 @@ export interface ChatTurn {
     proposals?: ExtensionProposal[];
     /** Replies that the user can send next, from the last `suggestions` event of this reply. */
     suggestions?: string[];
+    /** What the route is doing, from the last `status` event before the reply had text. Not part of the reply. */
+    progress?: string;
     status: ReplyStatus;
     error?: string;
 }
@@ -80,8 +84,10 @@ export function parseCitation(data: string): ScreenLinkValue | undefined {
     return isDestination(destination) ? ({ label: value.label, ...destination } as ScreenLinkValue) : undefined;
 }
 
-const isSuggestion = (value: unknown): value is string =>
-    typeof value === 'string' && value.trim() !== '' && isWithin(value, MAX_SUGGESTION_CHARS) && !/\p{Cc}/u.test(value);
+const isLine = (value: unknown, max: number): value is string =>
+    typeof value === 'string' && value.trim() !== '' && isWithin(value, max) && !/\p{Cc}/u.test(value);
+
+const isSuggestion = (value: unknown): value is string => isLine(value, MAX_SUGGESTION_CHARS);
 
 const suggestionList = (value: unknown): string[] | undefined =>
     Array.isArray(value) && value.length <= MAX_SUGGESTIONS && value.every(isSuggestion) ? value : undefined;
@@ -96,6 +102,25 @@ export function parseSuggestions(data: string): string[] | undefined {
         return undefined;
     }
 }
+
+/** A `status` event: one line within the limits that Hub checks. Anything else is left out. */
+export function parseStatus(data: string): string | undefined {
+    try {
+        const value: unknown = JSON.parse(data);
+        return isObject(value) && isLine(value.text, MAX_STATUS_CHARS) ? value.text : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** The text of the live region for the last reply: its state or its progress, never its text, so each word is not read. */
+export function replyAnnouncement(turn: ChatTurn | undefined, name: string): string {
+    if (turn?.status === 'streaming') return progressOf(turn) ?? `${name} is replying`;
+    return turn?.status === 'done' ? 'Reply complete' : turn?.status === 'stopped' ? 'Reply stopped' : '';
+}
+
+/** The progress to show: only while the reply streams. The first delta with text clears it. */
+export const progressOf = (turn: ChatTurn) => (turn.status === 'streaming' ? turn.progress : undefined);
 
 /** The opening and the suggestions of a chat entry. Hub checked them at start-up; the registry is untyped at run time. */
 export function chatOpening(entry: ExtensionContribution): { opening?: string; suggestions: string[] } {

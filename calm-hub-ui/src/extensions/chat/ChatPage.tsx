@@ -7,7 +7,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { useChatSession } from './ChatSessionContext.js';
 import { ChatTranscript } from './ChatTranscript.js';
-import { chatAttachments, chatOpening, isChatContext } from './chatSession.js';
+import { chatAttachments, chatOpening, isChatContext, replyAnnouncement } from './chatSession.js';
 
 /** The page state that a chat entry point sets: the resource that the page offers, or none. */
 function offeredByEntry(state: unknown) {
@@ -66,16 +66,8 @@ function ChatBody() {
     }
     const name = extension.name || extension.id;
     const opening = chatOpening(chat.contribution);
-    // The state of the reply, never its text, so a screen reader does not read each word. A failure has its own alert.
-    const replyState = session.turns.at(-1)?.status;
-    const announcement =
-        replyState === 'streaming'
-            ? `${name} is replying`
-            : replyState === 'done'
-              ? 'Reply complete'
-              : replyState === 'stopped'
-                ? 'Reply stopped'
-                : '';
+    // A failure has its own alert.
+    const announcement = replyAnnouncement(session.turns.at(-1), name);
     return (
         // A citation records the chat as its return point. The conversation is above the router, so "Back to" finds it.
         <ReturnPointProvider page={{ kind: 'chat' }} label={chat.contribution.title}>

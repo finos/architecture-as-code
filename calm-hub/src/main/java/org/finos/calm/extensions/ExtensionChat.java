@@ -43,6 +43,8 @@ final class ExtensionChat {
     /** The limits of a {@code suggestions} event, the same as those of the {@code suggestions} of a chat entry. */
     static final int MAX_SUGGESTIONS = 4;
     static final int MAX_SUGGESTION_CHARS = 200;
+    /** The longest text of a {@code status} event. */
+    static final int MAX_STATUS_CHARS = 200;
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
     private static final Pattern NAMESPACE = Pattern.compile(ResourceValidationConstants.NAMESPACE_REGEX);
     private static final Pattern VERSION = Pattern.compile(ResourceValidationConstants.SNAPSHOT_VERSION_OR_SHA_REGEX);
@@ -221,12 +223,13 @@ final class ExtensionChat {
 
     /**
      * Passes every event except a citation that is not valid or that names a namespace the caller cannot read, a
-     * suggestions event that breaks its limits, and a proposal event that is not a proposal (#4048).
+     * suggestions or status event that breaks its limits, and a proposal event that is not a proposal (#4048).
      */
     Predicate<ExtensionEventStream.Event> events(SecurityIdentity identity) {
         return event -> switch (event.name()) {
             case "citation" -> canOpen(identity, event.data());
             case "suggestions" -> isSuggestions(event.data());
+            case "status" -> read(event.data()) instanceof JsonNode status && isLine(status.get("text"), MAX_STATUS_CHARS);
             case "proposal" -> ExtensionProposals.isProposal(read(event.data()));
             default -> true;
         };
@@ -248,12 +251,17 @@ final class ExtensionChat {
             return false;
         }
         for (JsonNode suggestion : suggestions) {
-            if (!(suggestion instanceof TextNode text) || text.asText().isBlank() || CONTROL.matcher(text.asText()).find()
-                    || text.asText().codePointCount(0, text.asText().length()) > MAX_SUGGESTION_CHARS) {
+            if (!isLine(suggestion, MAX_SUGGESTION_CHARS)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Text of 1 to {@code max} characters that is not blank and has no control character. */
+    private static boolean isLine(JsonNode node, int max) {
+        return node instanceof TextNode text && !text.asText().isBlank() && !CONTROL.matcher(text.asText()).find()
+                && text.asText().codePointCount(0, text.asText().length()) <= max;
     }
 
     private boolean canOpen(SecurityIdentity identity, String data) {

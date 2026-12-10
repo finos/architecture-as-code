@@ -254,6 +254,37 @@ class TestExtensionChatShould {
     }
 
     @Test
+    void pass_on_a_status_within_the_limits() {
+        Predicate<ExtensionEventStream.Event> filter = chat.events(alice);
+
+        assertThat(filter.test(new ExtensionEventStream.Event("status", "{\"text\":\"Reading the payments pattern\"}")), is(true));
+        assertThat(filter.test(new ExtensionEventStream.Event("status",
+                "{\"text\":\"%s\"}".formatted("\uD834\uDD1E".repeat(ExtensionChat.MAX_STATUS_CHARS)))), is(true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"text\":\"\"}",
+            "{\"text\":\" \"}",
+            "{\"text\":\"Reading\\nthe pattern\"}",
+            "{\"text\":1}",
+            "{\"text\":[\"a\"]}",
+            "{\"text\":\"a\"} {}",
+            "{}",
+            "\"a\"",
+            "not json"
+    })
+    void leave_out_a_status_that_is_not_valid(String data) {
+        assertThat(chat.events(alice).test(new ExtensionEventStream.Event("status", data)), is(false));
+    }
+
+    @Test
+    void leave_out_a_status_longer_than_its_limit() {
+        String status = "{\"text\":\"%s\"}".formatted("x".repeat(ExtensionChat.MAX_STATUS_CHARS + 1));
+        assertThat(chat.events(alice).test(new ExtensionEventStream.Event("status", status)), is(false));
+    }
+
+    @Test
     void pass_on_a_proposal_event_only_when_it_is_a_proposal() {
         var filter = chat.events(alice);
         assertThat(filter.test(new ExtensionEventStream.Event("proposal",

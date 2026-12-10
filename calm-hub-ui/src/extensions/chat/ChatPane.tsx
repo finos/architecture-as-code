@@ -5,7 +5,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { chatContextOf } from './ChatEntryLink.js';
 import { chatPaneKey, ChatPanesContext } from './chatPanes.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { chatAttachments, chatOpening, isAbsentOpening } from './chatSession.js';
+import { chatAttachments, chatOpening, isAbsentOpening, replyAnnouncement } from './chatSession.js';
 import { ChatTranscript } from './ChatTranscript.js';
 
 /**
@@ -40,9 +40,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
     const opening = chatOpening(chat.contribution);
     const busy = pane.turns.some((turn) => turn.status === 'streaming');
     const send = (question: string, files?: ChatAttachment[]) => panes.send(key, target, question, pane.share ? offered : undefined, files);
-    const replyState = pane.turns.at(-1)?.status;
-    const announcement =
-        replyState === 'streaming' ? `${name} is replying` : replyState === 'done' ? 'Reply complete' : replyState === 'stopped' ? 'Reply stopped' : '';
+    const announcement = replyAnnouncement(pane.turns.at(-1), name);
     return (
         <div className="p-4 flex flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-2">

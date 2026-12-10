@@ -993,6 +993,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
 | `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
 | `proposal` | A [proposal](#proposals) | Shows a **Review** button under the reply. At most 5 for each reply |
+| `status` | `{"text": "..."}`: 1 to 200 characters with no control character, such as `Reading the payments pattern` | Shows the text in the reply in a muted style while the reply has no text, in place of the earlier status. It goes at the first `delta` with text or when the reply ends. It is not part of the reply and is not sent again as history. A screen reader hears it |
 | `done` | `{}` | Ends the reply |
 | `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry**. A failed [opening](#opening-from-the-route) shows the entry `opening` in its place |
 
@@ -1001,12 +1002,13 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 - CALM Hub drops a `citation` that is not valid, or that names a namespace that the user cannot
   read: the `hub` namespace, or the namespace of the `screen` context. It uses the same check as
   for a [link that Hub passes on](extension-navigation.md#links-that-hub-passes-on).
-- CALM Hub drops a `suggestions` event that breaks its limits, and a `proposal` event that is not a
-  proposal.
+- CALM Hub drops a `suggestions` or `status` event that breaks its limits, and a `proposal` event that is
+  not a proposal.
 - CALM Hub ends the stream with an `error` event when the backend is silent for
   `stream-idle-timeout-seconds`, when the stream is open for `max-stream-seconds`, or when the
   reply is larger than `max-response-bytes`. It sends a comment line every 5 seconds while the
-  backend is silent.
+  backend is silent. Any event resets the idle time, so send a `status` event during a slow step.
+  `max-stream-seconds` still applies.
 - **Stop** keeps the partial reply and closes the stream. CALM Hub then closes the connection to
   the backend. **Retry** sends the same question again with the same `messageId`.
 
