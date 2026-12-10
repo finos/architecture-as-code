@@ -802,6 +802,27 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
+    void accept_refresh_companion_only_on_a_chat_entry_with_a_companion() {
+        JsonObject m = withChat();
+        m.getJsonObject("contributes").put("designer-tab", new JsonArray().add(contribution("tab", "services")));
+        JsonObject chat = m.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0);
+        chat.put("companion", "services").put("refreshCompanion", "after-reply");
+        JsonObject noCompanion = withChat();
+        noCompanion.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("refreshCompanion", "never");
+        JsonObject unknown = m.copy();
+        unknown.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("refreshCompanion", "always");
+        JsonObject screen = m.copy();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("refreshCompanion", "after-reply");
+
+        assertThat(loader.parse(m.encode(), ID, "test").contributes().chat().get(0).refreshCompanion(), equalTo("after-reply"));
+        assertThat(loader.parse(withChat().encode(), ID, "test").contributes().chat().get(0).refreshCompanion(), equalTo(null));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(noCompanion.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("chat 'atlas' has refreshCompanion but no companion"));
+        assertThrows(IllegalStateException.class, () -> loader.parse(unknown.encode(), ID, "test"));
+        assertThrows(IllegalStateException.class, () -> loader.parse(screen.encode(), ID, "test"));
+    }
+
+    @Test
     void refuse_chat_suggestions_over_the_limits_and_an_opening_on_another_entry() {
         JsonObject tooMany = withChat();
         tooMany.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0)

@@ -642,6 +642,14 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         },
+        "refreshCompanion": {
+          "description": "When the UI loads the companion again. after-reply loads it again after each reply that ends with done. Only with companion.",
+          "enum": [
+            "never",
+            "after-reply"
+          ],
+          "default": "never"
+        },
         "attachments": {
           "description": "Lets the user attach files to a chat message, with the rules of a file form field. Each file goes only with the message that it is attached to.",
           "type": "object",

@@ -289,16 +289,17 @@ public record ExtensionManifest(
      * {@code suggestions}, replies that the user can send with one click, and {@code opensConversation}: true lets the
      * route stream the opening of a conversation that shares a resource, from a request with no messages.
      * {@code companion} names the route of a {@code designer-tab} of the same extension, which the inspector chat
-     * shows with the conversation. {@code availability} {@code "caller"} on a {@code chat} entry shows the chat
-     * anywhere in the UI only when the {@code menuRoute} reply lists it. {@code attachments} lets the user attach files
-     * to a chat message.
+     * shows with the conversation. {@code refreshCompanion} is {@code "never"} or {@code "after-reply"}: the UI then
+     * loads the companion again after each reply that ends with {@code done}. {@code availability} {@code "caller"} on
+     * a {@code chat} entry shows the chat anywhere in the UI only when the {@code menuRoute} reply lists it.
+     * {@code attachments} lets the user attach files to a chat message.
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions", "opensConversation", "companion",
-            "availability", "attachments"})
+            "refreshCompanion", "availability", "attachments"})
     public record RouteContribution(String id, String title, String route, Object menu, String opening,
                                     List<String> suggestions, Boolean opensConversation, String companion,
-                                    String availability, ChatAttachments attachments) {
+                                    String refreshCompanion, String availability, ChatAttachments attachments) {
 
         public static final String MENU_CALLER = "caller";
         public static final String AVAILABILITY_CALLER = "caller";
@@ -309,18 +310,19 @@ public record ExtensionManifest(
         }
 
         public RouteContribution(String id, String title, String route) {
-            this(id, title, route, null, null, null, null, null, null, null);
+            this(id, title, route, null, null, null, null, null, null, null, null);
         }
 
         public RouteContribution(String id, String title, String route, Object menu, String opening,
                                  List<String> suggestions, Boolean opensConversation, String companion,
-                                 String availability) {
-            this(id, title, route, menu, opening, suggestions, opensConversation, companion, availability, null);
+                                 String refreshCompanion, String availability) {
+            this(id, title, route, menu, opening, suggestions, opensConversation, companion, refreshCompanion,
+                    availability, null);
         }
 
         public RouteContribution withAttachments(ChatAttachments replacement) {
             return new RouteContribution(id, title, route, menu, opening, suggestions, opensConversation, companion,
-                    availability, replacement);
+                    refreshCompanion, availability, replacement);
         }
 
         /** True when the {@code menuRoute} reply decides whether the menu shows this screen or chat. */
