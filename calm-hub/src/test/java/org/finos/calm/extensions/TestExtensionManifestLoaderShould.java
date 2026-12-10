@@ -578,7 +578,7 @@ class TestExtensionManifestLoaderShould {
                 invalid("a menu flag on an action", m -> m.getJsonObject("contributes").getJsonArray("action").getJsonObject(0).put("menu", false), "/contributes/action/0/menu: "),
                 invalid("a menu value that is not true, false or caller", m -> m.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("menu", "admins"), "/contributes/screen/0/menu: "),
                 invalid("a caller screen with no menuRoute", m -> withCallerMenu(m).remove("menuRoute"), "a screen or chat has menu 'caller', so the manifest needs a menuRoute"),
-                invalid("a menuRoute with no caller screen", m -> withCallerMenu(m).getJsonObject("contributes").getJsonArray("screen").getJsonObject(1).put("menu", true), "menuRoute is set, but no screen or chat has menu 'caller'"),
+                invalid("a menuRoute with no caller screen", m -> withCallerMenu(m).getJsonObject("contributes").getJsonArray("screen").getJsonObject(1).put("menu", true), "menuRoute is set, but no screen or chat has menu 'caller' and no chat has availability 'caller'"),
                 invalid("a menuRoute that is not declared", m -> withCallerMenu(m).put("menuRoute", "missing"), "menuRoute names route 'missing', which is not declared"),
                 invalid("a menuRoute that is not readOnly", m -> withCallerMenu(m).put("menuRoute", "screen"), "menuRoute must name a GET readOnly route with no path parameters, but route 'screen' is not one"),
                 invalid("a menuRoute with a path parameter", m -> withCallerMenu(m).getJsonArray("routes").getJsonObject(4).put("path", "/menu/{namespace}").put("scope", "read"), "menuRoute must name a GET readOnly route with no path parameters, but route 'menu' is not one"),
@@ -697,6 +697,39 @@ class TestExtensionManifestLoaderShould {
         assertThat(loader.parse(hidden.encode(), ID, "test").contributes().chat().get(0).menu(), equalTo(false));
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(other.encode(), ID, "test"));
         assertThat(e.getMessage(), containsString("/contributes/chat/0/menu: "));
+    }
+
+    @Test
+    void read_a_chat_entry_that_the_menu_route_makes_available_for_each_caller() throws Exception {
+        JsonObject m = withChat();
+        m.getJsonArray("routes").add(route("menu", "GET", "/menu", "authenticated").put("readOnly", true));
+        m.put("menuRoute", "menu");
+        chatEntry(m).put("availability", "caller");
+
+        ExtensionManifest manifest = loader.parse(m.encode(), ID, "test");
+
+        assertThat(manifest.contributes().chat().get(0).availableByCaller(), is(true));
+        assertThat(manifest.contributes().chat().get(0).menuByCaller(), is(false));
+        try (Jsonb jsonb = JsonbBuilder.create()) {
+            assertThat(new JsonObject(jsonb.toJson(manifest)).getJsonObject("contributes").getJsonArray("chat")
+                    .getJsonObject(0).getValue("availability"), equalTo("caller"));
+        }
+        m.remove("menuRoute");
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(m.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("a chat has availability 'caller', so the manifest needs a menuRoute"));
+    }
+
+    @Test
+    void refuse_availability_on_a_screen_and_another_availability_value() {
+        JsonObject screen = valid();
+        screen.getJsonObject("contributes").getJsonArray("screen").getJsonObject(0).put("availability", "caller");
+        JsonObject other = withChat();
+        chatEntry(other).put("availability", "everyone");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> loader.parse(screen.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("/contributes/screen/0"));
+        e = assertThrows(IllegalStateException.class, () -> loader.parse(other.encode(), ID, "test"));
+        assertThat(e.getMessage(), containsString("/contributes/chat/0/availability: "));
     }
 
     private static JsonObject chatEntry(JsonObject manifest) {

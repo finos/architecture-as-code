@@ -452,15 +452,20 @@ public class ExtensionManifestLoader {
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
                 .anyMatch(ExtensionManifest.RouteContribution::menuByCaller);
+        List<ExtensionManifest.RouteContribution> chats = manifest.contributes().chat();
+        boolean callerChats = chats != null && chats.stream().anyMatch(ExtensionManifest.RouteContribution::availableByCaller);
         String menuRoute = manifest.menuRoute();
         if (menuRoute == null) {
             if (callerEntries) {
                 problems.add("a screen or chat has menu 'caller', so the manifest needs a menuRoute");
             }
+            if (callerChats) {
+                problems.add("a chat has availability 'caller', so the manifest needs a menuRoute");
+            }
             return;
         }
-        if (!callerEntries) {
-            problems.add("menuRoute is set, but no screen or chat has menu 'caller'");
+        if (!callerEntries && !callerChats) {
+            problems.add("menuRoute is set, but no screen or chat has menu 'caller' and no chat has availability 'caller'");
         }
         manifest.route(menuRoute).ifPresentOrElse(route -> {
             if (!"GET".equals(route.method()) || !route.readOnly() || !pathParams(route.path()).isEmpty()) {

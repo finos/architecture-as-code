@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ExtensionsContext, ExtensionsStatus, ExtensionsStatusContext } from '../../extensions/ExtensionsContext.js';
+import { ChatProviderContext, ExtensionsContext, ExtensionsStatus, ExtensionsStatusContext } from '../../extensions/ExtensionsContext.js';
 import { ExtensionSummary } from '../../model/extensions.js';
 import { UiConfig } from '../../model/ui-config.js';
 import { UI_CONFIG_WAIT_MS, UiConfigContext, UiConfigProvider } from '../ui-config/UiConfigContext.js';
@@ -9,6 +10,11 @@ import { UiConfigService } from '../../service/ui-config-service.js';
 import { UiConfigStatus, UiConfigStatusContext } from '../ui-config/ui-config-status.js';
 import { START_PAGE_WAIT_MS, StartPageRedirect } from './StartPageRedirect.js';
 import { startPageTarget } from './start-page.js';
+import { startMswServer } from '../../test-support/msw-server.js';
+
+vi.mock('../../authService.js', () => ({ getAuthHeaders: vi.fn().mockResolvedValue({}) }));
+
+const { server } = startMswServer();
 
 const REVIEWS: ExtensionSummary = {
     id: 'assurance',
@@ -51,6 +57,7 @@ describe('startPageTarget', () => {
     it('opens chat only when a provider is available', () => {
         expect(startPageTarget('/chat', loaded)).toBeUndefined();
         expect(startPageTarget('/chat', { ...loaded, chatAvailable: true })).toBe('/chat');
+        expect(startPageTarget('/chat', { ...loaded, chatAvailable: 'pending' })).toBe('pending');
     });
 });
 
@@ -93,6 +100,48 @@ function renderAt(
     return { ...view, setExtensionsStatus: (status: ExtensionsStatus) => view.rerender(tree(status)) };
 }
 
+/** A chat that only the users that the menu route lists see. */
+const CALLER_CHAT: ExtensionSummary = {
+    id: 'knowledge',
+    name: 'Knowledge',
+    hubApi: 0,
+    menuRoute: 'menu',
+    routes: [
+        { id: 'chat', method: 'POST', path: '/chat', scope: 'authenticated', readOnly: true },
+        { id: 'menu', method: 'GET', path: '/menu', scope: 'authenticated', readOnly: true },
+    ],
+    contributes: { chat: [{ id: 'atlas', title: 'Ask Atlas', route: 'chat', availability: 'caller' }] },
+};
+
+/** Opens Hub on / with the start page /chat. The menu route answers when the test calls the returned function. */
+function renderChatStart() {
+    let answer: (reply: Response) => void = () => {};
+    let asked = false;
+    server.use(
+        http.get('/api/calm/extensions/knowledge/api/menu', () => {
+            asked = true;
+            return new Promise<Response>((resolve) => (answer = resolve));
+        })
+    );
+    render(
+        <UiConfigContext.Provider value={startAt('/chat')}>
+            <ExtensionsContext.Provider value={[CALLER_CHAT]}>
+                <ChatProviderContext.Provider value={{ extension: 'knowledge', contribution: 'atlas' }}>
+                    <MemoryRouter initialEntries={['/']}>
+                        <PageRoutes />
+                        <Probe />
+                    </MemoryRouter>
+                </ChatProviderContext.Provider>
+            </ExtensionsContext.Provider>
+        </UiConfigContext.Provider>
+    );
+    return {
+        asked: () => waitFor(() => expect(asked).toBe(true)),
+        wasAsked: () => asked,
+        answer: (reply: Response) => act(async () => answer(reply)),
+    };
+}
+
 const startAt = (startPage: string): UiConfig => ({ navigation: { layout: 'menu', showNamespaces: true, showControlDomains: true, startPage } });
 
 describe('StartPageRedirect', () => {
@@ -133,6 +182,22 @@ describe('StartPageRedirect', () => {
 
         expect(screen.queryByText('Overview')).not.toBeInTheDocument();
     });
+    it.each([
+        ['lists the chat', HttpResponse.json({ chats: ['atlas'] }), '/chat'],
+        ['does not list the chat', HttpResponse.json({ chats: [] }), '/'],
+        ['fails', new HttpResponse(null, { status: 503 }), '/'],
+    ])('waits for a caller chat start page while the menu route reply loads, and follows the reply that %s', async (_, reply, path) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const start = renderChatStart();
+        await start.asked();
+        expect(screen.queryByText('Overview')).not.toBeInTheDocument();
+        expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
+
+        await start.answer(reply);
+        await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(new RegExp(`^${path}$`)));
+        expect(screen.getByText(path === '/' ? 'Overview' : 'Other page')).toBeInTheDocument();
+    });
+
     describe('when a request does not settle', () => {
         afterEach(() => vi.useRealTimers());
 
@@ -157,6 +222,21 @@ describe('StartPageRedirect', () => {
 
             await act(async () => reply(startAt('/extensions/assurance/reviews')));
             expect(screen.getByText('Overview')).toBeInTheDocument();
+            expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
+        });
+
+        it('shows the overview after the wait for a caller chat, and a late menu route reply does not move the user', async () => {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            const start = renderChatStart();
+            await act(() => vi.advanceTimersByTimeAsync(START_PAGE_WAIT_MS - 1));
+            expect(start.wasAsked()).toBe(true);
+            expect(screen.queryByText('Overview')).not.toBeInTheDocument();
+            await act(() => vi.advanceTimersByTimeAsync(1));
+            vi.useRealTimers();
+            expect(screen.getByText('Overview')).toBeInTheDocument();
+
+            await start.answer(HttpResponse.json({ chats: ['atlas'] }));
+            await new Promise((resolve) => setTimeout(resolve, 0));
             expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
         });
 
