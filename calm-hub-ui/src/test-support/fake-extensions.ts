@@ -39,5 +39,26 @@ export function withScreens(extension: ExtensionSummary, titles: string[]): Exte
     };
 }
 
+/** Adds a screen that shows in the menu only when the menu route `GET /menu` lists it for the user. */
+export function withCallerScreen(extension: ExtensionSummary, title: string): ExtensionSummary {
+    const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return {
+        ...extension,
+        menuRoute: 'menu',
+        routes: [...extension.routes, { id: 'menu', method: 'GET', path: '/menu', scope: 'authenticated', readOnly: true }],
+        contributes: { ...extension.contributes, screen: [...(extension.contributes.screen ?? []), { id, title, route: 'data', menu: 'caller' }] },
+    };
+}
+
+/** Marks the chat entries `menu: 'caller'`, so the menu shows one only when the menu route `GET /menu` lists it for the user. */
+export function withCallerChat(extension: ExtensionSummary): ExtensionSummary {
+    return {
+        ...extension,
+        menuRoute: 'menu',
+        routes: [...extension.routes, { id: 'menu', method: 'GET', path: '/menu', scope: 'authenticated', readOnly: true }],
+        contributes: { ...extension.contributes, chat: extension.contributes.chat?.map((entry) => ({ ...entry, menu: 'caller' as const })) },
+    };
+}
+
 export const fakeExtensions = (count: number, points?: ExtensionPoint[]) =>
     Array.from({ length: count }, (_, index) => fakeExtension(index + 1, points));

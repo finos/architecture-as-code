@@ -8,13 +8,17 @@ export function ContainerNode({ id, data, selected }: NodeProps) {
     const override = getNodeStyleOverride(data as Record<string, unknown>);
     const zoom = useStore((s) => s.transform[2]);
     const borderWidth = containerBorderWidth(ROLE_BORDER_WIDTH[role] ?? DEFAULT_BORDER_WIDTH, zoom);
+    const { minWidth, minHeight } = useStore(
+        (s) => containerMinSize(Array.from(s.nodeInternals.values()).filter((n) => n.parentId === id)),
+        (a, b) => a.minWidth === b.minWidth && a.minHeight === b.minHeight,
+    );
 
     return (
         <>
             <NodeResizer
                 isVisible={selected}
-                minWidth={180}
-                minHeight={120}
+                minWidth={minWidth}
+                minHeight={minHeight}
                 lineStyle={{ borderColor: theme.focus }}
             />
             <Handle type="target" position={Position.Top} />
@@ -36,6 +40,29 @@ export function ContainerNode({ id, data, selected }: NodeProps) {
             </div>
         </>
     );
+}
+
+const MIN_WIDTH = 180;
+const MIN_HEIGHT = 120;
+
+interface ChildBox {
+    position: { x: number; y: number };
+    width?: number | null;
+    height?: number | null;
+}
+
+/**
+ * The smallest size a container can be resized to: large enough to hold its children, whose
+ * positions are relative to the container, and never below the default minimum.
+ */
+export function containerMinSize(children: ChildBox[]): { minWidth: number; minHeight: number } {
+    let minWidth = MIN_WIDTH;
+    let minHeight = MIN_HEIGHT;
+    for (const child of children) {
+        minWidth = Math.max(minWidth, child.position.x + (child.width ?? 0));
+        minHeight = Math.max(minHeight, child.position.y + (child.height ?? 0));
+    }
+    return { minWidth, minHeight };
 }
 
 const DEFAULT_BORDER_WIDTH = 1.5;

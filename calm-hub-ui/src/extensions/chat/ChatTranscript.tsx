@@ -1,9 +1,13 @@
+import { useRef } from 'react';
 import { ExtensionSummary } from '../../model/extensions.js';
 import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
+import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { ChatTurn, contextLabel } from './chatSession.js';
+import { ChatTurn, contextLabel, isAbsentOpening, progressOf } from './chatSession.js';
+import { sizeText } from '../forms/formRules.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
+import { useFollowConversation } from './useFollowConversation.js';
 
 interface ChatTranscriptProps {
     turns: ChatTurn[];
@@ -11,14 +15,38 @@ interface ChatTranscriptProps {
     onRetry: () => void;
     /** Search already names the first question and the provider above the answer. */
     searchAnswer?: boolean;
+    /** The first assistant message of the chat entry. It is not part of the conversation that goes to the provider. */
+    opening?: string;
+    /** The suggestions of the chat entry. They show until the first message. */
+    suggestions?: readonly string[];
+    /** Sends a suggestion as the user's message. Without it, no suggestion shows. */
+    onSuggestion?: (text: string) => void;
+    /** Whether the user still shares the resource, so that a stopped opening can go again. */
+    sharing?: boolean;
 }
 
-function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; onRetry: () => void }) {
+function Suggestions({ suggestions, onSuggestion }: { suggestions: readonly string[]; onSuggestion: (text: string) => void }) {
+    return (
+        <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Suggested replies">
+            {suggestions.map((text) => (
+                <li key={text}>
+                    <button type="button" className="btn btn-sm btn-outline normal-case h-auto py-1 text-left wrap-anywhere" onClick={() => onSuggestion(text)}>
+                        {text}
+                    </button>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; onRetry?: () => void }) {
     if (turn.status === 'streaming') {
         return (
             <p className="text-sm text-base-content/60 flex items-center gap-2">
                 <span className="loading loading-dots loading-xs" aria-hidden="true" />
-                Replying…
+                <span className="wrap-anywhere">
+                    {progressOf(turn) ?? 'Replying…'}
+                </span>
             </p>
         );
     }
@@ -32,7 +60,7 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
             >
                 {text}
             </span>
-            {last && (
+            {last && onRetry && (
                 <button type="button" className="btn btn-xs btn-outline" onClick={onRetry}>
                     Retry
                 </button>
@@ -42,14 +70,50 @@ function ReplyStatus({ turn, last, onRetry }: { turn: ChatTurn; last: boolean; o
 }
 
 /** The questions and replies. A reply shows while it arrives; a stopped or failed reply keeps the part that came. */
-export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false }: ChatTranscriptProps) {
+export function ChatTranscript({
+    turns,
+    extension,
+    onRetry,
+    searchAnswer = false,
+    opening,
+    suggestions = [],
+    onSuggestion,
+    sharing = true,
+}: ChatTranscriptProps) {
+    // The route's opening takes the place of the entry's opening, which still shows when the route's opening is absent.
+    const routeOpening = turns[0]?.opening && !isAbsentOpening(turns[0]);
+    const openingText = routeOpening ? undefined : opening;
+    const openingSuggestions = onSuggestion && turns.every(isAbsentOpening) ? suggestions : [];
+    const list = useRef<HTMLOListElement>(null);
+    // The search page shows results above the answer, so it keeps its own scroll position.
+    useFollowConversation(list, turns, !searchAnswer);
     return (
-        <ol className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
-            {turns.map((turn, index) => (
+        <ol ref={list} className="flex flex-col gap-4 list-none p-0 m-0" aria-label="Conversation">
+            {(openingText || openingSuggestions.length > 0) && (
+                <li className="flex flex-col gap-3">
+                    <article className="rounded-xl border border-base-300 bg-base-100 px-4 py-3 flex flex-col gap-2" data-testid="chat-opening">
+                        <p className="text-xs m-0 text-base-content/70">
+                            <ChatProviderLabel extension={extension} />
+                        </p>
+                        {openingText && <p className="whitespace-pre-wrap wrap-anywhere m-0">{openingText}</p>}
+                        {openingSuggestions.length > 0 && <Suggestions suggestions={openingSuggestions} onSuggestion={onSuggestion!} />}
+                    </article>
+                </li>
+            )}
+            {turns.map((turn, index) => isAbsentOpening(turn) ? null : (
                 <li key={turn.id} className="flex flex-col gap-3">
-                    {(!searchAnswer || index > 0) && (
+                    {!turn.opening && (!searchAnswer || index > 0) && (
                         <div className="self-end max-w-[85%] rounded-2xl bg-primary/10 px-4 py-2" data-testid="chat-question">
                             <p className="whitespace-pre-wrap wrap-anywhere m-0">{turn.question}</p>
+                            {turn.attachments?.length ? (
+                                <ul className="list-none p-0 mt-1 mb-0 text-xs text-base-content/60" aria-label="Attached files">
+                                    {turn.attachments.map((file, at) => (
+                                        <li key={at} className="wrap-anywhere">
+                                            {file.name} ({sizeText(file.size)})
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : null}
                             {turn.context && (
                                 <p className="text-xs text-base-content/60 mt-1 mb-0 wrap-anywhere">
                                     Shared: {contextLabel(turn.context)}
@@ -84,7 +148,19 @@ export function ChatTranscript({ turns, extension, onRetry, searchAnswer = false
                                 ))}
                             </ul>
                         )}
-                        <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={onRetry} />
+                        {turn.proposals?.length ? (
+                            <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Proposals">
+                                {turn.proposals.map((proposal, at) => (
+                                    <li key={at}>
+                                        <ProposalReviewButton extension={extension} proposal={proposal} />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
+                        <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={turn.opening && !sharing ? undefined : onRetry} />
+                        {onSuggestion && turn.status === 'done' && index === turns.length - 1 && turn.suggestions?.length ? (
+                            <Suggestions suggestions={turn.suggestions} onSuggestion={onSuggestion} />
+                        ) : null}
                     </article>
                 </li>
             ))}

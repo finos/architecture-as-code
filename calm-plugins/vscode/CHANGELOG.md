@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.9](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.8...vscode-v0.9.9) (2026-12-10)
+
+### 🐛 Bug Fixes
+
+* **vscode:** apply canvas edits one at a time ([#4038](https://github.com/finos/architecture-as-code/issues/4038)) ([f991327](https://github.com/finos/architecture-as-code/commit/f991327e557831e2443ee87bbf30220d4e8157ac))
+* **vscode:** keep a resized container large enough for its children ([#4039](https://github.com/finos/architecture-as-code/issues/4039)) ([8edb43f](https://github.com/finos/architecture-as-code/commit/8edb43f161eccc1ee7680bf0d24f147316c72b56)), closes [#3623](https://github.com/finos/architecture-as-code/issues/3623)
+
 ## [0.9.8](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.7...vscode-v0.9.8) (2026-12-03)
 
 ### 🚀 Features

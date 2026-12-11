@@ -9,10 +9,10 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ## ✨ Features
 
 ### 🎯 Interactive Architecture Visualization
-- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via Dagre
+- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. Two or more top-level containers are laid out one by one and packed into a near-square. **Fold** shows a container as one node, with the relationships of its nodes, and **Open** shows its nodes again. The browser remembers the folds of each diagram until **Reset to default layout**
 - **Smart Node Rendering**: Type-specific icons for Actors, Systems, Services, Databases, Networks, and more
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
-- **Floating Edges**: Bezier-curved edges with labels and badges that avoid node overlap
+- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.
 - **Pan, Zoom & Minimap**: Full interactive controls with fit-to-view
 
 ### 🧩 Pattern Visualization with Decision Support
@@ -55,20 +55,23 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 - **Status Badges**: Visual indicators for approved, deprecated, and other statuses
 
 ### 🧩 Extensions
-- **Home Page Cards**: One card for each extension that has a landing card or a top-level page, with its name, provider, landing card figures and a link to each of its screens, and to the chat for the chat provider
-- **Grouped Menu**: The side menu groups the screens of each extension, and the chat of the chat provider, under the extension name, in the same order as the cards
+- **Home Page Cards**: One card for each extension that has a landing card or a top-level page, with its name, provider, landing card figures and a link to each of its screens, and to the chat for the chat provider. The `menu` of a screen or chat entry can hide its link, for every user or for each caller (see [extension points](../docs/docs/calm-hub/extension-points.md#menu-entries-for-each-caller))
+- **Grouped Menu**: The side menu groups the screens of each extension, and the chat of the chat provider, under the extension name, with the same links in the same order as the cards
 - **Architecture Extensions**: Actions, forms and resource or node panels in the diagram-side inspector, plus decorator overlays and diagram lenses. An extension lens draws the decorator overlays too
 - **Table Filters**: Summary tiles filter their tables. Screen filters, search and page position stay in the URL and return links
 - **Search Providers**: Extension results appear beside catalogue results, with separate loading, error and pagination states
-- **Chat**: Submitting a search also asks the operator's chosen assistant. Its answer appears above results, which remain usable while it replies or fails. Long answers have **Show more / Show less**; expansion sends no request. Follow-ups continue the conversation. A new search starts fresh and sends only its query, never an architecture. Provider charges and retention policies apply. `/chat` also supports opt-in architecture sharing, Stop, Retry and citations. Answers and drafts stay in memory only
+- **Chat**: Submitting a search also asks the operator's chosen assistant. Its answer appears above results, which remain usable while it replies or fails. Long answers have **Show more / Show less**; expansion sends no request. Follow-ups continue the conversation. A new search starts fresh and sends only its query, never an architecture. Provider charges and retention policies apply. `/chat` also supports opt-in architecture sharing, Stop, Retry and citations. Answers and drafts stay in memory only. A chat entry can also take [attachments](../docs/docs/calm-hub/extension-points.md#attachments): files that go with one message only and stay in memory
 - **Search History**: A search URL asks the assistant only in a tab that has started no conversation since it loaded and has no draft, such as a new tab or a reloaded page. Back and Forward preserve the current conversation and draft; a different search offers **Ask &lt;provider&gt;** instead of sending again. Changing the configured assistant also requires a new submission
 - **Chat Provider Limit**: `calm.extensions.chat-provider` selects one chat entry for the whole Hub. Other enabled extensions can declare chat, but users cannot switch assistants and questions are not sent to multiple providers. Search can use multiple providers independently
+- **Chat For Each Caller**: A chat entry with `"availability": "caller"` shows in the menu, on the card, in the inspector, in search and at `/chat` only for the users that the extension's menu route lists (see [extension points](../docs/docs/calm-hub/extension-points.md#chat-for-each-caller))
 - See the [extension point reference](../docs/docs/calm-hub/extension-points.md) for where each contribution shows
 
 ### 🔎 Inspector Sidebar
 - **Edge Handle**: The **Details & extensions** handle opens the inspector from a separate right-edge rail, without covering diagram or tab controls
-- **Selection Details**: Click any node or edge to see its details, readable or as JSON. With no selection, the inspector shows the resource
-- **View Menu**: Details comes first, followed by views grouped under each extension name. Select one view at a time; the extension's actions stay with it. Visited views keep their state without loading in the background. `?extension=<id>` opens the extension's first view on a fresh load; view choices stay in memory
+- **Selection Details**: Click any node or edge to see its details, readable or as JSON. The selected node or edge is drawn bold. With no selection, the inspector shows the resource
+- **View Menu**: Details comes first, followed by views grouped under each extension name. Select one view at a time; the extension's actions stay with it. Visited views keep their state without loading in the background. `?extension=<id>` opens the extension's first view on a fresh load. A reload, Back and Forward keep the open tab and the chosen views of each history entry
+- **Width**: Drag the inspector's left edge. Each extension keeps its own width for the session. An extension can set the width at which the inspector opens on its views with `inspectorWidth`
+- **Chat Companion**: A chat entry can name one of its extension's designer tabs as its `companion`. The chat view then shows that tab above the conversation, in its own scrolling space, with a handle to give the companion or the conversation more space, and **Hide** to give the conversation all of it. With `refreshCompanion: "after-reply"`, the companion loads again after each complete reply and keeps its filters
 - **Narrow Screens**: The inspector fills the screen, with **Back to diagram**. A change between the wide and the narrow layout, such as a turned tablet, keeps the chosen views, their state and an open confirmation
 - **Drag & Drop Upload**: Load CALM JSON files directly into the visualizer
 
@@ -117,7 +120,7 @@ Outputs an optimized production bundle to the `build` folder.
 | Category | Libraries |
 |---|---|
 | UI Framework | React 19, React Router, TypeScript |
-| Visualization | ReactFlow, Dagre, D3 |
+| Visualization | ReactFlow, ELK, Dagre, D3 |
 | Styling | TailwindCSS, DaisyUI |
 | Code Display | Monaco Editor, react-json-view-lite |
 | Auth | OpenID Connect (oidc-client-ts) |

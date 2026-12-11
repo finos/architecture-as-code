@@ -29,7 +29,7 @@ class TestExtensionBlocksSchemaShould {
     }
 
     @Test
-    void accept_all_eight_block_types() throws Exception {
+    void accept_all_nine_block_types() throws Exception {
         var reply = new JsonObject("""
                 {"hubApi":0,"blocks":[
                   {"type":"markdown","text":"hello"},
@@ -39,7 +39,8 @@ class TestExtensionBlocksSchemaShould {
                   {"type":"cards","items":[{"title":"card","link":{"label":"Hub","hub":{"namespace":"test","type":"architectures","id":"1","version":"1.0.0"}}}]},
                   {"type":"alert","text":"notice","tone":"warning"},
                   {"type":"links","items":[{"label":"site","href":"https://example.com"}]},
-                  {"type":"form","form":"request-review"}
+                  {"type":"form","form":"request-review"},
+                  {"type":"wizard","wizard":"onboard-service"}
                 ]}
                 """);
         assertTrue(validator().validate(reply).getValid());
@@ -52,8 +53,9 @@ class TestExtensionBlocksSchemaShould {
                   {"label":"Node","hub":{"namespace":"a","type":"architectures","id":"1","version":"1.0.0","element":"api","extension":"reviews"}},
                   {"label":"Reviews","screen":{"extension":"reviews","screen":"list",
                     "context":{"namespace":"a","type":"architectures","id":"1","version":"1.0.0","element":"api"},
-                    "params":{"sort":"due","reviews.filter":"needs-review","reviews.q":"pay","reviews.page":"10000"}}},
-                  {"label":"Bare screen","screen":{"extension":"reviews","screen":"list"}}
+                    "params":{"sort":"due","reviews.filter":"needs-review","reviews.q":"pay","reviews.page":"10000","onboarding.step":"owners"}}},
+                  {"label":"Bare screen","screen":{"extension":"reviews","screen":"list"}},
+                  {"label":"Review r-42","screen":{"extension":"reviews","screen":"review","context":{"namespace":"a"},"params":{"id":"r-42"}}}
                 ]}]}
                 """);
         assertTrue(validator().validate(reply).getValid());
@@ -69,12 +71,18 @@ class TestExtensionBlocksSchemaShould {
             // An arbitrary internal URL is not a destination.
             "{\"label\":\"x\",\"hub\":{\"namespace\":\"a\",\"type\":\"architectures\",\"id\":\"1\",\"version\":\"1\",\"path\":\"/admin\"}}",
             "{\"label\":\"x\",\"screen\":{\"extension\":\"Bad\",\"screen\":\"s\"}}",
-            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"a\"}}}",
+            // A part of a resource, or a namespace with another field.
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"a\",\"id\":\"1\"}}}",
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"a\",\"element\":\"n\"}}}",
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"context\":{\"namespace\":\"..\"}}}",
             // A context name, a page out of range, or an unknown table key.
             "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"namespace\":\"b\"}}}",
             "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.page\":\"1\"}}}",
             "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.page\":\"10001\"}}}",
-            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.sort\":\"a\"}}}"
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"t.sort\":\"a\"}}}",
+            // A wizard step key with a value that is not a step id.
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"w.step\":\"\"}}}",
+            "{\"label\":\"x\",\"screen\":{\"extension\":\"e\",\"screen\":\"s\",\"params\":{\"w.step\":\"Owners\"}}}"
     })
     void reject_invalid_destinations(String link) throws Exception {
         var reply = new JsonObject("{\"hubApi\":0,\"blocks\":[{\"type\":\"links\",\"items\":[" + link + "]}]}");
@@ -89,7 +97,9 @@ class TestExtensionBlocksSchemaShould {
             "{\"hubApi\":0,\"blocks\":[{\"type\":\"links\",\"items\":[{\"label\":\"x\",\"href\":\"javascript:alert(1)\"}]}]}",
             "{\"hubApi\":0,\"blocks\":[{\"type\":\"alert\",\"text\":\"x\",\"tone\":\"evil\"}]}",
             "{\"hubApi\":0,\"blocks\":[{\"type\":\"form\"}]}",
-            "{\"hubApi\":0,\"blocks\":[{\"type\":\"form\",\"form\":\"review\",\"fields\":[]}]}"
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"form\",\"form\":\"review\",\"fields\":[]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"wizard\"}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"wizard\",\"wizard\":\"onboard\",\"steps\":[]}]}"
     })
     void reject_invalid_replies(String reply) throws Exception {
         assertFalse(validator().validate(new JsonObject(reply)).getValid());
@@ -130,6 +140,35 @@ class TestExtensionBlocksSchemaShould {
     })
     void reject_invalid_filters(String block) throws Exception {
         assertFalse(validator().validate(new JsonObject("{\"hubApi\":0,\"blocks\":[" + block + "]}")).getValid());
+    }
+
+    @Test
+    void accept_a_heading_a_contents_list_and_sections_two_levels_deep() throws Exception {
+        var reply = new JsonObject("""
+                {"hubApi":0,"heading":"Review r-42: Payments gateway","title":"Opened 3 Dec","contents":true,"blocks":[
+                  {"type":"markdown","text":"Summary"},
+                  {"type":"section","id":"risks","title":"Risks","open":false,"blocks":[
+                    {"type":"table","columns":["Risk"],"rows":[["Outage"]]},
+                    {"type":"section","id":"open-risks","title":"Open risks","blocks":[{"type":"markdown","text":"None"}]}
+                  ]}
+                ]}
+                """);
+        assertTrue(validator().validate(reply).getValid());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // Three levels.
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"id\":\"a\",\"title\":\"A\",\"blocks\":[{\"type\":\"section\",\"id\":\"b\",\"title\":\"B\",\"blocks\":[{\"type\":\"section\",\"id\":\"c\",\"title\":\"C\",\"blocks\":[]}]}]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"title\":\"A\",\"blocks\":[]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"id\":\"Risks\",\"title\":\"A\",\"blocks\":[]}]}",
+            "{\"hubApi\":0,\"blocks\":[{\"type\":\"section\",\"id\":\"a\",\"title\":\"A\",\"blocks\":[],\"tone\":\"info\"}]}",
+            "{\"hubApi\":0,\"heading\":\"Two\\nlines\",\"blocks\":[]}",
+            "{\"hubApi\":0,\"heading\":\"\",\"blocks\":[]}",
+            "{\"hubApi\":0,\"contents\":\"yes\",\"blocks\":[]}"
+    })
+    void reject_invalid_sections_and_headings(String reply) throws Exception {
+        assertFalse(validator().validate(new JsonObject(reply)).getValid());
     }
 
     @Test

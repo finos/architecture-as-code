@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -63,7 +64,8 @@ class TestExtensionFormsShould {
 
     static JsonObject withForm(JsonObject form) {
         JsonObject manifest = valid();
-        manifest.getJsonArray("routes").add(route("request-review", "POST", "/namespaces/{namespace}/reviews", "write"));
+        manifest.getJsonArray("routes").add(route("request-review", "POST", "/namespaces/{namespace}/reviews", "write"))
+                .add(route("find-teams", "GET", "/namespaces/{namespace}/teams", "read").put("readOnly", true));
         manifest.getJsonObject("contributes").put("form", new JsonArray().add(form));
         return manifest;
     }
@@ -78,6 +80,13 @@ class TestExtensionFormsShould {
         field.remove("minimum");
         field.remove("maximum");
         return field;
+    }
+
+    /** Adds a file field after the five fields of the review form, at index 5. */
+    static JsonObject withFile(JsonObject manifest) {
+        form(manifest).getJsonArray("fields").add(new JsonObject().put("id", "evidence").put("type", "file")
+                .put("label", "Evidence").put("accept", new JsonArray().add("application/pdf").add("image/png")));
+        return manifest;
     }
 
     private static JsonObject form(JsonObject manifest) {
@@ -106,9 +115,68 @@ class TestExtensionFormsShould {
         assertThat(loader.parse(manifest.encode(), ID, "test").form("feedback").orElseThrow().target(), is("none"));
     }
 
+    /** The review type field with its options from the find-teams route. */
+    private static JsonObject fromRoute(JsonObject field) {
+        field.remove("options");
+        field.remove("default");
+        return field.put("optionsFrom", new JsonObject().put("route", "find-teams").put("query", "q"));
+    }
+
+    @Test
+    void read_a_choice_whose_options_come_from_a_get_read_only_route() {
+        JsonObject manifest = withForm(reviewForm());
+        fromRoute(field(manifest, 0));
+
+        ExtensionManifest.FormField field = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow()
+                .fields().get(0);
+
+        assertThat(field.optionsFrom(), equalTo(new ExtensionManifest.OptionsFrom("find-teams", "q")));
+    }
+
+    @Test
+    void read_a_file_field_with_its_types_size_and_count() {
+        JsonObject manifest = withFile(withForm(reviewForm()));
+        field(manifest, 5).put("maxBytes", 5242880).put("multiple", true);
+
+        ExtensionManifest.FormField field = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow()
+                .fields().get(5);
+
+        assertThat(field.accept(), contains("application/pdf", "image/png"));
+        assertThat(field.maxBytes(), is(5242880));
+        assertThat(field.multiple(), is(true));
+    }
+
+    @Test
+    void accept_a_form_with_no_fields_for_a_write_that_needs_only_a_confirmation() {
+        JsonObject manifest = withForm(reviewForm());
+        form(manifest).put("fields", new JsonArray());
+
+        assertThat(loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow().fields(), is(List.of()));
+    }
+
     static Stream<Arguments> invalidForms() {
         return Stream.of(
-                invalid("a choice with no options", m -> field(m, 0).remove("options"), "field 'reviewType' is a choice, so it needs options"),
+                invalid("a choice with no options", m -> field(m, 0).remove("options"),
+                        "field 'reviewType' is a choice, so it needs exactly one of options or optionsFrom"),
+                invalid("a choice with options and optionsFrom", m -> field(m, 0).put("optionsFrom",
+                                new JsonObject().put("route", "find-teams").put("query", "q")),
+                        "field 'reviewType' is a choice, so it needs exactly one of options or optionsFrom"),
+                invalid("optionsFrom on a text field", m -> field(m, 2).put("optionsFrom",
+                                new JsonObject().put("route", "find-teams").put("query", "q")),
+                        "field 'title' is a text field, so it cannot have optionsFrom"),
+                invalid("optionsFrom with a route that is not declared", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "missing"),
+                        "field 'reviewType' optionsFrom names route 'missing', which is not declared"),
+                invalid("optionsFrom with a GET route that is not readOnly", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "services"),
+                        "field 'reviewType' optionsFrom must name a GET readOnly route, but route 'services' is not one"),
+                invalid("optionsFrom with the form route", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "request-review"),
+                        "route 'request-review' is named by form 'request-review', form 'request-review' field 'reviewType'"),
+                invalid("optionsFrom with a path parameter that the target does not give", m -> {
+                            m.getJsonArray("routes").add(route("domain-teams", "GET", "/domains/{domain}/teams", "domain_read").put("readOnly", true));
+                            fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("route", "domain-teams");
+                        },
+                        "field 'reviewType' optionsFrom route 'domain-teams' has {domain} in its path, which target 'resource' does not give"),
+                invalid("optionsFrom with a query that is a context name", m -> fromRoute(field(m, 0)).getJsonObject("optionsFrom").put("query", "selectedElement"),
+                        "field 'reviewType' optionsFrom query 'selectedElement' is a context name"),
                 invalid("a choice default that is not an option", m -> field(m, 0).put("default", "cost"),
                         "field 'reviewType' default is not a valid value: Choose one of the options."),
                 invalid("an option value twice", m -> field(m, 0).getJsonArray("options").add(new JsonObject().put("value", "design").put("label", "Again")),
@@ -128,9 +196,25 @@ class TestExtensionFormsShould {
                 invalid("a whole-number default that JavaScript cannot hold exactly", m -> unbounded(field(m, 3)).put("default", 9007199254740993L),
                         "field 'priority' default is not a valid value: Enter a whole number from -9007199254740991 to 9007199254740991."),
                 invalid("a checkbox default that is not a boolean", m -> field(m, 4).put("default", "yes"), "field 'confirm' default is not a valid value"),
+                invalid("a file with no accept", m -> field(withFile(m), 5).remove("accept"), "field 'evidence' is a file, so it needs accept"),
+                invalid("a file that accepts a type Hub cannot detect", m -> field(withFile(m), 5).getJsonArray("accept").add("application/zip"),
+                        "field 'evidence' accepts 'application/zip', which CALM Hub cannot detect from the bytes"),
+                invalid("a file that accepts a wildcard", m -> field(withFile(m), 5).getJsonArray("accept").add("image/*"),
+                        "/contributes/form/0/fields/5/accept/2"),
+                invalid("a file that accepts more than 10 types", m -> {
+                            JsonArray accept = field(withFile(m), 5).getJsonArray("accept");
+                            for (int i = 0; i < 9; i++) {
+                                accept.add("text/x-" + i);
+                            }
+                        }, "/contributes/form/0/fields/5/accept"),
+                invalid("a file with no types", m -> field(withFile(m), 5).put("accept", new JsonArray()), "/contributes/form/0/fields/5/accept"),
+                invalid("a file with a default", m -> field(withFile(m), 5).put("default", "review.pdf"),
+                        "field 'evidence' is a file field, so it cannot have default"),
+                invalid("a text field with accept, maxBytes or multiple", m -> field(m, 2).put("accept", new JsonArray().add("text/plain"))
+                                .put("maxBytes", 10).put("multiple", true),
+                        "field 'title' is a text field, so it cannot have accept"),
                 invalid("a field id twice", m -> field(m, 2).put("id", "note"), "field 'note' is declared more than once"),
                 invalid("an unknown field type", m -> field(m, 2).put("type", "date"), "/contributes/form/0/fields/2/type"),
-                invalid("no fields", m -> form(m).put("fields", new JsonArray()), "/contributes/form/0/fields"),
                 invalid("a form id twice", m -> m.getJsonObject("contributes").getJsonArray("form").add(reviewForm()),
                         "form 'request-review' is declared more than once"),
                 invalid("a route that is not declared", m -> form(m).put("route", "missing"), "form 'request-review' names route 'missing', which is not declared"),
@@ -342,6 +426,110 @@ class TestExtensionFormsShould {
                 equalTo(Map.of("note", "Remove the control characters.")));
         assertThat(errors("{\"reviewType\":\"design\",\"note\":\"Bell \\u0007 here\",\"confirm\":true}"),
                 equalTo(Map.of("note", "Remove the control characters.")));
+    }
+
+    /** The message for one file in a field that accepts every type that Hub detects. */
+    private String fileError(Integer maxBytes, String file) throws Exception {
+        JsonObject manifest = withFile(withForm(reviewForm()));
+        JsonArray accept = new JsonArray();
+        ExtensionFormFiles.TYPES.keySet().forEach(accept::add);
+        field(manifest, 5).put("accept", accept);
+        if (maxBytes != null) {
+            field(manifest, 5).put("maxBytes", maxBytes);
+        }
+        ExtensionManifest.Form form = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow();
+        Map<String, String> errors = new LinkedHashMap<>();
+        ExtensionForms.checkInput(form, JSON.readTree("{\"reviewType\":\"design\",\"note\":\"Check it\",\"confirm\":true,"
+                + "\"evidence\":" + file + "}"), errors);
+        return errors.get("evidence");
+    }
+
+    private static String file(String type, byte[] bytes) {
+        return file("f", type, bytes);
+    }
+
+    private static String file(String name, String type, byte[] bytes) {
+        return "{\"name\":" + JSON.valueToTree(name) + ",\"type\":\"" + type + "\",\"size\":" + bytes.length + ",\"content\":\""
+                + java.util.Base64.getEncoder().encodeToString(bytes) + "\"}";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "application/pdf, 255044462d312e37, 89504e47",
+            "image/png, 89504e470d0a1a0a0000000d49484452, 89504e47",
+            "image/jpeg, ffd8ffe0, ffd8",
+            "image/gif, 474946383761, 474946383861",
+            "image/webp, 52494646040000005745425056503820, 524946460400000041564920",
+            "text/plain, 4c65646765720a, 00",
+            "text/csv, 612c620d0a, ''"
+    })
+    void detect_each_type_from_the_bytes(String type, String good, String bad) throws Exception {
+        java.util.HexFormat hex = java.util.HexFormat.of();
+        assertThat(fileError(null, file(type, hex.parseHex(good))), is((String) null));
+        assertThat(fileError(null, file(type, hex.parseHex(bad))), containsString("Choose a PDF, PNG, JPEG, GIF, WebP, plain text, CSV, PowerPoint, Word or Excel file."));
+        if (type.equals("image/gif")) {
+            assertThat(fileError(null, file(type, "GIF89a".getBytes())), is((String) null));
+        }
+    }
+
+    static Stream<Arguments> officeCases() throws IOException {
+        JsonNode cases = JSON.readTree(Files.readString(Path.of("src/test/resources/extensions-test/office/cases.json")));
+        return StreamSupport.stream(cases.get("cases").spliterator(), false)
+                .map(entry -> Arguments.of(entry.get("file").asText(), entry.path("name").asText(entry.get("file").asText()),
+                        entry.get("type").asText(),
+                        entry.get("error").isNull() ? null : entry.get("error").asText()));
+    }
+
+    // formRules.test.ts reads the same files.
+    @ParameterizedTest(name = "{1} as {2}")
+    @MethodSource("officeCases")
+    void detect_an_office_file_from_the_names_in_its_zip_directory(String path, String name, String type, String error) throws Exception {
+        byte[] bytes = Files.readAllBytes(Path.of("src/test/resources/extensions-test/office", path));
+        JsonObject manifest = withFile(withForm(reviewForm()));
+        field(manifest, 5).put("accept", new JsonArray().add(type));
+        ExtensionManifest.Form form = loader.parse(manifest.encode(), ID, "test").form("request-review").orElseThrow();
+        Map<String, String> errors = new LinkedHashMap<>();
+        ExtensionForms.checkInput(form, JSON.readTree("{\"reviewType\":\"design\",\"note\":\"Check it\",\"confirm\":true,"
+                + "\"evidence\":" + file(name, type, bytes) + "}"), errors);
+        assertThat(errors.get("evidence"), is(error));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "1 | Choose a file of at most 1 byte.",
+            "1536 | Choose a file of at most 1.5 KB.",
+            "1024 | Choose a file of at most 1 KB.",
+            "5242880 | Choose a file of at most 5 MB.",
+            "1153433 | Choose a file of at most 1 MB."
+    })
+    void name_the_largest_size_in_the_unit_that_people_read(int maxBytes, String expected) throws Exception {
+        String file = "{\"name\":\"f.pdf\",\"type\":\"application/pdf\",\"size\":" + (maxBytes + 1) + ",\"content\":\"JVBERi0xLjcK\"}";
+
+        assertThat(fileError(maxBytes, file), is(expected));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":9,\"bytes\":\"JVBERi0xLjcK\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":\"9\",\"content\":\"JVBERi0xLjcK\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":-1,\"content\":\"\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK=\"}",
+            "{\"name\":\"f\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0x*jcK\"}",
+            "{\"name\":7,\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK\"}",
+            "\"JVBERi0xLjcK\""
+    })
+    void refuse_a_file_that_is_not_a_well_formed_file_value(String file) throws Exception {
+        assertThat(fileError(null, file), is("The file cannot be read. Choose it again."));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", ".", "..", "a/b.pdf", "a\\\\b.pdf", "a\\u007fb", "bad \\ud800"})
+    void refuse_a_file_name_that_is_not_one_plain_line(String name) throws Exception {
+        String file = "{\"name\":\"" + name + "\",\"type\":\"application/pdf\",\"size\":9,\"content\":\"JVBERi0xLjcK\"}";
+
+        assertThat(fileError(null, file), is("Rename the file to one line of at most 255 characters, with no folder."));
+        assertThat(fileError(null, file.replace("\"" + name + "\"", "\"" + "a".repeat(256) + "\"")),
+                is("Rename the file to one line of at most 255 characters, with no folder."));
     }
 
     @Test

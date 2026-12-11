@@ -136,13 +136,18 @@ A document and each of its versions have metadata that CALM Hub keeps outside th
 |:----|:-----------|:--------|
 | `status` | User | `ACTIVE` or `ARCHIVED`. `null` removes it, and a missing `status` is `ACTIVE` |
 | `user` | User | Free data. Keys of 1 to 64 letters, digits, `_` or `-`. At most 5 levels, 50 keys at one level and 16 KiB |
-| `calm` | CALM Hub | The fields of [Who Wrote a Version](#who-wrote-a-version) and, for an archived item, `archivedDateTime`, `archivedBy` and, for a version, `archivedVia` |
+| `calm` | CALM Hub | The fields of [Who Wrote a Version](#who-wrote-a-version) and, for an archived item, `archivedDateTime`, `archivedBy` and, for a version, `archivedVia`. For a version that a user saved from an [extension proposal](extension-points.md#proposals), `proposal` |
 
 | Request | Effect |
 |:--------|:-------|
 | `GET .../{id}/metadata` | The metadata of the document. The path of an ADR is `.../adrs/{id}/metadata`, of a control requirement `.../controls/{id}/requirement/metadata`, and of a control configuration `.../configurations/{id}/metadata`. A named resource uses `/calm/namespaces/{namespace}/{type}/{name}/metadata` |
 | `GET .../versions/{version}/metadata` | The metadata of a version (`.../revisions/{revision}/metadata` for an ADR) |
 | `PATCH` on either path | Changes the metadata and returns the result. The scope is `WRITE` on the namespace (`DOMAIN_WRITE` for a control) |
+
+`calm.proposal` is `{"extension": "<extension id>", "targetChanged": true}`. `targetChanged` is
+`true` when the user saved the proposal somewhere other than the target that the extension
+proposed. The key describes the write that set the content of the version: a later write of a
+snapshot that is not a proposal removes it. A metadata `PATCH` does not change it.
 
 A `PATCH` is a JSON merge patch ([RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396)) with `Content-Type: application/merge-patch+json`. Any other content type gets `415`. A key other than `status` and `user`, a bad value or a limit that is exceeded gets `400`. A `null` removes a key.
 
@@ -159,6 +164,8 @@ Archive rules:
 - An archived item can still be read by its id. A `PATCH` does not change `updateDateTime` or `updatedBy`, and it is recorded in the audit log.
 - Lists leave out archived items unless you add `?includeArchived=true`: the list of the documents of a type (for example `GET .../architectures`, `GET /calm/namespaces/{namespace}/{type}` and the lists of controls and configurations) and the list of the versions of a document, with or without `detail=true`. A list of versions is empty for an archived document. A document stays in its list when all its versions are archived. The `versionCount` of a document stays the total of its versions, so it can be higher than the length of its list of versions. A paged list (`limit` and `offset`) pages the documents that it shows. `GET /calm/search` and the counts (`GET .../namespaces/counts` and `GET .../domains/counts`) leave out archived documents too, and `GET /calm/search` takes `?includeArchived=true`. A namespace that holds only archived documents still counts as having content, so it cannot be deleted. The MCP list and list-versions tools and the MCP search tool leave out archived items too, and take an optional `includeArchived` argument. The MCP tools that read one item by its id still return it, archived or not.
 - With `includeArchived=true`, an archived entry has `"archived": true`, and an entry that is not archived has no `archived` key. This holds for the summaries of the documents of a type (architectures, patterns, flows, standards, interfaces, timelines and ADRs), for the entries of a version list with `detail=true` (a version archived through its document is `true` too), and for `GET /calm/search` results. The name-based `/calm/...` lists and the lists of controls and configurations do not have the flag. The MCP tools do not return it.
+- In CALM Hub UI, a document and a version show an Archived badge, with who archived it and when. A user who can write the namespace also gets Archive and Unarchive actions in a small "⋯" menu in the title bar, when `GET /api/calm/ui/config` has `capabilities.archive`. The namespace page and the search results have a "Show archived" toggle, off by default, that sends `includeArchived=true`.
+- An archived version is not part of the present state of its document. The generated timeline of an architecture leaves it out, unless you add `?includeArchived=true`, and its `current-moment` is a version that is not archived. "Latest" (`GET .../flows/{flowId}` and `GET /calm/namespaces/{namespace}/{type}/{name}`) passes over it. When a document has no other version, as for an archived document, its timeline and "latest" use all its versions. The same applies to a timeline that you wrote: an archived timeline is not used as the timeline of an architecture, and its archived versions are passed over. Its moments are returned as written. You can always read an archived version by its number.
 - A `PATCH` returns `405` on a read-only Hub and `501` in GitHub mode. If other patches of the same item win every attempt, it returns `409` and you can send it again.
 
 ### Snapshot Versions
@@ -174,6 +181,12 @@ A version ending in `-SNAPSHOT` (e.g. `1.0.0-SNAPSHOT`) is mutable — it can be
 A snapshot cannot be created if its release version is already published — CALM Hub returns `409 Conflict`.
 
 Snapshots are written through the name-based `/calm/...` API only. The numeric `/api/calm/...` write endpoints reject a `-SNAPSHOT` version; their `GET` endpoints can read one.
+
+### Decorator Targets
+
+A decorator `target` names an architecture version, such as `/api/calm/namespaces/finos/architectures/1/versions/1-0-0`, or an architecture with no version, such as `/api/calm/namespaces/finos/architectures/1`. Use this form: the numeric architecture id, and the version with `-` in place of `.`. A read matches the target string exactly, and CALM Hub UI reads this form, so a decorator with another form of target does not show in the UI. A target with no version applies to every version of the architecture. Use it for facts that do not change with each version, such as a link to a record in another system.
+
+A read with `target=<version>` (`GET .../decorators`, `GET .../decorators/values` and the MCP decorator tools) returns the decorators of that version and the decorators of its architecture with no version. A read with `target=<architecture>` returns only the decorators with no version.
 
 ### Decorator Write Rules
 

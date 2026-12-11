@@ -36,6 +36,15 @@ id = "GHSA-qxr8-q827-836c"
 ignoreUntil = 2027-03-31
 reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. npm sets glob's ignore option only from negated workspaces patterns in the project's own package.json, so no untrusted input reaches it. Not shipped. Remove when an npm release bundles glob >= 14.0.6."
 
+# The same bundled glob 13.0.6. The flaw is that an absolute ignore pattern is dropped when
+# the root or cwd path contains braces. npm sets ignore only in @npmcli/map-workspaces, and
+# its patterns are relative (**/node_modules/** and negated workspaces patterns), so the
+# absolute-pattern path is never taken. npm 12.2.3 still bundles glob ^13.0.6.
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-31
+reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. The flaw needs an absolute ignore pattern, and npm passes glob only relative ignore patterns. Not shipped. Remove when an npm release bundles glob >= 14.0.6."
+
 # minimatch has no fix below 11.0.1. The root copy is overridden to 11.x. Two kinds of
 # copy remain. 3.1.5 (eslint and its plugins, @stoplight/spectral-core, serve-handler)
 # cannot take an override, because minimatch 11 has a different export shape, and it does
@@ -65,13 +74,18 @@ id = "GHSA-25mm-r35j-6hgm"
 ignoreUntil = 2027-03-31
 reason = "tar 7.5.22 is bundled in npm under @semantic-release/npm, used only by the CLI release job. The flaw is in synchronous stream extraction, and npm uses the async extractors. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
 
-# The tar advisories of 2026-12-02 are all in reading an archive: extraction, and the parsing
-# of headers and entries. npm 11.21.2 is a dev dependency, through semantic-release and
+# The tar advisories of 2026-12-02 and 2026-12-07 are all in reading an archive: extraction,
+# and the parsing of headers and entries. npm 11.21.2 is a dev dependency, through semantic-release and
 # @semantic-release/npm. The release workflows run semantic-release only as a dry run with
 # npmPublish: false, so @semantic-release/npm never starts npm. npm is hoisted to
 # node_modules/.bin, so npm run scripts that call npm or npx use it. In CI they only run
 # scripts and installed binaries, and never fetch, pack, list or extract an archive.
 # npm 12.2.3 still bundles tar ^7.5.22.
+[[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
+
 [[IgnoredVulns]]
 id = "GHSA-3wwj-8j6r-q339"
 ignoreUntil = 2027-03-31
@@ -79,6 +93,11 @@ reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semanti
 
 [[IgnoredVulns]]
 id = "GHSA-4pf9-5fpx-xmr6"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
 ignoreUntil = 2027-03-31
 reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
 
@@ -164,5 +183,11 @@ reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semanti
 
 [[IgnoredVulns]]
 id = "GHSA-xm6h-2993-3ch9"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
+
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
 ignoreUntil = 2027-03-31
 reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."

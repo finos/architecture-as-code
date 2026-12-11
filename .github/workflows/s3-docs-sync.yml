@@ -7,7 +7,7 @@ on:
     workflow_dispatch: {}
     push:
         branches: ['main']
-        paths: ['docs/**']
+        paths: ['docs/**', 'scripts/add-llms-directive.mjs']
 
 jobs:
     sync-to-s3:
@@ -17,7 +17,7 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: '.nvmrc'
 
@@ -35,7 +35,7 @@ jobs:
               working-directory: "docs"
 
             - name: Configure AWS credentials
-              uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6
+              uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
               with:
                   aws-access-key-id: ${{ secrets.AWS_S3_ACCESS_KEY }}
                   aws-secret-access-key: ${{ secrets.AWS_S3_SECRET_ACCESS_KEY }}
@@ -44,6 +44,12 @@ jobs:
             - name: Sync docs to S3
               run: |
                   aws s3 sync build s3://calm.finos.org/ --delete --include "*" --exclude "advent/*" --exclude "draft/*" --exclude "interfaces/*" --exclude "release/*" --exclude "samples/*" --exclude "standards/*" --exclude "video/*" --exclude "workshop/*"
+              working-directory: "docs"
+
+            - name: Set content types of the files for AI agents
+              run: |
+                  aws s3 cp build s3://calm.finos.org/ --recursive --exclude "*" --include "*.md" --content-type "text/markdown; charset=utf-8"
+                  aws s3 cp build s3://calm.finos.org/ --recursive --exclude "*" --include "llms.txt" --include "llms-full.txt" --content-type "text/plain; charset=utf-8"
               working-directory: "docs"
 
             - name: Invalidate CloudFront cache

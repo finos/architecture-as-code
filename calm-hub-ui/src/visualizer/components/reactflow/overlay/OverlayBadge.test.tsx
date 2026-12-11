@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlow, ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import { DecoratorOverlayContext } from '../../../context/DecoratorOverlayContext.js';
+import { DecoratorsContext } from '../../../context/DecoratorsContext.js';
 import { fakeDecorator, fakeView } from '../../../../test-support/fake-overlays.js';
 import { extensionMarkerColour } from '../../../../extensions/extensionIdentity.js';
 import { OverlayBadge, OverlayEdgeBadge } from './OverlayBadge.js';
@@ -102,11 +103,11 @@ describe('OverlayBadge details', () => {
     });
     const riskShown = { view, overlay: { status: 'error' as const, value: 'high', entries: [entry('d1', 'high', 'error'), entry('d2', 'low', 'ok')] } };
 
-    function renderBadge(onOpenView = vi.fn(), onNodeClick = vi.fn()) {
+    function renderBadge(onNodeClick = vi.fn()) {
         let store: FlowStore | undefined;
         render(
             <Flow onStore={(s) => { store = s; }}>
-                <DecoratorOverlayContext.Provider value={{ overlays: [], hiddenViews: new Set(), toggleView: vi.fn(), onOpenView }}>
+                <DecoratorOverlayContext.Provider value={{ overlays: [], hiddenViews: new Set(), toggleView: vi.fn() }}>
                     <div onClick={onNodeClick}>
                         <OverlayBadge shown={riskShown} presenting={false} scale={1} />
                     </div>
@@ -114,7 +115,7 @@ describe('OverlayBadge details', () => {
             </Flow>
         );
         const moveViewport = (transform: [number, number, number]) => act(() => store!.setState({ transform }));
-        return { onOpenView, onNodeClick, moveViewport };
+        return { onNodeClick, moveViewport };
     }
 
     it('names the view and extension, and shows the extension marker', () => {
@@ -139,12 +140,35 @@ describe('OverlayBadge details', () => {
         expect(screen.getByTestId('overlay-badge')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('links to the view list', () => {
-        const { onOpenView } = renderBadge();
+    it('marks an entry whose decorator applies to every version of the architecture on display', () => {
+        const architectureTarget = '/api/calm/namespaces/finos/architectures/42';
+        const shown = {
+            view,
+            overlay: {
+                ...riskShown.overlay,
+                entries: [
+                    { ...entry('d1', 'high', 'error'), decorator: { ...fakeDecorator('d1', {}), target: [architectureTarget] } },
+                    { ...entry('d2', 'low', 'ok'), decorator: { ...fakeDecorator('d2', {}), target: [`${architectureTarget}/versions/1-0-0`] } },
+                ],
+            },
+        };
+        render(
+            <Flow>
+                <DecoratorsContext.Provider value={{ decorators: [], drawnAs: new Map(), architectureTarget }}>
+                    <OverlayBadge shown={shown} presenting={false} scale={1} />
+                </DecoratorsContext.Provider>
+            </Flow>
+        );
         fireEvent.click(screen.getByTestId('overlay-badge'));
-        fireEvent.click(screen.getByRole('button', { name: 'View all View release-risk · Release tracker' }));
-        expect(onOpenView).toHaveBeenCalledWith(view);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        const entries = screen.getAllByTestId('overlay-badge-entry');
+        expect(entries[0]).toHaveTextContent('All versions');
+        expect(entries[1]).not.toHaveTextContent('All versions');
+    });
+
+    it('has no link to a list of the view', () => {
+        renderBadge();
+        fireEvent.click(screen.getByTestId('overlay-badge'));
+        expect(screen.queryByRole('button', { name: /^View all/ })).not.toBeInTheDocument();
     });
 
     it('closes on Escape, on a press outside, and on a second click', () => {
@@ -164,16 +188,12 @@ describe('OverlayBadge details', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('returns focus to the badge on Escape and on the view link, but not on a press outside', () => {
+    it('returns focus to the badge on Escape, but not on a press outside', () => {
         renderBadge();
         const badge = screen.getByTestId('overlay-badge');
         fireEvent.click(badge);
         expect(screen.getByRole('dialog')).toHaveFocus();
         fireEvent.keyDown(document, { key: 'Escape' });
-        expect(badge).toHaveFocus();
-
-        fireEvent.click(badge);
-        fireEvent.click(screen.getByRole('button', { name: 'View all View release-risk · Release tracker' }));
         expect(badge).toHaveFocus();
 
         fireEvent.click(badge);

@@ -58,13 +58,24 @@
       },
       "additionalProperties": false
     },
+    "menuRoute": {
+      "description": "A GET readOnly route with no path parameters that lists, for the caller, the screens and chat entries with menu caller that the side menu and the home page card show, and the chat entries with availability caller that the UI shows. Each list is optional: {\"screens\": [\"<screen id>\"], \"chats\": [\"<chat id>\"]}.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "inspectorWidth": {
+      "description": "The width in CSS pixels at which the inspector beside a diagram opens on this extension's views and on its chat. The user can still resize the inspector, and CALM Hub keeps it within the screen.",
+      "type": "integer",
+      "minimum": 320,
+      "maximum": 1600
+    },
     "contributes": {
       "type": "object",
       "properties": {
         "screen": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/routeContribution"
+            "$ref": "#/$defs/screenContribution"
           }
         },
         "designer-tab": {
@@ -100,7 +111,7 @@
         "chat": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/routeContribution"
+            "$ref": "#/$defs/chatEntry"
           }
         },
         "decorator-views": {
@@ -120,6 +131,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/form"
+          }
+        },
+        "wizard": {
+          "description": "Guided flows of steps that a wizard block in a blocks reply shows. CALM Hub reads the progress from the state route and saves each step through the wizard route.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wizard"
           }
         }
       },
@@ -173,17 +191,25 @@
           "default": false
         },
         "hubData": {
-          "description": "The data that CALM Hub reads, with the scope of the caller, and sends as the body of a POST route: document (the resource version in the path, which needs a version query parameter), detailed-architectures (the detailed architectures that its nodes link to, in the same namespace), or the name of a convention type (the namespace default, with each CALM Hub convention that it extends). The route must be a readOnly POST with the read scope and {namespace}/{resourceType}/{resourceId} in its path. The service then needs no account and no route back to CALM Hub.",
+          "description": "The data that CALM Hub reads, with the scope of the caller, and sends as the body of a POST route: document (the resource version in the path, which needs a version query parameter), detailed-architectures (the detailed architectures that its nodes link to, in the same namespace), the name of a convention type (the namespace default, with each CALM Hub convention that it extends), or patterns, standards or interfaces (the latest version that is not archived of each, in the namespace and its parents, at most 50). The route must be a readOnly POST with the read scope and {namespace} in its path, and {resourceType} and {resourceId} for document. A chat route reads the data for the namespace of the shared context instead, and cannot have document. The service then needs no account and no route back to CALM Hub.",
           "type": "array",
           "items": {
             "enum": [
               "document",
               "detailed-architectures",
-              "c4-mapping"
+              "c4-mapping",
+              "patterns",
+              "standards",
+              "interfaces"
             ]
           },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "callerPermissions": {
+          "description": "When true, CALM Hub adds the perm claim to the identity assertion: the actions (read, write, admin) that the caller has on the {namespace} of the path. The path must have {namespace}, and the extension must send identity.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -274,7 +300,7 @@
           "items": {
             "$ref": "#/$defs/formField"
           },
-          "minItems": 1,
+          "minItems": 0,
           "maxItems": 20
         }
       },
@@ -283,6 +309,117 @@
         "title",
         "route",
         "fields"
+      ],
+      "additionalProperties": false
+    },
+    "wizard": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "At most 64 characters, so that a screen link can name it (<wizard>.step=<step>).",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "target": {
+          "description": "As for a form. The paths of both routes can use only the parameters that the target gives.",
+          "enum": [
+            "none",
+            "resource",
+            "element"
+          ],
+          "default": "none"
+        },
+        "state": {
+          "description": "A GET readOnly route that returns the progress of each step and its saved values. Only the wizard endpoint can call it.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "route": {
+          "description": "A POST, PUT or PATCH route, without hubData, that saves the fields of one step. Only the wizard endpoint can call it.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wizardStep"
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "state",
+        "route",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "wizardStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "At most 64 characters, so that a screen link can name it (<wizard>.step=<step>).",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "fields": {
+          "description": "The fields that the wizard route saves for this step, with the rules of form fields.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/formField"
+          },
+          "minItems": 0,
+          "maxItems": 20
+        },
+        "forms": {
+          "description": "Forms from contributes.form that the step shows. Each saves through the form endpoint.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "minItems": 1,
+          "maxItems": 5
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "fields"
+          ]
+        },
+        {
+          "required": [
+            "forms"
+          ]
+        }
       ],
       "additionalProperties": false
     },
@@ -300,7 +437,8 @@
             "multiline",
             "number",
             "choice",
-            "checkbox"
+            "checkbox",
+            "file"
           ]
         },
         "label": {
@@ -369,12 +507,191 @@
           },
           "minItems": 1,
           "maxItems": 50
+        },
+        "optionsFrom": {
+          "description": "For a choice, in place of options: a GET readOnly route that the UI calls through the proxy as the user types, with the text in the query parameter. It replies {options: [{value, label, description}]}.",
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "query": {
+              "description": "The query parameter that takes the typed text. It must not be a context name: namespace, resource, resourceType, resourceId, version or selectedElement.",
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          },
+          "required": [
+            "route",
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        "accept": {
+          "description": "For a file, and required: the media types that it takes, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types that it can detect.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+          },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "maxBytes": {
+          "description": "For a file: the largest file in bytes. The files of a form, as base64, must fit in the extension's max-request-bytes, less room for the rest of the body. With no value, CALM Hub sets the most that fits.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "multiple": {
+          "description": "For a file: take up to 5 files. The default is one.",
+          "type": "boolean"
         }
       },
       "required": [
         "id",
         "type",
         "label"
+      ],
+      "additionalProperties": false
+    },
+    "screenContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "menu": {
+          "description": "When false, the side menu and the home page card leave out the screen. When caller, they show it only when the menuRoute reply lists it for the caller. A link to it still opens it.",
+          "enum": [
+            true,
+            false,
+            "caller"
+          ],
+          "default": true
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "route"
+      ],
+      "additionalProperties": false
+    },
+    "chatEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "opening": {
+          "description": "The first assistant message that the chat shows. Hub does not send it to the backend.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "suggestions": {
+          "description": "Replies that the user can send with one click, under the opening.",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "opensConversation": {
+          "description": "When true, the route streams the opening of a new conversation that shares a resource. Hub sends it a request with no messages and the shared context.",
+          "type": "boolean",
+          "default": false
+        },
+        "menu": {
+          "description": "When false, the side menu and the home page card leave out the chat. When caller, they show it only when the chats list of the menuRoute reply names it for the caller. Search, the inspector and a link still open it.",
+          "enum": [
+            true,
+            false,
+            "caller"
+          ],
+          "default": true
+        },
+        "availability": {
+          "description": "When caller, the UI shows the chat in the side menu, on the home page card, in the inspector, in search and at /chat only when the chats list of the menuRoute reply names it for the caller. Needs a menuRoute. This only hides the chat: the route scope still controls access.",
+          "enum": [
+            "caller"
+          ]
+        },
+        "companion": {
+          "description": "The route of a designer-tab entry of this extension. The chat beside a resource shows that tab's blocks with the conversation.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "refreshCompanion": {
+          "description": "When the UI loads the companion again. after-reply loads it again after each reply that ends with done. Only with companion.",
+          "enum": [
+            "never",
+            "after-reply"
+          ],
+          "default": "never"
+        },
+        "attachments": {
+          "description": "Lets the user attach files to a chat message, with the rules of a file form field. Each file goes only with the message that it is attached to.",
+          "type": "object",
+          "properties": {
+            "accept": {
+              "description": "Required: the media types that the chat takes, with no wildcard. CALM Hub checks the type from the bytes, so it takes only the types that it can detect.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
+              },
+              "minItems": 1,
+              "maxItems": 10,
+              "uniqueItems": true
+            },
+            "maxBytes": {
+              "description": "The largest file in bytes. The files of a message, as base64, must fit in the extension's max-request-bytes, less room for the message text. With no value, CALM Hub sets the most that fits.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "max": {
+              "description": "The most files for each message.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "default": 1
+            }
+          },
+          "required": [
+            "accept"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "route"
       ],
       "additionalProperties": false
     },

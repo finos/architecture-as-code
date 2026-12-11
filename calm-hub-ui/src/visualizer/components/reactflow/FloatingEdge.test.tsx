@@ -1,8 +1,9 @@
 import type { ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FloatingEdge } from './FloatingEdge.js';
+import { FloatingEdge, ROUTED_LABEL_ZOOM } from './FloatingEdge.js';
+import { withAllLabels } from './utils/diagramExport.js';
 import { THEME } from './theme.js';
 import { createPresentationModeStore } from '../../../theme/usePresentationMode.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
@@ -14,8 +15,10 @@ import type { ElementEvaluation } from '../../contracts/contracts.js';
 import { DecoratorOverlayContext } from '../../context/DecoratorOverlayContext.js';
 import { fakeElement, fakeView } from '../../../test-support/fake-overlays.js';
 
-const { bezier, smoothStep, straight, edgeParams, storeNodes } = vi.hoisted(() => ({
+const { bezier, smoothStep, straight, edgeParams, storeNodes, viewport, flow } = vi.hoisted(() => ({
     storeNodes: new Map<string, object>(),
+    flow: document.createElement('div'),
+    viewport: { zoom: 1 },
     bezier: vi.fn(() => ['M bezier', 11, 12]),
     smoothStep: vi.fn(() => ['M smoothstep', 21, 22]),
     straight: vi.fn(() => ['M straight', 31, 32]),
@@ -29,8 +32,8 @@ vi.mock('@xyflow/react', () => ({
     // Like React Flow's, a portal out of the edge's SVG, so the label is HTML and has a layout size.
     EdgeLabelRenderer: ({ children }: { children: React.ReactNode }) =>
         createPortal(<div data-testid="label-renderer">{children}</div>, document.body),
-    useStore: (selector: (store: { nodeLookup: Map<string, object> }) => unknown) =>
-        selector({ nodeLookup: new Map([['a', { id: 'a' }], ['b', { id: 'b' }], ...storeNodes]) }),
+    useStore: (selector: (store: { nodeLookup: Map<string, object>; transform: [number, number, number]; domNode: HTMLElement }) => unknown) =>
+        selector({ nodeLookup: new Map([['a', { id: 'a' }], ['b', { id: 'b' }], ...storeNodes]), transform: [0, 0, viewport.zoom], domNode: flow }),
 }));
 
 vi.mock('./utils/floatingEdges.js', async (importOriginal) => ({
@@ -239,12 +242,43 @@ describe('FloatingEdge', () => {
         it('points a not-met relationship\'s arrowheads at its own red marker', () => {
             const { container } = renderEdgeWithEvaluation('not-met', { stroke: STROKE }, { markerEnd: 'url(#default-end)', markerStart: 'url(#default-start)' });
             const path = container.querySelector('path.react-flow__edge-path') as SVGPathElement;
-            const marker = container.querySelector('marker#overlay-arrow-e1') as SVGMarkerElement;
+            const marker = container.querySelector('marker[id^="overlay-arrow-"]') as SVGMarkerElement;
 
             expect(marker).not.toBeNull();
-            expect(marker.querySelector('polyline')?.getAttribute('fill')).toBe(THEME.colors.error);
-            expect(path.getAttribute('marker-end')).toBe('url(#overlay-arrow-e1)');
-            expect(path.getAttribute('marker-start')).toBe('url(#overlay-arrow-e1)');
+            expect(marker.querySelector('polyline')?.style.fill).toBe(css(THEME.colors.error));
+            expect(marker.querySelector('polyline')?.style.stroke).toBe(css(THEME.colors.error));
+            expect(path.getAttribute('marker-end')).toBe(`url(#${marker.id})`);
+            expect(path.getAttribute('marker-start')).toBe(`url(#${marker.id})`);
+        });
+
+        it('draws a selected relationship solid and twice as thick, with arrowheads of its own colour that keep their size', () => {
+            const { container } = render(
+                <svg>
+                    <FloatingEdge {...edgeProps({ selected: true, style: { stroke: STROKE, strokeWidth: 2.5, strokeDasharray: '5,5' }, markerEnd: 'url(#default-end)' })} />
+                </svg>
+            );
+            const path = container.querySelector('path.react-flow__edge-path') as SVGPathElement;
+            const marker = container.querySelector('marker[id^="overlay-arrow-"]') as SVGMarkerElement;
+
+            expect(path.style.strokeWidth).toBe('5');
+            expect(path.style.strokeDasharray).toBe('none');
+            expect(path.getAttribute('marker-end')).toBe(`url(#${marker.id})`);
+            expect(marker.getAttribute('markerUnits')).toBe('userSpaceOnUse');
+            expect(marker.querySelector('polyline')?.style.fill).toBe(css(STROKE));
+        });
+
+        it('gives each diagram on a page its own arrowheads, also for edges with the same id', () => {
+            const { container } = render(
+                <svg>
+                    <FloatingEdge {...edgeProps({ selected: true, style: { stroke: '#ff0000' }, markerEnd: 'url(#default-end)' })} />
+                    <FloatingEdge {...edgeProps({ selected: true, style: { stroke: '#00ff00' }, markerEnd: 'url(#default-end)' })} />
+                </svg>
+            );
+            const [first, second] = Array.from(container.querySelectorAll('path.react-flow__edge-path'));
+            const ids = Array.from(container.querySelectorAll('marker')).map((m) => m.id);
+
+            expect(new Set(ids).size).toBe(2);
+            expect(first.getAttribute('marker-end')).not.toBe(second.getAttribute('marker-end'));
         });
 
         it('keeps a met relationship\'s arrowheads, and adds no marker', () => {
@@ -278,7 +312,7 @@ describe('FloatingEdge', () => {
                 </EvaluationOverlayProvider>
             );
             const paths = Array.from(container.querySelectorAll('path'));
-            const redMarker = 'url(#overlay-arrow-e1)';
+            const redMarker = `url(#${container.querySelector('marker')!.id})`;
 
             expect(paths.length).toBe(2);
             expect(paths.some((p) => p.getAttribute('marker-end') === redMarker)).toBe(true);
@@ -483,6 +517,18 @@ describe('FloatingEdge with extension overlays', () => {
         error.mockRestore();
     });
 
+    it('flags a merged edge when any of its relationships needs attention, not only the first', () => {
+        const overlays = [{ view: fakeView('ext-a', 'risk'), elements: new Map([['rel-1', fakeElement('ok')], ['rel-2', fakeElement('error')]]) }];
+        render(
+            <DecoratorOverlayContext.Provider value={{ overlays, hiddenViews: new Set(), toggleView: vi.fn() }}>
+                <svg>
+                    <FloatingEdge {...edgeProps({ data: { 'unique-id': 'rel-1', description: '2 relationships', relationshipIds: ['rel-1', 'rel-2'] } })} />
+                </svg>
+            </DecoratorOverlayContext.Provider>
+        );
+        expect(screen.getAllByTestId('edge-overlay-badge')).toHaveLength(1);
+    });
+
     it('hides only the extension whose view key the legend turned off', () => {
         const overlays = ['ext-a', 'ext-b'].map((extension) => ({
             view: fakeView(extension, 'risk'),
@@ -533,5 +579,95 @@ describe('FloatingEdge diagram text size', () => {
             </DecoratorOverlayContext.Provider>
         );
         expect(screen.getByTestId('edge-overlay-badge').style.fontSize).toBe('22px');
+    });
+});
+
+describe('FloatingEdge with a route from the automatic layout', () => {
+    const route = {
+        points: [{ x: 110, y: 61 }, { x: 110, y: 130 }, { x: 310, y: 130 }, { x: 310, y: 200 }],
+        source: { x: 0, y: 0, width: 220, height: 61 },
+        target: { x: 200, y: 200, width: 220, height: 61 },
+    };
+    const place = (id: string, x: number, y: number, height = 61) =>
+        storeNodes.set(id, { id, measured: { width: 220, height }, internals: { positionAbsolute: { x, y } } });
+    const pathOf = (container: HTMLElement) => container.querySelector('path.react-flow__edge-path')!.getAttribute('d');
+
+    beforeEach(() => {
+        storeNodes.clear();
+        viewport.zoom = 1;
+        bezier.mockClear();
+        edgeParams.mockReturnValue(FLOATING);
+    });
+
+    afterEach(() => {
+        storeNodes.clear();
+        viewport.zoom = 1;
+    });
+
+    it('draws the route, with rounded corners, while its ends stay where the layout put them', () => {
+        place('a', 0, 0);
+        place('b', 200, 200);
+        const { container } = renderEdge({ route });
+        expect(pathOf(container)).toBe('M 110,61 L 110,122 Q 110,130 118,130 L 302,130 Q 310,130 310,138 L 310,200');
+        expect(bezier).not.toHaveBeenCalled();
+    });
+
+    it('moves the route with its ends when they move together, as in a dragged container', () => {
+        place('a', 50, 10);
+        place('b', 250, 210);
+        const { container } = renderEdge({ route });
+        expect(pathOf(container)).toMatch(/^M 160,71 .* L 360,210$/);
+    });
+
+    it('starts the route on the measured border of a card that is taller than the layout expected', () => {
+        place('a', 0, 0, 82);
+        place('b', 200, 200);
+        const { container } = renderEdge({ route });
+        expect(pathOf(container)).toMatch(/^M 110,82 /);
+    });
+
+    it('goes back to a floating curve when one end moves on its own', () => {
+        place('a', 0, 0);
+        place('b', 230, 200);
+        const { container } = renderEdge({ route });
+        expect(pathOf(container)).toBe('M bezier');
+    });
+
+    it('shows its label only from the label zoom, or on hover', () => {
+        place('a', 0, 0);
+        place('b', 200, 200);
+        viewport.zoom = ROUTED_LABEL_ZOOM - 0.1;
+        const { container, unmount } = renderEdge({ route, description: 'writes' });
+        expect(screen.queryByText('writes')).toBeNull();
+        fireEvent.mouseEnter(container.querySelector('path.react-flow__edge-interaction')!);
+        expect(screen.getByText('writes')).toBeTruthy();
+        unmount();
+
+        viewport.zoom = ROUTED_LABEL_ZOOM;
+        renderEdge({ route, description: 'writes' });
+        expect(screen.getByText('writes')).toBeTruthy();
+    });
+
+    it('shows its label while its diagram is exported, and not while another diagram is', async () => {
+        place('a', 0, 0);
+        place('b', 200, 200);
+        viewport.zoom = ROUTED_LABEL_ZOOM - 0.1;
+        renderEdge({ route, description: 'writes' });
+        let shown: boolean | undefined;
+        await act(() => withAllLabels(document.createElement('div'), async () => {
+            shown = screen.queryByText('writes') !== null;
+        }));
+        expect(shown).toBe(false);
+        await act(() => withAllLabels(flow, async () => {
+            shown = screen.queryByText('writes') !== null;
+        }));
+        expect(shown).toBe(true);
+        expect(screen.queryByText('writes')).toBeNull();
+    });
+
+    it('always shows the label of an edge with no route', () => {
+        viewport.zoom = 0.5;
+        renderEdge({ description: 'writes' });
+        expect(screen.getByText('writes')).toBeTruthy();
     });
 });

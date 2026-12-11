@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { ControlEvaluationsPanel } from './ControlEvaluationsPanel.js';
 import { THEME } from './theme.js';
 import type { ControlEvaluationDecorator } from '../../contracts/contracts.js';
+import { DecoratorsContext } from '../../context/DecoratorsContext.js';
 
 const overlay = BUILTIN_DECORATOR_VIEWS.find((view) => view.id === 'control-evaluation')!.overlay!;
 
@@ -58,6 +59,21 @@ describe('ControlEvaluationsPanel', () => {
         unmount();
         render(<ControlEvaluationsPanel evaluations={[make('one', 'met', '2026-11-04T15:00:00Z')]} overlay={{ ...overlay, map: { met: 'error' } }} />);
         expect(screen.getByTestId('control-evaluation-chip').style.color).toBe(THEME.colors.errorText);
+    });
+
+    it('marks an evaluation that applies to every version of the architecture on display', () => {
+        const architectureTarget = '/api/calm/namespaces/finos/architectures/42';
+        render(
+            <DecoratorsContext.Provider value={{ decorators: [], drawnAs: new Map(), architectureTarget }}>
+                <ControlEvaluationsPanel overlay={overlay} evaluations={[
+                    { ...make('every', 'met', '2026-11-04T15:05:00Z'), target: [architectureTarget] },
+                    { ...make('one', 'met', '2026-11-04T15:00:00Z'), target: [`${architectureTarget}/versions/1-0-0`] },
+                ]} />
+            </DecoratorsContext.Provider>
+        );
+        const rows = screen.getAllByTestId('control-evaluation-row');
+        expect(rows[0].textContent).toContain('All versions');
+        expect(rows[1].textContent).not.toContain('All versions');
     });
 
     it('says when there are none', () => {

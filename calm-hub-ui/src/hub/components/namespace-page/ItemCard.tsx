@@ -6,6 +6,7 @@ import { TypeBadge } from './TypeBadge.js';
 import { type CardResourceType, getResourceTypeColors } from './resource-type-meta.js';
 import type { WriteStamps } from '../../../model/calm.js';
 import { WriteStampsText } from '../../../components/write-stamps/WriteStampsText.js';
+import { ArchivedBadge } from '../../../components/archive/ArchivedBadge.js';
 
 interface ItemCardProps {
     name: string;
@@ -45,6 +46,8 @@ interface ItemCardProps {
     onActivate?: () => void;
     /** Who created and last updated the item (#3912). The card shows the latest change under the footer. */
     stamps?: WriteStamps;
+    /** An archived item is dimmed and carries a badge (#2856). It stays a link: an archived item is readable by its id. */
+    archived?: boolean;
 }
 
 /**
@@ -67,6 +70,7 @@ export function ItemCard({
     href,
     onActivate,
     stamps,
+    archived = false,
 }: ItemCardProps) {
     const { accent, tint } = getResourceTypeColors(type);
     // Striped header derived from the type's own tokens (tint + accent at low
@@ -92,7 +96,7 @@ export function ItemCard({
 
     return (
         <article
-            className="group relative rounded-[12px] overflow-hidden bg-base-100 hover:-translate-y-0.5 hover:shadow-md"
+            className={`group relative rounded-[12px] overflow-hidden bg-base-100 hover:-translate-y-0.5 hover:shadow-md${archived ? ' opacity-60' : ''}`}
             style={{
                 border: `1px solid ${colors.redesign.border}`,
                 boxShadow: redesignTokens.shadow.card,
@@ -133,6 +137,7 @@ export function ItemCard({
                     the footer so a click anywhere on the card activates it. */}
                 <div className={`flex items-center gap-2 ${description ? '' : 'mt-[11px]'}`}>
                     <TypeBadge type={type} />
+                    {archived && <ArchivedBadge />}
                     {chip !== undefined && (
                         <span
                             className="font-mono-jb text-[10.5px] ml-auto truncate"

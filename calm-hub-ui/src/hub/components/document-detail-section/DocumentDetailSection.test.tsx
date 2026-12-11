@@ -37,6 +37,18 @@ vi.mock('../../../service/calm-service.js', () => ({
     }; }),
 }));
 
+vi.mock('../../../service/write-stamp-service.js', () => ({
+    WriteStampService: vi.fn().mockImplementation(function () { return {
+        fetchVersionStamps: vi.fn().mockResolvedValue({}),
+    }; }),
+}));
+
+vi.mock('../../../service/archive-service.js', () => ({
+    ArchiveService: vi.fn().mockImplementation(function () { return {
+        fetchMetadata: vi.fn().mockRejectedValue(new Error('No Hub in this test')),
+    }; }),
+}));
+
 describe('DocumentDetailSection', () => {
     beforeEach(() => {
         mockNavigate.mockClear();

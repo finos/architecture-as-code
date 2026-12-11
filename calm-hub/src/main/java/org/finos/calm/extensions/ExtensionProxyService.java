@@ -132,7 +132,7 @@ public class ExtensionProxyService {
 
     /** Throws {@link ExtensionProxyException} when Hub refuses the call or the backend fails. */
     public ExtensionProxyResponse call(SecurityIdentity identity, ExtensionProxyRequest request) {
-        return call(identity, request, null, null, null, null);
+        return call(identity, request, null, null, null, null, null);
     }
 
     /**
@@ -141,14 +141,24 @@ public class ExtensionProxyService {
      */
     public ExtensionProxyResponse callDedicated(SecurityIdentity identity, ExtensionProxyRequest request, String routeId,
                                                 Supplier<byte[]> body) {
-        return call(identity, request, routeId, body, null, null);
+        return callDedicated(identity, request, routeId, body, null);
+    }
+
+    /**
+     * As {@link #callDedicated(SecurityIdentity, ExtensionProxyRequest, String, Supplier)}, and the audit entry names
+     * the files that the body sends: {@code files} gives a summary of their fields, types and sizes after the body is
+     * built, or null. Never their content.
+     */
+    public ExtensionProxyResponse callDedicated(SecurityIdentity identity, ExtensionProxyRequest request, String routeId,
+                                                Supplier<byte[]> body, Supplier<String> files) {
+        return call(identity, request, routeId, body, null, null, files);
     }
 
     /**
      * Sends a chat message to the route of a {@code chat} entry and streams the reply (hubApi 0 chat contract). Hub
      * checks the message and its context, builds the body, and passes back only the citations that the caller can open.
      * Each chat call is audited as a READ, with the resource that it shares, because the message and any shared document
-     * leave Hub. The entry never holds the message text. {@code sourceIp} is for the audit entry only, as in
+     * leave Hub. The entry never holds the message text, and names only the type and size of each attachment. {@code sourceIp} is for the audit entry only, as in
      * {@link ExtensionProxyRequest}.
      */
     public ExtensionProxyResponse chat(SecurityIdentity identity, String extensionId, String entryId, String contentType,
@@ -156,25 +166,31 @@ public class ExtensionProxyService {
         RegisteredExtension extension = registry.find(extensionId)
                 .orElseThrow(() -> new ExtensionProxyException(404, "There is no such extension"));
         List<ExtensionManifest.RouteContribution> entries = extension.manifest().contributes().chat();
-        ExtensionManifest.Route route = (entries == null ? List.<ExtensionManifest.RouteContribution>of() : entries).stream()
-                .filter(entry -> entry.id().equals(entryId))
+        ExtensionManifest.RouteContribution entry = (entries == null ? List.<ExtensionManifest.RouteContribution>of() : entries)
+                .stream()
+                .filter(e -> e.id().equals(entryId))
                 .findFirst()
-                .flatMap(entry -> extension.manifest().route(entry.route()))
                 .orElseThrow(() -> new ExtensionProxyException(404, "The extension has no such chat"));
+        ExtensionManifest.Route route = extension.manifest().route(entry.route())
+                .orElseThrow(() -> new ExtensionProxyException(404, "The extension has no such chat"));
+        boolean opens = Boolean.TRUE.equals(entry.opensConversation());
         ExtensionProxyRequest request = new ExtensionProxyRequest(extensionId, "POST", route.path(), null, contentType,
                 "text/event-stream", acceptLanguage, null, null, sourceIp, null);
         int maxBytes = extension.limits().maxRequestBytes();
         AtomicReference<ExtensionChat.Context> shared = new AtomicReference<>();
+        AtomicReference<String> files = new AtomicReference<>();
         Supplier<byte[]> message = () -> {
-            byte[] built = chat.body(identity, readBody(body, maxBytes), shared::set);
+            byte[] built = chat.body(identity, readBody(body, maxBytes), opens, route.hubData(), maxBytes,
+                    entry.attachments(), shared::set, files::set);
             if (built.length > maxBytes) {
-                throw new ExtensionProxyException(413, "The conversation and its shared context are too large for "
-                        + "this extension. Start a new conversation, or share no context");
+                throw new ExtensionProxyException(413, "The conversation, its attachments, its shared context and the "
+                        + "hubData that CALM Hub adds are too large for this extension. Start a new conversation, attach "
+                        + "smaller files, share no context, or ask the operator to raise its max-request-bytes");
             }
             return built;
         };
         return call(identity, request, route.id(), message,
-                new ExtensionEventStream.Policy(chat.citations(identity), ExtensionChat.TERMINAL_EVENTS), shared);
+                new ExtensionEventStream.Policy(chat.events(identity), ExtensionChat.TERMINAL_EVENTS), shared, files::get);
     }
 
     /**
@@ -183,11 +199,12 @@ public class ExtensionProxyService {
      * check and the concurrency limits, so a refusal in it is a FAILURE with no jti, and caps what it builds at
      * max-request-bytes. Without it, Hub sends the caller's body. {@code stream} is null when the caller chooses an event stream with Accept; otherwise the backend must
      * reply with one, and the policy filters and ends it. {@code chatContext} is set only for a chat call, which is
-     * always audited: the body builder puts the context that the message shares in it.
+     * always audited: the body builder puts the context that the message shares in it. {@code files}, or null, names
+     * the files of a form body or of the attachments of a chat message in the audit entry.
      */
     private ExtensionProxyResponse call(SecurityIdentity identity, ExtensionProxyRequest request, String dedicatedRoute,
                                         Supplier<byte[]> build, ExtensionEventStream.Policy streamPolicy,
-                                        AtomicReference<ExtensionChat.Context> chatContext) {
+                                        AtomicReference<ExtensionChat.Context> chatContext, Supplier<String> files) {
         Access access = authorise(identity, request, dedicatedRoute, chatContext != null);
         RegisteredExtension extension = access.extension();
         ExtensionManifest.Route route = access.route();
@@ -255,12 +272,13 @@ public class ExtensionProxyService {
                 }
             }
             String contentType = request.contentType();
-            if (route.sendsHubData()) {
-                // Hub sends what it read for the caller, never the caller's body, so the extension can trust it.
-                body = hubData.body(identity, route, access.parameters(), request.rawQuery());
+            if (route.sendsHubData() && build == null) {
+                // Hub sends what it read for the caller, never the caller's body, so the extension can trust it. A
+                // dedicated endpoint, such as the chat, adds the hubData to the body that it builds.
+                body = hubData.body(identity, route, access.parameters(), request.rawQuery(), limits.maxRequestBytes());
                 contentType = "application/json";
                 if (body.length > limits.maxRequestBytes()) {
-                    throw new ExtensionProxyException(413, "The document is too large for this extension. "
+                    throw new ExtensionProxyException(413, "The document and the hubData are too large for this extension. "
                             + "The operator can raise its max-request-bytes");
                 }
             }
@@ -275,7 +293,7 @@ public class ExtensionProxyService {
             String jti = extension.sendsIdentity() ? UUID.randomUUID().toString() : null;
             String assertion = jti == null ? null : signer.sign(new ExtensionAssertion(identity.getPrincipal().getName(),
                     extension.id(), jti, authMode, extension.manifest().hubApi(), route.id(), route.scope(),
-                    access.namespace(), access.domain(), method, pathAndQuery), body);
+                    access.namespace(), access.domain(), method, pathAndQuery, callerPermissions(identity, access)), body);
             HttpRequest outbound = outboundRequest(request, contentType, method, target, body, limits, assertion);
             outcome = AuditOutcome.UNKNOWN;
             sentJti = jti;
@@ -318,10 +336,10 @@ public class ExtensionProxyService {
             }
             if (chatContext != null) {
                 audit(identity, AuditAction.READ, extension, route, access.namespace(), access.domain(), chatContext.get(),
-                        sentJti, outcome, request.sourceIp());
+                        files == null ? null : files.get(), sentJti, outcome, request.sourceIp());
             } else if (!route.readOnly()) {
-                audit(identity, action(method), extension, route, access.namespace(), access.domain(), null, sentJti,
-                        outcome, request.sourceIp());
+                audit(identity, action(method), extension, route, access.namespace(), access.domain(), null,
+                        files == null ? null : files.get(), sentJti, outcome, request.sourceIp());
             }
         }
     }
@@ -396,7 +414,7 @@ public class ExtensionProxyService {
         domain = DOMAIN_SCOPES.contains(route.scope()) ? domain : null;
         if (!authorised) {
             if (audited) {
-                audit(identity, chat ? AuditAction.READ : action(method), extension, route, namespace, domain, null, null,
+                audit(identity, chat ? AuditAction.READ : action(method), extension, route, namespace, domain, null, null, null,
                         AuditOutcome.DENIED, request.sourceIp());
             }
             boolean anonymous = identity == null || identity.isAnonymous();
@@ -430,6 +448,29 @@ public class ExtensionProxyService {
         };
     }
 
+    /**
+     * The actions that the caller has on the namespace of the path, for a route with {@code callerPermissions}. The
+     * same rules as the route scope: a global admin has each action. The loader makes sure that the path has
+     * {@code {namespace}}, and the proxy has checked its form.
+     */
+    private ExtensionAssertion.CallerPermissions callerPermissions(SecurityIdentity identity, Access access) {
+        if (!access.route().callerPermissions()) {
+            return null;
+        }
+        String namespace = access.parameters().get("namespace");
+        List<String> actions = new ArrayList<>();
+        if (permissions.canRead(identity, namespace)) {
+            actions.add("read");
+        }
+        if (permissions.canWrite(identity, namespace)) {
+            actions.add("write");
+        }
+        if (permissions.allowNamespaceAdmin(identity, namespace)) {
+            actions.add("admin");
+        }
+        return new ExtensionAssertion.CallerPermissions(namespace, List.copyOf(actions));
+    }
+
     private static AuditAction action(String method) {
         return switch (method) {
             case "GET" -> AuditAction.READ;
@@ -439,10 +480,13 @@ public class ExtensionProxyService {
         };
     }
 
-    /** {@code shared} is the resource that a chat call shares, or null. Its namespace replaces the route's. */
+    /**
+     * {@code shared} is the resource that a chat call shares, or null. Its namespace replaces the route's. {@code files}
+     * names the files of a form body, or is null.
+     */
     private void audit(SecurityIdentity identity, AuditAction action, RegisteredExtension extension,
                        ExtensionManifest.Route route, String namespace, String domain, ExtensionChat.Context shared,
-                       String jti, AuditOutcome outcome, String sourceIp) {
+                       String files, String jti, AuditOutcome outcome, String sourceIp) {
         auditService.record(new AuditLogEntry.AuditLogEntryBuilder()
                 .setTimestamp(LocalDateTime.now(ZoneOffset.UTC))
                 .setActor(identity == null || identity.isAnonymous() ? "anonymous" : identity.getPrincipal().getName())
@@ -456,6 +500,7 @@ public class ExtensionProxyService {
                 .setEntityId(extension.id())
                 .setRoute(route.id())
                 .setJti(jti)
+                .setFiles(files)
                 .setOutcome(outcome)
                 .setSourceIp(sourceIp)
                 .build());

@@ -6,7 +6,7 @@
     "scripts": {
         "docusaurus": "docusaurus",
         "start": "docusaurus start",
-        "build": "docusaurus build",
+        "build": "docusaurus build && node ../scripts/add-llms-directive.mjs build",
         "swizzle": "docusaurus swizzle",
         "deploy": "docusaurus deploy",
         "clear": "docusaurus clear",
@@ -30,6 +30,7 @@
     "devDependencies": {
         "@docusaurus/module-type-aliases": "3.9.2",
         "@docusaurus/types": "3.9.2",
+        "docusaurus-plugin-llms": "^0.7.0",
         "express": "^5.2.1"
     },
     "browserslist": {

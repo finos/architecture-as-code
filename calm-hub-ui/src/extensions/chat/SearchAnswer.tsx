@@ -5,6 +5,7 @@ import { ChatComposer } from './ChatComposer.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
 import { useChatSession } from './ChatSessionContext.js';
 import { ChatTranscript } from './ChatTranscript.js';
+import { chatAttachments, replyAnnouncement } from './chatSession.js';
 
 /** No provider means ordinary search, with no empty assistant panel. */
 export function SearchAnswer({ query }: { query: string }) {
@@ -29,7 +30,6 @@ function Answer({ query }: { query: string }) {
         };
     }, [query, startSearch, searchQuery]);
     const current = searchQuery === query;
-    const status = current ? session.turns.at(-1)?.status : undefined;
     const name = extension.name || extension.id;
     return (
         <section
@@ -50,13 +50,7 @@ function Answer({ query }: { query: string }) {
                 </div>
             </header>
             <div className="sr-only" role="status">
-                {status === 'streaming'
-                    ? `${name} is replying`
-                    : status === 'done'
-                      ? 'Reply complete'
-                      : status === 'stopped'
-                        ? 'Reply stopped'
-                        : ''}
+                {current ? replyAnnouncement(session.turns.at(-1), name) : ''}
             </div>
             {current && <ChatTranscript turns={session.turns} extension={extension} onRetry={session.retry} searchAnswer />}
             {!current && (
@@ -78,6 +72,9 @@ function Answer({ query }: { query: string }) {
                     onShareContext={session.setShareContext}
                     onSend={session.send}
                     onStop={session.stop}
+                    attachments={chatAttachments(chat.contribution)}
+                    files={session.files}
+                    onFilesChange={session.setFiles}
                     followUp
                 />
             )}

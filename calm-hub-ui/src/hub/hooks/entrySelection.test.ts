@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryStorage } from '../../test-support/memory-storage.js';
-import { readEntrySelection, writeEntrySelection } from './entrySelection.js';
+import { readEntryInspector, readEntrySelection, writeEntryInspector, writeEntrySelection } from './entrySelection.js';
 
 const entry = (key: string) => ({ key, pathname: '/finos/architectures/pay/1.0.0', search: '' });
 const fakeHistory = (initial: unknown = null) => {
@@ -57,5 +57,22 @@ describe('entry selection', () => {
         storage.setItem('calm-hub-entry-selection', '[["k1",7],["k2","node"]]');
         expect(readEntrySelection(storage, entry('k1'))).toBeUndefined();
         expect(readEntrySelection(storage, entry('k2'))).toBe('node');
+    });
+
+    it('keeps the inspector of an entry apart from its selection, forgets it when it closes, and ignores a bad value', () => {
+        const storage = createMemoryStorage();
+        const history = fakeHistory();
+        writeEntrySelection(storage, entry('a'), 'n1', history);
+        writeEntryInspector(storage, entry('a'), { tab: 'chat', views: [['reviews', 'designer-tab:done']] }, history);
+
+        expect(readEntryInspector(storage, entry('a'), history)).toEqual({ tab: 'chat', views: [['reviews', 'designer-tab:done']] });
+        expect(readEntryInspector(storage, entry('b'), history)).toBeUndefined();
+        expect(readEntrySelection(storage, entry('a'), history)).toBe('n1');
+        writeEntryInspector(storage, entry('a'), undefined, history);
+        expect(readEntryInspector(storage, entry('a'), history)).toBeUndefined();
+        expect(readEntrySelection(storage, entry('a'), history)).toBe('n1');
+
+        storage.setItem('calm-hub-entry-inspector', JSON.stringify([['a', '{"tab":"other","views":[]}']]));
+        expect(readEntryInspector(storage, entry('a'), history)).toBeUndefined();
     });
 });

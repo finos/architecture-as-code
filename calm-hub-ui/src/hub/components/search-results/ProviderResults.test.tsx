@@ -13,6 +13,9 @@ import { ReturnPointProvider } from '../../../navigation/ReturnPointProvider.js'
 import { CalmService } from '../../../service/calm-service.js';
 import { RESOURCE_ROUTE } from '../../routes.js';
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../../../test-support/fake-image-assets.js';
+import { startMswServer } from '../../../test-support/msw-server.js';
+
+const msw = startMswServer();
 
 const catalogue: GroupedSearchResults = {
     architectures: [{ namespace: 'finos', id: '1', name: 'Payments platform', description: 'Card payments' }],
@@ -317,7 +320,7 @@ describe('SearchResultsPage with extension search providers', () => {
     it('shows the logo of a provider beside its visible name, in the heading and on each result', async () => {
         const { service, calls, sent } = controlledService();
         vi.spyOn(service, 'fetchExtensions').mockResolvedValue([{ ...delivery, logo: { light: 'logo.svg' } }]);
-        const assets = fakeImageAssets({ '/api/calm/extensions/delivery/logo/light': logoSvg('#0a0') });
+        const assets = fakeImageAssets(msw, { '/api/calm/extensions/delivery/logo/light': logoSvg('#0a0') });
         render(
             assets.wrap(
                 <MemoryRouter initialEntries={['/search?q=payments']}>

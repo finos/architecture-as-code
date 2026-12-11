@@ -29,7 +29,7 @@ jobs:
                   java-version: '21'
 
             - name: Set up Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: '.nvmrc'
 
@@ -39,7 +39,21 @@ jobs:
             - name: Build CLI
               run: npm run build:cli
 
+            - name: Cache Maven Dependencies
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ~/.m2
+                  # Restore only. build-calm-hub.yml saves this cache, and its build resolves all that this
+                  # build resolves. A cache for each build fills the cache quota of the repository.
+                  key: ${{ runner.os }}-m2-calm-hub-integration-${{ hashFiles('pom.xml', 'calm-hub/pom.xml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-m2-calm-hub-integration-
+                      ${{ runner.os }}-m2-
+
             - name: Build calm-hub:smoke image
+              # The runner's Maven: the wrapper downloads Maven from Maven Central with no retry.
+              env:
+                  MVN: mvn
               run: bash scripts/build-hub-smoke-image.sh
 
             - name: Run CLI/CalmHub smoke tests

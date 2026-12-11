@@ -1,24 +1,33 @@
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IoChevronBackOutline } from 'react-icons/io5';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import type { Data } from '../../../model/calm.js';
 import type { ExtensionContext } from '../../../model/extensions.js';
-import { useExtensions, useExtensionsStatus } from '../../../extensions/ExtensionsContext.js';
+import { useChatProvider, useExtensions, useExtensionsStatus } from '../../../extensions/ExtensionsContext.js';
 import { resourceExtensions } from '../../../extensions/contributions.js';
 import { ExtensionInspector } from '../../../extensions/inspector/ExtensionInspector.js';
 import { inspectorViews } from '../../../extensions/inspector/inspectorViews.js';
-import { ChatEntryLink } from '../../../extensions/chat/ChatEntryLink.js';
+import { ChatEntryLink, chatContextOf } from '../../../extensions/chat/ChatEntryLink.js';
+import { ChatCompanion } from '../../../extensions/chat/ChatCompanion.js';
+import { ChatPane } from '../../../extensions/chat/ChatPane.js';
+import { SlotActiveContext } from '../../../extensions/slotActivity.js';
+import { chatPaneKey, ChatPanesContext } from '../../../extensions/chat/chatPanes.js';
 import { ElementDetails } from '../../../visualizer/components/sidebar/ElementDetails.js';
 import { isCALMNode } from '../../../visualizer/components/sidebar/calm-type-guards.js';
 import { CloseButton } from '../../../visualizer/components/sidebar/CloseButton.js';
 import { InspectorMenu } from './InspectorMenu.js';
 import { INSPECTOR_ID, inspectorPanelId, type InspectorTab } from './inspectorIds.js';
 import { ResourceDetails } from './ResourceDetails.js';
+import { DecoratorViewDetails } from './DecoratorViewDetails.js';
+import type { DecoratorView } from '../../../visualizer/contracts/contracts.js';
+import { viewTitle } from '../../../visualizer/overlay/overlayEngine.js';
 
 interface DiagramInspectorProps {
     data: Data;
     displayName?: string;
     selected?: CalmNodeSchema | CalmRelationshipSchema;
+    /** A decorator view chosen in the overlay legend. Details then lists its decorators. Only when no element is selected. */
+    selectedView?: DecoratorView;
     /** The resource, with the selected element. Null for a dropped file, which has no resource. */
     context: ExtensionContext | null;
     /** A closed inspector keeps its extension slots mounted, hidden, so their state stays. */
@@ -33,6 +42,9 @@ interface DiagramInspectorProps {
     /** Absent on a narrow screen, where the inspector has its own way back to the diagram. */
     onClose?: () => void;
     onClearSelection: () => void;
+    /** The view chosen for each extension. Hub keeps them for each history entry, so a reload and Back show them again. */
+    viewIds: ReadonlyMap<string, string>;
+    onViewIdsChange: (viewIds: ReadonlyMap<string, string>) => void;
 }
 
 function selectionName(selected: CalmNodeSchema | CalmRelationshipSchema) {
@@ -44,17 +56,31 @@ function selectionName(selected: CalmNodeSchema | CalmRelationshipSchema) {
  * stays mounted while the inspector opens and closes, so its viewport and selection stay.
  */
 export function DiagramInspector(props: DiagramInspectorProps) {
-    const { data, displayName, selected, context, open, tab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection } =
+    const { data, displayName, selected, selectedView, context, open, tab: chosenTab, extensionId, focusOnOpen, onFocused, onSelectTab, onClose, onClearSelection, viewIds, onViewIdsChange } =
         props;
     const status = useExtensionsStatus();
-    const entries = resourceExtensions(useExtensions(), context ?? {});
+    const extensions = useExtensions();
+    const entries = resourceExtensions(extensions, context ?? {});
     const shown = context ? entries : [];
     const active = shown.find((entry) => entry.extension.id === extensionId) ?? (extensionId ? undefined : shown[0]);
-    const [viewIds, setViewIds] = useState<ReadonlyMap<string, string>>(new Map());
     const views = active ? inspectorViews(active) : [];
     const view = views.find((item) => item.id === viewIds.get(active!.extension.id)) ?? views[0];
     const selectedRef = useRef<HTMLButtonElement>(null);
     const selectedNode = selected && isCALMNode(selected) ? selected['unique-id'] : undefined;
+    // The chat view needs a resource and the conversation store of the chat session.
+    const chat = useChatProvider();
+    const panes = useContext(ChatPanesContext);
+    const chatShown = !!chat && !!context && !!panes;
+    // The chat goes when the operator removes it or the resource has none, such as a dropped file.
+    const tab = chosenTab === 'chat' && !chatShown ? 'details' : chosenTab;
+    const chatOn = open && tab === 'chat' && chatShown;
+    // The chat region stays mounted once it has shown, so the companion keeps its state while the inspector closes
+    // or shows another view. The conversation mounts only while it shows, so a hidden chat sends no opening.
+    const [chatVisited, setChatVisited] = useState(false);
+    if (chatOn && !chatVisited) setChatVisited(true);
+    const companionExtension = chat?.contribution.companion ? extensions.find((entry) => entry.id === chat.extension) : undefined;
+    const shared = chatContextOf(context);
+    const replyKey = chat?.contribution.refreshCompanion === 'after-reply' && shared ? chatPaneKey(chat, shared) : undefined;
 
     useEffect(() => {
         if (!focusOnOpen || !open) return;
@@ -96,9 +122,11 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                         entries={shown}
                         active={active}
                         view={view}
+                        chatTitle={chatShown ? chat?.contribution.title : undefined}
                         selectedRef={selectedRef}
                         onSelect={(next, id, viewId) => {
-                            if (id && viewId) setViewIds((current) => new Map(current).set(id, viewId));
+                            if (id && viewId) onViewIdsChange(new Map(viewIds).set(id, viewId));
+                            if (next === 'chat') panes?.chooseChat();
                             onSelectTab(next, id);
                         }}
                     />
@@ -117,6 +145,14 @@ export function DiagramInspector(props: DiagramInspectorProps) {
                                 Clear selection
                             </button>
                         </>
+                    ) : selectedView ? (
+                        <>
+                            <span className="text-base-content/60 shrink-0">Selected</span>
+                            <span className="font-semibold truncate flex-1 min-w-0">{viewTitle(selectedView)}</span>
+                            <button type="button" className="btn btn-ghost btn-xs shrink-0" onClick={onClearSelection}>
+                                Clear selection
+                            </button>
+                        </>
                     ) : (
                         <span className="text-base-content/60">
                             Whole {data.calmType === 'Patterns' ? 'pattern' : 'architecture'}. Select a node to see its views.
@@ -127,8 +163,35 @@ export function DiagramInspector(props: DiagramInspectorProps) {
             <div className="flex-1 min-h-0 overflow-auto">
                 {open && (
                     <div id={inspectorPanelId('details')} role="region" aria-label="Details" hidden={tab !== 'details'} className="h-full">
-                        {selected ? <ElementDetails key={selected['unique-id']} selectedData={selected} /> : <ResourceDetails data={data} displayName={displayName} dropped={!context} />}
+                        {selected ? (
+                            <ElementDetails key={selected['unique-id']} selectedData={selected} />
+                        ) : selectedView ? (
+                            <DecoratorViewDetails view={selectedView} />
+                        ) : (
+                            <ResourceDetails data={data} displayName={displayName} dropped={!context} />
+                        )}
                         {context && <div className="px-4 pb-4"><ChatEntryLink context={context} className="btn btn-outline btn-sm gap-2" /></div>}
+                    </div>
+                )}
+                {chatVisited && chatShown && context && (
+                    <div id={inspectorPanelId('chat')} role="region" aria-label={chat?.contribution.title} hidden={!chatOn} className="h-full flex flex-col">
+                        {companionExtension && (
+                            <SlotActiveContext.Provider value={chatOn}>
+                                <ChatCompanion
+                                    key={JSON.stringify([companionExtension.id, chat?.contribution.companion])}
+                                    extension={companionExtension}
+                                    route={chat!.contribution.companion!}
+                                    context={context}
+                                    replyKey={replyKey}
+                                />
+                            </SlotActiveContext.Provider>
+                        )}
+                        {/* The conversation scrolls on its own, so useFollowConversation never moves the companion. */}
+                        {chatOn && (
+                            <div className="flex-1 min-h-0 overflow-auto">
+                                <ChatPane context={context} />
+                            </div>
+                        )}
                     </div>
                 )}
                 {extensionPanel}

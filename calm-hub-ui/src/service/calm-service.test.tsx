@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { describe, expect, it, vi } from 'vitest';
 import { CalmService } from './calm-service.js';
 import axios from 'axios';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from '../test-support/msw-server.js';
 
 const ax = axios.create();
-const mock = new AxiosMockAdapter(ax as never);
+const { server, requests } = startMswServer();
+const pathOf = (request: Request) => {
+    const { pathname, search } = new URL(request.url);
+    return pathname + search;
+};
 
 const namespace = 'test-namespace';
 const resourceId = '1';
@@ -12,10 +17,6 @@ const version = '1.0.0';
 
 describe('CalmService', () => {
     const calmService = new CalmService(ax);
-
-    afterEach(() => {
-        mock.reset();
-    });
 
     describe('fetchNamespaces', () => {
         it('should retrieve all namespaces', async () => {
@@ -33,24 +34,24 @@ describe('CalmService', () => {
                     "description": "namespace 3"
                 }
             ];
-            mock.onGet('/api/calm/namespaces').reply(200, { values: expectedNamespaces });
+            server.use(http.get('/api/calm/namespaces', () => HttpResponse.json({ values: expectedNamespaces })));
             const actual = await calmService.fetchNamespaces();
             expect(actual).toEqual(expectedNamespaces.map(ns => ns.name));
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/api/calm/namespaces').reply(500, { message: 'Error' });
+            server.use(http.get('/api/calm/namespaces', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(calmService.fetchNamespaces()).rejects.toThrowError();
         });
 
         it('should return namespaces in alphabetical order regardless of API response order', async () => {
-            mock.onGet('/api/calm/namespaces').reply(200, {
+            server.use(http.get('/api/calm/namespaces', () => HttpResponse.json({
                 values: [
                     { name: 'zebra', description: '' },
                     { name: 'apple', description: '' },
                     { name: 'mango', description: '' },
                 ],
-            });
+            })));
             const actual = await calmService.fetchNamespaces();
             expect(actual).toEqual(['apple', 'mango', 'zebra']);
         });
@@ -62,59 +63,61 @@ describe('CalmService', () => {
                 { name: 'ns1', description: 'namespace 1' },
                 { name: 'ns2', description: 'namespace 2' },
             ];
-            mock.onGet('/api/calm/namespaces').reply(200, { values: expectedNamespaces });
+            server.use(http.get('/api/calm/namespaces', () => HttpResponse.json({ values: expectedNamespaces })));
             const actual = await calmService.fetchNamespaceDetails();
             expect(actual).toEqual(expectedNamespaces);
         });
 
         it('should return namespaces in alphabetical order regardless of API response order', async () => {
-            mock.onGet('/api/calm/namespaces').reply(200, {
+            server.use(http.get('/api/calm/namespaces', () => HttpResponse.json({
                 values: [
                     { name: 'zebra', description: '' },
                     { name: 'apple', description: '' },
                     { name: 'mango', description: '' },
                 ],
-            });
+            })));
             const actual = await calmService.fetchNamespaceDetails();
             expect(actual.map((ns) => ns.name)).toEqual(['apple', 'mango', 'zebra']);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/api/calm/namespaces').reply(500, { message: 'Error' });
+            server.use(http.get('/api/calm/namespaces', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(calmService.fetchNamespaceDetails()).rejects.toThrowError();
         });
     });
 
     describe('createNamespace', () => {
         it('should post the name and description', async () => {
-            mock.onPost('/api/calm/namespaces', { name: 'ns1', description: 'desc' }).reply(201);
+            server.use(http.post('/api/calm/namespaces', () => new HttpResponse(null, { status: 201 })));
             await expect(calmService.createNamespace('ns1', 'desc')).resolves.toBeUndefined();
+            expect(await requests[0].json()).toEqual({ name: 'ns1', description: 'desc' });
         });
 
         it('should surface the server-provided error message from a JSON error body', async () => {
-            mock.onPost('/api/calm/namespaces').reply(409, { error: 'Namespace already exists' });
+            server.use(http.post('/api/calm/namespaces', () => HttpResponse.json({ error: 'Namespace already exists' }, { status: 409 })));
             await expect(calmService.createNamespace('ns1', 'desc')).rejects.toThrowError('Namespace already exists');
         });
 
         it('should surface the server-provided error message from a plain-text error body', async () => {
-            mock.onPost('/api/calm/namespaces').reply(404, 'Invalid namespace provided: ns1');
+            server.use(http.post('/api/calm/namespaces', () => HttpResponse.text('Invalid namespace provided: ns1', { status: 404 })));
             await expect(calmService.createNamespace('ns1', 'desc')).rejects.toThrowError('Invalid namespace provided: ns1');
         });
 
         it('should fall back to a generic error message when the body has no error text', async () => {
-            mock.onPost('/api/calm/namespaces').reply(500, { message: 'unexpected' });
+            server.use(http.post('/api/calm/namespaces', () => HttpResponse.json({ message: 'unexpected' }, { status: 500 })));
             await expect(calmService.createNamespace('ns1', 'desc')).rejects.toThrowError('Error creating namespace ns1:');
         });
     });
 
     describe('updateNamespace', () => {
         it('should put the new description', async () => {
-            mock.onPut('/api/calm/namespaces/ns1', { description: 'new desc' }).reply(204);
+            server.use(http.put('/api/calm/namespaces/ns1', () => new HttpResponse(null, { status: 204 })));
             await expect(calmService.updateNamespace('ns1', 'new desc')).resolves.toBeUndefined();
+            expect(await requests[0].json()).toEqual({ description: 'new desc' });
         });
 
         it('should surface the server-provided error message when the namespace is missing', async () => {
-            mock.onPut('/api/calm/namespaces/missing').reply(404, 'Invalid namespace provided: missing');
+            server.use(http.put('/api/calm/namespaces/missing', () => HttpResponse.text('Invalid namespace provided: missing', { status: 404 })));
             await expect(calmService.updateNamespace('missing', 'desc'))
                 .rejects.toThrowError('Invalid namespace provided: missing');
         });
@@ -122,13 +125,12 @@ describe('CalmService', () => {
 
     describe('deleteNamespace', () => {
         it('should delete the namespace', async () => {
-            mock.onDelete('/api/calm/namespaces/ns1').reply(204);
+            server.use(http.delete('/api/calm/namespaces/ns1', () => new HttpResponse(null, { status: 204 })));
             await expect(calmService.deleteNamespace('ns1')).resolves.toBeUndefined();
         });
 
         it('should surface the server-provided error message when the namespace is not empty', async () => {
-            mock.onDelete('/api/calm/namespaces/ns1')
-                .reply(409, 'Namespace ns1 contains resources and cannot be deleted');
+            server.use(http.delete('/api/calm/namespaces/ns1', () => new HttpResponse('Namespace ns1 contains resources and cannot be deleted', { status: 409 })));
             await expect(calmService.deleteNamespace('ns1'))
                 .rejects.toThrowError('Namespace ns1 contains resources and cannot be deleted');
         });
@@ -136,44 +138,44 @@ describe('CalmService', () => {
 
     describe('fetchDomains', () => {
         it('should retrieve all domains', async () => {
-            mock.onGet('/api/calm/domains').reply(200, { values: ['retail', 'wholesale'] });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ values: ['retail', 'wholesale'] })));
             const actual = await calmService.fetchDomains();
             expect(actual).toEqual(['retail', 'wholesale']);
         });
 
         it('should return domains in alphabetical order regardless of API response order', async () => {
-            mock.onGet('/api/calm/domains').reply(200, { values: ['wholesale', 'retail'] });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ values: ['wholesale', 'retail'] })));
             const actual = await calmService.fetchDomains();
             expect(actual).toEqual(['retail', 'wholesale']);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/api/calm/domains').reply(500, { message: 'Error' });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(calmService.fetchDomains()).rejects.toThrowError();
         });
     });
 
     describe('createDomain', () => {
         it('should post the name', async () => {
-            mock.onPost('/api/calm/domains', { name: 'retail' }).reply(201);
+            server.use(http.post('/api/calm/domains', () => new HttpResponse(null, { status: 201 })));
             await expect(calmService.createDomain('retail')).resolves.toBeUndefined();
+            expect(await requests[0].json()).toEqual({ name: 'retail' });
         });
 
         it('should surface the server-provided error message on conflict', async () => {
-            mock.onPost('/api/calm/domains').reply(409, { error: 'Domain already exists' });
+            server.use(http.post('/api/calm/domains', () => HttpResponse.json({ error: 'Domain already exists' }, { status: 409 })));
             await expect(calmService.createDomain('retail')).rejects.toThrowError('Domain already exists');
         });
     });
 
     describe('deleteDomain', () => {
         it('should delete the domain', async () => {
-            mock.onDelete('/api/calm/domains/retail').reply(204);
+            server.use(http.delete('/api/calm/domains/retail', () => new HttpResponse(null, { status: 204 })));
             await expect(calmService.deleteDomain('retail')).resolves.toBeUndefined();
         });
 
         it('should surface the server-provided error message when the domain is not empty', async () => {
-            mock.onDelete('/api/calm/domains/retail')
-                .reply(409, 'Domain retail contains controls and cannot be deleted');
+            server.use(http.delete('/api/calm/domains/retail', () => new HttpResponse('Domain retail contains controls and cannot be deleted', { status: 409 })));
             await expect(calmService.deleteDomain('retail'))
                 .rejects.toThrowError('Domain retail contains controls and cannot be deleted');
         });
@@ -185,57 +187,57 @@ describe('CalmService', () => {
                 { id: '1', name: 'Pattern One', description: 'First' },
                 { id: '2', name: 'Pattern Two', description: 'Second' },
             ];
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`, () => HttpResponse.json({
                 values: expectedSummaries,
-            });
+            })));
             const actual = await calmService.fetchPatternSummaries(namespace);
             expect(actual).toEqual(expectedSummaries);
         });
 
         it('should not send limit/offset params when none are supplied', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchPatternSummaries(namespace);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`
             );
         });
 
         it('should send a limit param when a limit is supplied', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns?limit=3`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns?limit=3`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchPatternSummaries(namespace, 3);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns?limit=3`
             );
         });
 
         it('should send both limit and offset params when supplied', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns?limit=3&offset=6`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns?limit=3&offset=6`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchPatternSummaries(namespace, 3, 6);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns?limit=3&offset=6`
             );
         });
 
         it('should not send params when only an offset is supplied (backend applies offset only with a limit)', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchPatternSummaries(namespace, undefined, 6);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`
             );
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`).reply(500, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns`, () => HttpResponse.json({
                 message: 'Error',
-            });
+            }, { status: 500 })));
             await expect(calmService.fetchPatternSummaries(namespace)).rejects.toThrowError();
         });
     });
@@ -246,17 +248,17 @@ describe('CalmService', () => {
                 { id: '10', name: 'Flow One', description: 'First' },
                 { id: '20', name: 'Flow Two', description: 'Second' },
             ];
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`, () => HttpResponse.json({
                 values: expectedSummaries,
-            });
+            })));
             const actual = await calmService.fetchFlowSummaries(namespace);
             expect(actual).toEqual(expectedSummaries);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`).reply(500, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`, () => HttpResponse.json({
                 message: 'Error',
-            });
+            }, { status: 500 })));
             await expect(calmService.fetchFlowSummaries(namespace)).rejects.toThrowError();
         });
     });
@@ -267,57 +269,57 @@ describe('CalmService', () => {
                 { id: '5', name: 'Arch One', description: 'First' },
                 { id: '6', name: 'Arch Two', description: 'Second' },
             ];
-            mock.onGet(`/api/calm/namespaces/${namespace}/architectures`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({
                 values: expectedSummaries,
-            });
+            })));
             const actual = await calmService.fetchArchitectureSummaries(namespace);
             expect(actual).toEqual(expectedSummaries);
         });
 
         it('should not send limit/offset params when none are supplied', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/architectures`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchArchitectureSummaries(namespace);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${namespace}/architectures`
             );
         });
 
         it('should send a limit param when a limit is supplied', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/architectures?limit=3`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures?limit=3`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchArchitectureSummaries(namespace, 3);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${namespace}/architectures?limit=3`
             );
         });
 
         it('should send both limit and offset params when supplied', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/architectures?limit=3&offset=6`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures?limit=3&offset=6`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchArchitectureSummaries(namespace, 3, 6);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${namespace}/architectures?limit=3&offset=6`
             );
         });
 
         it('should not send params when only an offset is supplied (backend applies offset only with a limit)', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/architectures`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({
                 values: [],
-            });
+            })));
             await calmService.fetchArchitectureSummaries(namespace, undefined, 6);
-            expect(mock.history.get[0].url).toBe(
+            expect(pathOf(requests[0])).toBe(
                 `/api/calm/namespaces/${namespace}/architectures`
             );
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/architectures`).reply(500, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({
                 message: 'Error',
-            });
+            }, { status: 500 })));
             await expect(
                 calmService.fetchArchitectureSummaries(namespace)
             ).rejects.toThrowError();
@@ -327,17 +329,15 @@ describe('CalmService', () => {
     describe('fetchPatternVersions', () => {
         it('should retrieve versions for a pattern', async () => {
             const expectedVersions = ['1.0.0', '2.0.0'];
-            mock.onGet(`/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions`, () => HttpResponse.json({
                 values: expectedVersions,
-            });
+            })));
             const actual = await calmService.fetchPatternVersions(namespace, resourceId);
             expect(actual).toEqual(expectedVersions);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchPatternVersions(namespace, resourceId)
             ).rejects.toThrowError();
@@ -347,18 +347,15 @@ describe('CalmService', () => {
     describe('fetchFlowVersions', () => {
         it('should retrieve versions for a flow', async () => {
             const expectedVersions = ['1.0.0', '2.0.0'];
-            mock.onGet(`/api/calm/namespaces/${namespace}/flows/${resourceId}/versions`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/flows/${resourceId}/versions`, () => HttpResponse.json({
                 values: expectedVersions,
-            });
+            })));
             const actual = await calmService.fetchFlowVersions(namespace, resourceId);
             expect(actual).toEqual(expectedVersions);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/flows/${resourceId}/versions`).reply(
-                500,
-                { message: 'Error' }
-            );
+            server.use(http.get(`/api/calm/namespaces/${namespace}/flows/${resourceId}/versions`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchFlowVersions(namespace, resourceId)
             ).rejects.toThrowError();
@@ -368,17 +365,13 @@ describe('CalmService', () => {
     describe('fetchArchitectureVersions', () => {
         it('should retrieve versions for an architecture', async () => {
             const expectedVersions = ['1.0.0', '2.0.0'];
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions`
-            ).reply(200, { values: expectedVersions });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions`, () => HttpResponse.json({ values: expectedVersions })));
             const actual = await calmService.fetchArchitectureVersions(namespace, resourceId);
             expect(actual).toEqual(expectedVersions);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchArchitectureVersions(namespace, resourceId)
             ).rejects.toThrowError();
@@ -388,9 +381,7 @@ describe('CalmService', () => {
     describe('fetchPattern', () => {
         it('should retrieve a specific pattern', async () => {
             const responseData = { nodes: [], relationships: [] };
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions/${version}`
-            ).reply(200, responseData);
+            server.use(http.get(`/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions/${version}`, () => HttpResponse.json(responseData)));
             const actual = await calmService.fetchPattern(namespace, resourceId, version);
             expect(actual).toEqual({
                 id: resourceId,
@@ -402,9 +393,7 @@ describe('CalmService', () => {
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions/${version}`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/patterns/${resourceId}/versions/${version}`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchPattern(namespace, resourceId, version)
             ).rejects.toThrowError();
@@ -414,9 +403,7 @@ describe('CalmService', () => {
     describe('fetchFlow', () => {
         it('should retrieve a specific flow', async () => {
             const responseData = { nodes: [], relationships: [] };
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/flows/${resourceId}/versions/${version}`
-            ).reply(200, responseData);
+            server.use(http.get(`/api/calm/namespaces/${namespace}/flows/${resourceId}/versions/${version}`, () => HttpResponse.json(responseData)));
             const actual = await calmService.fetchFlow(namespace, resourceId, version);
             expect(actual).toEqual({
                 id: resourceId,
@@ -428,9 +415,7 @@ describe('CalmService', () => {
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/flows/${resourceId}/versions/${version}`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/flows/${resourceId}/versions/${version}`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchFlow(namespace, resourceId, version)
             ).rejects.toThrowError();
@@ -440,9 +425,7 @@ describe('CalmService', () => {
     describe('fetchArchitecture', () => {
         it('should retrieve a specific architecture', async () => {
             const responseData = { nodes: [], relationships: [] };
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions/${version}`
-            ).reply(200, responseData);
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions/${version}`, () => HttpResponse.json(responseData)));
             const actual = await calmService.fetchArchitecture(namespace, resourceId, version);
             expect(actual).toEqual({
                 id: resourceId,
@@ -454,9 +437,7 @@ describe('CalmService', () => {
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions/${version}`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/architectures/${resourceId}/versions/${version}`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchArchitecture(namespace, resourceId, version)
             ).rejects.toThrowError();
@@ -469,17 +450,17 @@ describe('CalmService', () => {
                 { id: '10', name: 'Standard One', description: 'First' },
                 { id: '20', name: 'Standard Two', description: 'Second' },
             ];
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`, () => HttpResponse.json({
                 values: expectedSummaries,
-            });
+            })));
             const actual = await calmService.fetchStandardSummaries(namespace);
             expect(actual).toEqual(expectedSummaries);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`).reply(500, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`, () => HttpResponse.json({
                 message: 'Error',
-            });
+            }, { status: 500 })));
             await expect(calmService.fetchStandardSummaries(namespace)).rejects.toThrowError();
         });
     });
@@ -487,17 +468,15 @@ describe('CalmService', () => {
     describe('fetchStandardVersions', () => {
         it('should retrieve versions for a standard', async () => {
             const expectedVersions = ['1.0.0', '2.0.0'];
-            mock.onGet(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions`, () => HttpResponse.json({
                 values: expectedVersions,
-            });
+            })));
             const actual = await calmService.fetchStandardVersions(namespace, resourceId);
             expect(actual).toEqual(expectedVersions);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchStandardVersions(namespace, resourceId)
             ).rejects.toThrowError();
@@ -507,9 +486,7 @@ describe('CalmService', () => {
     describe('fetchStandard', () => {
         it('should retrieve a specific standard', async () => {
             const responseData = { nodes: [], relationships: [] };
-            mock.onGet(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions/${version}`
-            ).reply(200, responseData);
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions/${version}`, () => HttpResponse.json(responseData)));
             const actual = await calmService.fetchStandard(namespace, resourceId, version);
             expect(actual).toEqual({
                 id: resourceId,
@@ -521,9 +498,7 @@ describe('CalmService', () => {
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions/${version}`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${resourceId}/versions/${version}`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchStandard(namespace, resourceId, version)
             ).rejects.toThrowError();
@@ -539,17 +514,13 @@ describe('CalmService', () => {
         };
 
         it('should retrieve the implied timeline for an architecture', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(resourceId)}/timeline`
-            ).reply(200, timelineDoc);
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(resourceId)}/timeline`, () => HttpResponse.json(timelineDoc)));
             const actual = await calmService.fetchArchitectureTimeline(namespace, resourceId);
             expect(actual).toEqual(timelineDoc);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(resourceId)}/timeline`
-            ).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(resourceId)}/timeline`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(
                 calmService.fetchArchitectureTimeline(namespace, resourceId)
             ).rejects.toThrowError();
@@ -584,9 +555,9 @@ describe('CalmService', () => {
                     },
                 },
             ];
-            mock.onGet(`/api/calm/namespaces/${namespace}/decorators/values`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/decorators/values`, () => HttpResponse.json({
                 values: decorators,
-            });
+            })));
             const actual = await calmService.fetchDecoratorValues(namespace);
             expect(actual).toEqual(decorators);
         });
@@ -604,17 +575,17 @@ describe('CalmService', () => {
                     'end-time': '2024-01-01T10:05:00Z',
                 },
             }];
-            mock.onGet(`/api/calm/namespaces/${namespace}/decorators/values?target=node-a&type=deployment`).reply(200, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/decorators/values?target=node-a&type=deployment`, () => HttpResponse.json({
                 values: decorators,
-            });
+            })));
             const actual = await calmService.fetchDecoratorValues(namespace, 'node-a', 'deployment');
             expect(actual).toEqual(decorators);
         });
 
         it('should return an empty array when backend returns error status', async () => {
-            mock.onGet(`/api/calm/namespaces/${namespace}/decorators/values`).reply(500, {
+            server.use(http.get(`/api/calm/namespaces/${namespace}/decorators/values`, () => HttpResponse.json({
                 message: 'Error',
-            });
+            }, { status: 500 })));
             const actual = await calmService.fetchDecoratorValues(namespace);
             expect(actual).toEqual([]);
         });
@@ -626,7 +597,7 @@ describe('CalmService', () => {
                 { namespace: 'test-namespace', customId: 'api-gateway', resourceType: 'PATTERN', numericId: 1 },
                 { namespace: 'test-namespace', customId: 'other-pattern', resourceType: 'PATTERN', numericId: 2 },
             ];
-            mock.onGet('/calm/namespaces/test-namespace/patterns').reply(200, { values: mappings });
+            server.use(http.get('/calm/namespaces/test-namespace/patterns', () => HttpResponse.json({ values: mappings })));
             const actual = await calmService.fetchMappings(namespace, 'PATTERN');
             expect(actual).toEqual(mappings);
         });
@@ -637,7 +608,7 @@ describe('CalmService', () => {
         });
 
         it('should return empty array on error', async () => {
-            mock.onGet('/calm/namespaces/test-namespace/patterns').reply(500, { message: 'Error' });
+            server.use(http.get('/calm/namespaces/test-namespace/patterns', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             const actual = await calmService.fetchMappings(namespace, 'PATTERN');
             expect(actual).toEqual([]);
         });
@@ -646,13 +617,13 @@ describe('CalmService', () => {
     describe('fetchVersionsByCustomId', () => {
         it('should retrieve versions for a custom ID', async () => {
             const versions = ['1.0.0', '1.1.0'];
-            mock.onGet('/calm/namespaces/test-namespace/patterns/api-gateway/versions').reply(200, { values: versions });
+            server.use(http.get('/calm/namespaces/test-namespace/patterns/api-gateway/versions', () => HttpResponse.json({ values: versions })));
             const actual = await calmService.fetchVersionsByCustomId(namespace, 'api-gateway', 'Patterns');
             expect(actual).toEqual(versions);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/calm/namespaces/test-namespace/patterns/api-gateway/versions').reply(404, { message: 'Not found' });
+            server.use(http.get('/calm/namespaces/test-namespace/patterns/api-gateway/versions', () => HttpResponse.json({ message: 'Not found' }, { status: 404 })));
             await expect(calmService.fetchVersionsByCustomId(namespace, 'api-gateway', 'Patterns')).rejects.toThrowError();
         });
     });
@@ -660,7 +631,7 @@ describe('CalmService', () => {
     describe('fetchResourceByCustomId', () => {
         it('should retrieve a resource by custom ID and version', async () => {
             const resourceData = { name: 'API Gateway Pattern' };
-            mock.onGet('/calm/namespaces/test-namespace/patterns/api-gateway/versions/1.0.0').reply(200, resourceData);
+            server.use(http.get('/calm/namespaces/test-namespace/patterns/api-gateway/versions/1.0.0', () => HttpResponse.json(resourceData)));
             const actual = await calmService.fetchResourceByCustomId(namespace, 'api-gateway', '1.0.0', 'Patterns');
             expect(actual).toEqual({
                 id: 'api-gateway',
@@ -672,38 +643,47 @@ describe('CalmService', () => {
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/calm/namespaces/test-namespace/patterns/api-gateway/versions/1.0.0').reply(404, { message: 'Not found' });
+            server.use(http.get('/calm/namespaces/test-namespace/patterns/api-gateway/versions/1.0.0', () => HttpResponse.json({ message: 'Not found' }, { status: 404 })));
             await expect(calmService.fetchResourceByCustomId(namespace, 'api-gateway', '1.0.0', 'Patterns')).rejects.toThrowError();
         });
     });
 
-    describe('resolveArchitectureVersionTarget', () => {
-        it('builds the exact version target from a numeric id without calling mappings', async () => {
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, '7', '1.1.0'))
-                .toBe(`/api/calm/namespaces/${namespace}/architectures/7/versions/1-1-0`);
-            expect(mock.history.get).toHaveLength(0);
+    describe('resolveArchitectureTargets', () => {
+        it('builds the architecture and version targets from a numeric id without calling mappings', async () => {
+            expect(await calmService.resolveArchitectureTargets(namespace, '7', '1.1.0'))
+                .toEqual({
+                    architectureTarget: `/api/calm/namespaces/${namespace}/architectures/7`,
+                    versionTarget: `/api/calm/namespaces/${namespace}/architectures/7/versions/1-1-0`,
+                });
+            expect(requests).toHaveLength(0);
         });
 
         it('resolves a slug to its numeric id through the mappings', async () => {
-            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(200, { values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: '42', numericId: 42 }] });
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0'))
-                .toBe(`/api/calm/namespaces/${namespace}/architectures/42/versions/1-0-0`);
+            server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({ values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: '42', numericId: 42 }] })));
+            expect(await calmService.resolveArchitectureTargets(namespace, 'my-arch', '1.0.0'))
+                .toEqual({
+                    architectureTarget: `/api/calm/namespaces/${namespace}/architectures/42`,
+                    versionTarget: `/api/calm/namespaces/${namespace}/architectures/42/versions/1-0-0`,
+                });
         });
 
         it('resolves a slug in GitHub mode from the string id without a numeric id', async () => {
-            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(200, { values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: 'my-arch' }] });
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0'))
-                .toBe(`/api/calm/namespaces/${namespace}/architectures/my-arch/versions/1-0-0`);
+            server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({ values: [{ namespace, customId: 'my-arch', resourceType: 'ARCHITECTURE', id: 'my-arch' }] })));
+            expect(await calmService.resolveArchitectureTargets(namespace, 'my-arch', '1.0.0'))
+                .toEqual({
+                    architectureTarget: `/api/calm/namespaces/${namespace}/architectures/my-arch`,
+                    versionTarget: `/api/calm/namespaces/${namespace}/architectures/my-arch/versions/1-0-0`,
+                });
         });
 
         it('returns undefined when the slug cannot be resolved', async () => {
-            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(200, { values: [] });
-            expect(await calmService.resolveArchitectureVersionTarget(namespace, 'unknown-slug', '1.0.0')).toBeUndefined();
+            server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => HttpResponse.json({ values: [] })));
+            expect(await calmService.resolveArchitectureTargets(namespace, 'unknown-slug', '1.0.0')).toBeUndefined();
         });
 
         it.each([500, 401])('rejects when the mappings request fails with %i', async (status) => {
-            mock.onGet(`/calm/namespaces/${namespace}/architectures`).reply(status);
-            await expect(calmService.resolveArchitectureVersionTarget(namespace, 'my-arch', '1.0.0')).rejects.toThrow();
+            server.use(http.get(`/calm/namespaces/${namespace}/architectures`, () => new HttpResponse(null, { status })));
+            await expect(calmService.resolveArchitectureTargets(namespace, 'my-arch', '1.0.0')).rejects.toThrow();
         });
     });
 
@@ -713,19 +693,19 @@ describe('CalmService', () => {
 
         it('drops entries that are not objects', async () => {
             const decorator = { uniqueId: 'dec-1', target: [target], appliesTo: ['node-a'], data: {} };
-            mock.onGet(url).reply(200, { values: [decorator, null, 'text', 3] });
+            server.use(http.get(url, () => HttpResponse.json({ values: [decorator, null, 'text', 3] })));
 
             expect(await calmService.fetchDecoratorsForTarget(namespace, target)).toEqual([decorator]);
         });
 
         it('returns an empty array when values is not an array', async () => {
-            mock.onGet(url).reply(200, { values: { uniqueId: 'dec-1' } });
+            server.use(http.get(url, () => HttpResponse.json({ values: { uniqueId: 'dec-1' } })));
 
             expect(await calmService.fetchDecoratorsForTarget(namespace, target)).toEqual([]);
         });
 
         it('returns an empty array when the response has no values', async () => {
-            mock.onGet(url).reply(200, {});
+            server.use(http.get(url, () => HttpResponse.json({})));
 
             expect(await calmService.fetchDecoratorsForTarget(namespace, target)).toEqual([]);
         });
@@ -733,19 +713,19 @@ describe('CalmService', () => {
 
         it('fetches the decorators of one type for an exact version target', async () => {
             const values = [{ uniqueId: 'eval-1', type: 'control-evaluation', target: [target], appliesTo: ['trade-api'], data: { status: 'not-met' } }];
-            mock.onGet(`/api/calm/namespaces/${namespace}/decorators/values?target=${encodeURIComponent(target)}&type=control-evaluation`).reply(200, { values });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/decorators/values?target=${encodeURIComponent(target)}&type=control-evaluation`, () => HttpResponse.json({ values })));
             expect(await calmService.fetchDecoratorsForTarget(namespace, target, 'control-evaluation')).toEqual(values);
         });
 
         it('fetches the decorators of every type when no type is given', async () => {
             const values = [{ uniqueId: 'dep-1', type: 'deployment', target: [target], appliesTo: ['trade-api'], data: { status: 'failed' } }];
-            mock.onGet(`/api/calm/namespaces/${namespace}/decorators/values?target=${encodeURIComponent(target)}`).reply(200, { values });
+            server.use(http.get(`/api/calm/namespaces/${namespace}/decorators/values?target=${encodeURIComponent(target)}`, () => HttpResponse.json({ values })));
             expect(await calmService.fetchDecoratorsForTarget(namespace, target)).toEqual(values);
         });
 
         it('rejects without logging when the hub fails, so a failed refresh is not mistaken for none', async () => {
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-            mock.onGet(new RegExp('/decorators/values')).reply(500);
+            server.use(http.get(new RegExp('/decorators/values'), () => new HttpResponse(null, { status: 500 })));
             await expect(calmService.fetchDecoratorsForTarget(namespace, target, 'deployment')).rejects.toThrow(/deployment/);
             await expect(calmService.fetchDecoratorsForTarget(namespace, target)).rejects.toThrow(/all decorators/);
             expect(consoleError).not.toHaveBeenCalled();
@@ -769,9 +749,9 @@ describe('CalmService', () => {
             ['fetchArchitecture', () => calmService.fetchArchitecture(ns, id, ver), `${base}/architectures/id%231/versions/1.0%3Fx`],
             ['fetchStandard', () => calmService.fetchStandard(ns, id, ver), `${base}/standards/id%231/versions/1.0%3Fx`],
         ])('%s encodes each path segment', async (_name, call, url) => {
-            mock.onGet(url).reply(200, { values: [] });
+            server.use(http.get(url, () => HttpResponse.json({ values: [] })));
             await expect(call()).resolves.toBeDefined();
-            expect(mock.history.get[0].url).toBe(url);
+            expect(pathOf(requests[0])).toBe(url);
         });
     });
 });

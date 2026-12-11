@@ -131,7 +131,9 @@ When you select an **Architecture** or **Pattern** artifact, CALM Hub renders th
 
 ### Canvas Features
 
-* **Interactive Elements:** Hovering or clicking on a node or edge displays its name, type, and relationships.
+* **Interactive Elements:** Hovering or clicking on a node or edge displays its name, type, and relationships. The node or relationship that you select is drawn with a bold line until you clear the selection.
+* **Layout:** CALM Hub lays out an architecture in layers, with each container around its nodes, and routes each relationship around the nodes in right angles. When an architecture has more than one top-level container, CALM Hub lays out each one on its own and packs them into a near-square, with linked containers near each other where it can. Use **Fold** on a container to show it as one node, with the relationships of its nodes drawn to it, and **Open** to show its nodes again. The nodes around it move to their new places, unless you have turned motion off. When you have moved nodes, a container that you open stays where it is and pushes the nodes that it covers out of its way. If a container that you fold or open would move out of view, the view moves with it, and zooms out only if it must. A system inside another container starts folded when it has more than five nodes and another system is beside it. CALM Hub remembers the containers that you fold or open on each architecture in your browser. A layout that you save, or nodes that you drag, keep their positions. When you drop a node that you drag, CALM Hub routes its relationships again. **Reset to default layout** removes your drags and your folds. A pattern keeps the earlier layout, with curved relationships.
+* **Relationship labels:** On an architecture, a relationship shows its label when you hover over it, when you select it, or when you zoom in to 120% or more. A small diagram fits at 120%, so it shows all its labels. A pattern always shows its labels. An exported image shows all labels.
 * **Pan & Zoom:** Click and drag the canvas background to pan; use your scroll wheel or the floating bottom-left controls to zoom.
 * **Minimap:** A floating overview panel in the bottom-right corner helps navigate larger diagrams.
 * **Component Search & Filtering:** Filter nodes dynamically using the search bar and type dropdown at the top right of the canvas.
@@ -144,9 +146,8 @@ When you select an **Architecture** or **Pattern** artifact, CALM Hub renders th
   * **CALM:** the CALM diagram.
   * **JSON:** the raw, validated CALM JSON backing the diagram (`?lens=json`).
   * Under **Extensions**, the lenses of the enabled extensions, with the extension name. For example, **C4**, from the **C4 model** extension, shows the architecture as a C4 model (see [C4 lens](#c4-lens)). The operator installs extensions (see [Install an extension](../extensions/install.md)).
-* **Decorators Tab:** Lists all decorators of the architecture version, of every type. Each shows its type (or "(no type)"), `applies-to`, its created and updated times when Hub returns them, and `data`, with links, dates, lists, tables and collapsible nested values. The JSON view shows the decorator as a write takes it, without the Hub-owned times, so you can copy it into a `PUT`. Filter by type and by `$schema`. The filters are in the URL, for example `?tab=decorators&type=deployment`.
 
-An unknown `?tab=` value opens the Diagram tab. The old `?tab=deployments` link opens the Decorators tab filtered to `deployment`, and the old `?tab=json` link opens the JSON lens. An unknown `?lens=` value opens the CALM lens.
+An unknown `?tab=` value opens the Diagram tab. The old `?tab=decorators` and `?tab=deployments` links open the Diagram tab, and the old `?tab=json` link opens the JSON lens. An unknown `?lens=` value opens the CALM lens.
 
 ### C4 lens
 
@@ -173,7 +174,9 @@ Some decorator types are drawn on the diagram as an overlay. Each node or relati
 | Control evaluations | `control-evaluation` | The latest result of each control: see [Control Evaluations](#control-evaluations) |
 | Deployments | `deployment` | The status of the latest deployment, by `start-time`: completed (OK), pending or in progress (Info), rolled back (Warning), failed (Error) |
 
-The legend at the bottom of the diagram lists each overlay that has decorators on screen, with how many elements show each status. Clear an overlay's checkbox to hide it. On a screen narrower than 1024 pixels, the legend starts closed: tap **Overlays** to open it. **View all** opens the Decorators tab filtered to the type and the `$schema` of that overlay. While the CALM diagram, an extension lens, the Decorators tab or the details drawer is open, they refresh every 5 seconds.
+The legend at the bottom of the diagram lists each overlay that has decorators on screen, with how many elements show each status. Clear an overlay's checkbox to hide it. On a screen narrower than 1024 pixels, the legend starts closed: tap **Overlays** to open it. Select **Show decorators** on a row to list all the decorators of that overlay in the details panel, also the ones that no badge shows. While the CALM diagram, an extension lens or the details drawer is open, they refresh every 5 seconds.
+
+Select a node or a relationship to see all its decorators under **All decorators** in the details drawer, also the older ones that a badge does not count. Each shows its type (or "(no type)"), `applies-to`, its created and updated times when Hub returns them, and `data`, with links, dates, lists, tables and collapsible nested values. The JSON view shows the decorator as a write takes it, without the Hub-owned times, so you can copy it into a `PUT`.
 
 ![CALM Hub Raw JSON Viewer](/img/hub-ui/json-view.png)
 
@@ -182,9 +185,9 @@ The legend at the bottom of the diagram lists each overlay that has decorators o
 An extension lens of an architecture, such as **C4** or **Layers**, draws the same overlays:
 
 * **Badges:** each element shows the badges of the CALM nodes or relationships that it stands for. An error also gives a node or a group a red outline, and a warning an amber one. A relationship shows the badge of an overlay only when one of its results is an error or a warning. The details of that badge also list its other results.
-* **Details:** click a badge to see up to five results, each with its status and any label or time. The details give the number of the others. For the full list, select **View all** in the legend, or the **View all** link under the results.
+* **Details:** click a badge to see up to five results, each with its status and any label or time. The details give the number of the others. For the full list, select **Show decorators** in the legend.
 * **Legend:** the legend is at the top left of the lens. It uses the choices that you make on the CALM diagram.
-* **Not shown:** when no element of the lens stands for a decorated node or relationship, a notice above the legend says so, for example "Deployments · Built-in: 1 decorated element is not shown." The lens does not move the badge to another element. A `deployed-in` or `composed-of` relationship counts as its container, as on the CALM diagram. To see the decorators, change the level or the view of the lens, or select **View all**.
+* **Not shown:** when no element of the lens stands for a decorated node or relationship, a notice above the legend says so, for example "Deployments · Built-in: 1 decorated element is not shown." The lens does not move the badge to another element. A `deployed-in` or `composed-of` relationship counts as its container, as on the CALM diagram. To see the decorators, change the level or the view of the lens, or select **Show decorators** in the legend.
 
 The decision overlay and presentation mode are on the CALM lens only.
 

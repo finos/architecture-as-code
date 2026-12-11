@@ -7,15 +7,23 @@ import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.transport.RefSpec;
+import org.eclipse.jgit.transport.RemoteConfig;
+import org.eclipse.jgit.transport.Transport;
+import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Handles git clone and sync operations for a single repository.
@@ -45,8 +53,18 @@ public class GitHubRepoSync {
         this.gitTimeoutSeconds = gitTimeoutSeconds;
     }
 
+    static boolean isValidBranchName(String branch) {
+        return branch != null
+                && !branch.isEmpty()
+                && Repository.isValidRefName("refs/heads/" + branch);
+    }
+
     public boolean cloneRepo(String repoFullName, String branch, Path targetDir, String token) {
-        String url = githubBaseUrl + "/" + repoFullName + ".git";
+        if (!isValidBranchName(branch)) {
+            LOG.error("Not cloning {}: invalid branch name '{}'", repoFullName, branch);
+            return false;
+        }
+        String url = repoUrl(repoFullName);
         try {
             Files.createDirectories(targetDir);
             CloneCommand clone = Git.cloneRepository()
@@ -65,7 +83,7 @@ public class GitHubRepoSync {
                 LOG.info("Cloned {} (branch: {}) to {}", repoFullName, branch, targetDir);
                 return true;
             }
-        } catch (GitAPIException | IOException e) {
+        } catch (GitAPIException | IOException | RuntimeException e) {
             LOG.error("Failed to clone {}: {}", repoFullName, e.getMessage());
             return false;
         }
@@ -80,17 +98,40 @@ public class GitHubRepoSync {
      * stale local one) is what makes that change actually take effect, instead of leaving
      * the working tree permanently pointed at the old branch while
      * {@code GitHubFileHistoryClient} queries version history against the new one.
+     *
+     * <p>The fetch sends the service token, so it runs only when {@code origin} is the
+     * repository configured for the namespace. A directory that {@link #cloneRepo} did
+     * not create can name any remote. The fetch goes to the URL that was checked, not to
+     * {@code origin} again: JGit reads the remote config again for each lookup.
      */
-    public boolean pullRepo(Path repoDir, String branch, String token) {
+    public boolean pullRepo(Path repoDir, String repoFullName, String branch, String token) {
+        if (!isValidBranchName(branch)) {
+            LOG.error("Not syncing {}: invalid branch name '{}'", repoDir.getFileName(), branch);
+            return false;
+        }
         try (Git git = Git.open(repoDir.toFile())) {
-            var fetchCommand = git.fetch().setTimeout(gitTimeoutSeconds);
-
-            if (token != null && !token.isBlank()) {
-                fetchCommand.setCredentialsProvider(
-                        new UsernamePasswordCredentialsProvider(token, ""));
+            URIish expected;
+            try {
+                expected = new URIish(repoUrl(repoFullName));
+                if (!List.of(expected).equals(new RemoteConfig(git.getRepository().getConfig(), "origin").getURIs())) {
+                    LOG.error("Not syncing {}: its origin remote is not {}", repoDir.getFileName(), expected);
+                    return false;
+                }
+            } catch (URISyntaxException e) {
+                // The exception text holds the raw URL, which can hold credentials.
+                LOG.error("Not syncing {}: a remote URL is not valid", repoDir.getFileName());
+                return false;
             }
 
-            fetchCommand.call();
+            try (Transport transport = openTransport(git.getRepository(), expected)) {
+                transport.setTimeout(gitTimeoutSeconds);
+                if (token != null && !token.isBlank()) {
+                    transport.setCredentialsProvider(
+                            new UsernamePasswordCredentialsProvider(token, ""));
+                }
+                transport.fetch(NullProgressMonitor.INSTANCE,
+                        List.of(new RefSpec("+refs/heads/" + branch + ":refs/remotes/origin/" + branch)));
+            }
             git.reset()
                     .setMode(ResetCommand.ResetType.HARD)
                     .setRef("origin/" + branch)
@@ -98,10 +139,19 @@ public class GitHubRepoSync {
 
             LOG.debug("Fetched and reset {} to origin/{}", repoDir.getFileName(), branch);
             return true;
-        } catch (GitAPIException | IOException e) {
+        } catch (GitAPIException | IOException | RuntimeException e) {
             LOG.error("Failed to sync {}: {}", repoDir.getFileName(), e.getMessage());
             return false;
         }
+    }
+
+    // Opened by URL, so the remote config (and its insteadOf rules) cannot change the destination.
+    Transport openTransport(Repository repository, URIish uri) throws IOException {
+        return Transport.open(repository, uri);
+    }
+
+    private String repoUrl(String repoFullName) {
+        return githubBaseUrl + "/" + repoFullName + ".git";
     }
 
     public boolean isValidRepo(Path repoDir) {

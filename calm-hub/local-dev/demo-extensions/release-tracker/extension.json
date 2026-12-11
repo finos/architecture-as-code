@@ -16,7 +16,12 @@
     { "id": "deployments", "method": "GET", "path": "/deployments", "scope": "authenticated", "readOnly": true },
     { "id": "log-release", "method": "POST", "path": "/forms/releases", "scope": "authenticated" },
     { "id": "review-node", "method": "POST", "path": "/forms/reviews", "scope": "authenticated" },
-    { "id": "search", "method": "POST", "path": "/search", "scope": "authenticated", "readOnly": true }
+    { "id": "search", "method": "POST", "path": "/search", "scope": "authenticated", "readOnly": true },
+    { "id": "find-teams", "method": "GET", "path": "/teams", "scope": "authenticated", "readOnly": true },
+    { "id": "set-owner", "method": "POST", "path": "/forms/owners", "scope": "authenticated" },
+    { "id": "approve-release", "method": "POST", "path": "/forms/approvals", "scope": "authenticated" },
+    { "id": "menu", "method": "GET", "path": "/menu", "scope": "authenticated", "readOnly": true },
+    { "id": "admin", "method": "GET", "path": "/admin", "scope": "authenticated", "readOnly": true }
   ],
   "commands": {
     "list-releases": {
@@ -40,10 +45,12 @@
       "idempotent": true
     }
   },
+  "menuRoute": "menu",
   "contributes": {
     "screen": [
       { "id": "releases", "title": "Releases", "route": "screen" },
-      { "id": "calendar", "title": "Release calendar", "route": "calendar" }
+      { "id": "calendar", "title": "Release calendar", "route": "calendar" },
+      { "id": "admin", "title": "Release admin", "route": "admin", "menu": "caller" }
     ],
     "designer-tab": [ { "id": "releases", "title": "Releases", "route": "tab" } ],
     "landing-card": [ { "id": "releases", "title": "Release health", "route": "card" } ],
@@ -77,6 +84,27 @@
           { "id": "days", "type": "number", "label": "Due in days", "integer": true, "minimum": 1, "maximum": 30, "default": 5 },
           { "id": "urgent", "type": "checkbox", "label": "Urgent" }
         ]
+      },
+      {
+        "id": "set-owner",
+        "title": "Set the owner",
+        "description": "The team that owns this node's releases.",
+        "route": "set-owner",
+        "target": "element",
+        "submitLabel": "Save owner",
+        "fields": [
+          { "id": "team", "type": "choice", "label": "Owning team", "required": true, "optionsFrom": { "route": "find-teams", "query": "q" } },
+          { "id": "note", "type": "text", "label": "Note", "maxLength": 200 }
+        ]
+      },
+      {
+        "id": "approve-release",
+        "title": "Request release approval",
+        "description": "Ask the release board to approve the next release of this architecture.",
+        "route": "approve-release",
+        "target": "resource",
+        "submitLabel": "Request approval",
+        "fields": []
       }
     ],
     "search-provider": [ { "id": "releases", "title": "Releases", "route": "search" } ],

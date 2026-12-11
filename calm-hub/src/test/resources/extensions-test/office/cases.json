@@ -1,0 +1,214 @@
+{
+  "description": "Office files that Hub (ExtensionFormFiles) and the UI (formRules.ts) detect from the bytes, or refuse. TestExtensionFormsShould and formRules.test.ts both read these cases. The files were made with python-pptx, python-docx and openpyxl. not-office.xlsx is a ZIP archive with no Office part. The others are workbook.xlsx with one change each, such as an added part, a comment, ZIP64 sizes, a moved entry or bytes before or after the archive. workbook-with-renamed-macros.xlsx passes: it records that Hub checks part names only. A case with a name sends that name in place of the file name.",
+  "cases": [
+    {
+      "file": "deck.pptx",
+      "type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "error": null
+    },
+    {
+      "file": "document.docx",
+      "type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "error": null
+    },
+    {
+      "file": "workbook.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": null
+    },
+    {
+      "file": "workbook-with-comment.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "deck.pptx",
+      "type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "error": "Choose a Word file."
+    },
+    {
+      "file": "document.docx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "workbook.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "error": "Choose a PowerPoint file."
+    },
+    {
+      "file": "workbook-with-macros.xlsm",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "workbook-with-macro-sheet.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "zip64-sizes.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "entry-outside-file.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "entry-on-other-disk.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "preamble.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "directory-only.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "end-record-claims-comment.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "directory-size-wrong.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "zip64-directory.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "entry-past-directory.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "local-signature-broken.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "renamed-entry.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "not-office.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "truncated.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "appended.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "prefixed.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "workbook-streamed.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": null
+    },
+    {
+      "file": "workbook-with-renamed-macros.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": null
+    },
+    {
+      "file": "gap-between-entries.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "duplicate-names.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "entry-comment.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "gap-before-directory.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "workbook.xlsx",
+      "name": "report.xlsm",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Rename the file to end in .xlsx."
+    },
+    {
+      "file": "workbook.xlsx",
+      "name": "REPORT.XLSX",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": null
+    },
+    {
+      "file": "workbook.xlsx",
+      "name": "report.xlſx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Rename the file to end in .xlsx."
+    },
+    {
+      "file": "deck.pptx",
+      "name": "deck.ppsx",
+      "type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "error": "Rename the file to end in .pptx."
+    },
+    {
+      "file": "descriptor-without-signature.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": null
+    },
+    {
+      "file": "descriptor-flag-mismatch.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "descriptor-size-wrong.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "overlapping-entries.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "rebuilt.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": null
+    },
+    {
+      "file": "descriptor-without-signature-size-wrong.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    },
+    {
+      "file": "last-entry-offset-moved.xlsx",
+      "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "error": "Choose an Excel file."
+    }
+  ]
+}

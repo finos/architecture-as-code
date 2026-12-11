@@ -2,6 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
     ReactFlow,
     Node,
+    type Edge,
+    type EdgeChange,
+    type NodeChange,
     Background,
     Controls,
     ControlButton,
@@ -35,9 +38,14 @@ import { EmptyGraphState } from './EmptyGraphState.js';
 import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
-import { getMatchingNodeIds, isEdgeVisible, getUniqueNodeTypes } from './utils/searchUtils.js';
+import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
+import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn, shownAs } from './utils/fold.js';
+import { keepRoutes } from './utils/reroute.js';
+import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
+import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
+import { getMatchingNodeIds, isEdgeVisible, isNodeMatch, getUniqueNodeTypes } from './utils/searchUtils.js';
 import { useGraphInteractions } from './hooks/useGraphInteractions.js';
-import { applyPositions, loadStoredNodePositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
+import { applyPositions, loadFolds, loadStoredNodePositions, saveFolds, saveStoredPositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
 import { useIsMobile } from '../../../hooks/useMediaQuery.js';
 import { useMotion } from '../../../theme/useMotion.js';
 import { useNodeSearch } from './node-search-context.js';
@@ -87,6 +95,33 @@ const ANIMATED_EDGE_LIMIT = 200;
  * below MIN_ZOOM, so the floor drops to half that fit (#3953).
  */
 const MIN_ZOOM = 0.1;
+
+/** How long the view takes to bring a folded or opened container back into the pane. */
+const RECENTRE_MS = 900;
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/**
+ * The viewport that centres the node in the pane, at the current zoom or lower, or undefined when the node is
+ * already wholly in view.
+ */
+function viewportToShow(nodes: Node[], id: string, viewport: Viewport, pane: { width: number; height: number }, minZoom: number): Viewport | undefined {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const target = byId.get(id);
+    if (!target) return undefined;
+    let x = 0;
+    let y = 0;
+    for (let node: Node | undefined = target; node; node = node.parentId ? byId.get(node.parentId) : undefined) {
+        x += node.position.x;
+        y += node.position.y;
+    }
+    const width = target.width ?? target.measured?.width ?? 0;
+    const height = target.height ?? target.measured?.height ?? 0;
+    const { x: panX, y: panY, zoom } = viewport;
+    const left = x * zoom + panX;
+    const top = y * zoom + panY;
+    if (left >= 0 && top >= 0 && left + width * zoom <= pane.width && top + height * zoom <= pane.height) return undefined;
+    return getViewportForBounds({ x, y, width, height }, pane.width, pane.height, minZoom, zoom, 0.1);
+}
 const MAX_ZOOM = 2;
 
 /** Persist the minimap show/hide choice so it survives a refresh. */
@@ -134,13 +169,16 @@ export function ArchitectureGraph({
     jsonData,
     onNodeClick,
     onEdgeClick,
+    selectedElement,
     viewportKey,
     defaultLayout,
     layoutEpoch,
     onPositionsChange,
+    initialFolded,
     fitToPane,
     presentationStore,
     storage = defaultSessionStorage(),
+    layoutStorage,
     motionStore,
 }: ArchitectureGraphProps) {
     const isMobile = useIsMobile();
@@ -177,11 +215,15 @@ export function ArchitectureGraph({
     );
 
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);
-    const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+    const [edges, setEdges, onEdgesChangeBase] = useEdgesState([]);
 
     // A large diagram starts paused. Its button applies to this diagram only and does not change the motion store,
     // so other diagrams keep the stored choice. A dropped file has no viewportKey, so its document is its key.
     const { motion, toggleMotion } = useMotion(motionStore);
+    const motionRef = useRef(motion);
+    useEffect(() => {
+        motionRef.current = motion;
+    });
     const [motionOverride, setMotionOverride] = useState<{ key: unknown; running: boolean }>();
     const diagramKey: unknown = viewportKey ?? jsonData;
     const largeDiagram = edges.length > ANIMATED_EDGE_LIMIT;
@@ -268,7 +310,74 @@ export function ArchitectureGraph({
     // Parsed during render, as in PatternGraph. Labels come from the parsed graph, not from
     // node state, which changes on every drag.
     const parsed = useMemo(() => parseCALMData(jsonData, onNodeClick), [jsonData, onNodeClick]);
+    // The model, without what a fold changes. Another model forgets the drags and the folds.
+    const modelKey = useMemo(
+        () => JSON.stringify([parsed.nodes.map((node) => [node.id, node.parentId ?? null]), parsed.edges.map((edge) => [edge.id, edge.source, edge.target])]),
+        [parsed],
+    );
+    // The folded containers: those the user last left folded on this diagram, else `initialFolded`, else the default
+    // rule. Another model, or a reset to the default layout, starts again. A reset also forgets the user's folds.
+    const initialKey = initialFolded?.join('\u0000');
+    const foldScope = JSON.stringify([viewportKey ?? null, layoutEpoch ?? null, initialKey ?? null, modelKey]);
+    const [foldState, setFoldState] = useState<{ scope: string; folded: ReadonlySet<string> }>();
+    let folded = foldState?.folded;
+    if (!folded || foldState?.scope !== foldScope) {
+        folded = (viewportKey ? loadFolds(viewportKey, layoutStorage) : null)
+            ?? (initialKey === undefined ? defaultFolded(parsed) : new Set(initialKey ? initialKey.split('\u0000') : []));
+        setFoldState({ scope: foldScope, folded });
+    }
+    // The containers opened since the diagram was last drawn. In a layout that keeps its positions, they push away
+    // the nodes they now cover.
+    const justOpened = useRef(new Set<string>());
+    // The container last folded or opened, and then the one to keep in view once the diagram is drawn with it.
+    const toggled = useRef<string>(undefined);
+    const toDisclose = useRef<string>(undefined);
+    // The frame of a fold or open in progress. While it runs, the edges are hidden, nothing is routed again and the
+    // view does not move: the drawn positions are not the ones the routes fit.
+    const folding = useRef<number>(undefined);
+    // Where a fold or open in progress puts the nodes. A layout during the move takes the positions from here.
+    const foldTarget = useRef<Node[]>([]);
+    const [foldingShown, setFoldingShown] = useState(false);
+    const foldedRef = useRef(folded);
+    useEffect(() => {
+        foldedRef.current = folded;
+    });
+    const toggleFold = useCallback((id: string) => {
+        toggled.current = id;
+        setFoldState((state) => {
+            if (!state) return state;
+            const next = new Set(state.folded);
+            if (next.delete(id)) justOpened.current.add(id);
+            else next.add(id);
+            if (viewportKey) saveFolds(viewportKey, next, layoutStorage);
+            return { scope: state.scope, folded: next };
+        });
+    }, [viewportKey, setFoldState, layoutStorage]);
+    const drawn = useMemo(() => {
+        const graph = foldGraph(parsed, folded);
+        const containers = new Set(graph.nodes.flatMap((node) => (node.parentId ? [node.parentId] : [])));
+        return {
+            ...graph,
+            nodes: graph.nodes.map((node) =>
+                containers.has(node.id) || folded.has(node.id) ? { ...node, data: { ...node.data, onToggleFold: () => toggleFold(node.id) } } : node),
+        };
+    }, [parsed, folded, toggleFold]);
+    // The automatic layout runs in a worker. Card sizes follow presentation mode and the text size, so either one
+    // lays the diagram out again. A reset to the default layout reuses the last result.
+    const { scale } = useDiagramTextScale();
+    // True while the cards stand where the automatic layout put them.
+    const followsLayout = useRef(false);
+    const { geometry, ready, structure } = useElkLayout(drawn, presenting, scale, nodes, followsLayout);
     const subjectLabels = useMemo(() => subjectLabelsFor(parsed.nodes, parsed.edges), [parsed]);
+    const modelIds = useMemo(() => new Set(parsed.nodes.map((node) => node.id)), [parsed]);
+    // Where each node of the model was last drawn or stored, so that a node a fold hides keeps its place in a drag, a
+    // save and the positions reported upward.
+    const remembered = useRef(new Map<string, StoredNodePosition>());
+    const withHidden = useCallback((positions: StoredNodePosition[]) => {
+        const shown = new Set(positions.map((position) => position.id));
+        const hidden = [...remembered.current.values()].filter((position) => !shown.has(position.id) && modelIds.has(position.id));
+        return hidden.length === 0 ? positions : [...positions, ...hidden];
+    }, [modelIds]);
     const { calloutSizes, reportCalloutSize, currentCalloutSizes } = useCalloutSizes();
     const decisionOverlay = useMemo(
         () => ({ showDecisions, subjectLabels, calloutSizes, reportCalloutSize }),
@@ -283,7 +392,7 @@ export function ArchitectureGraph({
     }, [setPresenting, storage]);
 
     const {
-        onNodesChange,
+        onNodesChange: onGraphNodesChange,
         handleNodeClick,
         handleEdgeClick,
         handleNodeMouseEnter,
@@ -297,6 +406,8 @@ export function ArchitectureGraph({
         groupNodeTypes: GROUP_NODE_TYPES,
         persistKey: viewportKey,
         onPositionsChange: reportPositions,
+        withHidden,
+        storage: layoutStorage,
     });
 
     // Still fetching the server default for this diagram: hold off applying
@@ -308,25 +419,138 @@ export function ArchitectureGraph({
     // any caller that never sets `viewportKey` in the first place.
     const awaitingDefaultLayout = !!viewportKey && defaultLayout === undefined;
 
+    // A drag keeps its positions when the diagram is drawn again, for example after a new layout for presentation
+    // mode or a fold, also before the drag ends and is saved. A reset or another model forgets it.
+    const dragged = useRef(false);
+    // While the details panel owns the selection (`selectedElement` is given), React Flow's own selection changes,
+    // such as Escape or the selection of a dragged node, are dropped, so the bold element is always the one shown.
+    const selectionControlled = selectedElement !== undefined;
+    const onNodesChange = useCallback((changes: NodeChange[]) => {
+        if (changes.some((change) => change.type === 'position' && change.dragging)) {
+            dragged.current = true;
+            followsLayout.current = false;
+        }
+        if (!selectionControlled) return onGraphNodesChange(changes);
+        onGraphNodesChange(changes.filter((change) => change.type !== 'select'));
+        // React Flow clears `selected` on its own copy of a node before it reports the change, as on Escape. A new
+        // object for the selected node makes it read `selected` from this state again.
+        if (changes.some((change) => change.type === 'select')) setNodes((current) => current.map((node) => (node.selected ? { ...node } : node)));
+    }, [onGraphNodesChange, selectionControlled, setNodes]);
+    const onEdgesChange = useCallback((changes: EdgeChange[]) => {
+        onEdgesChangeBase(selectionControlled ? changes.filter((change) => change.type !== 'select') : changes);
+    }, [onEdgesChangeBase, selectionControlled]);
+
+    // The latest search and selection, so that a diagram drawn again keeps them.
+    const searchRef = useRef({ searchTerm, typeFilter, selectedElement });
     useEffect(() => {
-        if (awaitingDefaultLayout) return;
+        searchRef.current = { searchTerm, typeFilter, selectedElement };
+    });
 
-        const { nodes: parsedNodes, edges: parsedEdges } = parsed;
-        sourceNodesRef.current = parsedNodes;
+    useEffect(() => {
+        if (selectedElement === undefined) return;
+        setNodes((current) => withSelection(current, selectedElement));
+        setEdges((current) => withSelection(current, selectedElement));
+    }, [selectedElement, setNodes, setEdges]);
 
-        // Precedence: a provided default layout (from document _layout or
-        // server-saved) wins over stale localStorage scratch, so the document's
+    const drawnScope = useRef<string>(undefined);
+    useEffect(() => {
+        if (awaitingDefaultLayout || !ready) return;
+        const scope = JSON.stringify([viewportKey, layoutEpoch, modelKey]);
+        const sameScope = drawnScope.current === scope;
+        if (!sameScope) {
+            drawnScope.current = scope;
+            dragged.current = false;
+            remembered.current = new Map();
+        }
+        const { nodes: parsedNodes, edges: parsedEdges } = withGeometry(drawn, geometry);
+        // Search matches against the model, so that it finds a node that a fold hides.
+        sourceNodesRef.current = parsed.nodes;
+
+        // Precedence: the viewer's drags, then a provided default layout (from document _layout or
+        // server-saved) over stale localStorage scratch, so the document's
         // authoritative positions are always applied on page load. Scratch only
         // applies when there is no default — i.e. a fresh architecture with
         // neither a document _layout nor a server-saved layout.
-        const localPositions = viewportKey ? loadStoredNodePositions(viewportKey) : null;
-        const effectivePositions = localPositions ?? defaultLayout ?? null;
-        const positionedNodes = applyPositions(parsedNodes, effectivePositions);
+        const localPositions = viewportKey ? loadStoredNodePositions(viewportKey, layoutStorage) : null;
+        const effectivePositions = dragged.current
+            ? withHidden(toStoredPositions(folding.current === undefined ? nodesRef.current : foldTarget.current))
+            : localPositions ?? defaultLayout ?? null;
+        effectivePositions?.forEach((position) => remembered.current.set(position.id, position));
+        followsLayout.current = !effectivePositions;
+        const userOpened = justOpened.current;
+        justOpened.current = new Set();
+        const opened = new Set(userOpened);
+        toDisclose.current = toggled.current;
+        toggled.current = undefined;
+        const placed = applyPositions(parsedNodes, effectivePositions);
+        const measured = new Map(nodesRef.current.flatMap((node) =>
+            node.measured?.width && node.measured.height ? [[node.id, { width: node.measured.width, height: node.measured.height }] as const] : []));
+        // A container stored without a size, as one saved while it was folded, opens at the size of its nodes, so it
+        // makes room as a container that the viewer opens does.
+        const stored = new Map(effectivePositions?.map((position) => [position.id, position]));
+        const containers = new Set(parsedNodes.flatMap((node) => (node.parentId ? [node.parentId] : [])));
+        for (const id of containers) {
+            const position = stored.get(id);
+            if (position && (position.width == null || position.height == null)) opened.add(id);
+        }
+        const positionedNodes = effectivePositions && opened.size > 0 ? makeRoom(placed, opened, measured) : placed;
+        const positions = withHidden(toStoredPositions(positionedNodes));
+        positions.forEach((position) => remembered.current.set(position.id, position));
+        // The nodes that an open by the viewer pushed stay where they went, as after a drag. A push for a container that
+        // the stored layout holds without a size is not saved: a saved layout must not turn into local positions.
+        if (positionedNodes !== placed && userOpened.size > 0 && viewportKey) saveStoredPositions(viewportKey, positions, layoutStorage);
+        const matches = () => searchMatches(parsed.nodes, folded, searchRef.current.searchTerm, searchRef.current.typeFilter);
+        const shown = dimmedBySearch(positionedNodes, parsedEdges, matches());
 
-        setNodes(positionedNodes);
-        setEdges(parsedEdges);
-        setAvailableNodeTypes(getUniqueNodeTypes(parsedNodes));
-        reportPositions(toStoredPositions(positionedNodes));
+        const selected = searchRef.current.selectedElement;
+        const finalNodes = selected === undefined ? shown.nodes : withSelection(shown.nodes, selected);
+        if (folding.current !== undefined) cancelAnimationFrame(folding.current);
+        folding.current = undefined;
+        const from = nodesRef.current;
+        if (toDisclose.current && from.length > 0 && motionRef.current !== 'reduced') {
+            // When the container would land outside the pane, the view moves with the nodes, over the same time and
+            // with the same easing, so that the container stays in sight.
+            const instance = flowInstanceRef.current;
+            const pane = containerRef.current;
+            const view = instance && pane
+                ? viewportToShow(finalNodes, toDisclose.current, instance.getViewport(), { width: pane.clientWidth, height: pane.clientHeight }, minZoomRef.current)
+                : undefined;
+            const duration = view ? RECENTRE_MS : FOLD_MS;
+            const ease = view ? easeInOut : undefined;
+            toDisclose.current = undefined;
+            // The clock starts once the first frame is drawn: drawing the cards an open shows can take longer than
+            // the animation.
+            // Each frame lands on the nodes as they are drawn, so a selection or a search made meanwhile stays. A drag
+            // ends the animation, and the dragged node stays under the pointer.
+            let start: number | undefined;
+            const step = (now: number) => {
+                if (start === undefined) {
+                    start = now;
+                    if (view) void instance!.setViewport(view, { duration, ease: easeInOut, interpolate: 'linear' });
+                }
+                const t = nodesRef.current.some((node) => node.dragging) ? 1 : Math.min(1, (now - start) / duration);
+                folding.current = t < 1 ? requestAnimationFrame(step) : undefined;
+                // The search can change while the nodes move, so each frame takes the dimming of the search now.
+                const target = withSearchOpacity(finalNodes, matches());
+                const frame = t < 1 ? foldFrame(from, target, t, ease) : target;
+                setNodes((drawnNodes) => onDrawn(drawnNodes, frame));
+                if (t === 1) setFoldingShown(false);
+            };
+            foldTarget.current = finalNodes;
+            setFoldingShown(true);
+            folding.current = requestAnimationFrame(() => (folding.current = requestAnimationFrame(step)));
+            const first = foldFrame(from, finalNodes, 0, ease);
+            setNodes((drawnNodes) => onDrawn(drawnNodes, first));
+        } else {
+            setFoldingShown(false);
+            setNodes(finalNodes);
+        }
+        const nextEdges = selected === undefined ? shown.edges : withSelection(shown.edges, selected);
+        // Where the cards do not stand at the layout's places, the layout's routes do not fit them, so the edges keep
+        // the routes they were given after a drag.
+        setEdges((drawnEdges) => (sameScope && effectivePositions ? keepRoutes(drawnEdges, nextEdges) : nextEdges));
+        setAvailableNodeTypes(getUniqueNodeTypes(parsed.nodes));
+        reportPositions(positions);
         // layoutEpoch has no direct use in the body — it exists purely as a
         // dependency so "reset to default layout" (which bumps it) forces this
         // effect to re-run and cleanly re-apply positions. reportPositions is a
@@ -334,6 +558,11 @@ export function ArchitectureGraph({
         // above), so a fresh onPositionsChange from the caller never re-runs this.
     }, [
         parsed,
+        folded,
+        drawn,
+        geometry,
+        ready,
+        structure,
         setNodes,
         setEdges,
         setAvailableNodeTypes,
@@ -342,7 +571,28 @@ export function ArchitectureGraph({
         layoutEpoch,
         awaitingDefaultLayout,
         reportPositions,
+        modelKey,
+        withHidden,
+        layoutStorage,
     ]);
+
+    // Without the fold animation, as with reduced motion, a container that a fold or an open moved out of the pane
+    // comes back into view at once.
+    useEffect(() => {
+        const id = toDisclose.current;
+        const instance = flowInstanceRef.current;
+        const pane = containerRef.current;
+        if (!id || !instance || !pane || folding.current !== undefined || !nodes.some((node) => node.id === id)) return;
+        toDisclose.current = undefined;
+        const view = viewportToShow(nodes, id, instance.getViewport(), { width: pane.clientWidth, height: pane.clientHeight }, minZoomRef.current);
+        if (view) void instance.setViewport(view);
+    }, [nodes]);
+
+    // The edges get new routes once the nodes stand still, not while a fold moves them.
+    useEdgeRerouting(nodes, edges, setEdges, folding);
+    useEffect(() => () => {
+        if (folding.current !== undefined) cancelAnimationFrame(folding.current);
+    }, []);
 
     // Search & filter
     const isSearchActive = searchTerm !== '' || typeFilter !== '';
@@ -353,8 +603,7 @@ export function ArchitectureGraph({
             setEdges((eds) => eds.map((e) => ({ ...e, style: { ...e.style, opacity: undefined } })));
             return;
         }
-        const srcNodes = sourceNodesRef.current;
-        const matchingIds = getMatchingNodeIds(srcNodes, searchTerm, typeFilter);
+        const matchingIds = searchMatches(sourceNodesRef.current, foldedRef.current, searchTerm, typeFilter) ?? new Set<string>();
         setNodes((nds) =>
             nds.map((n) => ({
                 ...n,
@@ -478,6 +727,10 @@ export function ArchitectureGraph({
         return <EmptyGraphState message="Loading saved layout…" />;
     }
 
+    if (nodes.length === 0 && parsed.nodes.length > 0) {
+        return <EmptyGraphState message="Laying out the diagram…" />;
+    }
+
     if (nodes.length === 0) {
         return <EmptyGraphState message="No architecture data to display. Load a CALM architecture to visualize." />;
     }
@@ -487,6 +740,7 @@ export function ArchitectureGraph({
             ref={containerRef}
             style={{ height: '100%', width: '100%' }}
             data-diagram-motion={motionPaused ? 'paused' : 'running'}
+            data-diagram-folding={foldingShown}
         >
             <DecisionOverlayContext.Provider value={decisionOverlay}>
                 <ReactFlow
@@ -666,4 +920,42 @@ export function ArchitectureGraph({
             </DecisionOverlayContext.Provider>
         </div>
     );
+}
+
+/** The nodes and edges with the search applied: those that do not match are dimmed. */
+/** The elements with the selected one marked, so React Flow draws it bold. An unchanged element keeps its object. */
+function withSelection<T extends Node | Edge>(elements: T[], selected: string | null): T[] {
+    return elements.map((element) => {
+        const data = element.data as { 'unique-id'?: string; relationshipIds?: string[] } | undefined;
+        const on = selected !== null && (data?.['unique-id'] === selected || !!data?.relationshipIds?.includes(selected));
+        return !!element.selected === on ? element : { ...element, selected: on };
+    });
+}
+
+/**
+ * The drawn nodes that show a match of the search: each match, or the folded container that hides it. An open container
+ * always matches, so that its matches stay readable. A folded one matches on its own label, id and type, as a card
+ * does, or for a node that it hides. Undefined with no search.
+ */
+function searchMatches(model: Node[], folded: ReadonlySet<string>, searchTerm: string, typeFilter: string): Set<string> | undefined {
+    if (searchTerm === '' && typeFilter === '') return undefined;
+    const matches = getMatchingNodeIds(model.filter((node) => node.type !== 'group'), searchTerm, typeFilter);
+    // isNodeMatch passes every group, so a folded container is matched as a card.
+    model.filter((node) => folded.has(node.id) && isNodeMatch({ ...node, type: 'custom' }, searchTerm, typeFilter))
+        .forEach((node) => matches.add(node.id));
+    const ids = new Set(model.map((node) => node.id));
+    const openContainers = model.filter((node) => node.type === 'group' && shownAs(model, folded, new Set([node.id])).has(node.id) && !folded.has(node.id));
+    return new Set([...shownAs(model, folded, matches), ...openContainers.map((node) => node.id)].filter((id) => ids.has(id)));
+}
+
+function withSearchOpacity(nodes: Node[], matches: ReadonlySet<string> | undefined): Node[] {
+    return nodes.map((n) => ({ ...n, style: { ...n.style, opacity: matches ? (matches.has(n.id) ? 1 : 0.15) : undefined } }));
+}
+
+function dimmedBySearch(nodes: Node[], edges: Edge[], matches: ReadonlySet<string> | undefined) {
+    if (!matches) return { nodes, edges };
+    return {
+        nodes: withSearchOpacity(nodes, matches),
+        edges: edges.map((e) => ({ ...e, style: { ...e.style, opacity: isEdgeVisible(e, matches as Set<string>) ? 1 : 0.1 } })),
+    };
 }

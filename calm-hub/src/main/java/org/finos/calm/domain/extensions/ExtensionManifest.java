@@ -31,7 +31,8 @@ import java.util.function.Predicate;
  * {@code GET /api/calm/extensions} also returns them, so a null field is left out of the JSON.
  */
 @RegisterForReflection
-@JsonbPropertyOrder({"id", "version", "hubApi", "name", "description", "provider", "logo", "routes", "commands", "contributes"})
+@JsonbPropertyOrder({"id", "version", "hubApi", "name", "description", "provider", "logo", "routes", "commands", "menuRoute",
+        "inspectorWidth", "contributes"})
 public record ExtensionManifest(
         String id,
         String version,
@@ -42,7 +43,10 @@ public record ExtensionManifest(
         Logo logo,
         List<Route> routes,
         Map<String, Command> commands,
-        Contributions contributes
+        Contributions contributes,
+        String menuRoute,
+        // The width in CSS pixels at which the inspector opens on this extension, until the user resizes it.
+        Integer inspectorWidth
 ) {
 
     @JsonCreator
@@ -54,14 +58,37 @@ public record ExtensionManifest(
     }
 
     public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
+                             Logo logo, List<Route> routes, Map<String, Command> commands, Contributions contributes) {
+        this(id, version, hubApi, name, description, provider, logo, routes, commands, contributes, null);
+    }
+
+    public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
+                             Logo logo, List<Route> routes, Map<String, Command> commands, Contributions contributes,
+                             String menuRoute) {
+        this(id, version, hubApi, name, description, provider, logo, routes, commands, contributes, menuRoute, null);
+    }
+
+    public ExtensionManifest(String id, String version, int hubApi, String name, String description, String provider,
                              List<Route> routes, Map<String, Command> commands, Contributions contributes) {
         this(id, version, hubApi, name, description, provider, null, routes, commands, contributes);
+    }
+
+    /** A copy with these forms in place of the declared ones. */
+    public ExtensionManifest withForms(List<Form> forms) {
+        return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, routes, commands,
+                contributes.withForm(forms), menuRoute, inspectorWidth);
+    }
+
+    /** A copy with these chat entries in place of the declared ones. */
+    public ExtensionManifest withChats(List<RouteContribution> chats) {
+        return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, routes, commands,
+                contributes.withChat(chats), menuRoute, inspectorWidth);
     }
 
     /** A copy with this logo in place of the declared one. */
     public ExtensionManifest withLogo(Logo replacement) {
         return new ExtensionManifest(id, version, hubApi, name, description, provider, replacement, routes, commands,
-                contributes);
+                contributes, menuRoute, inspectorWidth);
     }
 
     public Optional<Route> route(String routeId) {
@@ -83,12 +110,23 @@ public record ExtensionManifest(
         if (contributes.chat() != null) {
             contributes.chat().forEach(chat -> ids.add(chat.route()));
         }
+        if (contributes.wizard() != null) {
+            contributes.wizard().forEach(wizard -> {
+                ids.add(wizard.state());
+                ids.add(wizard.route());
+            });
+        }
         return ids;
     }
 
     public Optional<Form> form(String formId) {
         return contributes.form() == null ? Optional.empty()
                 : contributes.form().stream().filter(f -> f.id().equals(formId)).findFirst();
+    }
+
+    public Optional<Wizard> wizard(String wizardId) {
+        return contributes.wizard() == null ? Optional.empty()
+                : contributes.wizard().stream().filter(w -> w.id().equals(wizardId)).findFirst();
     }
 
     /** A copy with only the routes that {@code keep} accepts, and the commands and contributions that use them. */
@@ -102,7 +140,7 @@ public record ExtensionManifest(
             }
         });
         return new ExtensionManifest(id, version, hubApi, name, description, provider, logo, kept, keptCommands,
-                contributes.withRoutes(routeKept));
+                contributes.withRoutes(routeKept), menuRoute, inspectorWidth);
     }
 
     /**
@@ -131,16 +169,27 @@ public record ExtensionManifest(
     }
 
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "method", "path", "scope", "readOnly", "hubData"})
-    public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData) {
+    @JsonbPropertyOrder({"id", "method", "path", "scope", "readOnly", "hubData", "callerPermissions"})
+    public record Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData,
+                        boolean callerPermissions) {
 
-        /** The data that Hub reads and sends as the body of the route: the document, its links, conventions. */
+        /**
+         * The data that Hub reads and sends as the body of the route: the document, its links, conventions, and the
+         * patterns, standards and interfaces of the namespace.
+         */
         public static final String DOCUMENT = "document";
         public static final String DETAILED_ARCHITECTURES = "detailed-architectures";
+        public static final String PATTERNS = "patterns";
+        public static final String STANDARDS = "standards";
+        public static final String INTERFACES = "interfaces";
 
         @JsonCreator
         public Route {
             hubData = hubData == null || hubData.isEmpty() ? null : List.copyOf(hubData);
+        }
+
+        public Route(String id, String method, String path, String scope, boolean readOnly, List<String> hubData) {
+            this(id, method, path, scope, readOnly, hubData, false);
         }
 
         public Route(String id, String method, String path, String scope, boolean readOnly) {
@@ -167,7 +216,7 @@ public record ExtensionManifest(
     @RegisterForReflection
     // Yasson matches the order against Java names, not JSON names.
     @JsonbPropertyOrder({"screen", "designerTab", "landingCard", "detailPanel", "action", "searchProvider", "chat",
-            "decoratorViews", "diagramLens", "form"})
+            "decoratorViews", "diagramLens", "form", "wizard"})
     public record Contributions(
             List<RouteContribution> screen,
             @JsonProperty("designer-tab") @JsonbProperty("designer-tab") List<RouteContribution> designerTab,
@@ -178,11 +227,12 @@ public record ExtensionManifest(
             List<RouteContribution> chat,
             @JsonProperty("decorator-views") @JsonbProperty("decorator-views") List<DecoratorView> decoratorViews,
             @JsonProperty("diagram-lens") @JsonbProperty("diagram-lens") List<DiagramLens> diagramLens,
-            List<Form> form
+            List<Form> form,
+            List<Wizard> wizard
     ) {
 
         public static final Contributions NONE = new Contributions(null, null, null, null, null, null, null, null, null,
-                null);
+                null, null);
 
         /** The route-based extension points by their manifest name. Absent points are left out. */
         public Map<String, List<RouteContribution>> byRoutePoint() {
@@ -200,7 +250,19 @@ public record ExtensionManifest(
         /** A copy with these lenses in place of the declared ones. */
         public Contributions withDiagramLens(List<DiagramLens> lenses) {
             return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chat,
-                    decoratorViews, lenses, form);
+                    decoratorViews, lenses, form, wizard);
+        }
+
+        /** A copy with these chat entries in place of the declared ones. */
+        public Contributions withChat(List<RouteContribution> chats) {
+            return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chats,
+                    decoratorViews, diagramLens, form, wizard);
+        }
+
+        /** A copy with these forms in place of the declared ones. */
+        public Contributions withForm(List<Form> forms) {
+            return new Contributions(screen, designerTab, landingCard, detailPanel, action, searchProvider, chat,
+                    decoratorViews, diagramLens, forms, wizard);
         }
 
         Contributions withRoutes(Predicate<String> routeKept) {
@@ -208,7 +270,9 @@ public record ExtensionManifest(
                     keep(detailPanel, routeKept), keep(action, routeKept), keep(searchProvider, routeKept),
                     keep(chat, routeKept), decoratorViews,
                     diagramLens == null ? null : diagramLens.stream().filter(l -> routeKept.test(l.route())).toList(),
-                    form == null ? null : form.stream().filter(f -> routeKept.test(f.route())).toList());
+                    form == null ? null : form.stream().filter(f -> routeKept.test(f.route())).toList(),
+                    wizard == null ? null
+                            : wizard.stream().filter(w -> routeKept.test(w.state()) && routeKept.test(w.route())).toList());
         }
 
         private static List<RouteContribution> keep(List<RouteContribution> entries, Predicate<String> routeKept) {
@@ -223,9 +287,79 @@ public record ExtensionManifest(
         }
     }
 
+    /**
+     * An entry of a route-based extension point. Only a {@code screen} or a {@code chat} entry can have {@code menu}:
+     * {@code false} keeps it out of the menu and the home card, and {@code "caller"} shows it there only when the
+     * {@code menuRoute} reply lists it. So {@code menu} is a {@link Boolean} or {@link #MENU_CALLER}. Only a
+     * {@code chat} entry can have an {@code opening}, the first assistant message that the chat shows,
+     * {@code suggestions}, replies that the user can send with one click, and {@code opensConversation}: true lets the
+     * route stream the opening of a conversation that shares a resource, from a request with no messages.
+     * {@code companion} names the route of a {@code designer-tab} of the same extension, which the inspector chat
+     * shows with the conversation. {@code refreshCompanion} is {@code "never"} or {@code "after-reply"}: the UI then
+     * loads the companion again after each reply that ends with {@code done}. {@code availability} {@code "caller"} on
+     * a {@code chat} entry shows the chat anywhere in the UI only when the {@code menuRoute} reply lists it.
+     * {@code attachments} lets the user attach files to a chat message.
+     */
     @RegisterForReflection
-    @JsonbPropertyOrder({"id", "title", "route"})
-    public record RouteContribution(String id, String title, String route) {}
+    @JsonbPropertyOrder({"id", "title", "route", "menu", "opening", "suggestions", "opensConversation", "companion",
+            "refreshCompanion", "availability", "attachments"})
+    public record RouteContribution(String id, String title, String route, Object menu, String opening,
+                                    List<String> suggestions, Boolean opensConversation, String companion,
+                                    String refreshCompanion, String availability, ChatAttachments attachments) {
+
+        public static final String MENU_CALLER = "caller";
+        public static final String AVAILABILITY_CALLER = "caller";
+
+        @JsonCreator
+        public RouteContribution {
+            suggestions = suggestions == null ? null : List.copyOf(suggestions);
+        }
+
+        public RouteContribution(String id, String title, String route) {
+            this(id, title, route, null, null, null, null, null, null, null, null);
+        }
+
+        public RouteContribution(String id, String title, String route, Object menu, String opening,
+                                 List<String> suggestions, Boolean opensConversation, String companion,
+                                 String refreshCompanion, String availability) {
+            this(id, title, route, menu, opening, suggestions, opensConversation, companion, refreshCompanion,
+                    availability, null);
+        }
+
+        public RouteContribution withAttachments(ChatAttachments replacement) {
+            return new RouteContribution(id, title, route, menu, opening, suggestions, opensConversation, companion,
+                    refreshCompanion, availability, replacement);
+        }
+
+        /** True when the {@code menuRoute} reply decides whether the menu shows this screen or chat. */
+        public boolean menuByCaller() {
+            return MENU_CALLER.equals(menu);
+        }
+
+        /** True when the {@code menuRoute} reply decides whether the UI shows this chat at all. */
+        public boolean availableByCaller() {
+            return AVAILABILITY_CALLER.equals(availability);
+        }
+    }
+
+    /**
+     * The files that a user can attach to one chat message: {@code accept} and {@code maxBytes} as for a {@code file}
+     * form field, and at most {@code max} files, 1 by default.
+     */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"accept", "maxBytes", "max"})
+    public record ChatAttachments(List<String> accept, Integer maxBytes, Integer max) {
+
+        @JsonCreator
+        public ChatAttachments {
+            accept = accept == null ? List.of() : List.copyOf(accept);
+            max = max == null ? 1 : max;
+        }
+
+        public ChatAttachments withMaxBytes(int replacement) {
+            return new ChatAttachments(accept, replacement, max);
+        }
+    }
 
     /**
      * Input that a {@code form} block collects and Hub sends to {@code route}, a POST, PUT or PATCH route that only
@@ -245,15 +379,50 @@ public record ExtensionManifest(
             target = target == null ? TARGET_NONE : target;
             fields = fields == null ? List.of() : List.copyOf(fields);
         }
+
+        public Form withFields(List<FormField> replacement) {
+            return new Form(id, title, description, route, target, submitLabel, replacement);
+        }
     }
 
     /**
-     * One labelled input of a form. {@code type} is {@code text}, {@code multiline}, {@code number}, {@code choice} or
-     * {@code checkbox}. The loader checks that each rule suits the type.
+     * A guided flow of {@code steps}. {@code state}, a {@code GET} {@code readOnly} route, gives the progress and the
+     * saved values; {@code route}, a POST, PUT or PATCH route, saves the fields of one step. Only the wizard endpoints
+     * call them. {@code target} is as for a {@link Form}.
+     */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"id", "title", "description", "target", "state", "route", "steps"})
+    public record Wizard(String id, String title, String description, String target, String state, String route,
+                         List<WizardStep> steps) {
+
+        public Wizard {
+            target = target == null ? Form.TARGET_NONE : target;
+            steps = steps == null ? List.of() : List.copyOf(steps);
+        }
+
+        public Optional<WizardStep> step(String stepId) {
+            return steps.stream().filter(s -> s.id().equals(stepId)).findFirst();
+        }
+    }
+
+    /** One step of a wizard: exactly one of {@code fields}, which the wizard route saves, or {@code forms}, by form id. */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"id", "title", "description", "fields", "forms"})
+    public record WizardStep(String id, String title, String description, List<FormField> fields, List<String> forms) {
+
+        public WizardStep {
+            fields = fields == null ? null : List.copyOf(fields);
+            forms = forms == null ? null : List.copyOf(forms);
+        }
+    }
+
+    /**
+     * One labelled input of a form. {@code type} is {@code text}, {@code multiline}, {@code number}, {@code choice},
+     * {@code checkbox} or {@code file}. The loader checks that each rule suits the type.
      */
     @RegisterForReflection
     @JsonbPropertyOrder({"id", "type", "label", "help", "required", "defaultValue", "minLength", "maxLength", "minimum",
-            "maximum", "integer", "options"})
+            "maximum", "integer", "options", "optionsFrom", "accept", "maxBytes", "multiple"})
     public record FormField(
             String id,
             String type,
@@ -266,8 +435,17 @@ public record ExtensionManifest(
             BigDecimal minimum,
             BigDecimal maximum,
             Boolean integer,
-            List<FormOption> options
+            List<FormOption> options,
+            OptionsFrom optionsFrom,
+            List<String> accept,
+            Integer maxBytes,
+            Boolean multiple
     ) {
+        public FormField withMaxBytes(int replacement) {
+            return new FormField(id, type, label, help, required, defaultValue, minLength, maxLength, minimum, maximum,
+                    integer, options, optionsFrom, accept, replacement, multiple);
+        }
+
         /** Reads a decimal default as written, not as its nearest double, so that the form checks see the author's number. */
         @RegisterForReflection
         public static final class AsWritten extends JsonDeserializer<Object> {
@@ -282,6 +460,11 @@ public record ExtensionManifest(
     @RegisterForReflection
     @JsonbPropertyOrder({"value", "label"})
     public record FormOption(String value, String label) {}
+
+    /** The options of a choice from a {@code GET} {@code readOnly} route, which the UI calls with the typed text in {@code query}. */
+    @RegisterForReflection
+    @JsonbPropertyOrder({"route", "query"})
+    public record OptionsFrom(String route, String query) {}
 
     /** Hub draws this view from decorators, with no extension code. Shared with the overlay engine. */
     @RegisterForReflection

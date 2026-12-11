@@ -15,7 +15,7 @@
         "calm": "dist/index.js"
     },
     "engines": {
-        "node": "^22.13.0 || >=23.5.0"
+        "node": "^22.18.0 || >=23.6.0"
     },
     "scripts": {
         "build": "tsup && npm run copy-calm-schema && npm run copy-docify-templates && npm run copy-widgets && npm run copy-ai-tools && npm run copy-workspace-templates",
@@ -51,8 +51,7 @@
         "mermaid": "^12.4.0",
         "mkdirp": "^3.0.1",
         "playwright-core": "^1.56.0",
-        "tree-dump": "^1.1.0",
-        "ts-node": "10.9.2"
+        "tree-dump": "^1.1.0"
     },
     "devDependencies": {
         "@semantic-release/changelog": "^6.0.3",

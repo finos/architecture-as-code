@@ -23,6 +23,10 @@ const elements = {
     database: { owner: 'data-team', lastRelease: '2.2.0', risk: 'Low', oncall: 'Kim' },
     'message-queue': { owner: 'platform-team', lastRelease: '2.3.0', risk: 'Low', oncall: 'Sam' },
 };
+const teams = {
+    'web-team': 'Web', 'platform-team': 'Platform', 'identity-team': 'Identity', 'orders-team': 'Orders',
+    'data-team': 'Data', 'payments-team': 'Payments',
+};
 // 23 deployments: 17 succeeded, 4 failed, 2 rolled back. The deployments table loads them a page at a time.
 const services = ['order-service', 'web-app', 'api-gateway', 'user-service', 'database'];
 const deployments = Array.from({ length: 23 }, (_, i) => ({
@@ -77,8 +81,25 @@ function deploymentPage(q) {
     };
 }
 
-export function route(method, url, body) {
+/** `caller.admin` is true for a release admin. Only an admin gets the Release admin screen in the menu, or its data. */
+export function route(method, url, body, caller = { admin: false }) {
     const q = url.searchParams;
+    if (method === 'GET' && url.pathname === '/menu') {
+        return { screens: caller.admin ? ['admin'] : [] };
+    }
+    if (method === 'GET' && url.pathname === '/admin') {
+        // A link still opens the screen for any user, so the route checks the caller itself.
+        if (!caller.admin) {
+            return screen('Release admin', [{ type: 'alert', tone: 'warning', text: 'Only release admins can see this page.' }]);
+        }
+        return screen('Release admin', [
+            { type: 'keyValue', items: [
+                { label: 'Change freeze', value: '2026-12-21 to 2027-01-04' },
+                { label: 'Approvers', value: 'payments-team, platform-team' },
+                { label: 'Canary share', value: '10%' },
+            ] },
+        ]);
+    }
     if (method === 'GET' && url.pathname === '/screen') {
         const resource = q.get('namespace') && `${q.get('namespace')} / ${q.get('resourceType')} / ${q.get('resourceId')} ${q.get('version')}`;
         return screen('Releases', [
@@ -106,7 +127,8 @@ export function route(method, url, body) {
             ] },
             { type: 'table', id: 'deployments', columns: ['Deployment', 'Service', 'Result'], rows: [],
                 search: { label: 'Filter by deployment or service' }, source: { route: 'deployments', pageSize: 5 } },
-            { type: 'form', form: 'log-release' },
+            // A screen for one architecture fixes the form to it, so the user cannot point it at another.
+            { type: 'form', form: 'log-release', ...(resource ? { fixedTarget: true } : {}) },
             { type: 'markdown', text: '### How releases work\nEach release goes through **review**, **canary** and **full rollout**. A rollback opens an incident automatically.' },
             { type: 'links', items: [
                 { label: 'Release runbook', href: 'https://example.org/runbooks/release' },
@@ -136,6 +158,7 @@ export function route(method, url, body) {
             ] },
             { type: 'table', columns: ['Version', 'Status', 'Date', 'Owner'], rows: releaseRows() },
             { type: 'form', form: 'log-release' },
+            { type: 'form', form: 'approve-release' },
             { type: 'links', items: [
                 { label: 'All releases for this architecture', screen: { ...SELF, context: {
                     namespace: q.get('namespace'), type: resourceType, id: resourceId, version: q.get('version'),
@@ -173,6 +196,11 @@ export function route(method, url, body) {
                 { label: 'On call', value: e.oncall },
             ] },
             { type: 'table', columns: ['Risk'], rows: [[{ badge: e.risk, tone: riskTone }]] },
+            // The saved owner, so the form does not open blank.
+            { type: 'form', form: 'set-owner', values: {
+                team: { value: e.owner, label: teams[e.owner] },
+                ...(e.ownerNote ? { note: e.ownerNote } : {}),
+            } },
             { type: 'form', form: 'review-node' },
         ]);
     }
@@ -207,6 +235,13 @@ export function route(method, url, body) {
         const end = start + limit;
         return { hubApi: 0, results: hits.slice(start, end), ...(end < hits.length ? { next: String(end) } : {}) };
     }
+    // The options of the owner form: the teams whose id or name has the typed text.
+    if (method === 'GET' && url.pathname === '/teams') {
+        const text = (q.get('q') ?? '').trim().toLowerCase();
+        return { options: Object.entries(teams)
+            .filter(([id, name]) => !text || id.includes(text) || name.toLowerCase().includes(text))
+            .map(([id, name]) => ({ value: id, label: name, description: id })) };
+    }
     if (method === 'GET' && url.pathname === '/releases') {
         return { releases: releases.map(({ version, status, date }) => ({ version, status, date })) };
     }
@@ -231,7 +266,26 @@ function reviewNode({ context, input }) {
     return reply(201, { message: `Review ${reviews} opened for ${node}, due in ${input.days ?? 5} days.` });
 }
 
-const forms = { '/forms/releases': logRelease, '/forms/reviews': reviewNode };
+function setOwner({ context, input }) {
+    const node = context.selectedElement;
+    if (!elements[node]) return reply(409, { title: `No release data for ${node}`, detail: 'Choose a node that the release tracker knows.' });
+    if (!teams[input.team]) return reply(422, { error: 'Check the form', fields: { team: 'Choose a team from the list.' } });
+    elements[node].owner = input.team;
+    elements[node].ownerNote = input.note;
+    return reply(200, {
+        message: `${teams[input.team]} now owns ${node}.`,
+        next: { label: 'See the releases of this architecture', screen: { ...SELF, context: {
+            namespace: context.namespace, type: context.resourceType, id: context.resourceId, version: context.version, element: node,
+        } } },
+    });
+}
+
+function approveRelease({ context }) {
+    reviews += 1;
+    return reply(201, { message: `Approval ${reviews} requested for ${context.resource}.` });
+}
+
+const forms = { '/forms/releases': logRelease, '/forms/reviews': reviewNode, '/forms/owners': setOwner, '/forms/approvals': approveRelease };
 
 /**
  * A form submission, as {status, body}, or null for another request. Hub checked the input against the form, so the

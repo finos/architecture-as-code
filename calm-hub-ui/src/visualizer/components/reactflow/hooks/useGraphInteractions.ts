@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Node, Edge, NodeChange } from '@xyflow/react';
 import { reflowContainersToFitChildren } from '../utils/layoutUtils.js';
-import { saveNodePositions, toStoredPositions, type StoredNodePosition } from '../../../services/node-position-service.js';
+import { saveStoredPositions, toStoredPositions, type StoredNodePosition } from '../../../services/node-position-service.js';
 import { useDiagramTextScale } from '../../../../theme/useDiagramTextScale.js';
 import { usePresentationMode } from '../../../../theme/usePresentationMode.js';
 
@@ -20,6 +20,10 @@ interface UseGraphInteractionsOptions {
     persistKey?: string;
     /** Reports the post-reflow positions upward at drag-end (see ArchitectureGraph). */
     onPositionsChange?: (positions: StoredNodePosition[]) => void;
+    /** Adds the positions of the nodes that are not drawn, such as those a fold hides, to the drawn ones. */
+    withHidden?: (positions: StoredNodePosition[]) => StoredNodePosition[];
+    /** Where the layout is persisted; defaults to `localStorage`. */
+    storage?: Storage;
 }
 
 export function useGraphInteractions({
@@ -31,6 +35,8 @@ export function useGraphInteractions({
     groupNodeTypes,
     persistKey,
     onPositionsChange,
+    withHidden,
+    storage,
 }: UseGraphInteractionsOptions) {
     // Positions computed at drag-end inside the setNodes updater, reported after
     // the render that applies them. Calling onPositionsChange from the updater
@@ -103,18 +109,19 @@ export function useGraphInteractions({
                     // restore needs no further reflow. Writing in the updater reads the
                     // latest state; the write is idempotent so StrictMode's
                     // double-invoke is harmless.
-                    if (dragEnded && persistKey) saveNodePositions(persistKey, toKeep);
+                    const positions = dragEnded ? (withHidden?.(toStoredPositions(toKeep)) ?? toStoredPositions(toKeep)) : undefined;
+                    if (positions && persistKey) saveStoredPositions(persistKey, positions, storage);
                     // Report at drag-end only (not every position change during
                     // the drag) so "Save as default layout" always reflects the
                     // latest settled arrangement without re-rendering on every
                     // frame. The call itself happens in the effect above, after
                     // this updater has finished.
-                    if (dragEnded) pendingReport.current = toStoredPositions(toKeep);
+                    if (positions) pendingReport.current = positions;
                     return reflowed;
                 });
             }
         },
-        [onNodesChangeBase, setNodes, persistKey, keepSizes]
+        [onNodesChangeBase, setNodes, persistKey, keepSizes, withHidden, storage]
     );
 
     const handleNodeClick = useCallback(
@@ -129,7 +136,17 @@ export function useGraphInteractions({
     const handleEdgeClick = useCallback(
         (_event: React.MouseEvent, edge: Edge) => {
             if (onEdgeClick) {
-                onEdgeClick(edge.data);
+                // The route is drawing state, not part of the relationship.
+                const relationship = { ...edge.data };
+                delete relationship.route;
+                // A merged edge of a folded container shows its first relationship, with its own description.
+                if (relationship.relationshipIds) {
+                    delete relationship.relationshipIds;
+                    delete relationship.description;
+                    if (relationship.ownDescription !== undefined) relationship.description = relationship.ownDescription;
+                }
+                delete relationship.ownDescription;
+                onEdgeClick(relationship);
             }
         },
         [onEdgeClick]

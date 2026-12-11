@@ -20,8 +20,6 @@
         "calm-hub-extensions/ea-layers",
         "calm-lab",
         "calm-plugins/vscode",
-        "calm-guard",
-        "calm-guard/docs",
         "docs"
     ],
     "scripts": {
@@ -75,7 +73,6 @@
         "@vitest/coverage-v8": "^5.0.5",
         "@vitest/ui": "^5.0.5",
         "ajv": "^8.18.0",
-        "axios-mock-adapter": "^2.1.0",
         "calm-schema-1.0": "npm:@finos/calm-schema@1.0.0",
         "calm-schema-1.1": "npm:@finos/calm-schema@1.1.0",
         "calm-schema-1.2": "npm:@finos/calm-schema@1.2.0",
@@ -108,6 +105,7 @@
         "brace-expansion@^1.0.0": "^1.1.21",
         "brace-expansion@^2.0.0": "^2.1.7",
         "brace-expansion@^5.0.0": "^5.0.12",
+        "css-what": "^8.1.0",
         "devalue": "^5.9.2",
         "dompurify": "^3.4.16",
         "esbuild": "^0.28.2",
@@ -155,6 +153,11 @@
         },
         "serve-handler": {
             "minimatch": "^3.1.4"
+        },
+        "docusaurus-plugin-llms": {
+            "gray-matter": {
+                "js-yaml": "^3.14.2"
+            }
         }
     }
 }

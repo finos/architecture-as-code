@@ -86,6 +86,7 @@ public class ExtensionRegistry {
         Map<String, String> viewOwners = new HashMap<>();
         Map<String, String> lensOwners = new HashMap<>();
         List<RegisteredExtension> enabled = new ArrayList<>();
+        Set<String> fileTypes = fileTypes(errors);
         for (ExtensionManifest manifest : manifests) {
             String id = manifest.id();
             if (!ids.add(id)) {
@@ -130,7 +131,21 @@ public class ExtensionRegistry {
                 errors.add(key(id, "send-identity") + "=false is allowed only when every route of extension '" + id
                         + "' is a GET or readOnly route");
             }
-            enabled.add(new RegisteredExtension(manifest, order.orElse(0), backendUrl, limits, sendIdentity));
+            // The caller's permissions travel only in the signed assertion.
+            if (!sendIdentity && manifest.routes().stream().anyMatch(ExtensionManifest.Route::callerPermissions)) {
+                errors.add(key(id, "send-identity") + "=false is not allowed, because a route of extension '" + id
+                        + "' has callerPermissions");
+            }
+            // The menu route decides for each caller, so it must know the caller.
+            if (!sendIdentity && manifest.menuRoute() != null) {
+                errors.add(key(id, "send-identity") + "=false is not allowed, because extension '" + id
+                        + "' has a menuRoute");
+            }
+            ExtensionFormFiles.checkAllowed(manifest, fileTypes, errors);
+            // The UI reads maxBytes, so a file field gets the most that the extension's request limit can carry.
+            ExtensionManifest withFileLimits = ExtensionFormFiles.withFileLimits(manifest, key(id, "max-request-bytes"),
+                    limits.maxRequestBytes(), errors);
+            enabled.add(new RegisteredExtension(withFileLimits, order.orElse(0), backendUrl, limits, sendIdentity));
         }
         // With auth off every caller is a global admin, so every route would be open (ADR 0011).
         boolean authEnabled = properties.getOptionalValue("calm.auth.enabled", Boolean.class).orElse(false);
@@ -149,6 +164,19 @@ public class ExtensionRegistry {
         if (!extensions.isEmpty()) {
             LOG.info("Enabled extensions: {}", extensions.stream().map(RegisteredExtension::id).toList());
         }
+    }
+
+    /** The types of {@code calm.extensions.file-types}, which must be types that Hub detects. With no setting, all of them. */
+    private Set<String> fileTypes(List<String> errors) {
+        List<String> types = config.fileTypes().map(list -> list.stream().map(String::trim).filter(t -> !t.isEmpty()).toList())
+                .filter(list -> !list.isEmpty()).orElse(null);
+        if (types == null) {
+            return ExtensionFormFiles.TYPES.keySet();
+        }
+        types.stream().filter(type -> !ExtensionFormFiles.TYPES.containsKey(type)).forEach(type -> errors.add(
+                "calm.extensions.file-types lists '" + type + "', which CALM Hub cannot detect from the bytes. It detects "
+                        + ExtensionFormFiles.TYPES.keySet()));
+        return Set.copyOf(types);
     }
 
     private void warnAboutUnknownIds(Set<String> ids) {

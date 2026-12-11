@@ -79,6 +79,7 @@ that it signs, in the `X-Calm-Hub-Identity` header. The public keys are at
 | `ns` | The namespace that CALM Hub checked. Only for a `read`, `write` or `admin` route |
 | `dom` | The domain that CALM Hub checked. Only for a `domain_read`, `domain_write` or `domain_admin` route |
 | `bdh` | The base64url SHA-256 of the request body. Only when there is a body |
+| `perm` | The caller's actions on the `{namespace}` of the path. Only for a route with `callerPermissions` (see [Show only what the caller can do](#show-only-what-the-caller-can-do)) |
 
 ### Verify it
 
@@ -148,17 +149,64 @@ and no network route back to CALM Hub, so it can run anywhere, also as a hosted 
 | `document` | The resource version in the path. The call needs a `version` query parameter |
 | `detailed-architectures` | The detailed architectures that the nodes of the document link to, in the same namespace, at most 50. Needs `document` |
 | `c4-mapping` | The namespace default of that convention type, with each CALM Hub convention that it `extends`, at most 8. CALM Hub leaves out a convention that the user cannot read |
+| `patterns` | The latest version that is not archived of each pattern of the namespace, then of each parent namespace, at most 50 |
+| `standards` | The same for standards |
+| `interfaces` | The same for interfaces |
 
-The route must be a `readOnly` `POST` with the `read` scope and `{namespace}/{resourceType}/{resourceId}`
-in its path. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
+For `patterns`, `standards` and `interfaces`, CALM Hub reads the namespace first, then its parents
+(`demo.team`, then `demo`). It leaves out an archived document, an archived version, a parent
+namespace that the user cannot read, and an item that it cannot read as JSON. A snapshot version is
+the latest only when the document has no release.
+
+The lists stop at 50 items each, and before the body passes `max-request-bytes`. They share the
+bytes in the order of `hubData`, and a list stops at the first item that does not fit. When a list
+leaves out an item that it could send, `truncated` names it, so the extension knows that the list is
+not complete:
+
+```json
+{ "hubApi": 0, "patterns": [ … ], "standards": [], "truncated": ["patterns", "standards"] }
+```
+
+When CALM Hub cannot read a list, for example because its database does not answer, the call fails
+with `503`. CALM Hub never sends an empty list in place of one that it could not read.
+
+A [`diagram-lens`](extension-points.md#diagram-lens), a [`designer-tab`](extension-points.md#designer-tab)
+and a [`detail-panel`](extension-points.md#detail-panel) can use such a route. The UI sends the context
+in the query, as for a `GET`. The route must be a `readOnly` `POST` with the `read` scope and
+`{namespace}` in its path. With `document`, the path also needs `{resourceType}` and `{resourceId}`.
+A [`chat`](extension-points.md#data-from-calm-hub) route reads the data for the namespace that the
+message shares instead. CALM Hub replaces the body of the caller, so `bdh` covers the data that CALM Hub sent:
 
 ```json
 { "hubApi": 0, "document": { … },
   "conventions": { "c4-mapping": { "namespace": "finos", "conventionId": "…", "version": "…", "inherited": false, "convention": { … } } },
-  "linked": { "<URL of a detailed architecture or an extends>": { … } } }
+  "linked": { "<URL of a detailed architecture or an extends>": { … } },
+  "patterns": [{ "namespace": "finos", "id": "3", "name": "Web app", "description": "…", "version": "1.2.0", "document": { … } }] }
 ```
 
-A body over `max-request-bytes` gets `413`. A missing resource version gets `404`.
+A body over `max-request-bytes` gets `413`, for example a document that is larger than the limit. A missing resource version gets `404`.
+
+### Show only what the caller can do
+
+A route with `"callerPermissions": true` gets the `perm` claim: the actions that the caller has on
+the `{namespace}` of the path, from `read`, `write` and `admin`. A global admin has all three.
+
+```json
+{ "id": "review", "method": "GET", "path": "/reviews/{namespace}/{id}", "scope": "read", "readOnly": true, "callerPermissions": true }
+```
+
+```json
+"perm": { "namespace": "demo", "actions": ["read", "write"] }
+```
+
+- The route path must have `{namespace}`, and the extension must send identity (`send-identity` is
+  not `false`). CALM Hub does not start otherwise.
+- A screen gets `{namespace}` from the context of its [screen link](extension-navigation.md#screen):
+  a resource, or a `namespace` alone for a record of the extension. A screen from the menu or the
+  home page has no namespace, so its route cannot have `callerPermissions`.
+- CALM Hub reads the actions after the route scope check, with the same rules as the scope.
+- Use `perm` to leave out the buttons that the user cannot use. It does not replace a check:
+  CALM Hub checks the scope of each write route, and the backend must still check each write.
 
 ### When the extension calls CALM Hub
 

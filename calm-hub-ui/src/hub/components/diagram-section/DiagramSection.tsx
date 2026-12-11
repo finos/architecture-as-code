@@ -9,6 +9,7 @@ import { BreadcrumbItem, Data } from '../../../model/calm.js';
 import { sortVersionsDescending } from '../../../model/version.js';
 import { Drawer } from '../../../visualizer/components/drawer/Drawer.js';
 import { SectionHeader } from '../section-header/SectionHeader.js';
+import { ArchiveControls } from '../../../components/archive/ArchiveControls.js';
 import { SearchBar } from '../../../visualizer/components/reactflow/SearchBar.js';
 import { NodeSearchProvider, type NodeSearchState } from '../../../visualizer/components/reactflow/node-search-context.js';
 import { CompareView } from './compare/CompareView.js';
@@ -35,7 +36,7 @@ import { IoSaveOutline, IoRefreshOutline } from 'react-icons/io5';
 import { PatternImplementationService } from '../../../service/pattern-implementation-service.js';
 import { usePatternImplementations } from './used-by/usePatternImplementations.js';
 import { useArchitectureDecorators } from './decorators/useArchitectureDecorators.js';
-import { DECORATORS_TAB_ID, decoratorFilterParams, DIAGRAM_TAB_REDIRECTS, DIAGRAM_TABS } from './tabs/diagramTabs.js';
+import { DIAGRAM_TAB_REDIRECTS, DIAGRAM_TABS } from './tabs/diagramTabs.js';
 import { diagramLenses } from './tabs/diagramLenses.js';
 import { carryReturnPoints, EXACT_VERSION_STATE, isExactVersion } from '../../../navigation/returnPoints.js';
 import { LensMenu } from './tabs/LensMenu.js';
@@ -75,7 +76,9 @@ interface DiagramSectionProps {
      * Reports every decorator of the version on screen, so the details drawer can list those of the selected element.
      * Called with an empty list on unmount. Must be identity-stable.
      */
-    onDecoratorsChange?: (decorators: Decorator[]) => void;
+    onDecoratorsChange?: (decorators: Decorator[], architectureTarget?: string) => void;
+    /** Selects a decorator view from the overlay legend, so the details panel lists its decorators. */
+    onSelectDecoratorView?: (view: DecoratorView) => void;
     onDroppedFileChange?: (dropped: boolean) => void;
     /** The inspector beside the diagram, which Hub owns. The section shows its handle on the right edge. */
     inspector?: { open: boolean; controls: string; onToggle: () => void };
@@ -113,7 +116,7 @@ function pendingLensQuery(searchParams: URLSearchParams): string {
     return `?${query.toString()}`;
 }
 
-export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumbs, onDisplayNameChange, onDecoratorsChange, onDroppedFileChange, selectedElement, inspector }: DiagramSectionProps) {
+export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumbs, onDisplayNameChange, onDecoratorsChange, onSelectDecoratorView, onDroppedFileChange, selectedElement, inspector }: DiagramSectionProps) {
     const [urlSearchParams, setUrlSearchParams] = useSearchParams();
     // `exact` says how the page was opened, not what it shows, so a change of tab or lens keeps it in the URL.
     const setSearchParams = useCallback<SetURLSearchParams>(
@@ -281,18 +284,13 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
     );
     const usedByOpen = activeTab.id === 'used-by' && !comparing;
     const usedBy = usePatternImplementations(implementationService, data.name, patternName, data.version, usedByOpen);
-    // Polled only while a diagram, the Decorators tab or the details drawer shows them.
-    const showsDecorators = onCalmDiagram || onExtensionLens || (!comparing && activeTab.id === DECORATORS_TAB_ID) || !!hasDetailsPanel;
+    // Polled only while a diagram or the details drawer shows them.
+    const showsDecorators = onCalmDiagram || onExtensionLens || !!hasDetailsPanel;
     const decoratorsState = useArchitectureDecorators(calmService, data, isArchitecture, showsDecorators);
     const allDecorators = decoratorsState.status === 'loaded' ? decoratorsState.decorators : NO_DECORATORS;
 
-    // "View all" opens the Decorators tab and unmounts itself, so the tab takes focus.
-    // The panel reads it on mount only, and clears it once it took focus, so a later visit does not take focus.
-    const [focusPanel, setFocusPanel] = useState(false);
-    const clearFocusPanel = useCallback(() => setFocusPanel(false), []);
     const inspectorParam: Record<string, string> = inspectorExtension === null ? {} : { [EXTENSION_PARAM]: inspectorExtension };
     const setActiveTab = (tab: DiagramTab) => {
-        setFocusPanel(false);
         setSearchParams({ tab: tab.id, ...inspectorParam }, { replace: true, state: location.state });
     };
     const setTabParams = (params: Record<string, string>) => {
@@ -320,18 +318,6 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
     useEffect(() => {
         if (redirectTo !== undefined) setSearchParams(new URLSearchParams(redirectTo), { replace: true, state: location.state });
     }, [redirectTo, setSearchParams, location.state]);
-    const openDecoratorView = useCallback((view: DecoratorView) => {
-        setFocusPanel(true);
-        setSearchParams(
-            (current) => {
-                const extension = current.get(EXTENSION_PARAM);
-                const next: Record<string, string> = { tab: DECORATORS_TAB_ID, ...decoratorFilterParams(view.match.type, view.match.schema) };
-                if (extension !== null) next[EXTENSION_PARAM] = extension;
-                return next;
-            },
-            { replace: true, state: location.state }
-        );
-    }, [setSearchParams, location.state]);
 
     // A tab id no entry registers is dropped from the URL, so a copied link does not keep it. A hidden tab such as
     // used-by is kept, because it can become visible when the pattern summary loads.
@@ -517,9 +503,10 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
     }, [isArchitecture, calmService, data.name, data.id, resourceKey]);
 
     const drawerDecorators = showsDroppedFile ? NO_DECORATORS : allDecorators;
+    const architectureTarget = !showsDroppedFile && decoratorsState.status === 'loaded' ? decoratorsState.architectureTarget : undefined;
     useEffect(() => {
-        onDecoratorsChange?.(drawerDecorators);
-    }, [drawerDecorators, onDecoratorsChange]);
+        onDecoratorsChange?.(drawerDecorators, architectureTarget);
+    }, [drawerDecorators, architectureTarget, onDecoratorsChange]);
     useEffect(() => () => onDecoratorsChange?.(NO_DECORATORS), [onDecoratorsChange]);
 
     // When an architecture has an explicit timeline, landing on the latest
@@ -584,17 +571,18 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
             <Drawer
                 data={data}
                 onItemSelect={onItemSelect}
+                selectedElement={selectedElement ?? null}
                 viewportKeyOverride={defaultLayoutState.viewportKey}
                 defaultLayout={defaultLayoutState.defaultLayout}
                 layoutEpoch={defaultLayoutState.layoutEpoch}
                 onPositionsChange={handlePositionsChange}
                 onDroppedFileChange={setShowsDroppedFile}
                 decorators={allDecorators}
-                onOpenView={openDecoratorView}
+                onOpenView={onSelectDecoratorView}
             />
         ),
         decorators: decoratorsState,
-        openDecoratorView,
+        openDecoratorView: onSelectDecoratorView,
         usedBy,
     };
 
@@ -604,8 +592,6 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
         diagram: lensPending
             ? <div className="flex h-full items-center justify-center text-sm text-base-content/60">Loading the lens…</div>
             : activeLens.render(lensContext),
-        focusPanel,
-        onPanelFocused: clearFocusPanel,
     };
 
     // The lenses are listed when more than one applies: in the Diagram tab, and in the mobile View sheet. A lens chosen on another tab opens the Diagram tab.
@@ -1037,6 +1023,9 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                         </span>
                     </button>
                 )}
+                {/* The mobile pane has no SectionHeader, so the archive state and actions sit above the canvas.
+                    They render nothing for an active item that the user cannot change. */}
+                <ArchiveControls namespace={data.name} typeSegment={urlType} id={data.id} version={data.version} />
                 {layoutSaveError}
                 <div className="flex flex-1 min-h-0 overflow-hidden">
                     <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden">{content}</div>

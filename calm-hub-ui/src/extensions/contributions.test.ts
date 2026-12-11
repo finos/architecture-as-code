@@ -9,7 +9,7 @@ import {
     TAB_PATH_PARAMETERS,
 } from './contributions.js';
 import DESIGNER_TAB_PARAMS from '../../../calm-hub/src/test/resources/extensions-test/designer-tab-params.json' with { type: 'json' };
-import { fakeExtension, withScreens } from '../test-support/fake-extensions.js';
+import { fakeExtension, withCallerScreen, withScreens } from '../test-support/fake-extensions.js';
 
 describe('extensionNavLinks', () => {
     const assurance = withScreens(fakeExtension(1, ['landing-card']), ['Reviews', 'Exceptions', 'Archive']);
@@ -21,6 +21,40 @@ describe('extensionNavLinks', () => {
             { key: 'screen/exceptions', title: 'Exceptions', to: '/extensions/ext-1/exceptions' },
             { key: 'screen/archive', title: 'Archive', to: '/extensions/ext-1/archive' },
         ]);
+    });
+
+    it('leaves out a screen with menu false', () => {
+        const record = { ...assurance, contributes: { ...assurance.contributes, screen: assurance.contributes.screen!.map((s) => (s.id === 'exceptions' ? { ...s, menu: false } : s)) } };
+        expect(extensionNavLinks(record).map(({ title }) => title)).toEqual(['Reviews', 'Archive']);
+        const allRecords = { ...assurance, contributes: { ...assurance.contributes, screen: assurance.contributes.screen!.map((s) => ({ ...s, menu: false })) } };
+        expect(extensionNavLinks(allRecords)).toEqual([]);
+    });
+
+    it('lists a caller screen only when the menu route names it, and never a screen with menu false', () => {
+        const extension = withCallerScreen(withCallerScreen(withScreens(fakeExtension(1, []), ['Reviews', 'Records']), 'Admin'), 'Audit');
+        const records = { ...extension, contributes: { ...extension.contributes, screen: extension.contributes.screen!.map((s) => (s.id === 'records' ? { ...s, menu: false } : s)) } };
+        const titles = (screens?: string[]) =>
+            extensionNavLinks(records, undefined, screens && { screens: new Set(screens), chats: new Set() }).map(({ title }) => title);
+        expect(titles()).toEqual(['Reviews']);
+        expect(titles([])).toEqual(['Reviews']);
+        expect(titles(['audit', 'records', 'unknown'])).toEqual(['Reviews', 'Audit']);
+        expect(titles(['admin', 'audit'])).toEqual(['Reviews', 'Admin', 'Audit']);
+    });
+
+    it('leaves out a chat with menu false, and lists a caller chat only when the chats of the menu route name it', () => {
+        const titles = (menu: boolean | 'caller', callerMenu?: { screens: string[]; chats: string[] }) =>
+            extensionNavLinks(
+                assurance,
+                { ...chat, contribution: { ...chat.contribution, menu } },
+                callerMenu && { screens: new Set(callerMenu.screens), chats: new Set(callerMenu.chats) }
+            ).map(({ title }) => title);
+        const screens = ['Reviews', 'Exceptions', 'Archive'];
+        expect(titles(true)).toEqual([...screens, 'Ask Atlas']);
+        expect(titles(false, { screens: [], chats: ['ask'] })).toEqual(screens);
+        expect(titles('caller')).toEqual(screens);
+        // A screen id is not a chat id, even when they are the same.
+        expect(titles('caller', { screens: ['ask'], chats: ['other'] })).toEqual(screens);
+        expect(titles('caller', { screens: [], chats: ['ask'] })).toEqual([...screens, 'Ask Atlas']);
     });
 
     it('has no link for an extension without a screen', () => {

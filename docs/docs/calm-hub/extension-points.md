@@ -15,15 +15,16 @@ An extension manifest lists its extension points in `contributes`, and its CLI a
 | Extension point | Used by | Route method | Context |
 |---|---|---|---|
 | [`screen`](#screen) | Hub UI | `GET` | None |
-| [`designer-tab`](#designer-tab) | Hub UI | `GET` | Resource |
+| [`designer-tab`](#designer-tab) | Hub UI | `GET`, or `POST` with `hubData` | Resource |
 | [`landing-card`](#landing-card) | Hub UI | `GET` | None |
-| [`detail-panel`](#detail-panel) | Hub UI | `GET` | Resource and node |
+| [`detail-panel`](#detail-panel) | Hub UI | `GET`, or `POST` with `hubData` | Resource and node |
 | [`action`](#action) | Hub UI | Any | Resource |
 | [`form`](#form) | Hub UI, in a `form` block | `POST`, `PUT` or `PATCH` | None, resource, or resource and node |
+| [`wizard`](#wizard) | Hub UI, in a `wizard` block | `GET` `readOnly` state, and a `POST`, `PUT` or `PATCH` save | As for a form |
 | [`decorator-views`](#decorator-views) | Hub UI | No route | Decorators |
 | [`diagram-lens`](#diagram-lens) | Hub UI | `GET` | Resource |
 | [`search-provider`](#search-provider) | Hub UI search | `POST`, `readOnly` | The query |
-| [`chat`](#chat) | Hub UI, one chat that the operator chooses | `POST` | A resource, only when the user shares it |
+| [`chat`](#chat) | Hub UI, one chat that the operator chooses: a page and a view of the inspector | `POST` | A resource or a namespace, only when the user shares it, and the route's `hubData` |
 | [`commands`](#commands) | CLI and MCP | Any | Command input |
 
 ## Shared fields
@@ -33,11 +34,12 @@ Each extension point, except `decorator-views`, `diagram-lens` and `form`, is a 
 | Field | Required | Rule |
 |---|---|---|
 | `id` | Yes | Lowercase letters, digits and `-`, starting with a letter. Unique in its extension point |
-| `title` | Yes | The label that the UI shows. It is the heading of the slot. A blocks reply `title` shows under it |
+| `title` | Yes | The label that the UI shows. It is the heading of the slot. A blocks reply `title` shows under it. On a `screen`, a reply `heading` replaces it |
 | `route` | Yes | The `id` of a route in `routes` |
 
-CALM Hub does not start if an entry names a route that is not declared, or if a `screen`,
-`designer-tab`, `landing-card` or `detail-panel` names a route that is not `GET`.
+CALM Hub does not start if an entry names a route that is not declared, if a `screen` or
+`landing-card` names a route that is not `GET`, or if a `designer-tab` or `detail-panel` names a route
+that is not `GET` and has no [`hubData`](extension-access.md#let-calm-hub-send-the-data).
 
 The UI calls the route through `/api/calm/extensions/<id>/api/<path>`, with the caller's
 credentials. The route `scope` decides who can call it (see
@@ -76,22 +78,85 @@ together under the extension `name`.
 "contributes": {
   "screen": [
     { "id": "releases", "title": "Releases", "route": "screen" },
-    { "id": "calendar", "title": "Release calendar", "route": "calendar" }
+    { "id": "calendar", "title": "Release calendar", "route": "calendar" },
+    { "id": "release", "title": "Release", "route": "release", "menu": false }
   ]
 }
 ```
 
 - The route returns [blocks](extension-blocks.md).
 - From the menu or the home page, a screen gets no context. A
-  [screen link](extension-navigation.md#screen) can give it a resource context and view
-  parameters. The route gets them in the query.
+  [screen link](extension-navigation.md#screen) can give it a resource or a namespace as context,
+  and view parameters. The route gets them in the query, and can name `{namespace}` in its path.
 - The side menu has a group for each extension that has a screen, with the extension `name` as its
   label and a link to each screen. The home page card of the extension has the same links.
+- A screen with `"menu": false` is a record page, such as one release: the menu and the home page
+  card leave it out, and a [screen link](extension-navigation.md#screen) opens it. An extension
+  whose screens all have `"menu": false` has no menu group, and no card unless it has a
+  `landing-card`. The reply can name the page with a [`heading`](extension-blocks.md#the-reply).
+- A screen with `"menu": "caller"` shows in the menu and on the card only for the users that the
+  service picks. See [Menu entries for each caller](#menu-entries-for-each-caller).
 - The menu and the home page show the extensions in the order of `calm.extensions."<id>".order`, and
   the screens in the order of the manifest. Two extensions can use the same screen `title`: each
   link is in the group of its extension.
 - The page address keeps the filters of its tables, so Back, a reload and a link show the same rows
   (see [Filters in the page address](extension-blocks.md#filters-in-the-page-address)).
+
+### Menu entries for each caller
+
+The service can decide for each user which screens, and whether the [chat](#chat), show in the menu
+and on the home page card, for example admin pages for admins only. Mark those entries
+`"menu": "caller"`, and name a menu route in `menuRoute`:
+
+```json
+"menuRoute": "menu",
+"routes": [
+  { "id": "menu", "method": "GET", "path": "/menu", "scope": "authenticated", "readOnly": true }
+],
+"contributes": {
+  "screen": [
+    { "id": "releases", "title": "Releases", "route": "screen" },
+    { "id": "admin", "title": "Release admin", "route": "admin", "menu": "caller" }
+  ]
+}
+```
+
+CALM Hub UI calls the menu route one time when it loads, with the identity assertion of the user.
+The reply lists the `"caller"` screens and chat entries that show for that user. Each list is
+optional:
+
+```json
+{ "screens": ["admin"], "chats": ["assistant"] }
+```
+
+- While the reply loads, and when the call fails, the `"caller"` entries do not show. The other
+  entries always show.
+- An id that is not a `"caller"` entry of the extension in that list has no effect. A screen and a
+  chat entry can have the same id, so `screens` never shows a chat.
+- This hides a link only. A link to the screen still opens it, search and the inspector still open
+  the chat, and the route `scope` still controls access. Check each call in the service.
+- The menu route must be a `GET` `readOnly` route with no path parameters. A manifest with a
+  `"caller"` screen or chat entry needs `menuRoute`, and a `menuRoute` needs one of them.
+- The service must get the identity assertion, so `send-identity=false` is not allowed with a
+  `menuRoute`.
+
+#### Chat for each caller
+
+`"menu": "caller"` hides only the chat links. To give the chat to some users only, for example a
+pilot group, give the chat entry `"availability": "caller"`:
+
+```json
+{ "id": "assistant", "title": "Ask Atlas", "route": "chat", "availability": "caller" }
+```
+
+- The UI then shows the chat in the menu, on the card, in the inspector, in search and at `/chat`
+  only when the `chats` list of the menu route reply names the entry.
+- While the reply loads, and when the call fails, the chat does not show. `/chat` tells the user
+  that the chat is loading, could not be loaded, or is not available to them.
+- A chat entry with `availability` needs a `menuRoute`. It can also have `menu`: then the menu and
+  the card follow both.
+- This hides the chat only. The route `scope` still controls access, and the service must still
+  check each message.
 
 ## The inspector
 
@@ -104,7 +169,9 @@ The inspector has one view menu, with **Details** first. Each extension name gro
 views (`designer-tab`), then its node views (`detail-panel`), in manifest order within each kind.
 The menu has a filter when there are more than five extension views. Select one view at a time;
 the extension's actions stay above it. An extension with only actions has an **Actions** entry.
-The chosen view of each extension stays in memory, not in the URL. The chosen views and the state of each view
+The open tab and the chosen view of each extension are not in the URL, so a copied link does not
+carry them. A reload, Back and Forward open the inspector again on the tab and view of that page: CALM Hub keeps them for each
+browser history entry in session storage, as it keeps the selected node. The chosen views and the state of each view
 also stay when the screen changes between the wide and the narrow layout, for example when you turn a tablet. An open
 confirmation stays open on top, with focus on **Cancel**.
 
@@ -118,8 +185,13 @@ confirmation stays open on top, with focus on **Cancel**.
 - The inspector shows no extension for a document that you drop on the page, because it has no
   resource.
 - A link opens the inspector on an extension with `?extension=<extension id>`, or on the first
-  extension with `?extension=`. A fresh load shows its first view. Hub changes an old `?tab=extensions` link to `?extension=`, and keeps
+  extension with `?extension=`. A link that the browser has not shown before shows its first view. Hub changes an old `?tab=extensions` link to `?extension=`, and keeps
   the other parameters, such as `node`.
+- The inspector opens at 384 pixels, and the user can drag its left edge. An extension can ask for
+  another width with `inspectorWidth`, an integer from 320 to 1600, at the top level of its manifest.
+  The inspector then opens at that width while it shows the extension's views, or the chat when the
+  extension is the chat provider. Each extension keeps its own resize for the session, also one
+  without `inspectorWidth`. CALM Hub keeps the inspector within 60% of the window.
 - On a wide screen, each link that names the selected node with `node`, and Back or Forward to one,
   opens the inspector again, also a link to the page that shows. Closing the inspector and selecting
   another node keep the open extension and its chosen view.
@@ -133,6 +205,9 @@ A view of the resource in the [inspector](#the-inspector).
 ```
 
 - The route returns blocks. It gets the selected node or relationship, if there is one.
+- The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data):
+  CALM Hub then reads the data, such as the resource version or the patterns of the namespace, with
+  the scope of the user and sends it as the body.
 - The UI hides a designer tab whose route path needs a placeholder other than `namespace`,
   `resourceType`, `resourceId`, `version` and `selectedElement`, such as `{resource}`. CALM Hub logs a
   warning for such a tab at start up.
@@ -166,6 +241,8 @@ shows its title and a hint to select a node.
 ```
 
 - The route returns blocks. `selectedElement` is the `unique-id` of the node.
+- The route can be a `GET`, or a `POST` with [`hubData`](extension-access.md#let-calm-hub-send-the-data),
+  as for a [designer tab](#designer-tab). `selectedElement` stays in the query.
 - Hub calls the route again when you select another node.
 
 ## action
@@ -227,7 +304,7 @@ it with a [`form` block](extension-blocks.md#form). No extension code runs in th
 | `description` | No | Shows under the title |
 | `target` | No | `none` (the default), `resource` or `element`. A route path can use only the [context](#context) names that the target gives: none, `namespace`, `resourceType`, `resourceId` and `version`, and also `selectedElement` for `element` |
 | `submitLabel` | No | The label of the send button. The default is `Submit` |
-| `fields` | Yes | 1 to 20 fields |
+| `fields` | Yes | 0 to 20 fields. A form with no fields shows its title, description, target and button, and sends `"input": {}`. Use it for a write that needs only a confirmation |
 
 Each field has an `id` (a letter, then up to 63 letters, digits, `_` or `-`), a `type` and a
 `label`. `help`, `required` and `default` are optional. The other rules depend on the type:
@@ -237,11 +314,95 @@ Each field has an `id` (a letter, then up to 63 letters, digits, `_` or `-`), a 
 | `text` | One line | `minLength`, `maxLength`, at most 1000 | A string with no control character |
 | `multiline` | A text area | `minLength`, `maxLength`, at most 10000 | A string. Tab and line breaks are allowed |
 | `number` | A number box | `minimum`, `maximum`, `integer` | A JSON number. With `integer`, a whole number from -9007199254740991 to 9007199254740991, the range that JavaScript holds exactly. The limits and the `default` must be in this range too. Each limit and `default` must be the number that JavaScript writes for it, so that the UI and CALM Hub check one number: CALM Hub refuses `0.30000000000000001`, which JavaScript writes as `0.3`, and `4.9e-324`, which it writes as `5e-324` |
-| `choice` | A list | `options`: 1 to 50 `{ value, label }`, each value once | One of the option values |
+| `choice` | A list, or a search box with `optionsFrom` | Exactly one of `options`: 1 to 50 `{ value, label }`, each value once, or [`optionsFrom`](#options-from-a-route) | One of the option values. With `optionsFrom`, one line of text of at most 1000 characters |
 | `checkbox` | A check box | None. `required` means the box must be ticked | `true` or `false` |
+| `file` | A [file picker](#files) | `accept` (required), `maxBytes`, `multiple`. No `default` | `{ name, type, size, content }`, or a list of them with `multiple` |
 
 CALM Hub does not start if a form breaks these rules, for example a rule that does not fit its
 type, a `minimum` above the `maximum`, or a `default` that the field refuses.
+
+### Files
+
+```json
+{ "id": "evidence", "type": "file", "label": "Evidence", "required": true,
+  "accept": ["application/pdf", "image/png"], "maxBytes": 524288 }
+```
+
+| Rule | Meaning |
+|---|---|
+| `accept` | Required. 1 to 10 media types from the table below, with no wildcard. An operator can allow fewer with `calm.extensions.file-types` |
+| `maxBytes` | Optional. The largest file. The files of a form, in base64, must fit in the extension's `max-request-bytes`, less a reserve for the rest of the body: 8 KiB, 3 bytes for each character that a `text`, `multiline` or `choice` field can hold, and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `multiple` | Optional. The field takes up to 5 files. The default is one |
+
+CALM Hub checks the type from the bytes, so it takes only the types it can detect:
+
+| Type | Name in messages | CALM Hub checks |
+|---|---|---|
+| `application/pdf` | PDF | `%PDF-` at the start |
+| `image/png`, `image/jpeg`, `image/gif`, `image/webp` | PNG, JPEG, GIF, WebP | The image signature |
+| `text/plain`, `text/csv` | plain text, CSV | UTF-8 with no control character but a tab and line breaks. The two look the same in the bytes |
+| `application/vnd.openxmlformats-officedocument.presentationml.presentation` | PowerPoint | A `.pptx` file: see below |
+| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | Word | A `.docx` file: see below |
+| `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Excel | A `.xlsx` file: see below |
+
+An Office file is a ZIP archive. CALM Hub reads only the names in its directory and never unpacks it.
+The archive must hold `[Content_Types].xml` and the main part: `ppt/presentation.xml`,
+`word/document.xml` or `xl/workbook.xml`. CALM Hub also refuses:
+
+- A ZIP64 or split archive, a comment, two entries with the same name, and bytes before, between or
+  after the entries. A data descriptor must have the sizes that the directory gives. Each entry must be where the directory says, with the same name.
+- A part named `vbaProject.bin` or an Excel macro sheet.
+- A file name that does not end in the extension of its type: `.pptx`, `.docx` or `.xlsx`, in upper or
+  lower case ASCII letters. So `report.xlsm` gets "Rename the file to end in .xlsx."
+
+These checks are on part names only. They do not prove that the file has no macros or other active
+content, such as a renamed VBA project, OLE objects, ActiveX controls or a remote template. CALM Hub
+also does not limit the unpacked size. The backend must:
+
+- Treat the content as untrusted, and limit the unpacked size if it unpacks the file.
+- Save the file with the extension of its `type`, never the extension of its name. The name is
+  untrusted display text, also after the check of its extension.
+
+A PowerPoint show or template has the same parts, so it passes as PowerPoint once its name ends in
+`.pptx`. The legacy binary
+formats (`.ppt`, `.doc`, `.xls`) are not in the list.
+
+The form endpoint stays JSON. The UI reads each file and sends it in the input, and Hub sends it on
+in the same shape: `"evidence": { "name": "review.pdf", "type": "application/pdf", "size": 48213, "content": "<base64>" }`.
+
+- Hub checks the base64, the size and the type from the bytes, not from the name or the browser.
+  The name must be one line of at most 255 characters, with no folder, `:` or bidi control.
+- The extension must use the file name only as untrusted display text, never as a path.
+- Hub never stores a file or puts it in a log. The audit record names only the field, the type and
+  the size of each file (`files`).
+- The draft holds a file in memory only. After a reload the user picks it again.
+- Base64 makes the body about a third larger, so the default `max-request-bytes` (1 MiB) takes a
+  file of about 750 KB, less for a form with long text fields. An operator raises it for an
+  extension that takes larger files.
+
+### Options from a route
+
+A `choice` can get its options from the extension, for a list that is too long for the manifest:
+
+```json
+"routes": [{ "id": "find-teams", "method": "GET", "path": "/teams/{namespace}", "scope": "read", "readOnly": true }],
+"fields": [
+  { "id": "team", "type": "choice", "label": "Owning team", "required": true,
+    "optionsFrom": { "route": "find-teams", "query": "q" } }
+]
+```
+
+- The route must be a `GET` with `readOnly`. Its path can use only the context names that the form
+  target gives. A form route and other dedicated routes cannot be an `optionsFrom` route.
+- As the user types, the UI calls the route through the proxy with the form target and the text in
+  the `query` parameter. The route replies `{ "options": [{ "value": "...", "label": "...", "description": "..." }] }`,
+  with at most 50 options. The UI shows the label and the description, and sends the value.
+  Typed text does not change the value: only a pick does. When the user leaves the box or presses
+  Escape, it shows the chosen value again.
+- `query` must not be a context name: `namespace`, `resource`, `resourceType`, `resourceId`,
+  `version` or `selectedElement`.
+- CALM Hub does not hold the list, so it checks only that the value is one line of text. The
+  backend must check it.
 
 ### What the backend gets
 
@@ -262,7 +423,7 @@ route with this body:
 - `context` is the target. Hub derives `resource`. A `none` form gets `{}`. The UI keeps the
   target that the user started to edit: when the selection changes, the form names both targets
   and asks before it sends to the new one. On a `screen`, the user chooses the target. A screen
-  link with a context fills the choice.
+  link with a resource context fills the choice. A namespace alone does not.
 - The route `scope`, `readOnly`, the confirmation dialog, the audit record and the limit of calls in
   flight are the same as for an [action](#action). A read-only Hub refuses a form whose route is not
   `readOnly`.
@@ -276,10 +437,19 @@ route that is not `readOnly`, it then loads the other contributions of the exten
 
 | Reply | The UI shows | Input |
 |---|---|---|
-| `2xx` | "Sent", and `message` | Cleared |
+| `2xx` | "Sent", `message`, and the `next` link | Cleared |
 | `4xx`, with `title` or `error`, and `detail` | "Not saved", and the message | Kept |
 | `422` with `fields`, for example `{ "fields": { "note": "Name the release." } }` | Each message on its field | Kept |
 | `5xx`, a timeout, or no reply | "It may have been saved". The button changes to **Send again** | Kept |
+
+A `2xx` JSON reply can name the next page in `next`, a [link](extension-navigation.md) with a
+`label`, for example `{ "message": "Review requested.", "next": { "label": "Open the review", "screen": { "extension": "reviews", "screen": "review", "params": { "id": "r-42" } } } }`.
+CALM Hub checks it as it checks a search result, and leaves it out when it is not valid or names a
+namespace that the user cannot read. The UI shows it as a link after "Sent" and does not open it
+by itself.
+
+A `2xx` JSON reply can also have a [`proposal`](#proposals): a CALM document for the user to review
+and save. The UI shows a **Review** button after "Sent". A wizard step reply can have one too.
 
 Hub sets the `Calm-Extension-Dispatch` header on each reply: `not-sent` when Hub refused the call,
 `sent` for a backend reply, and `unknown` when the backend failed or did not reply in time. A
@@ -290,6 +460,93 @@ check the backend and then forget the earlier submission. After that, the change
 id. If Hub refuses a **Send again** before it sends it, for example because the extension is busy,
 the outcome of the first send stays unknown and the id stays the same. Hub never sends a form again
 by itself.
+
+## wizard
+
+A guided flow: an ordered list of steps, each a set of fields or forms. A `screen`, `designer-tab`
+or `detail-panel` reply places it with a [`wizard` block](extension-blocks.md#wizard). The
+extension keeps the data. Hub draws the steps and their progress, fills the saved values, saves a
+step and moves the user to the next one.
+
+```json
+"routes": [
+  { "id": "onboarding-state", "method": "GET", "path": "/onboarding/{namespace}/{resourceType}/{resourceId}", "scope": "read", "readOnly": true },
+  { "id": "onboarding-save", "method": "PUT", "path": "/onboarding/{namespace}/{resourceType}/{resourceId}", "scope": "write" }
+],
+"contributes": {
+  "wizard": [{
+    "id": "onboard-service",
+    "title": "Onboard a service",
+    "target": "resource",
+    "state": "onboarding-state",
+    "route": "onboarding-save",
+    "steps": [
+      { "id": "owner", "title": "Owner", "fields": [{ "id": "team", "type": "text", "label": "Owning team", "required": true }] },
+      { "id": "risk", "title": "Risk", "forms": ["risk-rating"] },
+      { "id": "confirm", "title": "Confirm", "description": "Send the service for approval.", "fields": [] }
+    ]
+  }]
+}
+```
+
+| Field | Required | Rule |
+|---|---|---|
+| `id`, `title`, `description`, `target` | `id` and `title` | As for a [form](#form). The `id` has at most 64 characters, so that a link can name the wizard |
+| `state` | Yes | A `GET` `readOnly` route that returns the progress and the saved values |
+| `route` | Yes | A `POST`, `PUT` or `PATCH` route, without `hubData`, that saves a step |
+| `steps` | Yes | 1 to 20 steps, in order. Each has an `id` (at most 64 characters), a `title`, an optional `description`, and exactly one of `fields` (0 to 20 [form fields](#form), with the same rules) or `forms` (1 to 5 ids from `contributes.form`) |
+
+- The paths of both routes can use only the [context](#context) names that the target gives.
+- A wizard sends to the context of its slot, with no target chooser. On a `screen` with no context,
+  or with a namespace alone, a `resource` or `element` wizard says that it needs a target.
+- A step with `fields` cannot have a `file` field. To take files in a step, give it a form with
+  `forms`.
+- Both routes are dedicated: no command, other contribution, the generic proxy or MCP can call them.
+- A read-only Hub leaves out a wizard whose save route is not `readOnly`.
+- CALM Hub does not start if a wizard breaks these rules.
+
+### Progress and saved values
+
+The UI reads the state through `GET /api/calm/extensions/<id>/wizards/<wizard>/state`, with the
+target in the query. Hub calls the `state` route with the target in its path and query, and
+expects:
+
+```json
+{
+  "steps": {
+    "owner": { "status": "done", "values": { "team": "Payments" } },
+    "risk": { "status": "blocked", "message": "Waiting for the owner" }
+  },
+  "current": "risk"
+}
+```
+
+- `status` is `todo`, `done` or `blocked`, with an optional `message`. A step with no entry is `todo`.
+- Hub drops the steps, `values` and `current` that the wizard does not have, and refuses a reply
+  whose `steps` or `status` it cannot read (`502`). A value that its field refuses shows with its error.
+- The UI opens `current`, or else the first step that is not `done`. The user can open any step
+  that is not `blocked`.
+- A step with `forms` shows each form, which saves through the form endpoint. The step status still
+  comes from `state`.
+
+### Saving a step
+
+The UI sends a step with fields to `POST /api/calm/extensions/<id>/wizards/<wizard>/steps/<step>`.
+Hub checks the target and the input with the step fields, then calls the save route with the rules,
+confirmation, audit and [replies](#replies) of a form. The body has the step id:
+
+```json
+{ "submission": "6f1c...", "step": "owner", "context": { "namespace": "demo", "resource": "architectures/1", "resourceType": "architectures", "resourceId": "1", "version": "1.0.0" }, "input": { "team": "Payments" } }
+```
+
+- After a `2xx`, the UI loads `state` again and opens the next step that is not `done`. A step with
+  no fields shows only its button.
+- When every step is `done`, the UI shows the wizard as complete, with the `message` and the
+  `next` link of the last save.
+- Input that the user has not saved stays in memory for each step, as a form draft does. It never
+  goes in the URL, history state or `localStorage`.
+- On a `screen`, a link can open a step, and the address names the open step (see
+  [Open a step from a link](extension-blocks.md#open-a-step-from-a-link)).
 
 ## decorator-views
 
@@ -528,7 +785,8 @@ version, keeps the return points and adds none, as a change of version does.
 
 ## chat
 
-A `chat` entry adds a chat page to the Hub UI, at `/chat`. The operator chooses one chat for the
+A `chat` entry adds a chat page to the Hub UI, at `/chat`, and a chat view to the inspector beside an
+architecture or a pattern. The operator chooses one chat for the
 CALM Hub with `calm.extensions.chat-provider`: `<extension-id>`, or `<extension-id>/<entry-id>`
 when the extension has more than one `chat` entry. With no setting, the UI shows no chat. CALM Hub
 does not start if the setting does not name a `chat` entry of an enabled extension.
@@ -552,18 +810,146 @@ clears it. Search queries are in the URL; follow-up drafts are not.
 
 Search sends only the query, never a previous conversation or an architecture. The UI names the
 recipient before submission and warns that provider charges and retention policies apply. The menu,
-extension card and Details pane also link to `/chat`, where the user can choose to share an offered
-architecture. The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
+extension card, Details pane and namespace page also link to `/chat`, where the user can choose to
+share the offered architecture or namespace. The entry `menu` controls the menu and card links as it does for a
+[screen](#screen): `false` leaves them out, and `"caller"` shows them only when the `chats` list of
+the [menu route](#menu-entries-for-each-caller) names the entry. The entry `availability` hides
+the whole chat for the users that the menu route does not list (see
+[Chat for each caller](#chat-for-each-caller)). The extension keeps its model and credentials. CALM Hub and the UI send it no user token.
 
-The route must be a `readOnly` `POST` with no path parameters and no `hubData`. No other entry
+### Chat beside a resource
+
+The inspector lists the chat after **Details**, with the entry `title`. The chat view shares the
+version on show and the selected node. It names them and the provider before the first message, and
+the user can turn **Share** off. Each version has its own conversation, in memory only, as on the
+chat page. When the user selects another node, the next message names it as `selectedElement`, in
+the same conversation. A citation to the version on show keeps the open lens (see
+[links that keep the lens](extension-navigation.md#links-that-keep-the-lens)).
+
+### Companion view
+
+```json
+"designer-tab": [{ "id": "review", "title": "Review", "route": "review" }],
+"chat": [{ "id": "assistant", "title": "Ask the reviewer", "route": "chat", "companion": "review" }]
+```
+
+`companion` names the route of a `designer-tab` of the same extension. The chat beside a resource
+then shows the blocks of that designer tab above the conversation, for the version on show and the
+selected element, so the user can read them while they chat. CALM Hub refuses a manifest whose
+`companion` is not the route of one of its designer tabs.
+
+- The companion has its own space above the conversation, at most 35% of the chat, with its own
+  scroll bar. The conversation scrolls under it and is never covered. Drag the handle under the
+  companion, or use the arrow keys on it, to give it from 10% to 80% of the chat; a double click goes
+  back to the default. **Hide** gives the conversation all the space. The companion keeps its state, such as table filters and Hide, while the user looks at
+  another view.
+- When the designer tab needs a selected node, the companion asks for one, as the tab does. When the
+  tab cannot show for the resource, the chat shows without it.
+- The designer tab also stays in the inspector views. The chat page (`/chat`) has no companion.
+
+By default the companion loads when the chat shows and when the version or the selected node
+changes. Set `refreshCompanion` to `"after-reply"` when a reply can change what the companion
+shows, for example when the assistant fixes a finding:
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the reviewer", "route": "chat", "companion": "review",
+  "refreshCompanion": "after-reply" }]
+```
+
+| Value | When the companion loads again |
+|---|---|
+| `"never"` (default) | Only when the chat shows and when the context changes |
+| `"after-reply"` | Also after each reply that ends with `done`. Not after an `error` event or **Stop** |
+
+A reply refreshes the extension as a confirmed write does. The companion keeps its blocks and its
+state, such as table filters, while it loads again. The other views of the extension, such as the
+same designer tab in the inspector views, load again when they next show. A hidden view or companion
+sends no request until the user shows it again. CALM Hub refuses `refreshCompanion` on an entry with
+no `companion`.
+
+### Opening and suggestions
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the architecture", "route": "chat",
+  "opening": "I can explain this architecture and check it against your standards.",
+  "suggestions": ["What does this architecture do?", "Which nodes have no owner?"] }]
+```
+
+| Field | Rule | UI |
+|---|---|---|
+| `opening` | Optional. 1 to 500 characters | Shows as the first assistant message. CALM Hub does not send it to the route as history |
+| `suggestions` | Optional. At most 4, each of 1 to 200 characters | Show as buttons under the opening until the first message. A click sends the text as the user's message |
+
+Only a `chat` entry can have these fields. A CALM Hub that does not know them refuses the manifest.
+
+### Opening from the route
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask the architecture", "route": "chat",
+  "opensConversation": true,
+  "opening": "I can explain this architecture and check it against your standards." }]
+```
+
+With `opensConversation: true`, the route writes the opening of each new conversation that shares a
+resource. When a conversation starts while **Share** is on, the UI sends the route a
+[chat request](#chat-request) with an empty `messages` list and the shared `context`. In the chat
+beside a resource this happens when the chat opens, only for the version on show then. A version
+that the user moves to while the chat is open shows the entry `opening` and sends nothing until the
+user asks. On the chat page it happens when the user shares
+the offered architecture. The route replies with the usual [events](#chat-reply), so the opening can
+have citations and `suggestions`.
+
+- The UI shows the reply as the first assistant message, and sends it back to the route as the first
+  `assistant` message of the conversation.
+- While **Share** is off, the UI sends no opening request and shows the entry `opening` and
+  `suggestions`.
+- When the opening request fails with no text, or ends with nothing to show, the UI shows the entry
+  `opening` and `suggestions` in its place. An opening that fails after some text keeps that text,
+  with the error and **Retry**.
+- CALM Hub accepts an empty `messages` list only for an entry with `opensConversation` and only with a
+  `context`. It audits the request as any other chat message.
+
+The route must be a `readOnly` `POST` with no path parameters. It can have
+[`hubData`](#data-from-calm-hub), but not `document`. No other entry
 and no command can name it. The UI sends each message to
 `POST /api/calm/extensions/<id>/chat/<entry>`. The proxy and MCP refuse the route with `404`, so
 CALM Hub always checks what goes to the route and what comes back. Because the route is
 `readOnly`, the chat works on a read-only CALM Hub. CALM Hub audits each message of a signed-in user as a `READ`
 of the extension, with the chat route and the assertion `jti`. When the message shares a
-resource, the entry also names its namespace, type, id and version. The entry never holds the
+resource, the entry also names its namespace, type, id and version. When it shares a namespace, the
+entry names the namespace. The entry never holds the
 message text. A shared resource that the user cannot read gives a `DENIED` entry. A read-only
 CALM Hub writes only the audit log line, not a stored entry.
+
+### Attachments
+
+```json
+"chat": [{ "id": "assistant", "title": "Ask", "route": "chat",
+  "attachments": { "accept": ["image/png", "application/pdf"], "maxBytes": 524288, "max": 3 } }]
+```
+
+With `attachments`, the chat shows an **Attach** button, and the user can attach files to a
+message, for example an exported diagram or a slide.
+
+| Field | Rule |
+|---|---|
+| `accept` | Required. As for a form [file field](#files): the same types, the same checks of the bytes, the name and the size, and `calm.extensions.file-types` |
+| `maxBytes` | Optional. The largest file. The files of one message, in base64, must fit in the extension's `max-request-bytes`, less a reserve of 8 KiB, 96000 bytes for the message text and 1 KiB for each file. CALM Hub does not start if they do not. With no `maxBytes`, CALM Hub sets the most that fits |
+| `max` | Optional. 1 to 5 files for each message. The default is 1 |
+
+- A user message sends each file as a form sends it: `{ name, type, size, content }`, in an
+  `attachments` list.
+- A file goes only with the message that it is attached to. When the UI sends the conversation
+  again, an earlier message names each file with `{ name, type, size }` and no content. Keep what
+  you need of a file for the rest of the conversation.
+- CALM Hub refuses with `400` an attachment that breaks these rules, an attachment on an
+  `assistant` message, and any attachment for an entry with no `attachments`.
+- The audit entry names only the type and size of each file of the message (`files`), never its
+  name or content. The UI keeps the files of a draft in memory only.
+- The history, a shared document and the files together must still fit in `max-request-bytes`, or
+  the UI gets `413`. [`hubData`](#data-from-calm-hub) gets only the bytes that they leave. The UI then puts the files back in the draft, so the user can stop sharing or
+  choose a smaller file and send again. A file that the browser cannot read shows "The file cannot
+  be read" with **Remove**.
 
 ### Chat request
 
@@ -591,13 +977,42 @@ CALM Hub checks the message and builds the body that the route gets. It drops ot
 | Field | Rule |
 |---|---|
 | `conversationId`, `messageId` | 1 to 64 letters, digits, `_` or `-`. A retry sends the same `messageId` again |
-| `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. The last message is from the user |
-| `context` | Only when the user selects **Share** for the resource that they came from. CALM Hub gives `403` if the user cannot read the namespace, and `404` if the version does not exist. It adds the document of that version as `document`. `selectedElement` is the node that was selected, if any |
+| `messages` | 1 to 100 messages, oldest first. Each has the `role` `user` or `assistant`, and `content` of 1 to 16000 characters. A user message of an entry with [attachments](#attachments) can have `attachments`. The last message is from the user. An opening request of an entry with `opensConversation` has no messages and a `context` |
+| `context` | Only when the user selects **Share** for the resource or the namespace that they came from. A namespace alone is `{ "namespace": "demo" }`. CALM Hub gives `403` if the user cannot read the namespace, and `404` if the version does not exist. For a resource it adds the document of that version as `document`. `selectedElement` is the node that was selected, if any |
+| `hubData` | Only with a `context`, when the route has [`hubData`](#data-from-calm-hub) |
 
 The body must not be larger than `max-request-bytes`, or the UI gets `413`. The UI keeps the
 conversation in the browser tab only, and sends all of it with each message. A reload or
 **New conversation** starts again. CALM Hub and the UI store no history. A failed reply is not
 sent again as history.
+
+### Data from CALM Hub
+
+```json
+"routes": [{ "id": "chat", "method": "POST", "path": "/chat", "scope": "authenticated", "readOnly": true,
+  "hubData": ["patterns", "standards"] }],
+"contributes": { "chat": [{ "id": "assistant", "title": "Ask", "route": "chat" }] }
+```
+
+A chat route can have [`hubData`](extension-access.md#let-calm-hub-send-the-data). When a message
+shares a context, CALM Hub reads the data for the namespace of the context, with the scope of the
+user, and adds it to the chat request as `hubData`:
+
+```json
+"hubData": {
+  "patterns": [{ "namespace": "demo", "id": "3", "name": "Web app", "version": "1.2.0", "document": { … } }],
+  "standards": []
+}
+```
+
+- `document` is not allowed: `context.document` already holds the shared resource.
+- `detailed-architectures` needs a shared resource. With a namespace alone it gives nothing.
+- A message that shares no context gets no `hubData`.
+- The lists fit in `max-request-bytes` after the conversation, its attachments and the context. When CALM Hub cuts
+  a list, `hubData.truncated` names it (see [the limits](extension-access.md#let-calm-hub-send-the-data)).
+- A request that is still over `max-request-bytes`, for example a long conversation, gets `413`.
+  Start a new conversation, attach smaller files, share no context, or ask the operator to raise the limit.
+- When CALM Hub cannot read the data, the message gets `503` and goes nowhere.
 
 ### Chat reply
 
@@ -608,23 +1023,98 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 |---|---|---|
 | `delta` | `{"text": "..."}` | Adds the text to the reply |
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
+| `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
+| `proposal` | A [proposal](#proposals) | Shows a **Review** button under the reply. At most 5 for each reply |
+| `status` | `{"text": "..."}`: 1 to 200 characters with no control character, such as `Reading the payments pattern` | Shows the text in the reply in a muted style while the reply has no text, in place of the earlier status. It goes at the first `delta` with text or when the reply ends. It is not part of the reply and is not sent again as history. A screen reader hears it |
 | `done` | `{}` | Ends the reply |
-| `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry** |
+| `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry**. A failed [opening](#opening-from-the-route) shows the entry `opening` in its place |
 
 - CALM Hub sends each event on when it arrives, with only its `event` and `data` lines. It drops
   `id` and `retry`, so the browser never connects to the extension again by itself.
 - CALM Hub drops a `citation` that is not valid, or that names a namespace that the user cannot
   read: the `hub` namespace, or the namespace of the `screen` context. It uses the same check as
   for a [link that Hub passes on](extension-navigation.md#links-that-hub-passes-on).
+- CALM Hub drops a `suggestions` or `status` event that breaks its limits, and a `proposal` event that is
+  not a proposal.
 - CALM Hub ends the stream with an `error` event when the backend is silent for
   `stream-idle-timeout-seconds`, when the stream is open for `max-stream-seconds`, or when the
   reply is larger than `max-response-bytes`. It sends a comment line every 5 seconds while the
-  backend is silent.
+  backend is silent. Any event resets the idle time, so send a `status` event during a slow step.
+  `max-stream-seconds` still applies.
 - **Stop** keeps the partial reply and closes the stream. CALM Hub then closes the connection to
   the backend. **Retry** sends the same question again with the same `messageId`.
 
 The [example backend](https://github.com/finos/architecture-as-code/blob/main/calm-hub/local-dev/extensions/example-services/server.mjs)
 has a chat route with no model.
+
+## Proposals
+
+An extension that makes an architecture, such as an importer or a scaffolder, does not write it to
+CALM Hub. It proposes the document, and the user reviews it and saves it with their own
+permissions. The extension needs no write grant and no CALM Hub account, and the version names the
+user as its author.
+
+An extension can propose a document in three places:
+
+| Where | How |
+|---|---|
+| A [form](#replies) or wizard step `2xx` reply | A `proposal` field beside `message` and `next` |
+| A [chat reply](#chat-reply) | A `proposal` event |
+| A blocks reply | A [`proposal` block](extension-blocks.md#proposal) |
+
+```json
+"proposal": {
+  "label": "Payments platform from the imported diagram",
+  "resourceType": "architectures",
+  "target": { "namespace": "demo", "id": "payments", "baseVersion": "1.0.0" },
+  "document": { "$schema": "https://calm.finos.org/release/1.2/meta/calm.json", "nodes": [], "relationships": [] }
+}
+```
+
+| Field | Required | Rules |
+|---|---|---|
+| `label` | Yes | 1 to 200 characters, with no control character. The UI shows it on the **Review** button |
+| `resourceType` | Yes | `architectures`. Other types are not supported yet |
+| `document` | Yes | The CALM document, as a JSON object. Its `$schema` must name a CALM release that the Hub bundles |
+| `target` | No | A suggestion. `namespace`, and an optional `id`: a number or the name of an architecture. With an `id`, it proposes a new version of that architecture. `baseVersion` names the version it was made from, such as `1.2.0` or `1.2.0-SNAPSHOT` (at most 64 characters), and needs an `id` |
+
+CALM Hub drops a proposal of another shape from a form, wizard or chat reply.
+
+**Review.** The proposal stays in the browser only, until the user saves it or leaves the page. It
+is limited by the `max-response-bytes` of the extension, and CALM Hub refuses a check or a save
+that is larger (`413`). When the user opens **Review**, CALM Hub checks the document against the
+CALM schema of the release that its `$schema` names. The review shows the diagram, the result of the
+check and, when the target has a `baseVersion`, the changes from that version. A document that does
+not match the schema shows its errors and cannot be saved. For a document of more than 5,000 JSON
+values, the check says only that it does not match.
+
+**Save.** The user picks a namespace, a name and a version, and saves. Nothing goes to CALM Hub
+before that. The review offers the target namespace when the user can write it, and otherwise
+their personal namespace first, then the namespaces that their grants let them write. A global
+admin, and each user when authentication is off, gets all namespaces. It suggests a
+snapshot version: `1.0.0-SNAPSHOT` for a new architecture, and the next minor version of
+`baseVersion` for a new version. A save writes the title and description to the architecture, so
+for an architecture that exists the review starts with its own title and description. The review
+warns when the version that the user picks exists already, because a save replaces a snapshot.
+When CALM Hub does not reply, the review says that the proposal may have been saved, and the user
+can save again.
+
+CALM Hub saves through its name-based write path with the user's grant, so these rules apply:
+
+- The user needs `WRITE` on the namespace. A refusal is `403` and is in the audit log.
+- A new name makes a new architecture, and its first version must be `1.0.0` or `1.0.0-SNAPSHOT`.
+- The version has a separator between its parts, such as `1.1.0`, and at most 64 characters.
+- A [snapshot](mcp-and-api.md#snapshot-versions) can be saved again, also with a later proposal. A
+  release version cannot be overwritten (`409`).
+- A read-only Hub refuses the save (`405`). GitHub mode refuses it (`501`).
+- The version names the user in `createdBy`, and its metadata names the extension in
+  [`calm.proposal`](mcp-and-api.md#metadata-and-archive).
+- CALM Hub removes the `$id` of the document. The name-based routes make it again on read.
+
+The UI calls `POST /api/calm/extensions/{id}/proposals/check` (a `proposal`; it saves nothing, also
+on a read-only Hub) and `POST /api/calm/extensions/{id}/proposals/save` (`namespace`, `name`,
+`version`, `title`, `description`, `document` and `proposedTarget`). CALM Hub does not call the
+extension for either one.
 
 ## commands
 
