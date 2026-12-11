@@ -14,7 +14,7 @@ Last reviewed: 2026-10-13.
 | CALM Hub (`calm-hub/`) and Hub UI | Server-side service, Docker image | Multi-tenant store of architectures with per-namespace authorization |
 | VS Code extension | Inside the editor, renders a webview | Processes files in the user's workspace |
 | CALM Lab (`calm-lab/`) | Static site at lab.calm.finos.org; the engine runs in the visitor's browser | Processes documents the visitor enters; nothing is sent to a server |
-| CALMGuard, `experimental/` | Various | Experimental; not covered by this assessment until promoted |
+| `experimental/` | Various | Experimental; not covered by this assessment until promoted |
 | Build and release pipelines (`.github/workflows` here and in finos/calm-schema) | GitHub Actions | Produce every released asset |
 
 ## Assets to protect
