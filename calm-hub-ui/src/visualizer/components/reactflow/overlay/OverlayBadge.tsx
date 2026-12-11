@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useStoreApi } from '@xyflow/react';
 import { THEME } from '../theme.js';
 import { scalePx } from '../../../../theme/useDiagramTextScale.js';
@@ -31,7 +31,13 @@ function FlowBadgeDetails(props: Omit<ComponentProps<typeof OverlayBadgeDetails>
 }
 
 /** A badge that shows what it means on a click, or Enter, as a node badge and a relationship badge both do. */
-function BadgeButton({ shown, testId, style, children }: { shown: ShownOverlay; testId: string; style: CSSProperties; children: ReactNode }) {
+function BadgeButton({ shown, testId, title, style, children }: {
+    shown: ShownOverlay;
+    testId: string;
+    title?: string;
+    style: CSSProperties;
+    children: ReactNode;
+}) {
     const { view, overlay } = shown;
     const [anchor, setAnchor] = useState<DOMRect | null>(null);
     const button = useRef<HTMLButtonElement>(null);
@@ -45,6 +51,11 @@ function BadgeButton({ shown, testId, style, children }: { shown: ShownOverlay; 
         event.stopPropagation();
         const rect = event.currentTarget.getBoundingClientRect();
         setAnchor((current) => (current ? null : rect));
+    };
+    // nokey keeps these keys from a node, but xyflow's edge takes them as a selection of the edge.
+    // Escape goes on, to the document listener of the details.
+    const keepKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+        if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
     };
     return (
         <>
@@ -60,7 +71,9 @@ function BadgeButton({ shown, testId, style, children }: { shown: ShownOverlay; 
                 aria-label={`${viewTitle(view)}: ${statusText(overlay.value)}`}
                 aria-haspopup="dialog"
                 aria-expanded={!!anchor}
+                title={title}
                 onClick={toggle}
+                onKeyDown={keepKey}
                 style={{ cursor: 'pointer', ...style }}
             >
                 {children}
@@ -109,6 +122,7 @@ export function OverlayEdgeBadge({ shown, presenting, scale }: { shown: ShownOve
         <BadgeButton
             shown={shown}
             testId="edge-overlay-badge"
+            title={viewTitle(view)}
             style={{
                 fontSize: scalePx(presenting ? 18 : 11, scale),
                 fontWeight: 600,
