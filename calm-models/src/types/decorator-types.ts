@@ -1,4 +1,4 @@
-export type CalmDecoratorTargetTypeSchema = 'architecture';
+export type CalmDecoratorTargetTypeSchema = 'architecture' | 'flow';
 
 export type CalmDecoratorSchema = {
     $schema?: string;
@@ -6,6 +6,6 @@ export type CalmDecoratorSchema = {
     type: string;
     'target-type'?: CalmDecoratorTargetTypeSchema[];
     target: string[];
-    'applies-to': string[];
+    'applies-to'?: string[];
     data: Record<string, unknown>;
 };

@@ -18,12 +18,12 @@ Decorators attach supplementary information to nodes, relationships, and other a
 
 ## Official JSON Schema Definition
 
-The complete base decorator schema from the FINOS CALM v1.3 specification:
+The complete base decorator schema from the FINOS CALM v1.4 specification:
 
 ```json
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://calm.finos.org/release/1.3/meta/decorators.json",
+    "$id": "https://calm.finos.org/release/1.4/meta/decorators.json",
     "title": "Common Architecture Language Model Decorators",
     "description": "Decorators attach supplementary information to multiple nodes and relationships simultaneously, enabling cross-cutting concerns like guides, threat models, business context, and deployment information",
     "defs": {
@@ -47,12 +47,13 @@ The complete base decorator schema from the FINOS CALM v1.3 specification:
                     "items": {
                         "type": "string",
                         "enum": [
-                            "architecture"
+                            "architecture",
+                            "flow"
                         ]
                     },
                     "minItems": 1,
                     "uniqueItems": true,
-                    "description": "Optional array of the types of CALM document that this decorator can target. The only type is architecture, because applies-to holds the unique-ids of architecture elements."
+                    "description": "Optional array of the types of CALM document that this decorator can target. The types are architecture, and flow for a flow document that names its architecture in architecture-url."
                 },
                 "target": {
                     "type": "array",
@@ -60,15 +61,14 @@ The complete base decorator schema from the FINOS CALM v1.3 specification:
                         "type": "string"
                     },
                     "minItems": 1,
-                    "description": "Array of file paths or URLs referencing the CALM architectures this decorator targets"
+                    "description": "Array of file paths or URLs referencing the CALM architectures or flow documents this decorator targets"
                 },
                 "applies-to": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     },
-                    "minItems": 1,
-                    "description": "Array of unique-ids referencing nodes, relationships, flows, or other architecture elements"
+                    "description": "Optional array of unique-ids referencing nodes, relationships, flows, or other architecture elements. A missing or empty applies-to means the decorator applies to the whole target"
                 },
                 "data": {
                     "type": "object",
@@ -80,7 +80,6 @@ The complete base decorator schema from the FINOS CALM v1.3 specification:
                 "unique-id",
                 "type",
                 "target",
-                "applies-to",
                 "data"
             ],
             "additionalProperties": false
@@ -89,14 +88,14 @@ The complete base decorator schema from the FINOS CALM v1.3 specification:
 }
 ```
 
-## Required Properties
+## Properties
 
 | Property | Type | Description |
 |---|---|---|
 | `unique-id` | string | Unique identifier for this decorator instance |
 | `type` | string | A free-form string identifying the decorator category (e.g. `guide`, `business`, `threat-model`, `deployment`). Not an enum — any value is valid |
 | `target` | array of strings | File paths or URLs referencing the CALM architectures this decorator targets (min 1 item) |
-| `applies-to` | array of strings | `unique-id` values of the architecture elements within the targeted architectures (min 1 item) |
+| `applies-to` | array of strings | Optional. `unique-id` values of the architecture elements within the targeted architectures. Missing or empty means the whole target |
 | `data` | object | JSON payload whose shape is determined by the decorator type (min 1 property) |
 
 ## Optional Properties
@@ -104,9 +103,9 @@ The complete base decorator schema from the FINOS CALM v1.3 specification:
 | Property | Type | Description |
 |---|---|---|
 | `$schema` | string | URI of the schema that the decorator conforms to (e.g. `decorators.json#/defs/decorator` or a decorator standard) |
-| `target-type` | array of strings | Types of CALM document that the decorator can target (min 1 item, unique). The only allowed value is `architecture` |
+| `target-type` | array of strings | Types of CALM document that the decorator can target (min 1 item, unique). The allowed values are `architecture` and `flow` |
 
-⚠️ **`additionalProperties: false`** — The top-level decorator object only allows the five required and two optional properties above. All custom data goes inside the `data` object.
+⚠️ **`additionalProperties: false`** — The top-level decorator object only allows the properties above. All custom data goes inside the `data` object.
 
 ## Decorator Types
 
@@ -335,12 +334,12 @@ Use **custom decorator schemas** when:
 
 ## Validation Rules
 
-1. Every decorator MUST have all five required properties: `unique-id`, `type`, `target`, `applies-to`, `data`
+1. Every decorator MUST have all four required properties: `unique-id`, `type`, `target`, `data`
 2. `target` must contain at least one file path or URL
-3. `applies-to` must contain at least one `unique-id` reference
+3. `applies-to` is optional. Leave it out when the decorator applies to the whole target
 4. `data` must contain at least one property (`minProperties: 1`)
-5. The only other top-level properties allowed are the optional `$schema` and `target-type` (`additionalProperties: false`)
-6. If present, `target-type` must contain only `architecture`
+5. The only other top-level properties allowed are the optional `$schema`, `target-type` and `applies-to` (`additionalProperties: false`)
+6. If present, `target-type` must contain only `architecture` or `flow`
 7. The `unique-id` values in `applies-to` must correspond to elements that exist in the targeted architectures
 8. For typed decorators using custom schemas, `type` must match the schema constraint
 
