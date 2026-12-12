@@ -14,12 +14,6 @@
             "description": "An AI agent that works with CALM Hub content through MCP."
         },
         {
-            "unique-id": "compliance-team",
-            "node-type": "actor",
-            "name": "Compliance or Security Team",
-            "description": "Reviews an architecture against regulatory and security frameworks."
-        },
-        {
             "unique-id": "calm-cli",
             "node-type": "service",
             "name": "CALM CLI",
@@ -67,18 +61,6 @@
             "node-type": "service",
             "name": "Your Application",
             "description": "An application or editor that needs CALM validation without running the CLI as a subprocess."
-        },
-        {
-            "unique-id": "calm-guard",
-            "node-type": "service",
-            "name": "CALMGuard",
-            "description": "Compliance analysis web application: maps an architecture's controls to frameworks, scores risk and proposes remediations."
-        },
-        {
-            "unique-id": "llm-provider",
-            "node-type": "ecosystem",
-            "name": "LLM Provider",
-            "description": "The large language model service that CALMGuard's analysis agents call."
         }
     ],
     "relationships": [
@@ -107,16 +89,6 @@
                 }
             },
             "protocol": "HTTPS"
-        },
-        {
-            "unique-id": "compliance-team-uses-calm-guard",
-            "description": "Compliance teams load an architecture into CALMGuard and review its findings.",
-            "relationship-type": {
-                "interacts": {
-                    "actor": "compliance-team",
-                    "nodes": ["calm-guard"]
-                }
-            }
         },
         {
             "unique-id": "cli-to-hub",
@@ -177,35 +149,6 @@
                     "destination": {
                         "node": "calm-hub",
                         "interfaces": ["calm-hub-rest-api"]
-                    }
-                }
-            },
-            "protocol": "HTTPS"
-        },
-        {
-            "unique-id": "calm-guard-to-cli",
-            "description": "CALMGuard runs the CALM CLI as a subprocess to validate an uploaded architecture.",
-            "relationship-type": {
-                "connects": {
-                    "source": {
-                        "node": "calm-guard"
-                    },
-                    "destination": {
-                        "node": "calm-cli"
-                    }
-                }
-            }
-        },
-        {
-            "unique-id": "calm-guard-to-llm",
-            "description": "CALMGuard's analysis agents send the architecture to an LLM provider.",
-            "relationship-type": {
-                "connects": {
-                    "source": {
-                        "node": "calm-guard"
-                    },
-                    "destination": {
-                        "node": "llm-provider"
                     }
                 }
             },
