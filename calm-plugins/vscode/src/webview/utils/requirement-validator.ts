@@ -4,8 +4,8 @@ import controlRequirementSchema from '@finos/calm-schema/schema/control-requirem
 import { CALM_SCHEMA_RELEASE } from '../../core/calm-schema-release';
 
 // Requirements extend the control-requirement meta-schema of the release they were written for.
-// It is the same in releases 1.0–1.3, so the bundled copy serves each release's $id.
-const RELEASES = new Set(['1.0', '1.1', '1.2', '1.3', CALM_SCHEMA_RELEASE]);
+// It is the same in releases 1.0–1.4, so the bundled copy serves each release's $id.
+const RELEASES = new Set(['1.0', '1.1', '1.2', '1.3', '1.4', CALM_SCHEMA_RELEASE]);
 
 const ajv = new Ajv2020({ allErrors: true, strict: false, allowUnionTypes: true });
 addFormats.default(ajv);
