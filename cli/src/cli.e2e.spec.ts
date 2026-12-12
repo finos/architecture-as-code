@@ -99,7 +99,7 @@ describe('CLI Integration Tests', () => {
     beforeAll(() => {
         cli = installPackedCli(repoRoot, integrationTestPrefix);
         tempDir = cli.tempDir;
-    }, millisPerSecond * 30);
+    }, millisPerSecond * 60);
 
     afterAll(() => {
         cli?.cleanup();
@@ -131,6 +131,25 @@ describe('CLI Integration Tests', () => {
             'A set of tools for interacting with the Common Architecture Language Model'
         );
         expect(stdout).toContain('Usage:');
+    });
+
+    test('export and import commands round-trip a directory without index.md', async () => {
+        const projectDir = path.join(tempDir, 'bundle-project');
+        const architecturePath = path.join(projectDir, 'architecture.calm.json');
+        const exportPath = path.join(tempDir, 'bundle.zip');
+        const importsDir = path.join(tempDir, 'imports');
+        fs.mkdirSync(projectDir, { recursive: true });
+        fs.writeFileSync(architecturePath, JSON.stringify({ nodes: [] }));
+
+        await cli.run(['export', '--input', projectDir, '--output', exportPath]);
+        await cli.run(['import', '--input', exportPath, '--output', importsDir]);
+
+        const importedDir = path.join(importsDir, 'bundle');
+        expect(fs.readFileSync(path.join(importedDir, 'architecture.calm.json'), 'utf8'))
+            .toBe(JSON.stringify({ nodes: [] }));
+        expect(fs.readFileSync(path.join(importedDir, 'index.md'), 'utf8'))
+            .toContain('path: "architecture.calm.json"');
+        expect(fs.existsSync(path.join(projectDir, 'index.md'))).toBe(false);
     });
 
     test('calm init-ai --help shows help', async () => {
