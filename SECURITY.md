@@ -70,7 +70,7 @@ The provenance names the GitHub Actions workflow and commit that produced the im
 
 **CALM Lab** is a static site that `s3-lab-sync.yml` builds from `main` and deploys to https://lab.calm.finos.org. Users do not install it, so there is no artifact to verify. Requests over HTTP are redirected to HTTPS.
 
-**Experimental components.** CALMGuard and `experimental/` are experimental, as stated in [SUPPORT.md](SUPPORT.md). The release controls in this section apply to them once they are promoted out of experimental status.
+**Experimental components.** `experimental/` is experimental, as stated in [SUPPORT.md](SUPPORT.md). The release controls in this section apply to it once it is promoted out of experimental status.
 
 ## CRA Escalation (For Maintainers)
 
