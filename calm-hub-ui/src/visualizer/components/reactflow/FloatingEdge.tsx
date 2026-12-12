@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useId } from 'react';
+import { memo, useState, useCallback, useEffect, useId, useRef } from 'react';
 import { EdgeProps, getBezierPath, getSmoothStepPath, getStraightPath, EdgeLabelRenderer, useStore } from '@xyflow/react';
 import { getEdgeParams, sameNodeGeometry } from './utils/floatingEdges.js';
 import { nodeGeometry, type NodeGeometrySource } from './utils/nodeGeometry.js';
@@ -88,6 +88,22 @@ function FloatingEdgeComponent({
     const shiftForCallouts = presenting && showDecisions && coveredTop === undefined;
     const [labelElement, setLabelElement] = useState<HTMLDivElement | null>(null);
     const labelSize = useElementSize(labelElement);
+    const labelBox = useRef<HTMLDivElement | null>(null);
+    // Held in state only while it can move, as holding it renders the edge again.
+    const labelRef = useCallback((element: HTMLDivElement | null) => {
+        labelBox.current = element;
+        if (shiftForCallouts) setLabelElement(element);
+    }, [shiftForCallouts]);
+    // The badge details are a React child of the label, so React sends the label no mouseleave when they close
+    // under the pointer. The hover ends at the next pointer move outside the label.
+    useEffect(() => {
+        if (!isHovered) return;
+        const onOver = (event: PointerEvent) => {
+            if (!labelBox.current?.contains(event.target as Node)) setIsHovered(false);
+        };
+        document.addEventListener('pointerover', onOver);
+        return () => document.removeEventListener('pointerover', onOver);
+    }, [isHovered]);
     const labelShift = useStore(useCallback(
         (store) => (!shiftForCallouts || hitX === undefined || hitY === undefined || !labelSize
             ? 0
@@ -120,7 +136,8 @@ function FloatingEdgeComponent({
     const risks = aigf?.risks || [];
 
     const labelShown = !route || selected || lineHovered || isHovered || zoomedIn || exporting;
-    const edgeLabel = labelShown ? description || protocol || '' : '';
+    const labelText = description || protocol || '';
+    const edgeLabel = labelShown ? labelText : '';
     const isFlowActive = !!data?.flowActive;
     const flowOpacity = style.opacity ?? 1;
 
@@ -129,7 +146,10 @@ function FloatingEdgeComponent({
     const hasFlowInfo = flowTransitions.length > 0;
     const hasAIGF = controlsApplied.length > 0 || mitigations.length > 0 || risks.length > 0;
     const badgeStyle = getBadgeStyle(hasFlowInfo);
-    const hasIndicator = Boolean(edgeLabel) || hasFlowInfo || hasAIGF || flagged.length > 0;
+    const hasBadge = hasFlowInfo || hasAIGF || flagged.length > 0;
+    const hasIndicator = Boolean(edgeLabel) || hasBadge;
+    // A hidden label keeps its space beside a badge, so the badge does not move away from the pointer when the label shows.
+    const keepLabelSpace = Boolean(labelText) && hasBadge;
     const pathStyle = {
         ...style,
         ...(outline && { stroke: outline, strokeWidth: 3.5 }),
@@ -210,8 +230,7 @@ function FloatingEdgeComponent({
             {hasIndicator && (
                 <EdgeLabelRenderer>
                     <div
-                        // Held only while it can move, as holding it renders the edge again.
-                        ref={shiftForCallouts ? setLabelElement : undefined}
+                        ref={labelRef}
                         style={{
                             position: 'absolute',
                             transform: labelTransform,
@@ -254,9 +273,11 @@ function FloatingEdgeComponent({
                                 Requires: {requirement}
                             </span>
                         )}
-                        {edgeLabel && (
+                        {(edgeLabel || keepLabelSpace) && (
                             <span
+                                data-testid="edge-label"
                                 style={{
+                                    visibility: edgeLabel ? undefined : 'hidden',
                                     fontSize: scalePx(presenting ? 16 : 10, scale),
                                     lineHeight: 1.25,
                                     padding: presenting ? '3px 8px' : '2px 4px',
@@ -272,7 +293,7 @@ function FloatingEdgeComponent({
                                         : { whiteSpace: 'nowrap', display: 'inline-block' }),
                                 }}
                             >
-                                {edgeLabel}
+                                {labelText}
                             </span>
                         )}
                     </div>

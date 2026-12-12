@@ -665,6 +665,39 @@ describe('FloatingEdge with a route from the automatic layout', () => {
         expect(screen.queryByText('writes')).toBeNull();
     });
 
+    it('keeps the space of a hidden label beside a decorator badge, so the badge does not move when the label shows', () => {
+        place('a', 0, 0);
+        place('b', 200, 200);
+        viewport.zoom = ROUTED_LABEL_ZOOM - 0.1;
+        const overlays = [{ view: fakeView('ext-a', 'risk'), elements: new Map([['rel-1', fakeElement('error')]]) }];
+        render(
+            <DecoratorOverlayContext.Provider value={{ overlays, hiddenViews: new Set(), toggleView: vi.fn() }}>
+                <svg>
+                    <FloatingEdge {...edgeProps({ data: { 'unique-id': 'rel-1', description: 'writes', route } })} />
+                </svg>
+            </DecoratorOverlayContext.Provider>
+        );
+        const label = screen.getByTestId('edge-label');
+        expect(label).toHaveTextContent('writes');
+        expect(label.style.visibility).toBe('hidden');
+
+        fireEvent.mouseEnter(screen.getByTestId('edge-overlay-badge').parentElement!);
+        expect(screen.getByTestId('edge-label')).toBe(label);
+        expect(label.style.visibility).toBe('');
+    });
+
+    it('ends the hover at a pointer move outside the label, also when React sends it no mouseleave', () => {
+        renderEdge({ 'unique-id': 'rel-1', description: 'writes' });
+        const box = screen.getByText('writes').parentElement!;
+        fireEvent.mouseEnter(box);
+        fireEvent.pointerOver(screen.getByText('writes'));
+        expect(screen.getByTestId('edge-tooltip')).toBeInTheDocument();
+
+        // For example, badge details that closed under the pointer: a portal, which React counts as inside the label.
+        fireEvent.pointerOver(document.body);
+        expect(screen.queryByTestId('edge-tooltip')).toBeNull();
+    });
+
     it('always shows the label of an edge with no route', () => {
         viewport.zoom = 0.5;
         renderEdge({ description: 'writes' });
