@@ -24,7 +24,6 @@ describe('CalmDecoratorSchema', () => {
         'unique-id': 'deployment-1',
         type: 'deployment',
         target: ['architecture.json'],
-        'applies-to': ['web-service'],
         data: { status: 'completed' }
     };
 
@@ -39,7 +38,7 @@ describe('CalmDecoratorSchema', () => {
     });
 
     it('allows the target types of the CALM decorator', () => {
-        const targetTypes: CalmDecoratorTargetTypeSchema[] = ['architecture'];
+        const targetTypes: CalmDecoratorTargetTypeSchema[] = ['architecture', 'flow'];
         expect(targetTypes).toEqual(decoratorDefinition.properties['target-type'].items.enum);
     });
 
