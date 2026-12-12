@@ -14,6 +14,8 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.StandardStore;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
 
@@ -42,23 +44,24 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 @Typed(MongoStandardStore.class)
 public class MongoStandardStore implements StandardStore {
 
-    private static final String HEADER_COLLECTION = "standards";
-    private static final String VERSION_COLLECTION = "standardVersions";
-    private static final String ID_FIELD = "standardId";
+    private static final String HEADER_COLLECTION = StampedFamily.STANDARD.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.STANDARD.versionCollection();
+    private static final String ID_FIELD = StampedFamily.STANDARD.idField();
     private static final String RESOURCE_LABEL = "Standard";
 
     private final MongoCounterStore counterStore;
     private final MongoNamespaceStore namespaceStore;
     private final MongoVersionDocumentStore documentStore;
 
-    public MongoStandardStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoStandardStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
         this.documentStore = new MongoVersionDocumentStore(
                 database.getCollection(HEADER_COLLECTION),
                 database.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
     }
 
     @Override

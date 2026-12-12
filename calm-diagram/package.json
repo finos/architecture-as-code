@@ -49,12 +49,12 @@
     "elkjs": "^0.11.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
+    "@eslint/js": "^10.0.0",
     "@vitest/coverage-v8": "^5.0.5",
-    "eslint": "^9.39.1",
+    "eslint": "^10.0.0",
     "globals": "^16.5.0",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.0",
     "typescript-eslint": "^8.46.4",
     "vitest": "^5.0.5"
   }

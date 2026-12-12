@@ -2,13 +2,19 @@ package org.finos.calm.mcp.tools;
 
 import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.ToolResponse;
+import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.domain.ResourceIds;
 import org.finos.calm.domain.Pattern;
+import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.PatternNotFoundException;
 import org.finos.calm.domain.exception.PatternVersionExistsException;
 import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.store.PatternStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +33,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +43,16 @@ import static org.mockito.Mockito.when;
 class TestPatternToolsShould {
 
     @Mock
+    WriteStampStore writeStamps;
+
+    @Mock
+    ResourceMetadataStore resourceMetadata;
+
+    @Mock
     PatternStore patternStore;
+
+    @Mock
+    ResourceIdResolver resourceIdResolver;
 
     @InjectMocks
     PatternTools patternTools;
@@ -44,6 +61,17 @@ class TestPatternToolsShould {
     void setup() {
         patternTools.mcpEnabled = true;
         patternTools.allowPutOperations = true;
+        lenient().when(resourceIdResolver.forStorage(anyString(), any(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        lenient().when(resourceIdResolver.numericForWrite(any()))
+                .thenAnswer(call -> call.getArgument(0) instanceof NumericResourceId numeric ? numeric.value() : 0);
+    }
+
+    @Test
+    void pass_omitted_identity_parts_through_to_the_resolver() {
+        patternTools.listPatternVersions("finos", "1", null, null, null);
+
+        verify(resourceIdResolver).forStorage("1", null, null);
     }
 
     private static String text(ToolResponse r) {
@@ -57,7 +85,7 @@ class TestPatternToolsShould {
         when(patternStore.getPatternsForNamespace("workshop"))
                 .thenReturn(List.of(new NamespaceResourceSummary("Conference Pattern", "A conference signup pattern", 1, 0)));
 
-        ToolResponse result = patternTools.listPatterns("workshop");
+        ToolResponse result = patternTools.listPatterns("workshop", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("workshop"));
@@ -69,7 +97,7 @@ class TestPatternToolsShould {
     void return_no_patterns_message_for_empty_namespace() throws NamespaceNotFoundException {
         when(patternStore.getPatternsForNamespace("empty")).thenReturn(List.of());
 
-        ToolResponse result = patternTools.listPatterns("empty");
+        ToolResponse result = patternTools.listPatterns("empty", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No patterns found"));
@@ -79,7 +107,7 @@ class TestPatternToolsShould {
     void return_error_for_nonexistent_namespace_on_list_patterns() throws NamespaceNotFoundException {
         when(patternStore.getPatternsForNamespace("missing")).thenThrow(new NamespaceNotFoundException());
 
-        ToolResponse result = patternTools.listPatterns("missing");
+        ToolResponse result = patternTools.listPatterns("missing", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
@@ -89,7 +117,7 @@ class TestPatternToolsShould {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "bad namespace", "bad/ns"})
     void reject_invalid_namespace_for_list_patterns(String namespace) {
-        ToolResponse result = patternTools.listPatterns(namespace);
+        ToolResponse result = patternTools.listPatterns(namespace, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(patternStore);
@@ -99,7 +127,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_versions_for_valid_pattern() throws Exception {
-        when(patternStore.getPatternVersions(any())).thenReturn(List.of("1.0.0", "2.0.0"));
+        when(patternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0", "2.0.0"));
 
         ToolResponse result = patternTools.listPatternVersions("workshop", 1);
 
@@ -110,7 +138,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_empty_versions_message() throws Exception {
-        when(patternStore.getPatternVersions(any())).thenReturn(List.of());
+        when(patternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of());
 
         ToolResponse result = patternTools.listPatternVersions("workshop", 1);
 
@@ -120,7 +148,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_error_when_pattern_not_found_for_versions() throws Exception {
-        when(patternStore.getPatternVersions(any())).thenThrow(new PatternNotFoundException());
+        when(patternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenThrow(new PatternNotFoundException());
 
         ToolResponse result = patternTools.listPatternVersions("workshop", 99);
 
@@ -130,7 +158,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_error_when_namespace_not_found_for_versions() throws Exception {
-        when(patternStore.getPatternVersions(any())).thenThrow(new NamespaceNotFoundException());
+        when(patternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenThrow(new NamespaceNotFoundException());
 
         ToolResponse result = patternTools.listPatternVersions("missing", 1);
 
@@ -158,7 +186,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_pattern_json_for_valid_version() throws Exception {
-        when(patternStore.getPatternForVersion(any())).thenReturn("{\"nodes\":[],\"relationships\":[]}");
+        when(patternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"nodes\":[],\"relationships\":[]}");
 
         ToolResponse result = patternTools.getPattern("workshop", 1, "1.0.0");
 
@@ -168,19 +196,19 @@ class TestPatternToolsShould {
 
     @Test
     void return_pattern_json_for_commit_sha_version() throws Exception {
-        when(patternStore.getPatternForVersion(any())).thenReturn("{\"nodes\":[]}");
+        when(patternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"nodes\":[]}");
 
         ToolResponse result = patternTools.getPattern("workshop", 1, "1e38a517");
 
         assertThat(result.isError(), is(false));
-        ArgumentCaptor<Pattern> captor = ArgumentCaptor.forClass(Pattern.class);
-        verify(patternStore).getPatternForVersion(captor.capture());
-        assertThat(captor.getValue().getDotVersion(), is("1e38a517"));
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(patternStore).getPatternForVersion(eq("workshop"), any(ResourceId.class), captor.capture());
+        assertThat(captor.getValue(), is("1e38a517"));
     }
 
     @Test
     void return_error_when_pattern_version_not_found() throws Exception {
-        when(patternStore.getPatternForVersion(any())).thenThrow(new PatternVersionNotFoundException());
+        when(patternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new PatternVersionNotFoundException());
 
         ToolResponse result = patternTools.getPattern("workshop", 1, "9.9.9");
 
@@ -190,7 +218,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_error_when_namespace_not_found_for_get_pattern() throws Exception {
-        when(patternStore.getPatternForVersion(any())).thenThrow(new NamespaceNotFoundException());
+        when(patternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new NamespaceNotFoundException());
 
         ToolResponse result = patternTools.getPattern("missing", 1, "1.0.0");
 
@@ -200,7 +228,7 @@ class TestPatternToolsShould {
 
     @Test
     void return_error_when_pattern_not_found_for_get() throws Exception {
-        when(patternStore.getPatternForVersion(any())).thenThrow(new PatternNotFoundException());
+        when(patternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new PatternNotFoundException());
 
         ToolResponse result = patternTools.getPattern("workshop", 99, "1.0.0");
 
@@ -534,12 +562,49 @@ class TestPatternToolsShould {
     void return_disabled_message_when_mcp_is_disabled() {
         patternTools.mcpEnabled = false;
 
-        assertThat(text(patternTools.listPatterns("workshop")), containsString("disabled"));
+        assertThat(text(patternTools.listPatterns("workshop", null)), containsString("disabled"));
         assertThat(text(patternTools.listPatternVersions("workshop", 1)), containsString("disabled"));
         assertThat(text(patternTools.getPattern("workshop", 1, "1.0.0")), containsString("disabled"));
         assertThat(text(patternTools.createPattern("workshop", "n", "d", "{}")), containsString("disabled"));
         assertThat(text(patternTools.createPatternVersion("workshop", 1, "1.1.0", "{}")), containsString("disabled"));
         assertThat(text(patternTools.updatePattern("workshop", 1, "1.0.0", "{}")), containsString("disabled"));
         verifyNoInteractions(patternStore);
+    }
+
+    @Test
+    void return_an_error_for_an_unresolvable_id_on_every_read() {
+        assertThat(patternTools.listPatternVersions("workshop", "abc", null, null, null).isError(), is(true));
+        assertThat(patternTools.getPattern("workshop", "abc", null, null, "1.0.0").isError(), is(true));
+        assertThat(patternTools.createPatternVersion("workshop", "abc", null, null, "1.1.0", "{}").isError(), is(true));
+        assertThat(patternTools.updatePattern("workshop", "abc", null, null, "1.0.0", "{}").isError(), is(true));
+    }
+
+    @Test
+    void leave_out_archived_patterns_unless_asked() throws Exception {
+        when(patternStore.getPatternsForNamespace("workshop")).thenReturn(java.util.List.of(new org.finos.calm.domain.namespaces.NamespaceResourceSummary("Kept", "d", 1, 0), new org.finos.calm.domain.namespaces.NamespaceResourceSummary("Gone", "d", 2, 0)));
+        when(resourceMetadata.archivedDocumentIds(org.finos.calm.store.util.StampedFamily.PATTERN, null, "workshop"))
+                .thenReturn(java.util.Set.of("2"));
+
+        String hidden = text(patternTools.listPatterns("workshop", null));
+        String shown = text(patternTools.listPatterns("workshop", true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("Kept"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Gone")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("Gone"));
+    }
+
+    @Test
+    void leave_out_hidden_patterns_versions_unless_asked() throws Exception {
+        when(patternStore.getPatternVersions(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class))).thenReturn(java.util.List.of("1.0.0", "2.0.0"));
+        when(resourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.PATTERN), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("workshop"), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        String hidden = text(patternTools.listPatternVersions("workshop", "1", null, null, null));
+        String shown = text(patternTools.listPatternVersions("workshop", "1", null, null, true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("1.0.0"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("2.0.0")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("2.0.0"));
     }
 }

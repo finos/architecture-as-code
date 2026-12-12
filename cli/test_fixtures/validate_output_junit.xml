@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites tests="36" failures="0" errors="0" skipped="0">
+<testsuites tests="43" failures="0" errors="0" skipped="0">
     <testsuite name="JSON Schema Validation" tests="1" failures="0"
         errors="0" skipped="0">
         <testcase name="JSON Schema Validation succeeded" />
     </testsuite>
-    <testsuite name="Spectral Suite" tests="35"
+    <testsuite name="Spectral Suite" tests="42"
         failures="0" errors="0" skipped="0">
         <testcase name="architecture-has-nodes-relationships" />
         <testcase name="architecture-has-no-empty-string-properties" />
@@ -46,5 +46,12 @@
         <testcase name="pattern-decision-must-be-declared-in-prefix-items"/>
         <testcase name="pattern-decision-options-must-be-declared-in-prefix-items"/>
         <testcase name="pattern-option-relationship-must-have-max-one-item"/>
+        <testcase name="timeline-has-no-empty-properties"/>
+        <testcase name="current-moment-must-reference-moment-in-timeline"/>
+        <testcase name="unique-ids-must-be-unique-in-timeline"/>
+        <testcase name="moments-after-current-moment-may-not-have-valid-from"/>
+        <testcase name="current-moment-required-when-moments-non-empty"/>
+        <testcase name="timeline-moments-must-be-non-empty"/>
+        <testcase name="moments-must-be-sorted-by-valid-from"/>
     </testsuite>
 </testsuites>

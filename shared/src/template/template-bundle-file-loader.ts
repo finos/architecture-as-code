@@ -20,7 +20,7 @@ export class SelfProvidedTemplateLoader implements ITemplateBundleLoader {
         const templateName = path.basename(templatePath);
         const templateDir = path.dirname(templatePath);
 
-        const isDir = !path.extname(outputPath) || (
+        const isDir = !path.extname(outputPath) || outputPath.endsWith('/') || outputPath.endsWith('\\') || (
             fs.existsSync(outputPath) && fs.statSync(outputPath).isDirectory()
         );
 
@@ -191,7 +191,7 @@ export class TemplateBundleFileLoader implements ITemplateBundleLoader {
         } catch (error) {
             const message = getErrorMessage(error);
             logger.error(`❌ Error reading index.json: ${message}`);
-            throw new Error(`Failed to parse index.json: ${message}`);
+            throw new Error(`Failed to parse index.json: ${message}`, { cause: error });
         }
     }
 

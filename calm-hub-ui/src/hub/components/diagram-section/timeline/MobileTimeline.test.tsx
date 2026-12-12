@@ -94,4 +94,10 @@ describe('MobileTimeline', () => {
         fireEvent.click(screen.getByLabelText('Back'));
         expect(screen.queryByTestId('mobile-timeline-list')).not.toBeInTheDocument();
     });
+
+    it('shows who created the version on show', () => {
+        renderTimeline({ versionStamps: { '1.5.0': { createdBy: 'alice' } } });
+
+        expect(screen.getByTestId('write-stamps')).toHaveTextContent('Created by alice');
+    });
 });

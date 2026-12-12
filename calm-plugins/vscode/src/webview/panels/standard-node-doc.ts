@@ -3,6 +3,7 @@
 // without rendering the React component.
 
 import { makeControlMapKey } from '../../extension/services/control-curie';
+import type { ControlIdentity } from '../../extension/types/messages';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import { slugify as generateId } from './control-doc';
 import { CALM_META_SCHEMA_BASE_URL } from '../../core/calm-schema-release';
@@ -11,6 +12,7 @@ import { CALM_META_SCHEMA_BASE_URL } from '../../core/calm-schema-release';
 export interface AttachedControl {
     ref: string;
     parsed: ParsedRequirement;
+    identity?: ControlIdentity;
 }
 
 export interface StandardNodeInput {
@@ -40,7 +42,7 @@ export function buildStandardNodeDoc(
     const controlsObj: Record<string, unknown> = {};
 
     for (const ctrl of input.controls) {
-        const key = makeControlMapKey(ctrl.ref);
+        const key = makeControlMapKey(ctrl.ref, ctrl.identity);
         controlsObj[key] = {
             requirements: [{ 'requirement-url': ctrl.ref }],
         };

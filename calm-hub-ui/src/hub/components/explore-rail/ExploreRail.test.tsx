@@ -8,6 +8,7 @@ import type { UserAccess, UserAccessPermission } from '../../../model/user-acces
 import type { UserAccessService } from '../../../service/user-access-service.js';
 import { UserAccessProvider } from '../../../admin/context/UserAccessContext.js';
 import { colors } from '../../../theme/colors.js';
+import { UiConfigContext } from '../../../components/ui-config/UiConfigContext.js';
 
 // Counts are owned by Hub and passed in as props; the rail no longer fetches them.
 const namespaceCounts = [
@@ -317,8 +318,8 @@ describe('ExploreRail edit scope', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(chip()).toBeInTheDocument();
         expect(visiblePaths()).toEqual(['a', 'a.c']);
-        expect(screen.getByRole('link', { name: 'a' })).toHaveStyle({ color: colors.redesign.faintAlt });
-        expect(screen.getByRole('link', { name: 'a.c' })).toHaveStyle({ color: colors.redesign.bodyAlt });
+        expect(screen.getByRole('link', { name: 'a' })).toHaveInlineStyle({ color: colors.redesign.faintAlt });
+        expect(screen.getByRole('link', { name: 'a.c' })).toHaveInlineStyle({ color: colors.redesign.bodyAlt });
     });
 
     it('counts an admin grant as editable', async () => {
@@ -331,7 +332,7 @@ describe('ExploreRail edit scope', () => {
         renderWithAccess([grant('a', 'write')]);
         await selectCanEdit();
         expect(visiblePaths()).toEqual(['a', 'a.b', 'a.c']);
-        expect(screen.getByRole('link', { name: 'a' })).toHaveStyle({ color: colors.redesign.bodyAlt });
+        expect(screen.getByRole('link', { name: 'a' })).toHaveInlineStyle({ color: colors.redesign.bodyAlt });
     });
 
     it('combines with the text filter', async () => {
@@ -410,5 +411,25 @@ describe('ExploreRail text filter on control domains', () => {
         await screen.findByRole('link', { name: /finos/ });
         fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'finos' } });
         expect(screen.getByText('No control domains match your filter')).toBeInTheDocument();
+    });
+});
+
+describe('ExploreRail navigation settings', () => {
+    it.each([
+        [true, false],
+        [false, true],
+    ])('shows namespaces %s and control domains %s as the operator sets', (showNamespaces, showControlDomains) => {
+        render(
+            <UiConfigContext.Provider value={{ navigation: { layout: 'menu', showNamespaces, showControlDomains } }}>
+                <MemoryRouter>
+                    <ExploreRail namespaceCounts={namespaceCounts} domainCounts={domainCounts} storage={createMemoryStorage()} />
+                </MemoryRouter>
+            </UiConfigContext.Provider>
+        );
+
+        expect(screen.queryByText('NAMESPACES') !== null).toBe(showNamespaces);
+        expect(screen.queryByText('traderx') !== null).toBe(showNamespaces);
+        expect(screen.queryByText('CONTROL DOMAINS') !== null).toBe(showControlDomains);
+        expect(screen.queryByText('security') !== null).toBe(showControlDomains);
     });
 });

@@ -9,12 +9,15 @@ import {
 import type { TimelineMoment } from './TimelineBar.js';
 import { VersionDetail } from './VersionDetail.js';
 import type { VersionChange } from './perVersionChanges.js';
+import type { WriteStamps } from '../../../../model/calm.js';
 
 interface MobileTimelineProps {
     /** Moments in chronological order (oldest first, newest last). */
     moments: TimelineMoment[];
     /** The version currently being viewed in the main area. */
     currentVersion: string;
+    /** Who created and updated each version, keyed by version (#3912). */
+    versionStamps?: Record<string, WriteStamps>;
     /** Resource display name — shown in the all-versions sub-header. */
     displayName?: string;
     /** unique-id of the timeline's current-moment — drives the NOW badge. */
@@ -46,6 +49,7 @@ type Level = 'detail' | 'moments';
 export function MobileTimeline({
     moments,
     currentVersion,
+    versionStamps,
     displayName,
     timelineCurrentMomentId,
     timelineIsExplicit = false,
@@ -145,7 +149,10 @@ export function MobileTimeline({
                             </span>
                         )}
                     </button>
-                    {currentMoment && <VersionDetail moment={currentMoment} loadChanges={loadChanges} />}
+                    {currentMoment && (
+                        <VersionDetail moment={currentMoment} loadChanges={loadChanges}
+                            stamps={versionStamps?.[currentMoment.version]} />
+                    )}
                 </div>
             ) : (
                 <>

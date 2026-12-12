@@ -1,17 +1,12 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { describe, it, expect } from 'vitest';
 import axios from 'axios';
+import { http, HttpResponse } from 'msw';
 import { CountsService } from './counts-service.js';
-
-const ax = axios.create();
-const mock = new AxiosMockAdapter(ax as never);
+import { startMswServer } from '../test-support/msw-server.js';
 
 describe('CountsService', () => {
-    const service = new CountsService(ax);
-
-    afterEach(() => {
-        mock.reset();
-    });
+    const { server } = startMswServer();
+    const service = new CountsService(axios.create());
 
     describe('fetchNamespaceCounts', () => {
         const expected = [
@@ -28,7 +23,7 @@ describe('CountsService', () => {
         ];
 
         it('calls the correct endpoint and returns the counts values', async () => {
-            mock.onGet('/api/calm/namespaces/counts').reply(200, { values: expected });
+            server.use(http.get('/api/calm/namespaces/counts', () => HttpResponse.json({ values: expected })));
 
             const result = await service.fetchNamespaceCounts();
             expect(result).toEqual(expected);
@@ -37,28 +32,28 @@ describe('CountsService', () => {
         it('returns namespace counts sorted alphabetically by namespace regardless of API response order', async () => {
             const zebra = { ...expected[0], namespace: 'zebra' };
             const apple = { ...expected[0], namespace: 'apple' };
-            mock.onGet('/api/calm/namespaces/counts').reply(200, { values: [zebra, apple] });
+            server.use(http.get('/api/calm/namespaces/counts', () => HttpResponse.json({ values: [zebra, apple] })));
 
             const result = await service.fetchNamespaceCounts();
             expect(result.map((r) => r.namespace)).toEqual(['apple', 'zebra']);
         });
 
         it('returns an empty array when values is missing', async () => {
-            mock.onGet('/api/calm/namespaces/counts').reply(200, {});
+            server.use(http.get('/api/calm/namespaces/counts', () => HttpResponse.json({})));
 
             const result = await service.fetchNamespaceCounts();
             expect(result).toEqual([]);
         });
 
         it('returns an empty array when values is empty', async () => {
-            mock.onGet('/api/calm/namespaces/counts').reply(200, { values: [] });
+            server.use(http.get('/api/calm/namespaces/counts', () => HttpResponse.json({ values: [] })));
 
             const result = await service.fetchNamespaceCounts();
             expect(result).toEqual([]);
         });
 
         it('rejects when the backend returns an error status', async () => {
-            mock.onGet('/api/calm/namespaces/counts').reply(500, { message: 'Error' });
+            server.use(http.get('/api/calm/namespaces/counts', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(service.fetchNamespaceCounts()).rejects.toThrowError();
         });
@@ -71,21 +66,21 @@ describe('CountsService', () => {
         ];
 
         it('calls the correct endpoint and returns the counts values', async () => {
-            mock.onGet('/api/calm/domains/counts').reply(200, { values: expected });
+            server.use(http.get('/api/calm/domains/counts', () => HttpResponse.json({ values: expected })));
 
             const result = await service.fetchDomainCounts();
             expect(result).toEqual(expected);
         });
 
         it('returns an empty array when values is missing', async () => {
-            mock.onGet('/api/calm/domains/counts').reply(200, {});
+            server.use(http.get('/api/calm/domains/counts', () => HttpResponse.json({})));
 
             const result = await service.fetchDomainCounts();
             expect(result).toEqual([]);
         });
 
         it('rejects when the backend returns an error status', async () => {
-            mock.onGet('/api/calm/domains/counts').reply(500, { message: 'Error' });
+            server.use(http.get('/api/calm/domains/counts', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(service.fetchDomainCounts()).rejects.toThrowError();
         });

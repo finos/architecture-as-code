@@ -3,7 +3,7 @@ import { ControlButton, useReactFlow, useStore } from '@xyflow/react';
 import { ImageDown } from 'lucide-react';
 import { THEME } from './theme.js';
 import { colors } from '../../../theme/colors.js';
-import { diagramBounds, exportDiagram, exportFileName, getBoundsOfRects, labelRects, type ExportFormat } from './utils/diagramExport.js';
+import { diagramBounds, exportDiagram, exportFileName, getBoundsOfRects, labelRects, withAllLabels, type ExportFormat } from './utils/diagramExport.js';
 
 interface ExportButtonProps {
     /** Names the saved file. */
@@ -24,7 +24,7 @@ export function ExportButton({ diagramKey }: ExportButtonProps) {
         setOpen(false);
         const viewport = flow?.querySelector<HTMLElement>('.react-flow__viewport');
         if (!flow || !viewport) return;
-        exportDiagram(
+        withAllLabels(flow, () => exportDiagram(
             viewport,
             labelRects(viewport, getZoom()).reduce(
                 getBoundsOfRects,
@@ -33,7 +33,7 @@ export function ExportButton({ diagramKey }: ExportButtonProps) {
             format,
             exportFileName(diagramKey, format),
             getComputedStyle(flow).backgroundColor,
-        ).catch((error) => console.error('%s', 'Diagram export failed:', error));
+        )).catch((error) => console.error('%s', 'Diagram export failed:', error));
     };
 
     return (

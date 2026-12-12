@@ -50,7 +50,9 @@ A view without `overlay` is valid, but the UI draws nothing for it yet.
 ## How Hub draws a view
 
 - Each decorator counts for the elements in its `applies-to`, on the architecture version in its
-  `target`.
+  `target`. A `target` that names the architecture with no version counts on every version (see
+  [Decorator targets](mcp-and-api.md#decorator-targets)). The decorator card, the badge details and the control evaluation
+  lists mark it **All versions**.
 - Hub skips a decorator that it cannot draw: the status is not a string, the value is not mapped
   and there is no `default`, or the `key` or `time` is missing or not valid. Thus a bad decorator
   never hides an older good result.
@@ -59,8 +61,16 @@ A view without `overlay` is valid, but the UI draws nothing for it yet.
   `warn` amber.
 - A container shows the results of its `deployed-in` and `composed-of` relationships.
 - Click a badge to see each result, its mapped status, its label and its time.
-- While the diagram, the **Decorators** tab or the details drawer is open, Hub reads the decorators again every 5 seconds. The other tabs do not. The overlays, the **Decorators** tab and the details drawer show the same list. The details drawer lists all the decorators of the element under **All decorators**, also the older ones that a badge does not count.
-- If the browser cannot load the extension registry, Hub draws only the built-in views. Only the registry tells the browser that an operator turned a built-in view off, so Hub then draws both, also one set to `enabled=false`. The **Decorators** tab still shows the stored data. Hub tries the registry again, and draws the extension views when it loads.
+- A [diagram lens](extension-points.md#diagram-lens), such as C4, draws the same views. Each lens element shows
+  the results of the CALM elements that its `calm` list names, and nothing else. An element that stands for
+  several CALM elements shows each of their results, and a decorator on two of them counts once. When no lens
+  element names a decorated element, the lens says on the diagram that it is not shown. For example, the level
+  does not draw it, or the element that draws it cannot name it: a `calm` list has at most 32 ids, of at most
+  256 characters each. It does not move the badge
+  to another element, and the view keeps its row in the legend, so you can turn it on there. Badges wrap to
+  the width of their element. An edge shows the badge of a view only when one of its results is `error` or `warn`, as on the CALM diagram. The badge details also list its other results.
+- While the diagram, a lens or the details drawer is open, Hub reads the decorators again every 5 seconds. The other tabs do not. The overlays and the details drawer show the same list. **Show decorators** on a legend row lists all the decorators of that view in the details drawer. The details drawer lists all the decorators of the element under **All decorators**, also the older ones that a badge does not count.
+- If the browser cannot load the extension registry, Hub draws only the built-in views. Only the registry tells the browser that an operator turned a built-in view off, so Hub then draws both, also one set to `enabled=false`. The details drawer still shows the stored data. Hub tries the registry again, and draws the extension views when it loads.
 
 ## Built-in views
 
@@ -81,7 +91,7 @@ off, set `calm.extensions."deployment".enabled=false`, or the same for `control-
 
 1. Write decorators with your own service account, as in
    [Show your decorators in Hub](index.md#show-your-decorators-in-hub). Use a stable `type`, and put
-   the status in `data`. Do not send `creationDateTime` or `updateDateTime`: Hub sets them, and
+   the status in `data`. Do not send `creationDateTime`, `createdBy`, `updateDateTime` or `updatedBy`: Hub sets them, and
    refuses a decorator that has them with `400` (see
    [Decorator write rules](mcp-and-api.md#decorator-write-rules)).
 2. Put a manifest with only `decorator-views` at `<calm.extensions.dir>/<id>/extension.json`:

@@ -13,7 +13,7 @@ export interface ValidateOptions {
     patternPath?: string;
     architecturePath?: string;
     timelinePath?: string;
-    metaSchemaPath: string;
+    schemaDirectory?: string;
     calmHubUrl?: string;
     assetsPath?: string;
     urlToLocalFileMapping?: string;

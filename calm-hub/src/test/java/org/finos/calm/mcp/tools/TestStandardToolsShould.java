@@ -2,6 +2,10 @@ package org.finos.calm.mcp.tools;
 
 import io.quarkiverse.mcp.server.TextContent;
 import io.quarkiverse.mcp.server.ToolResponse;
+import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.ResourceIds;
+import org.finos.calm.services.ResourceIdResolver;
 import org.finos.calm.domain.Standard;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.StandardNotFoundException;
@@ -10,6 +14,8 @@ import org.finos.calm.domain.exception.StandardVersionNotFoundException;
 import org.finos.calm.domain.standards.CreateStandardRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.StandardStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,7 +46,16 @@ import org.mockito.ArgumentCaptor;
 class TestStandardToolsShould {
 
     @Mock
+    WriteStampStore writeStamps;
+
+    @Mock
+    ResourceMetadataStore resourceMetadata;
+
+    @Mock
     StandardStore standardStore;
+
+    @Mock
+    ResourceIdResolver resourceIdResolver;
 
     @InjectMocks
     StandardTools standardTools;
@@ -47,6 +63,17 @@ class TestStandardToolsShould {
     @BeforeEach
     void setup() {
         standardTools.mcpEnabled = true;
+        lenient().when(resourceIdResolver.forStorage(anyString(), any(), any()))
+                .thenAnswer(call -> new NumericResourceId(ResourceIds.parseNumeric(call.getArgument(0))));
+        lenient().when(resourceIdResolver.numericForWrite(any()))
+                .thenAnswer(call -> call.getArgument(0) instanceof NumericResourceId numeric ? numeric.value() : 0);
+    }
+
+    @Test
+    void pass_omitted_identity_parts_through_to_the_resolver() {
+        standardTools.listStandardVersions("finos", "1", null, null, null);
+
+        verify(resourceIdResolver).forStorage("1", null, null);
     }
 
     private static String text(ToolResponse r) {
@@ -62,7 +89,7 @@ class TestStandardToolsShould {
                         new NamespaceResourceSummary("Security Controls", "Defines security requirements", 1, 0)
                 ));
 
-        ToolResponse result = standardTools.listStandards("finos");
+        ToolResponse result = standardTools.listStandards("finos", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("finos"));
@@ -75,7 +102,7 @@ class TestStandardToolsShould {
         when(standardStore.getStandardsForNamespace("empty"))
                 .thenReturn(List.of());
 
-        ToolResponse result = standardTools.listStandards("empty");
+        ToolResponse result = standardTools.listStandards("empty", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No standards found"));
@@ -86,7 +113,7 @@ class TestStandardToolsShould {
         when(standardStore.getStandardsForNamespace("missing"))
                 .thenThrow(new NamespaceNotFoundException());
 
-        ToolResponse result = standardTools.listStandards("missing");
+        ToolResponse result = standardTools.listStandards("missing", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
@@ -96,7 +123,7 @@ class TestStandardToolsShould {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "bad namespace", "bad/ns"})
     void reject_invalid_namespace_for_list_standards(String namespace) {
-        ToolResponse result = standardTools.listStandards(namespace);
+        ToolResponse result = standardTools.listStandards(namespace, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(standardStore);
@@ -106,7 +133,7 @@ class TestStandardToolsShould {
     void return_error_when_mcp_disabled_for_list_standards() {
         standardTools.mcpEnabled = false;
 
-        ToolResponse result = standardTools.listStandards("finos");
+        ToolResponse result = standardTools.listStandards("finos", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("disabled"));
@@ -117,7 +144,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_versions_for_valid_standard() throws Exception {
-        when(standardStore.getStandardVersions("finos", 1))
+        when(standardStore.getStandardVersions("finos", new NumericResourceId(1)))
                 .thenReturn(List.of("1.0.0", "1.1.0"));
 
         ToolResponse result = standardTools.listStandardVersions("finos", 1);
@@ -129,7 +156,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_empty_versions_message_for_standard() throws Exception {
-        when(standardStore.getStandardVersions("finos", 1))
+        when(standardStore.getStandardVersions("finos", new NumericResourceId(1)))
                 .thenReturn(List.of());
 
         ToolResponse result = standardTools.listStandardVersions("finos", 1);
@@ -140,7 +167,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_error_when_standard_not_found_for_versions() throws Exception {
-        when(standardStore.getStandardVersions("finos", 99))
+        when(standardStore.getStandardVersions("finos", new NumericResourceId(99)))
                 .thenThrow(new StandardNotFoundException());
 
         ToolResponse result = standardTools.listStandardVersions("finos", 99);
@@ -151,7 +178,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_error_when_namespace_not_found_for_standard_versions() throws Exception {
-        when(standardStore.getStandardVersions("missing", 1))
+        when(standardStore.getStandardVersions("missing", new NumericResourceId(1)))
                 .thenThrow(new NamespaceNotFoundException());
 
         ToolResponse result = standardTools.listStandardVersions("missing", 1);
@@ -191,7 +218,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_standard_json_for_valid_version() throws Exception {
-        when(standardStore.getStandardForVersion("finos", 1, "1.0.0"))
+        when(standardStore.getStandardForVersion("finos", new NumericResourceId(1), "1.0.0"))
                 .thenReturn("{\"$schema\":\"https://calm.finos.org/schema\"}");
 
         ToolResponse result = standardTools.getStandard("finos", 1, "1.0.0");
@@ -202,7 +229,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_standard_json_for_commit_sha_version() throws Exception {
-        when(standardStore.getStandardForVersion("finos", 1, "1e38a517")).thenReturn("{\"$schema\":\"x\"}");
+        when(standardStore.getStandardForVersion("finos", new NumericResourceId(1), "1e38a517")).thenReturn("{\"$schema\":\"x\"}");
 
         ToolResponse result = standardTools.getStandard("finos", 1, "1e38a517");
 
@@ -212,7 +239,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_error_when_standard_version_not_found() throws Exception {
-        when(standardStore.getStandardForVersion("finos", 1, "9.9.9"))
+        when(standardStore.getStandardForVersion("finos", new NumericResourceId(1), "9.9.9"))
                 .thenThrow(new StandardVersionNotFoundException());
 
         ToolResponse result = standardTools.getStandard("finos", 1, "9.9.9");
@@ -223,7 +250,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_error_when_standard_not_found_for_get() throws Exception {
-        when(standardStore.getStandardForVersion("finos", 99, "1.0.0"))
+        when(standardStore.getStandardForVersion("finos", new NumericResourceId(99), "1.0.0"))
                 .thenThrow(new StandardNotFoundException());
 
         ToolResponse result = standardTools.getStandard("finos", 99, "1.0.0");
@@ -234,7 +261,7 @@ class TestStandardToolsShould {
 
     @Test
     void return_error_when_namespace_not_found_for_get_standard() throws Exception {
-        when(standardStore.getStandardForVersion("missing", 1, "1.0.0"))
+        when(standardStore.getStandardForVersion("missing", new NumericResourceId(1), "1.0.0"))
                 .thenThrow(new NamespaceNotFoundException());
 
         ToolResponse result = standardTools.getStandard("missing", 1, "1.0.0");
@@ -456,5 +483,41 @@ class TestStandardToolsShould {
         verify(standardStore).createStandardForVersion(captor.capture(), eq("finos"), eq(1), eq("1.1.0"));
         assertThat(captor.getValue().getName(), is("Original Name"));
         assertThat(captor.getValue().getDescription(), is("Original Desc"));
+    }
+
+    @Test
+    void return_an_error_for_an_unresolvable_id_on_every_read() {
+        assertThat(standardTools.listStandardVersions("workshop", "abc", null, null, null).isError(), is(true));
+        assertThat(standardTools.getStandard("workshop", "abc", null, null, "1.0.0").isError(), is(true));
+        assertThat(standardTools.createStandardVersion("workshop", "abc", null, null, "1.1.0", "{}").isError(), is(true));
+    }
+
+    @Test
+    void leave_out_archived_standards_unless_asked() throws Exception {
+        when(standardStore.getStandardsForNamespace("workshop")).thenReturn(java.util.List.of(new org.finos.calm.domain.namespaces.NamespaceResourceSummary("Kept", "d", 1, 0), new org.finos.calm.domain.namespaces.NamespaceResourceSummary("Gone", "d", 2, 0)));
+        when(resourceMetadata.archivedDocumentIds(org.finos.calm.store.util.StampedFamily.STANDARD, null, "workshop"))
+                .thenReturn(java.util.Set.of("2"));
+
+        String hidden = text(standardTools.listStandards("workshop", null));
+        String shown = text(standardTools.listStandards("workshop", true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("Kept"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Gone")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("Gone"));
+    }
+
+    @Test
+    void leave_out_hidden_standards_versions_unless_asked() throws Exception {
+        when(standardStore.getStandardVersions(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class))).thenReturn(java.util.List.of("1.0.0", "2.0.0"));
+        when(resourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.STANDARD), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("workshop"), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        String hidden = text(standardTools.listStandardVersions("workshop", "1", null, null, null));
+        String shown = text(standardTools.listStandardVersions("workshop", "1", null, null, true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("1.0.0"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("2.0.0")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("2.0.0"));
     }
 }

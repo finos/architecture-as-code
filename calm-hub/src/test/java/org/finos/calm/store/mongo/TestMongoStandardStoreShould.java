@@ -23,6 +23,7 @@ import org.finos.calm.domain.exception.StandardVersionNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.standards.CreateStandardRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -88,7 +89,7 @@ public class TestMongoStandardStoreShould {
         when(mongoDatabase.getCollection("standardVersions")).thenReturn(versionCollection);
         when(namespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new MongoStandardStore(mongoDatabase, counterStore, namespaceStore);
+        store = new MongoStandardStore(mongoDatabase, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(MongoCollection<Document> collection, List<Document> documents) {
@@ -353,9 +354,14 @@ public class TestMongoStandardStoreShould {
 
         store.updateStandardForVersion(createRequest(), NAMESPACE, STANDARD_ID, "1.0.0-SNAPSHOT");
 
-        // Overwriting an already-existing version doesn't move versionCount, so the only
-        // header write here is the name/description update — unlike create's two writes.
-        verify(headerCollection, Mockito.times(1)).updateOne(any(Bson.class), any(Bson.class));
+        // Two header writes: the update stamp of the version write, then the name/description
+        // update. Only the second writes the details.
+        ArgumentCaptor<Bson> headerUpdates = ArgumentCaptor.forClass(Bson.class);
+        verify(headerCollection, Mockito.times(2)).updateOne(any(Bson.class), headerUpdates.capture());
+        assertThat(headerUpdates.getAllValues().stream()
+                .filter(update -> update.toBsonDocument().containsKey("$set")
+                        && update.toBsonDocument().getDocument("$set").containsKey("name"))
+                .count(), is(1L));
     }
 
     @Test

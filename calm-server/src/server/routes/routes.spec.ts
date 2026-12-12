@@ -26,7 +26,7 @@ vi.mock('@finos/calm-shared', () => {
     };
 });
 describe('ServerRoutes', () => {
-    let schemaDirectory: SchemaDirectory;
+    const schemaDirectory = {} as SchemaDirectory;
     let serverRoutes: ServerRoutes;
     let mainRouter: Router;
     let validateRouter: Router;

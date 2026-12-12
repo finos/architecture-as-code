@@ -7,6 +7,7 @@ import io.smallrye.config.SmallRyeConfigBuilder;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.finos.calm.config.ExtensionsConfig;
+import org.finos.calm.domain.extensions.ChatProvider;
 import org.finos.calm.domain.extensions.ExtensionManifest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -88,6 +89,10 @@ class TestExtensionRegistryShould {
         assertThat(ExtensionRegistry.settingId("CALM_EXTENSIONS__TEAM_SERVICES__CONNECT_TIMEOUT_SECONDS"),
                 equalTo(Optional.of("team-services")));
         assertThat(ExtensionRegistry.settingId("CALM_EXTENSIONS_TEAM_SERVICES_ALLOW_HTTP"), equalTo(Optional.of("team-services")));
+        assertThat(ExtensionRegistry.settingId("CALM_EXTENSIONS_TEAM_SERVICES_MAX_CONCURRENT_STREAMS_PER_USER"),
+                equalTo(Optional.of("team-services")));
+        assertThat(ExtensionRegistry.settingId("calm.extensions.\"team-services\".max-concurrent-chat-streams"),
+                equalTo(Optional.of("team-services")));
         assertThat(ExtensionRegistry.settingId("calm.extensions.dir"), equalTo(Optional.empty()));
         assertThat(ExtensionRegistry.settingId("CALM_EXTENSIONS_IDENTITY_TTL_SECONDS"), equalTo(Optional.empty()));
         assertThat(ExtensionRegistry.settingId("calm.extensions.\"team-services\".colour"), equalTo(Optional.empty()));
@@ -336,6 +341,232 @@ class TestExtensionRegistryShould {
     }
 
     @Test
+    void give_a_file_field_with_no_max_bytes_the_most_that_max_request_bytes_carries_as_base64() throws IOException {
+        JsonObject manifest = TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm()));
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        ExtensionManifest.FormField file = registry(dir(), NO_BUILTINS).available().getFirst().form("request-review")
+                .orElseThrow().fields().get(5);
+
+        // (1 MiB - the reserve: 8 KiB, 3 bytes for each character of the choice, multiline and text fields, 1 KiB for the file) / 4 * 3
+        assertThat(file.maxBytes(), is((1048576 - (8192 + 3 * 8 + 3 * 50 + 3 * 1000 + 1024)) / 4 * 3));
+
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
+                .put("multiple", true);
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").add(new JsonObject()
+                .put("id", "diagram").put("type", "file").put("label", "Diagram").put("accept", new JsonArray().add("image/png"))
+                .put("maxBytes", 300000));
+        write("team-services", manifest);
+        List<ExtensionManifest.FormField> fields = registry(dir(), NO_BUILTINS).available().getFirst().form("request-review")
+                .orElseThrow().fields();
+        // The room that the declared field leaves, shared by the 5 files that the other field takes.
+        assertThat(fields.get(5).maxBytes(), is((1048576 - (8192 + 3 * 8 + 3 * 50 + 3 * 1000 + 6 * 1024) - 400000) / 5 / 4 * 3));
+        assertThat(fields.get(6).maxBytes(), is(300000));
+    }
+
+    @Test
+    void refuse_a_file_type_that_calm_extensions_file_types_does_not_allow() throws IOException {
+        write("team-services", TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm())));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.file-types", "application/pdf");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("extension 'team-services' form 'request-review' field 'evidence' accepts "
+                + "'image/png', which calm.extensions.file-types does not allow"));
+        assertThat(e.getMessage(), not(containsString("'application/pdf'")));
+
+        environment.put("CALM_EXTENSIONS_FILE_TYPES", "application/pdf,image/png");
+        assertThat(ids(registry(dir(), NO_BUILTINS)), contains("team-services"));
+    }
+
+    private static JsonObject withChatAttachments(JsonObject attachments) {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withChat();
+        manifest.getJsonObject("contributes").getJsonArray("chat").getJsonObject(0).put("attachments", attachments);
+        return manifest;
+    }
+
+    @Test
+    void refuse_a_chat_attachment_type_that_calm_extensions_file_types_does_not_allow() throws IOException {
+        write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("application/pdf").add("image/png"))));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.file-types", "application/pdf");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("extension 'team-services' chat 'atlas' attachments accept 'image/png', "
+                + "which calm.extensions.file-types does not allow"));
+
+        properties.put("calm.extensions.file-types", "application/pdf,image/png");
+        assertThat(ids(registry(dir(), NO_BUILTINS)), contains("team-services"));
+    }
+
+    @Test
+    void give_chat_attachments_the_max_bytes_that_fit_and_refuse_attachments_that_do_not() throws IOException {
+        write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("image/png")).put("max", 2)));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        int maxBytes = registry(dir(), NO_BUILTINS).available().getFirst().contributes().chat().getFirst().attachments()
+                .maxBytes();
+        // The largest message that the UI can send: the longest ids, text that JSON escapes, and both files at maxBytes
+        // with the longest names.
+        JsonObject file = new JsonObject().put("name", "€".repeat(255)).put("type", "image/png").put("size", maxBytes)
+                .put("content", "A".repeat((maxBytes + 2) / 3 * 4));
+        JsonObject question = new JsonObject().put("role", "user").put("content", "\u001b".repeat(16000))
+                .put("attachments", new JsonArray().add(file).add(file.copy()));
+        JsonObject request = new JsonObject().put("hubApi", 0).put("conversationId", "c".repeat(64))
+                .put("messageId", "m".repeat(64)).put("messages", new JsonArray().add(question));
+        assertThat(request.encode().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1048576, is(true));
+        assertThat(maxBytes > 350_000, is(true));
+
+        write("team-services", withChatAttachments(new JsonObject().put("accept", new JsonArray().add("image/png"))
+                .put("max", 2).put("maxBytes", 524288)));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("chat 'atlas' takes more attachments than "
+                + "calm.extensions.\"team-services\".max-request-bytes (1048576) can carry"));
+    }
+
+    @Test
+    void refuse_a_file_type_in_calm_extensions_file_types_that_hub_cannot_detect() {
+        properties.put("calm.extensions.file-types", "application/pdf,application/zip");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("calm.extensions.file-types lists 'application/zip', which CALM Hub cannot "
+                + "detect from the bytes"));
+    }
+
+    @Test
+    void refuse_a_form_whose_files_do_not_fit_in_max_request_bytes() throws IOException {
+        JsonObject manifest = TestExtensionFormsShould.withFile(TestExtensionFormsShould.withForm(TestExtensionFormsShould.reviewForm()));
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
+                .put("maxBytes", 5242880);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("form 'request-review' takes more files than "
+                + "calm.extensions.\"team-services\".max-request-bytes (1048576) can carry"));
+
+        properties.put("calm.extensions.\"team-services\".max-request-bytes", "7100000");
+        assertThat(registry(dir(), NO_BUILTINS).available().getFirst().form("request-review").orElseThrow().fields().get(5)
+                .maxBytes(), is(5242880));
+
+        // No room is left for a file with no maxBytes.
+        manifest.getJsonObject("contributes").getJsonArray("form").getJsonObject(0).getJsonArray("fields").getJsonObject(5)
+                .remove("maxBytes");
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".max-request-bytes", "12000");
+        e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("form 'request-review' takes more files than"));
+    }
+
+    @Test
+    void read_the_stream_limits_with_their_defaults() throws IOException {
+        write("team-services", valid());
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.\"team-services\".max-concurrent-streams", "2");
+        properties.put("calm.extensions.http.stream-idle-timeout-seconds", "12");
+
+        ExtensionLimits limits = registry(dir(), NO_BUILTINS).find("team-services").orElseThrow().limits();
+
+        assertThat(limits.maxConcurrentStreams(), equalTo(2));
+        assertThat(limits.maxConcurrentChatStreams(), equalTo(8));
+        assertThat(limits.maxConcurrentStreamsPerUser(), equalTo(2));
+        assertThat(limits.streamIdleTimeout(), equalTo(Duration.ofSeconds(12)));
+        assertThat(limits.maxStreamDuration(), equalTo(Duration.ofSeconds(300)));
+    }
+
+    @Test
+    void read_the_chat_stream_pool_and_the_per_user_stream_limit() throws IOException {
+        write("team-services", valid());
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.\"team-services\".max-concurrent-chat-streams", "4");
+        properties.put("calm.extensions.http.max-concurrent-streams-per-user", "3");
+
+        ExtensionLimits limits = registry(dir(), NO_BUILTINS).find("team-services").orElseThrow().limits();
+
+        assertThat(limits.maxConcurrentChatStreams(), equalTo(4));
+        assertThat(limits.maxConcurrentStreamsPerUser(), equalTo(3));
+        assertThat(limits.maxConcurrentStreams(), equalTo(8));
+    }
+
+    @Test
+    void refuse_a_per_user_stream_limit_over_either_pool_and_a_chat_pool_under_1() throws IOException {
+        write("team-services", valid());
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.\"team-services\".max-concurrent-chat-streams", "3");
+        properties.put("calm.extensions.\"team-services\".max-concurrent-streams-per-user", "4");
+
+        assertThat(assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS)).getMessage(),
+                containsString("calm.extensions.\"team-services\".max-concurrent-streams-per-user must not be more than "
+                        + "max-concurrent-streams (8) or max-concurrent-chat-streams (3), but was 4"));
+
+        properties.put("calm.extensions.\"team-services\".max-concurrent-chat-streams", "8");
+        properties.put("calm.extensions.\"team-services\".max-concurrent-streams", "3");
+        assertThat(assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS)).getMessage(),
+                containsString("max-concurrent-streams (3) or max-concurrent-chat-streams (8), but was 4"));
+
+        properties.put("calm.extensions.\"team-services\".max-concurrent-streams-per-user", "3");
+        properties.put("calm.extensions.\"team-services\".max-concurrent-chat-streams", "0");
+        assertThat(assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS)).getMessage(),
+                containsString("calm.extensions.\"team-services\".max-concurrent-chat-streams must be at least 1, but was 0"));
+    }
+
+    @Test
+    void have_no_chat_until_the_operator_chooses_one() throws IOException {
+        write("team-services", TestExtensionManifestLoaderShould.withChat());
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        assertThat(registry(dir(), NO_BUILTINS).chatProvider(), equalTo(Optional.empty()));
+    }
+
+    @Test
+    void choose_the_chat_by_extension_id_or_by_extension_and_entry_id() throws IOException {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withChat();
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.chat-provider", "team-services");
+
+        assertThat(registry(dir(), NO_BUILTINS).chatProvider().orElseThrow(),
+                equalTo(new ChatProvider("team-services", "atlas")));
+
+        manifest.getJsonArray("routes").add(TestExtensionManifestLoaderShould.route("chat-2", "POST", "/chat-2", "authenticated")
+                .put("readOnly", true));
+        manifest.getJsonObject("contributes").getJsonArray("chat").add(TestExtensionManifestLoaderShould.contribution("ops", "chat-2"));
+        write("team-services", manifest);
+        properties.put("calm.extensions.chat-provider", "team-services/ops");
+
+        assertThat(registry(dir(), NO_BUILTINS).chatProvider().orElseThrow(), equalTo(new ChatProvider("team-services", "ops")));
+    }
+
+    @Test
+    void refuse_a_chat_provider_that_names_no_chat_entry_of_an_enabled_extension() throws IOException {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withChat();
+        manifest.getJsonArray("routes").add(TestExtensionManifestLoaderShould.route("chat-2", "POST", "/chat-2", "authenticated")
+                .put("readOnly", true));
+        manifest.getJsonObject("contributes").getJsonArray("chat").add(TestExtensionManifestLoaderShould.contribution("ops", "chat-2"));
+        write("team-services", manifest);
+        write("alpha", decoratorViewsOnly("alpha"));
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+
+        Map<String, String> refusals = Map.of(
+                "missing", "must name an enabled extension with a chat entry",
+                "alpha", "must name an enabled extension with a chat entry",
+                "team-services/atlas/x", "must name an enabled extension with a chat entry",
+                "team-services", "must name a chat entry of extension 'team-services', which has more than one",
+                "team-services/unknown", "names a chat entry that extension 'team-services' does not declare");
+        for (Map.Entry<String, String> refusal : refusals.entrySet()) {
+            properties.put("calm.extensions.chat-provider", refusal.getKey());
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+            assertThat(refusal.getKey(), e.getMessage(), containsString(refusal.getValue()));
+        }
+
+        properties.put("calm.extensions.chat-provider", "team-services/atlas");
+        properties.put("calm.extensions.\"team-services\".enabled", "false");
+        assertThat(assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS)).getMessage(),
+                containsString("calm.extensions.chat-provider must name an enabled extension with a chat entry"));
+    }
+
+    @Test
     void reject_a_limit_under_1() throws IOException {
         write("alpha", decoratorViewsOnly("alpha"));
         properties.put("calm.extensions.\"alpha\".max-request-bytes", "0");
@@ -424,6 +655,35 @@ class TestExtensionRegistryShould {
         manifest.getJsonArray("routes").getJsonObject(3).put("readOnly", true);
         write("team-services", manifest);
         assertThat(registry(dir(), NO_BUILTINS).find("team-services").orElseThrow().sendsIdentity(), is(false));
+    }
+
+    @Test
+    void refuse_send_identity_false_for_an_extension_with_a_route_that_asks_for_caller_permissions() throws IOException {
+        JsonObject manifest = valid();
+        manifest.getJsonArray("routes").getJsonObject(3).put("readOnly", true);
+        manifest.getJsonArray("routes").getJsonObject(1).put("callerPermissions", true);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.example.com");
+        properties.put("calm.extensions.\"team-services\".send-identity", "false");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+
+        assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".send-identity=false is not allowed, "
+                + "because a route of extension 'team-services' has callerPermissions"));
+    }
+
+    @Test
+    void refuse_send_identity_false_for_an_extension_with_a_menu_route() throws IOException {
+        JsonObject manifest = TestExtensionManifestLoaderShould.withCallerMenu(valid());
+        manifest.getJsonArray("routes").getJsonObject(3).put("readOnly", true);
+        write("team-services", manifest);
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.example.com");
+        properties.put("calm.extensions.\"team-services\".send-identity", "false");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+
+        assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".send-identity=false is not allowed, "
+                + "because extension 'team-services' has a menuRoute"));
     }
 
     private static JsonObject withReadOnlySearch() {

@@ -16,6 +16,7 @@ import org.mockito.quality.Strictness;
 
 import java.util.List;
 import java.util.function.Consumer;
+import org.finos.calm.store.util.FixedWriteStamper;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -55,7 +56,7 @@ class TestMongoAdrTitleBackfillStepShould {
         when(database.getCollection("adrs")).thenReturn(headerCollection);
         when(database.getCollection("adrVersions")).thenReturn(versionCollection);
 
-        step = new MongoAdrTitleBackfillStep(database);
+        step = new MongoAdrTitleBackfillStep(database, FixedWriteStamper.STAMPER);
         step.databaseMode = "mongo";
     }
 

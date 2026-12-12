@@ -192,6 +192,12 @@ public class ExtensionIdentitySigner {
         if (assertion.dom() != null) {
             claims.put("dom", assertion.dom());
         }
+        if (assertion.perm() != null) {
+            Map<String, Object> perm = new LinkedHashMap<>();
+            perm.put("namespace", assertion.perm().namespace());
+            perm.put("actions", assertion.perm().actions());
+            claims.put("perm", perm);
+        }
         claims.put("htm", assertion.htm());
         claims.put("htp", assertion.htp());
         if (body != null && body.length > 0) {

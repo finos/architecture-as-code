@@ -386,4 +386,71 @@ class TestGitHubFileHistoryClientShould {
 
         assertThat(content, is(nullValue()));
     }
+
+    private void serveCommits(String json) throws Exception {
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/repos/org/repo/commits", exchange -> {
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+    }
+
+    @Test
+    void read_the_author_and_time_of_each_commit_oldest_first() throws Exception {
+        when(cache.getHistory(any(), any(), any())).thenReturn(Optional.empty());
+        serveCommits("[{\"sha\":\"bbbbbbb222\",\"author\":{\"login\":\"octocat\"},"
+                + "\"commit\":{\"author\":{\"name\":\"Mona\",\"date\":\"2026-11-30T11:15:30Z\"}}},"
+                + "{\"sha\":\"aaaaaaa111\",\"author\":null,"
+                + "\"commit\":{\"author\":{\"name\":\"Git User\",\"date\":\"2026-11-29T10:00:00Z\"}}}]");
+
+        List<FileCommit> history = clientFor("http://localhost:" + server.getAddress().getPort())
+                .getFileHistory("org/repo", "main", "path/file.json");
+
+        assertThat(history, contains(
+                new FileCommit("aaaaaaa", "Git User", "2026-11-29T10:00:00.000Z"),
+                new FileCommit("bbbbbbb", "octocat", "2026-11-30T11:15:30.000Z")));
+        verify(cache).putHistory("org/repo", "main", "path/file.json", history);
+        verify(cache).putVersions("org/repo", "main", "path/file.json", List.of("aaaaaaa", "bbbbbbb"));
+    }
+
+    @Test
+    void leave_out_an_author_or_time_that_a_commit_does_not_have() throws Exception {
+        when(cache.getHistory(any(), any(), any())).thenReturn(Optional.empty());
+        serveCommits("[{\"sha\":\"ccccccc333\",\"commit\":{\"author\":{\"name\":\" \",\"date\":\"not a date\"}}},"
+                + "{\"sha\":\"ddddddd444\",\"commit\":{}}]");
+
+        List<FileCommit> history = clientFor("http://localhost:" + server.getAddress().getPort())
+                .getFileHistory("org/repo", "main", "path/file.json");
+
+        assertThat(history, contains(new FileCommit("ddddddd", null, null), new FileCommit("ccccccc", null, null)));
+    }
+
+    @Test
+    void return_a_cached_history_without_a_request() {
+        List<FileCommit> cached = List.of(new FileCommit("abc1234", "octocat", "2026-11-30T10:00:00.000Z"));
+        when(cache.getHistory("org/repo", "main", "path/file.json")).thenReturn(Optional.of(cached));
+
+        assertThat(clientFor("http://localhost:1").getFileHistory("org/repo", "main", "path/file.json"), is(cached));
+    }
+
+    @Test
+    void give_no_history_from_the_cache_when_it_holds_none() {
+        when(cache.getHistory(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(clientFor("http://localhost:1").getCachedFileHistory("org/repo", "main", "path/file.json"),
+                is(Optional.empty()));
+    }
+
+    @Test
+    void give_the_versions_from_a_cached_history_when_the_version_list_is_not_cached() {
+        when(cache.getVersions(any(), any(), any())).thenReturn(Optional.empty());
+        when(cache.getHistory("org/repo", "main", "path/file.json"))
+                .thenReturn(Optional.of(List.of(new FileCommit("abc1234", null, null))));
+
+        assertThat(clientFor("http://localhost:1").getFileVersions("org/repo", "main", "path/file.json"),
+                contains("abc1234"));
+    }
 }

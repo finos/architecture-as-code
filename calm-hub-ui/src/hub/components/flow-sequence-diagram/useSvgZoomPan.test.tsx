@@ -8,8 +8,8 @@ import { useSvgZoomPan, MIN_SCALE, MAX_SCALE } from './useSvgZoomPan.js';
  */
 const PANE = { left: 100, top: 50, width: 400, height: 300 };
 
-function Harness() {
-    const { containerRef, panHandlers, transform, isPanning, isInteractive, zoomIn, zoomOut, reset, toggleInteractive } =
+function Harness({ viewBox }: { viewBox?: string }) {
+    const { containerRef, contentRef, panHandlers, transform, isPanning, isInteractive, zoomIn, zoomOut, reset, toggleInteractive } =
         useSvgZoomPan();
     return (
         <div
@@ -22,6 +22,7 @@ function Harness() {
             data-panning={String(isPanning)}
             data-interactive={String(isInteractive)}
         >
+            {viewBox && <svg ref={contentRef} viewBox={viewBox} />}
             <button onClick={zoomIn}>in</button>
             <button onClick={zoomOut}>out</button>
             <button onClick={reset}>reset</button>
@@ -67,14 +68,21 @@ function wheel(deltaY: number, clientX = PANE.left + 200, clientY = PANE.top + 1
 describe('useSvgZoomPan', () => {
     beforeEach(() => {
         vi.stubGlobal('PointerEvent', TestPointerEvent);
-        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-            ...PANE,
-            right: PANE.left + PANE.width,
-            bottom: PANE.top + PANE.height,
-            x: PANE.left,
-            y: PANE.top,
-            toJSON: () => '',
-        } as DOMRect);
+        // The content fills the pane at scale 1 and grows with the transform, as in a browser.
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            const grow = this.tagName === 'svg' ? Number(this.closest<HTMLElement>('[data-scale]')?.dataset.scale ?? 1) : 1;
+            const [width, height] = [PANE.width * grow, PANE.height * grow];
+            return {
+                ...PANE,
+                width,
+                height,
+                right: PANE.left + width,
+                bottom: PANE.top + height,
+                x: PANE.left,
+                y: PANE.top,
+                toJSON: () => '',
+            } as DOMRect;
+        });
         // jsdom does not implement the Pointer Capture API.
         Element.prototype.setPointerCapture = vi.fn();
         Element.prototype.releasePointerCapture = vi.fn();
@@ -120,6 +128,20 @@ describe('useSvgZoomPan', () => {
         expect(scale()).toBeCloseTo(MIN_SCALE, 5);
     });
 
+    it('zooms a large diagram in until it shows at twice its natural size (#3953)', () => {
+        // The drawing fits the 400 by 300 pane at its narrower ratio, 400 / 8000 = 0.05, so twice natural is 40 times the fit.
+        render(<Harness viewBox="0 0 8000 1500" />);
+        for (let i = 0; i < 60; i++) wheel(-500);
+        expect(scale()).toBeCloseTo(40, 5);
+    });
+
+    it('keeps the cap at MAX_SCALE times the fit for a diagram that fits at a readable size', () => {
+        // It fits at 0.8, where twice natural, 2.5, is below MAX_SCALE.
+        render(<Harness viewBox="0 0 500 375" />);
+        for (let i = 0; i < 40; i++) wheel(-500);
+        expect(scale()).toBeCloseTo(MAX_SCALE, 5);
+    });
+
     it('pans by the pointer delta on primary-button drag', () => {
         render(<Harness />);
         fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 });
@@ -134,6 +156,41 @@ describe('useSvgZoomPan', () => {
         // Movement after release must not keep panning.
         fireEvent.pointerMove(pane(), { pointerId: 1, clientX: 400, clientY: 400 });
         expect(pos()).toEqual({ x: 60, y: -25 });
+    });
+
+    it('stops a drag-pan from selecting text, and leaves selection alone when no pan starts', () => {
+        render(<Harness />);
+        const outside = vi.fn();
+        document.addEventListener('mousedown', outside);
+        // fireEvent returns false when a handler cancelled the event's default action. A cancelled pointerdown
+        // would stop the mousedown that menus listen for on the document.
+        expect(fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 })).toBe(true);
+        expect(fireEvent.mouseDown(pane(), { button: 0 })).toBe(false);
+        expect(outside).toHaveBeenCalledTimes(1);
+        document.removeEventListener('mousedown', outside);
+        fireEvent.pointerUp(pane(), { pointerId: 1 });
+
+        fireEvent.pointerDown(pane(), { button: 2, pointerId: 1, clientX: 200, clientY: 200 });
+        expect(fireEvent.mouseDown(pane(), { button: 2 })).toBe(true);
+        fireEvent.pointerUp(pane(), { pointerId: 1 });
+
+        fireEvent.click(screen.getByText('lock'));
+        fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 });
+        expect(fireEvent.mouseDown(pane(), { button: 0 })).toBe(true);
+    });
+
+    it('moves focus off the element that had it when a pan starts, as a press on the canvas does', () => {
+        render(
+            <>
+                <input aria-label="search" />
+                <Harness />
+            </>
+        );
+        const search = screen.getByLabelText('search');
+        search.focus();
+        fireEvent.pointerDown(pane(), { button: 0, pointerId: 1, clientX: 200, clientY: 200 });
+        fireEvent.mouseDown(pane(), { button: 0 });
+        expect(document.activeElement).not.toBe(search);
     });
 
     it('ignores non-primary buttons so context menus still work', () => {

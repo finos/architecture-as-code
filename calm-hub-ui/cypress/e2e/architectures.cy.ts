@@ -1,62 +1,45 @@
-const expectedNamespace = { name: "finos", description: "FINOS namespace" };
-const expectedArchitectureId = 1;
-const expectedArchitectureVersion = "1.0.0";
+import { allowMonacoLoadFailure, stubHub, stubResource } from '../support/hub-stubs.js';
 
-describe('Architecture Tests', () => {
+const route = '/#/finos/architectures/1/1.0.0';
+
+describe('Architecture page', () => {
     beforeEach(() => {
-        cy.intercept("/calm/namespaces", {"values": [expectedNamespace]});
-        cy.intercept("/calm/namespaces/finos/architectures", {"values": [expectedArchitectureId]});
-        cy.intercept("/calm/namespaces/finos/architectures/1/versions", {"values": [expectedArchitectureVersion]});
-        cy.intercept("/calm/namespaces/finos/architectures/1/versions/1.0.0", {
-            fixture: "three-tier-calm.json"
+        stubHub({ counts: [{ namespace: 'finos', description: 'FINOS namespace', architectures: 1 }] });
+        stubResource({
+            namespace: 'finos',
+            type: 'architectures',
+            id: '1',
+            name: 'Three tier',
+            versions: { '1.0.0': 'three-tier-calm.json' },
         });
-    })
+    });
 
-    it("Displays architecture diagram by default", () => {
-        cy.visit("/");
-        cy.findByText(expectedNamespace.name).click();
-        cy.findByText(/architectures/i).click();
-        cy.findByText(/1/i).click();
-        cy.findByText(/1.0.0/i).click();
+    it('shows the diagram by default', () => {
+        cy.visit(route);
+        cy.wait('@architectures-1-1.0.0');
 
-        cy.get('canvas').should("exist");
-        cy.findByRole("tab", { name: /diagram/i }).should("exist");
-        cy.findByRole("button", { name: "Choose a lens" }).should("exist");
-    })
+        cy.findByRole('tab', { name: /diagram/i }).should('exist');
+        cy.findByRole('button', { name: 'Choose a lens' }).should('exist');
+        cy.get('.react-flow').should('exist');
+    });
 
-    it("Displays architecture JSON successfully", () => {
-        cy.visit("/");
-        cy.findByText(expectedNamespace.name).click();
-        cy.findByText(/architectures/i).click();
-        cy.findByText(/1/i).click();
-        cy.findByText(/1.0.0/i).click();
+    // The JSON content is in Monaco, which needs the internet. JsonRenderer's unit tests cover it.
+    it('switches to the JSON lens', () => {
+        allowMonacoLoadFailure();
+        cy.visit(route);
+        cy.findByRole('button', { name: 'Choose a lens' }).click();
+        cy.findByRole('list', { name: 'Lenses' }).findByRole('button', { name: 'JSON' }).click();
 
-        cy.findByRole("button", { name: "Choose a lens" }).click();
-        cy.findByRole("list", { name: "Lenses" }).findByRole("button", { name: "JSON" }).click();
+        cy.location('hash').should('contain', 'lens=json');
+        cy.findByRole('tab', { name: /json/i }).should('exist');
+        cy.get('.react-flow').should('not.exist');
+    });
 
-        cy.fixture('three-tier-calm').then(data => {
-            cy.contains(/\$schema/i).should("exist");
-            cy.contains(data.$schema).should("exist");
-            cy.contains(/id/i).should("exist");
+    it('opens from its card on the namespace page', () => {
+        cy.visit('/#/namespace/finos');
+        cy.contains('Three tier').click();
 
-            cy.contains(/nodes/i).should("exist");
-
-            Object.entries(data.nodes[0]).forEach(([key, value]) => {
-                cy.contains(key).should("exist");
-                cy.contains(value as string).should("exist");
-            });
-
-            cy.contains(/unique-id/i).should("exist");
-            cy.contains(data.nodes[0]["unique-id"]).should("exist");
-
-            cy.contains(/name/i).should("exist");
-            cy.contains(data.nodes[0]["name"]).should("exist");
-
-            cy.contains(/description/i).should("exist");
-            cy.contains(data.nodes[0]["description"]).should("exist");
-
-            cy.contains(/node-type/i).should("exist");
-            cy.contains(data.nodes[0]["node-type"]).should("exist");
-        });
-    })
-})
+        cy.location('hash').should('match', /^#\/finos\/architectures\/1\/1\.0\.0/);
+        cy.wait('@architectures-1-1.0.0');
+    });
+});

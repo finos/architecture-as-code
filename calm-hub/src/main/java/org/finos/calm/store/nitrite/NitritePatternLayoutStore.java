@@ -109,6 +109,22 @@ public class NitritePatternLayoutStore implements PatternLayoutStore {
     }
 
     @Override
+    public void deleteLayout(String namespace, int patternId) throws NamespaceNotFoundException {
+        requireNamespace(namespace);
+
+        lock.lock();
+        try {
+            Document existing = fetchLayoutDocument(namespace, patternId);
+            if (existing != null) {
+                layoutCollection.remove(existing);
+                LOG.debug("Deleted default layout for pattern {} in namespace '{}'", patternId, namespace);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
     public List<Integer> getPatternIdsWithLayoutForNamespace(String namespace) throws NamespaceNotFoundException {
         requireNamespace(namespace);
 

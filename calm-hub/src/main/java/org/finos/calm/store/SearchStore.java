@@ -26,6 +26,15 @@ public interface SearchStore {
                                 Optional<Set<String>> readableDomains);
 
     /**
+     * As {@link #search(String, Optional, Optional)}, leaving out archived documents unless {@code includeArchived}
+     * is set (#2856). A store with no archive, such as GitHub mode, ignores it.
+     */
+    default GroupedSearchResults search(String query, Optional<Set<String>> readableNamespaces,
+                                        Optional<Set<String>> readableDomains, boolean includeArchived) {
+        return search(query, readableNamespaces, readableDomains);
+    }
+
+    /**
      * Convenience overload that performs an unfiltered search. Equivalent to
      * {@link #search(String, Optional, Optional)} with {@link Optional#empty()} for both scopes.
      */

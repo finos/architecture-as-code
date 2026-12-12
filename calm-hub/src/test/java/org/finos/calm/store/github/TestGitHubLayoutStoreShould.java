@@ -38,6 +38,11 @@ class TestGitHubLayoutStoreShould {
     }
 
     @Test
+    void no_op_on_delete_layout() {
+        assertDoesNotThrow(() -> store.deleteLayout("finos", 1));
+    }
+
+    @Test
     void return_empty_list_for_architecture_ids_with_layout() throws NamespaceNotFoundException {
         List<Integer> result = store.getArchitectureIdsWithLayoutForNamespace("finos");
 

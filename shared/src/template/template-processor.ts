@@ -1,7 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { register } from 'ts-node';
-import 'source-map-support/register';
 import { TemplateEngine } from './template-engine.js';
 import { CalmTemplateTransformer, IndexFile } from './types.js';
 import {
@@ -74,9 +72,14 @@ export class TemplateProcessor {
 
         const resolvedInputPath = path.resolve(this.inputPath);
         const resolvedBundlePath = path.resolve(this.templateBundlePath);
-        const resolvedOutputPath = path.extname(this.outputPath)
-            ? path.dirname(path.resolve(this.outputPath))
-            : path.resolve(this.outputPath);
+        const resolvedOutputTarget = path.resolve(this.outputPath);
+        const isSingleFileOutput = this.mode === 'template'
+            && Boolean(path.extname(this.outputPath))
+            && !this.hasTrailingSeparator(this.outputPath)
+            && !this.isExistingDirectory(resolvedOutputTarget);
+        const resolvedOutputPath = isSingleFileOutput
+            ? path.dirname(resolvedOutputTarget)
+            : resolvedOutputTarget;
 
 
         let loader: ITemplateBundleLoader;
@@ -105,7 +108,13 @@ export class TemplateProcessor {
         }
 
         try {
-            this.createOutputDirectory(resolvedOutputPath);
+            this.createOutputDirectory(
+                resolvedOutputPath,
+                resolvedInputPath,
+                resolvedBundlePath,
+                isSingleFileOutput,
+                resolvedOutputTarget
+            );
 
             const calmJson = this.readInputFile(resolvedInputPath);
 
@@ -138,12 +147,28 @@ export class TemplateProcessor {
         } catch (error) {
             const message = getErrorMessage(error);
             logger.error(`❌ Error generating template: ${message}`);
-            throw new Error(`❌ Error generating template: ${message}`);
+            throw new Error(`❌ Error generating template: ${message}`, { cause: error });
         }
     }
 
-    private createOutputDirectory(outputPath: string): void {
+    private createOutputDirectory(
+        outputPath: string,
+        resolvedInputPath: string,
+        resolvedBundlePath: string,
+        isSingleFileOutput: boolean,
+        resolvedOutputTarget: string
+    ): void {
         const logger = TemplateProcessor.logger;
+        if (this.clearOutputDirectory) {
+            this.validateSafeToClearOutputDirectory(
+                outputPath,
+                resolvedInputPath,
+                resolvedBundlePath,
+                isSingleFileOutput,
+                resolvedOutputTarget
+            );
+        }
+
         if (fs.existsSync(outputPath)) {
             logger.info(`✅ Output directory exists: ${outputPath}`);
             if (this.clearOutputDirectory) {
@@ -161,6 +186,95 @@ export class TemplateProcessor {
         else {
             logger.info(`📂 Creating output directory: ${outputPath}`);
             fs.mkdirSync(outputPath, { recursive: true });
+        }
+    }
+
+    private hasTrailingSeparator(targetPath: string): boolean {
+        return targetPath.endsWith('/') || targetPath.endsWith('\\');
+    }
+
+    private isExistingDirectory(targetPath: string): boolean {
+        try {
+            return fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory();
+        } catch {
+            return false;
+        }
+    }
+
+    private tryRealPath(targetPath: string): string | null {
+        try {
+            return fs.realpathSync(targetPath);
+        } catch {
+            return null;
+        }
+    }
+
+    private normalizeResolvedPath(targetPath: string): string {
+        const resolved = path.resolve(targetPath);
+        return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    }
+
+    private isNormalizedSameOrAncestor(normalizedDir: string, normalizedTarget: string): boolean {
+        if (normalizedDir === normalizedTarget) {
+            return true;
+        }
+        const relative = path.relative(normalizedDir, normalizedTarget);
+        return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+    }
+
+    private isSameOrAncestorPath(candidateDir: string, targetPath: string): boolean {
+        if (this.isNormalizedSameOrAncestor(this.normalizeResolvedPath(candidateDir), this.normalizeResolvedPath(targetPath))) {
+            return true;
+        }
+        const realDir = this.tryRealPath(candidateDir);
+        const realTarget = this.tryRealPath(targetPath);
+        if (realDir !== null && realTarget !== null) {
+            return this.isNormalizedSameOrAncestor(this.normalizeResolvedPath(realDir), this.normalizeResolvedPath(realTarget));
+        }
+        return false;
+    }
+
+    private validateSafeToClearOutputDirectory(
+        resolvedOutputPath: string,
+        resolvedInputPath: string,
+        resolvedBundlePath: string,
+        isSingleFileOutput: boolean,
+        resolvedOutputTarget: string
+    ): void {
+        if (isSingleFileOutput) {
+            throw new Error(
+                `Cannot use --clear-output-directory when --output points to a file (${resolvedOutputTarget}). Specify a directory path for --output or omit --clear-output-directory.`
+            );
+        }
+
+        const resolvedOutput = path.resolve(resolvedOutputPath);
+        const normalizedOutput = this.normalizeResolvedPath(resolvedOutput);
+        const normalizedRoot = this.normalizeResolvedPath(path.parse(resolvedOutput).root);
+        const realOutput = this.tryRealPath(resolvedOutput);
+        const isRoot = normalizedOutput === normalizedRoot
+            || (realOutput !== null && this.normalizeResolvedPath(realOutput) === this.normalizeResolvedPath(path.parse(realOutput).root));
+
+        if (isRoot) {
+            throw new Error(`Refusing to clear filesystem root directory: ${resolvedOutputPath}`);
+        }
+
+        const resolvedCwd = path.resolve(process.cwd());
+        if (this.isSameOrAncestorPath(resolvedOutput, resolvedCwd)) {
+            throw new Error(
+                `Refusing to clear output directory "${resolvedOutputPath}" because it is or contains the current working directory (${resolvedCwd}).`
+            );
+        }
+
+        if (this.isSameOrAncestorPath(resolvedOutput, resolvedInputPath)) {
+            throw new Error(
+                `Refusing to clear output directory "${resolvedOutputPath}" because it contains the input file (${resolvedInputPath}).`
+            );
+        }
+
+        if (this.isSameOrAncestorPath(resolvedOutput, resolvedBundlePath)) {
+            throw new Error(
+                `Refusing to clear output directory "${resolvedOutputPath}" because it is or contains the template path (${resolvedBundlePath}).`
+            );
         }
     }
 
@@ -204,22 +318,10 @@ export class TemplateProcessor {
 
         const transformerFileTs = path.join(bundlePath, `${transformerName}.ts`);
         const transformerFileJs = path.join(bundlePath, `${transformerName}.js`);
-        let transformerFilePath: string | null = null;
+        let transformerFilePath: string;
 
         if (fs.existsSync(transformerFileTs)) {
             logger.info(`🔍 Loading transformer as TypeScript: ${transformerFileTs}`);
-            register({
-                transpileOnly: true,
-                compilerOptions: {
-                    target: 'es2021',
-                    module: 'esnext',
-                    moduleResolution: 'node',
-                    esModuleInterop: true,
-                    sourceMap: true,
-                    inlineSourceMap: true,
-                    inlineSources: true,
-                },
-            });
             transformerFilePath = transformerFileTs;
         } else if (fs.existsSync(transformerFileJs)) {
             logger.info(`🔍 Loading transformer as JavaScript: ${transformerFileJs}`);
@@ -240,7 +342,7 @@ export class TemplateProcessor {
         } catch (error) {
             const message = getErrorMessage(error);
             logger.error(`❌ Error loading transformer: ${message}`);
-            throw new Error(`❌ Error loading transformer: ${message}`);
+            throw new Error(`❌ Error loading transformer: ${message}`, { cause: error });
         }
     }
 }

@@ -62,7 +62,7 @@ public class DecoratorTools {
     @Tool(description = "List the current decorators in a namespace (superseded decorators are left out; see getDecoratorHistory), optionally filtered by target architecture path and/or type (e.g. 'threat-model', 'deployment').")
     public ToolResponse listDecorators(
             @ToolArg(description = "The namespace to list decorators from") String namespace,
-            @ToolArg(description = "Filter by target path (e.g. '/calm/namespaces/workshop/architectures/1/versions/1-0-0')", required = false) String target,
+            @ToolArg(description = "Filter by target path (e.g. '/api/calm/namespaces/workshop/architectures/1/versions/1-0-0'). A version also returns the decorators of its architecture with no version", required = false) String target,
             @ToolArg(description = "Filter by decorator type (e.g. 'threat-model', 'deployment')", required = false) String type) {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled),
@@ -255,10 +255,16 @@ public class DecoratorTools {
         }
     }
 
-    // A decorator stored before Hub recorded times has none.
+    // A decorator stored before Hub recorded times or writers has none.
     private static String times(Decorator dec, String prefix) {
-        return (dec.getCreationDateTime() == null ? "" : prefix + "creationDateTime: " + dec.getCreationDateTime())
-                + (dec.getUpdateDateTime() == null ? "" : prefix + "updateDateTime: " + dec.getUpdateDateTime());
+        return line(prefix, "creationDateTime", dec.getCreationDateTime())
+                + line(prefix, "createdBy", dec.getCreatedBy())
+                + line(prefix, "updateDateTime", dec.getUpdateDateTime())
+                + line(prefix, "updatedBy", dec.getUpdatedBy());
+    }
+
+    private static String line(String prefix, String name, String value) {
+        return value == null ? "" : prefix + name + ": " + value;
     }
 
     // The decorator ID is null on create.

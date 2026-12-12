@@ -43,6 +43,13 @@ flowchart TB
     {{#each looseNodes}}
         {{> click-links.hbs this linkPrefix=../linkPrefix linkMap=../linkMap}}
     {{/each}}
+{{else if linkMap}}
+    {{#each containers}}
+        {{> click-links.hbs this linkPrefix=../linkPrefix linkMap=../linkMap}}
+    {{/each}}
+    {{#each looseNodes}}
+        {{> click-links.hbs this linkPrefix=../linkPrefix linkMap=../linkMap}}
+    {{/each}}
 {{/if}}
 
 ```

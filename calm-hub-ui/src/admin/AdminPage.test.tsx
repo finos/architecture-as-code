@@ -7,9 +7,6 @@ import { CurrentUserAccessState } from './hooks/useCurrentUserAccess.js';
 import { UserAccess } from '../model/user-access.js';
 import { colors } from '../theme/colors.js';
 
-// The redesign blue, as jsdom serialises it from inline style.
-const REDESIGN_BLUE_RGB = 'rgb(37, 99, 235)';
-
 const globalAdminGrant: UserAccess = { userAccessId: 1, username: 'alice', permission: 'admin', namespace: 'GLOBAL' };
 const nsAdminGrant: UserAccess = { userAccessId: 2, username: 'bob', permission: 'admin', namespace: 'finos' };
 const readOnlyGrant: UserAccess = { userAccessId: 3, username: 'carol', permission: 'read', namespace: 'finos' };
@@ -99,25 +96,25 @@ describe('AdminPage (active-state consistency, problem #8)', () => {
         renderLayout(adminState, '/admin/namespaces');
         const activeLink = screen.getByRole('link', { name: /namespaces/i });
         // The label is text, so it takes the text-role token, which lightens on dark.
-        expect(activeLink).toHaveStyle({ color: colors.redesign.primaryText });
+        expect(activeLink).toHaveInlineStyle({ color: colors.redesign.primaryText });
         // Guard against regressing to the global navy brand or a neutral pill.
-        expect(colors.redesign.primary).toBe('#2563EB');
+        expect(colors.redesign.primary).toBe('var(--color-interaction)');
         expect(activeLink).not.toHaveClass('menu-active');
     });
 
     it('does not apply the active blue to a resting desktop sidebar link', () => {
         renderLayout(adminState, '/admin/namespaces');
         const restingLink = screen.getByRole('link', { name: /entitlements/i });
-        expect(restingLink).not.toHaveStyle({ color: colors.redesign.primaryText });
+        expect(restingLink).not.toHaveInlineStyle({ color: colors.redesign.primaryText });
     });
 
     it('uses the redesign blue on the active mobile tab', () => {
         restore = mockMobileViewport(true);
         renderLayout(adminState, '/admin/namespaces');
         const activeTab = screen.getByRole('link', { name: /namespaces/i });
-        expect(activeTab).toHaveStyle({ color: colors.redesign.primaryText });
+        expect(activeTab).toHaveInlineStyle({ color: colors.redesign.primaryText });
         // The underline is a border, not text, so it keeps the chromatic blue.
-        expect(activeTab).toHaveStyle({ borderBottomColor: REDESIGN_BLUE_RGB });
+        expect(activeTab).toHaveInlineStyle({ borderBottomColor: colors.redesign.primary });
     });
 });
 

@@ -11,6 +11,7 @@ import org.dizitart.no2.Nitrite;
 import org.finos.calm.domain.documents.CreateDocumentRequest;
 import org.finos.calm.domain.exception.DocumentNotFoundException;
 import org.finos.calm.domain.exception.DocumentVersionExistsException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class TestNitriteDocumentStoreShould {
         NitriteCounterStore counterStore = mock(NitriteCounterStore.class);
         when(namespaceStore.namespaceExists("finos")).thenReturn(true);
         when(counterStore.getNextDocumentSequenceValue()).thenReturn(7);
-        store = new NitriteDocumentStore(database, namespaceStore, counterStore);
+        store = new NitriteDocumentStore(database, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     @AfterEach

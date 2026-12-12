@@ -1,6 +1,7 @@
 package org.finos.calm.store.util;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 
@@ -10,8 +11,8 @@ import java.time.format.DateTimeFormatter;
  */
 public final class DecoratorTimestamps {
 
-    public static final String CREATION_DATE_TIME_FIELD = "creationDateTime";
-    public static final String UPDATE_DATE_TIME_FIELD = "updateDateTime";
+    public static final String CREATION_DATE_TIME_FIELD = WriteStamp.CREATION_DATE_TIME_FIELD;
+    public static final String UPDATE_DATE_TIME_FIELD = WriteStamp.UPDATE_DATE_TIME_FIELD;
     public static final String SUPERSEDED_DATE_TIME_FIELD = "supersededDateTime";
 
     private static final DateTimeFormatter FORMAT =
@@ -25,6 +26,10 @@ public final class DecoratorTimestamps {
     }
 
     static String now(Clock clock) {
-        return FORMAT.format(clock.instant());
+        return format(clock.instant());
+    }
+
+    public static String format(Instant instant) {
+        return FORMAT.format(instant);
     }
 }

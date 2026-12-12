@@ -34,7 +34,7 @@ const runBuild = () => {
 const watcher = chokidar.watch(['src', '../shared/dist'], {
     persistent: true,
     ignoreInitial: true,
-    ignored: ['**/*.map']
+    ignored: (path) => path.endsWith('.map')
 });
 
 watcher.on('all', (event, path) => {

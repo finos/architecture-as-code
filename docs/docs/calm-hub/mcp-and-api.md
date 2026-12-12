@@ -32,9 +32,9 @@ The Swagger UI is always included in the image (`quarkus.swagger-ui.always-inclu
 
 CALM Hub exposes two REST surfaces:
 
-**Numeric-id storage API** — `/api/calm/...`
+**Storage API** — `/api/calm/...`
 
-The primary CRUD interface for namespaces, architectures, patterns, flows, standards, and other artefacts. Resources are addressed by server-assigned numeric IDs.
+The primary CRUD interface for namespaces, architectures, patterns, flows, standards, and other artefacts. The `{id}` path segment is a string that resolves against the active backend: a decimal number in MongoDB and standalone modes (a non-numeric value returns `400`), or a filename stem in GitHub mode. In GitHub mode the optional `?path=` and `?variant=` query parameters disambiguate resources that share a stem.
 
 ```
 GET    /api/calm/namespaces
@@ -46,14 +46,17 @@ GET    /api/calm/namespaces/{namespace}/architectures/{id}/versions/{version}
 
 **Name-based API** — `/calm/...`
 
-A user-facing layer that maps human-readable names (slugs) to their numeric IDs and provides versioned access by name. All paths include a `/versions/` segment.
+A user-facing layer that addresses resources by name. MongoDB and standalone modes resolve the slug through the mapping store; GitHub mode uses the filename stem and the optional `path`/`variant` query parameters. An omitted tag prefers the file with no value for it; if more than one file still matches, the request returns `404` — the hub never picks an arbitrary winner.
 
 ```
 POST /calm/namespaces/{namespace}/architectures/{name}/versions/{version}
 GET  /calm/namespaces/{namespace}/architectures/{name}/versions
 GET  /calm/namespaces/{namespace}/architectures/{name}/versions/{version}
+GET  /calm/namespaces/{namespace}/architectures/{name}
 GET  /calm/namespaces/{namespace}/architectures
 ```
+
+The unversioned `GET /calm/namespaces/{namespace}/{type}/{name}` resolves the concrete latest version — the highest version in MongoDB/standalone, the current clone HEAD in GitHub mode — and returns it with a versioned `$id`. A GitHub namespace with no local clone returns `404`.
 
 The type segment is not case-sensitive in a request, so `Architectures` and `architectures` name the same resource. This also applies to the type segment in a `$id` that you send. CALM Hub always writes the type segment in lowercase, in the `$id` of a returned document and in the `Location` header. The CALM CLI reads only the lowercase form.
 
@@ -76,6 +79,19 @@ GET  /calm/namespaces/{namespace}/adrs/{slug}/versions/{revision}
 In GitHub mode, ADRs are the `.json` files under `adrs/`, and their versions are commit SHAs.
 
 The full endpoint list with request/response schemas is visible in the Swagger UI at `/q/swagger-ui`.
+
+### Resource IDs in responses (breaking change)
+
+`id` fields in listing and search responses are strings in every mode — the decimal form of the stored numeric ID in MongoDB/standalone, the filename stem in GitHub mode. The following response shapes changed; update typed clients accordingly:
+
+| Field | Old | New |
+|:------|:----|:----|
+| `SearchResult.id` | integer | string, plus optional `tags: { path?, variant? }` |
+| `ResourceMapping` listing | `numericId` always present | `id` string; `numericId` omitted in GitHub mode; optional `tags` |
+| `ControlDetail.id`, `ControlConfigDetail.id` | integer | string |
+| `CustomIdentifiable.getId()` | integer | string (namespace listing summaries) |
+
+Existing numeric URLs under `/api/calm/...` remain valid in MongoDB and standalone modes. In GitHub mode there are no stored numeric ids, so the mapping-by-numeric-id endpoints have no match (`MappingNotFoundException`) and enrichment by numeric id returns nothing. No MongoDB migration is needed: counters, `_id`, the `resource_mappings` collection and its indexes are unchanged. The document-level `unique-id` no longer determines GitHub resource identity; identity is the filename stem plus optional path and variant.
 
 ### Finding the architectures that implement a pattern
 
@@ -107,6 +123,67 @@ An architecture names its pattern in its own `$schema`, which `calm generate` se
 
 The hub answers on demand and caches nothing, reading the architectures you are allowed to see. See [ADR 0008](https://github.com/finos/architecture-as-code/blob/main/calm-hub/decisions/0008-pattern-implementations-read-the-architecture-schema.md) for why the link is resolved at request time rather than stored.
 
+### Who Wrote a Version
+
+CALM Hub records who created and last updated each resource and each version, and when. It keeps these fields outside the CALM document, so a version `GET` still returns the stored document unchanged.
+
+| Field | Value |
+|:------|:------|
+| `creationDateTime`, `updateDateTime` | UTC ISO-8601 with milliseconds, for example `2026-11-30T10:15:30.123Z` |
+| `createdBy`, `updatedBy` | The principal name of the caller, the same name that user access grants use, or `system` for a write that CALM Hub makes itself |
+
+| Where | What you get |
+|:------|:-------------|
+| A resource list (`GET .../architectures` and the other types) | The fields of each resource, beside its name |
+| `GET .../versions?detail=true` (`.../revisions?detail=true` for an ADR) | One object for each version: `version` and the fields. Without `detail`, the list is unchanged |
+| `GET .../versions/{version}` | A `Last-Modified` header with the update time |
+| `GET .../versions/{version}/metadata` | The metadata of the version (see [Metadata and Archive](#metadata-and-archive)). A missing version gives the same error as the version `GET` |
+| MCP list and list-versions tools | The fields after each entry |
+
+The update fields change only when the content changes: a new version, a snapshot that is posted again, a `PUT` overwrite, or a new name or description. A field is left out when CALM Hub has no value for it, for example for a version stored before it recorded these fields. In GitHub mode the fields come from git commits and are not in the resource lists (see [GitHub storage](github-storage.md#versions)).
+
+With OIDC, set `quarkus.oidc.token.principal-claim` (`CALM_OIDC_USERNAME_CLAIM`) to a claim that is unique and is not used again, such as `preferred_username`, the default. Do not change it later: the stored names and the user access grants would no longer match.
+
+### Metadata and Archive
+
+A document and each of its versions have metadata that CALM Hub keeps outside the CALM document. A user can set two keys. Hub writes the rest.
+
+| Key | Written by | Meaning |
+|:----|:-----------|:--------|
+| `status` | User | `ACTIVE` or `ARCHIVED`. `null` removes it, and a missing `status` is `ACTIVE` |
+| `user` | User | Free data. Keys of 1 to 64 letters, digits, `_` or `-`. At most 5 levels, 50 keys at one level and 16 KiB |
+| `calm` | CALM Hub | The fields of [Who Wrote a Version](#who-wrote-a-version) and, for an archived item, `archivedDateTime`, `archivedBy` and, for a version, `archivedVia`. For a version that a user saved from an [extension proposal](extension-points.md#proposals), `proposal` |
+
+| Request | Effect |
+|:--------|:-------|
+| `GET .../{id}/metadata` | The metadata of the document. The path of an ADR is `.../adrs/{id}/metadata`, of a control requirement `.../controls/{id}/requirement/metadata`, and of a control configuration `.../configurations/{id}/metadata`. A named resource uses `/calm/namespaces/{namespace}/{type}/{name}/metadata` |
+| `GET .../versions/{version}/metadata` | The metadata of a version (`.../revisions/{revision}/metadata` for an ADR) |
+| `PATCH` on either path | Changes the metadata and returns the result. The scope is `WRITE` on the namespace (`DOMAIN_WRITE` for a control) |
+
+`calm.proposal` is `{"extension": "<extension id>", "targetChanged": true}`. `targetChanged` is
+`true` when the user saved the proposal somewhere other than the target that the extension
+proposed. The key describes the write that set the content of the version: a later write of a
+snapshot that is not a proposal removes it. A metadata `PATCH` does not change it.
+
+A `PATCH` is a JSON merge patch ([RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396)) with `Content-Type: application/merge-patch+json`. Any other content type gets `415`. A key other than `status` and `user`, a bad value or a limit that is exceeded gets `400`. A `null` removes a key.
+
+```bash
+curl -X PATCH -H 'Content-Type: application/merge-patch+json' \
+  -d '{"status": "ARCHIVED", "user": {"owner": "payments"}}' \
+  https://hub.example.com/api/calm/namespaces/finos/architectures/7/metadata
+```
+
+Archive rules:
+
+- Archiving records who did it and when. Archiving an item that is already archived keeps the first date and user. Unarchiving removes both.
+- A document and each of its versions are archived on their own. Archiving a document does not write to its versions. A version is archived if it or its document is archived, and its `calm.archivedDateTime` and `calm.archivedBy` are the earlier of the two. `calm.archivedVia` (`document` or `version`) says which one. The `status` of a version is its own value.
+- An archived item can still be read by its id. A `PATCH` does not change `updateDateTime` or `updatedBy`, and it is recorded in the audit log.
+- Lists leave out archived items unless you add `?includeArchived=true`: the list of the documents of a type (for example `GET .../architectures`, `GET /calm/namespaces/{namespace}/{type}` and the lists of controls and configurations) and the list of the versions of a document, with or without `detail=true`. A list of versions is empty for an archived document. A document stays in its list when all its versions are archived. The `versionCount` of a document stays the total of its versions, so it can be higher than the length of its list of versions. A paged list (`limit` and `offset`) pages the documents that it shows. `GET /calm/search` and the counts (`GET .../namespaces/counts` and `GET .../domains/counts`) leave out archived documents too, and `GET /calm/search` takes `?includeArchived=true`. A namespace that holds only archived documents still counts as having content, so it cannot be deleted. The MCP list and list-versions tools and the MCP search tool leave out archived items too, and take an optional `includeArchived` argument. The MCP tools that read one item by its id still return it, archived or not.
+- With `includeArchived=true`, an archived entry has `"archived": true`, and an entry that is not archived has no `archived` key. This holds for the summaries of the documents of a type (architectures, patterns, flows, standards, interfaces, timelines and ADRs), for the entries of a version list with `detail=true` (a version archived through its document is `true` too), and for `GET /calm/search` results. The name-based `/calm/...` lists and the lists of controls and configurations do not have the flag. The MCP tools do not return it.
+- In CALM Hub UI, a document and a version show an Archived badge, with who archived it and when. A user who can write the namespace also gets Archive and Unarchive actions in a small "⋯" menu in the title bar, when `GET /api/calm/ui/config` has `capabilities.archive`. The namespace page and the search results have a "Show archived" toggle, off by default, that sends `includeArchived=true`.
+- An archived version is not part of the present state of its document. The generated timeline of an architecture leaves it out, unless you add `?includeArchived=true`, and its `current-moment` is a version that is not archived. "Latest" (`GET .../flows/{flowId}` and `GET /calm/namespaces/{namespace}/{type}/{name}`) passes over it. When a document has no other version, as for an archived document, its timeline and "latest" use all its versions. The same applies to a timeline that you wrote: an archived timeline is not used as the timeline of an architecture, and its archived versions are passed over. Its moments are returned as written. You can always read an archived version by its number.
+- A `PATCH` returns `405` on a read-only Hub and `501` in GitHub mode. If other patches of the same item win every attempt, it returns `409` and you can send it again.
+
 ### Snapshot Versions
 
 A version ending in `-SNAPSHOT` (e.g. `1.0.0-SNAPSHOT`) is mutable — it can be re-posted with new content. A release version (e.g. `1.0.0`) is immutable once created. Publishing a release deletes the matching snapshot, if one exists. Snapshots are supported on architectures, patterns, flows, standards, interfaces, and timelines only.
@@ -121,6 +198,12 @@ A snapshot cannot be created if its release version is already published — CAL
 
 Snapshots are written through the name-based `/calm/...` API only. The numeric `/api/calm/...` write endpoints reject a `-SNAPSHOT` version; their `GET` endpoints can read one.
 
+### Decorator Targets
+
+A decorator `target` names an architecture version, such as `/api/calm/namespaces/finos/architectures/1/versions/1-0-0`, or an architecture with no version, such as `/api/calm/namespaces/finos/architectures/1`. Use this form: the numeric architecture id, and the version with `-` in place of `.`. A read matches the target string exactly, and CALM Hub UI reads this form, so a decorator with another form of target does not show in the UI. A target with no version applies to every version of the architecture. Use it for facts that do not change with each version, such as a link to a record in another system.
+
+A read with `target=<version>` (`GET .../decorators`, `GET .../decorators/values` and the MCP decorator tools) returns the decorators of that version and the decorators of its architecture with no version. A read with `target=<architecture>` returns only the decorators with no version.
+
 ### Decorator Write Rules
 
 The decorator endpoints (`/api/calm/namespaces/{namespace}/decorators`) and the MCP decorator tools apply the same rules on write.
@@ -131,7 +214,7 @@ The decorator endpoints (`/api/calm/namespaces/{namespace}/decorators`) and the 
 | Field types | `$schema`, `unique-id` or `type` is not a string, or `target`, `target-type` or `applies-to` is not an array of strings. Hub reads these fields, so it checks them also when there is no `$schema`. REST gives one fixed message that does not echo the body. MCP names the field | `400` |
 | Reserved type | The old or new decorator `type` is reserved, and the caller is not one of its writers. Applies to create and update | `403` |
 | Schema check | The decorator `$schema` is one that Hub knows, and the decorator does not match it. The body lists the first 20 errors, each with its `location` (a JSON Pointer). If there are more, `moreErrors` gives how many. MCP gives the same list and "and n more" | `400` |
-| Hub-owned fields | The decorator has a top-level `creationDateTime`, `updateDateTime`, `supersededDateTime`, `supersedes` or `supersededBy`. Hub sets these fields and keeps them beside the decorator | `400` |
+| Hub-owned fields | The decorator has a top-level `creationDateTime`, `createdBy`, `updateDateTime`, `updatedBy`, `supersededDateTime`, `supersedes` or `supersededBy`. Hub sets these fields and keeps them beside the decorator | `400` |
 | Keys the store cannot keep | MongoDB: a key has a NUL character. NitriteDB: a key named `_id` has a value that is not a whole number, or a key is empty or has an empty part before or between dots (`.a`, `a..b`). The message tells which rule applies | `400` |
 
 Hub knows the calm-schema decorator Standards that it bundles (`deployment`, `kubernetes`, `control-evaluation`) and the base decorator definition (`https://calm.finos.org/release/<version>/meta/decorators.json#/defs/decorator`). Hub accepts a decorator with any other `$schema` without a check. At startup, Hub checks that each `$ref` to `calm.finos.org` in a bundled schema resolves, also a nested one. A schema with a `$ref` that does not resolve stays unknown, and Hub logs a warning.
@@ -165,15 +248,17 @@ The MCP tool `getDecoratorHistory` returns the same history.
 
 An update grows a history only when the old or new type is reserved. Then Hub adds a full copy of the decorator, and it does not remove old entries. Other updates change the decorator in place. In MongoDB, all decorators of a namespace are in one document, and MongoDB limits a document to 16 MB. At the limit, each write that makes that document larger fails with `413`, for all decorators in the namespace. To recover, a global admin deletes histories that are no longer necessary with `DELETE .../decorators/{id}`. This deletes the whole history, current decorator included, so the writer must then create the current result again. NitriteDB has no such limit, but its storage also grows.
 
-Hub records when it writes each decorator. Every read returns the times: `GET .../decorators/{id}`, `.../decorators/values`, each `decorator` in a history, and the MCP decorator tools.
+Hub records when it writes each decorator, and who wrote it. Every read returns these fields: `GET .../decorators/{id}`, `.../decorators/values`, each `decorator` in a history, and the MCP decorator tools.
 
 | Field | Set when |
 |:------|:---------|
 | `creationDateTime` | Hub stores the decorator. A decorator that supersedes another gets a new time |
+| `createdBy` | Hub stores the decorator: the principal name of the caller |
 | `updateDateTime` | Hub stores the decorator, and on each in-place update |
+| `updatedBy` | As `updateDateTime`: the principal name of the caller |
 | `supersededDateTime` (history entry) | A newer decorator supersedes this one. The old decorator keeps its own `updateDateTime`, so that time stays the time its content was last written |
 
-The times are UTC ISO-8601 strings with milliseconds, for example `2026-11-06T10:15:30.123Z`. Hub stores them in its own storage fields, not in the decorator. A decorator that Hub stored before it recorded times has no times: the fields are not in the response, and `supersededDateTime` is `null`. Hub does not know when such a decorator was created, so it never adds a `creationDateTime`. An in-place update gives it an `updateDateTime` only.
+The times are UTC ISO-8601 strings with milliseconds, for example `2026-11-06T10:15:30.123Z`. Hub stores them in its own storage fields, not in the decorator. The writer is the principal name of the caller, the same name that user access grants use, or `system` for a write that Hub makes itself. A decorator that Hub stored before it recorded these fields does not have them: the fields are not in the response, and `supersededDateTime` is `null`. Hub does not know when or by whom such a decorator was created, so it never adds `creationDateTime` or `createdBy`. An in-place update gives it `updateDateTime` and `updatedBy` only.
 
 ### Conventions
 
@@ -279,6 +364,8 @@ CALM Hub uses the **HTTP Streamable** MCP transport (Quarkiverse `quarkus-mcp-se
 | `AdrTools` | `list_adrs`, `get_adr` |
 | `ConventionTools` | `listConventions`, `getConvention`, `getNamespaceDefaultConvention` |
 
+The tools in `ArchitectureTools`, `PatternTools`, `TimelineTools`, `StandardTools`, `InterfaceTools` and `ControlTools` take string `id` arguments in every storage mode. In GitHub mode, `id` is the filename stem and the optional `path` and `variant` arguments identify one file when several share that stem: an omitted argument prefers the file with no value for it, while an empty string means "none". Listings show the tags of each resource, so pass them back on a read.
+
 To retrieve the full tool list from a running instance:
 
 ```bash
@@ -317,6 +404,7 @@ CALM Hub makes one tool for each command of an enabled [extension](index.md#exte
 - `readOnlyHint` is true for a `GET` or `readOnly` route. `destructiveHint` and `idempotentHint` come from the command. With no hint, a write is destructive and not idempotent.
 - Each call goes through the extension proxy, with the same scope, read-only, audit and size rules as a REST call. CALM Hub checks the scope when the tool is called. A user sees every tool, also one that they cannot call.
 - A read-only CALM Hub makes no tool for a command whose route it cannot run.
+- A command cannot name the route of a [`search-provider`](extension-points.md#search-provider). CALM Hub refuses such a manifest at start-up, as for an undeclared route. Only the search endpoint calls that route, so that CALM Hub can check the results.
 - Arguments that fill a `{param}` go in the path, percent-encoded as by `encodeURIComponent`. Query arguments are encoded as by `URLSearchParams`, so a space becomes `+`. Thus the CLI and MCP send the same path and query for one input. A missing value is a tool error. A value must not be empty or `.`, or contain `..`, `/`, `\`, `%`, `@`, a look-alike of `/`, `\`, `.`, `%`, `@` or `;` (such as U+2215, U+FF3C or U+2025, which NFKC makes `..`), a code point whose NFKC form contains `/` or `\` (such as U+2100, `a/c`), a control character or a lone surrogate, the parts that the REST proxy refuses. Thus a value such as `%61dmin` or `a/../b` is a tool error. A value that makes the path match another route, such as `admin` for `/services/{service}` next to a `/services/admin` route, is a tool error too: a tool calls only the route of its command.
 - The rest go to the query for `GET` and `DELETE`, and to the JSON body for other methods. A query name or value must not contain a control character or a lone surrogate. A number fills the path or the query in plain notation, as in the CLI: `1.0` gives `1`, and `1e21` gives `1000000000000000000000`.
 - The request line of the same REST call (the method, `/api/calm/extensions/<id>/api`, the path, the query and `HTTP/1.1`) must be at most 4096 characters, the Vert.x limit, or the call is a tool error.

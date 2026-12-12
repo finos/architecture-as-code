@@ -68,9 +68,16 @@ import {
     enrichControlWithRequirement,
     getRequirementUrl,
     needsEnrichment,
+    requirementCacheKey,
 } from './panels/control-metadata';
 import { isControlRef, isLocalControlPath, makeControlMapKey, parseControlCurie } from '../extension/services/control-curie';
+import {
+    findStandardNode,
+    persistedStandardIdentity,
+    STANDARD_IDENTITY_METADATA_KEY,
+} from '../extension/services/standard-identity';
 import type { ParsedRequirement } from '../extension/services/requirement-parser';
+import type { ControlIdentity, StandardIdentity } from '../extension/types/messages';
 import { ToolbarMenu } from './panels/ToolbarMenu';
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
@@ -120,7 +127,7 @@ function CanvasApp() {
     const [controlPickerTarget, setControlPickerTarget] = useState<
         | { type: 'node'; nodeId: string }
         | { type: 'document' }
-        | { type: 'standard-node-draft'; onAttach: (ref: string, parsed: ParsedRequirement) => void; existingKeys?: Set<string> }
+        | { type: 'standard-node-draft'; onAttach: (ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => void; existingKeys?: Set<string> }
         | null
     >(null);
     const [expandControlKey, setExpandControlKey] = useState<string | null>(null);
@@ -179,9 +186,9 @@ function CanvasApp() {
     }, [reactFlowInstance, store.readonlyMode]);
 
     // --- Control enrichment (webview-driven) ---
-    // Resolve each control's requirement to attach validation metadata and seed
-    // base identity constants. Local refs always re-resolve (the file may have
-    // changed); Hub refs only when not yet enriched. All updates are guarded by
+    // Resolve each control's requirement into canvas state and seed base identity
+    // constants. Local refs always re-resolve (the file may have changed); Hub refs
+    // only when not yet resolved. All updates are guarded by
     // the load generation so stale resolves from a prior document are discarded.
     const updateNodeControl = useCallback((nodeId: string, ckey: string, enrich: (c: ControlEntry) => ControlEntry) => {
         setNodes((nds) => updateInstances(nds, nodeId, (n) => {
@@ -209,7 +216,7 @@ function CanvasApp() {
             const ref = getRequirementUrl(ctrl);
             if (!ref || !isControlRef(ref)) continue;
             const local = isLocalControlPath(ref);
-            if (!needsEnrichment(ctrl) && !local) continue;
+            if (!needsEnrichment(ctrl, useCanvasStore.getState().resolvedRequirements) && !local) continue;
             requestControlResolve(ref, (result) => {
                 if (generation !== loadGeneration.current) {
                     console.warn(`[CALM] Control resolve for ${ref} discarded: generation ${generation} !== ${loadGeneration.current}`);
@@ -220,8 +227,9 @@ function CanvasApp() {
                     return;
                 }
                 console.log(`[CALM] Control resolved for ${ref}: ${Object.keys(result.parsed.properties).length} properties`);
+                useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, ctrl.hubIdentity), result.parsed);
                 apply(ckey, (c) => enrichControlWithRequirement(c, result.parsed));
-            });
+            }, ctrl.hubIdentity);
         }
     }, []);
 
@@ -280,9 +288,15 @@ function CanvasApp() {
             // the result is applied to every drawing of it
             const originals = originalsOf(layoutedNodes);
             for (const node of originals) {
-                const defId = (node.data as Record<string, unknown>)?.['definition-id'] as string | undefined;
+                const data = node.data as Record<string, unknown>;
+                const defId = data['definition-id'] as string | undefined;
                 if (defId) {
-                    postMessage({ type: 'resolveDefinitionId', nodeId: node.id, curie: defId });
+                    postMessage({
+                        type: 'resolveDefinitionId',
+                        nodeId: node.id,
+                        curie: defId,
+                        ...(persistedStandardIdentity(data) ?? {}),
+                    });
                 }
             }
             // Enrich controls with resolved requirement metadata (covers initial
@@ -368,7 +382,8 @@ function CanvasApp() {
     // --- Undo/Redo ---
     useEffect(() => {
         const handleKeydown = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && !isInputDOMNode(e)) {
+                if (store.readonlyMode) return;
                 e.preventDefault();
                 if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const prev = undoStack.current.pop()!;
@@ -380,7 +395,8 @@ function CanvasApp() {
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
-            if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key === 'y'))) {
+            if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key === 'y')) && !isInputDOMNode(e)) {
+                if (store.readonlyMode) return;
                 e.preventDefault();
                 if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const next = redoStack.current.pop()!;
@@ -392,7 +408,8 @@ function CanvasApp() {
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
-            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'u') {
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u' && !isInputDOMNode(e)) {
+                if (store.readonlyMode) return;
                 e.preventDefault();
                 const live = resolveLiveSelectedNode(selectedNode, nodes, selectedPlace);
                 if (live?.parentId) unparentNode(live.id);
@@ -602,6 +619,11 @@ function CanvasApp() {
         if (store.readonlyMode) return;
 
         const standardNodeId = e.dataTransfer.getData('application/standard-node-id');
+        const rawIdentity = e.dataTransfer.getData('application/standard-node-identity');
+        let identity: StandardIdentity | undefined;
+        if (rawIdentity) {
+            try { identity = JSON.parse(rawIdentity) as StandardIdentity; } catch { /* ignore malformed drag data */ }
+        }
         const behaviour = e.dataTransfer.getData('application/standard-node-behaviour');
         const nodeType = e.dataTransfer.getData('application/calm-node-type');
         const nodeLabel = e.dataTransfer.getData('application/calm-node-label');
@@ -611,7 +633,7 @@ function CanvasApp() {
 
         if (standardNodeId && behaviour) {
             // Standard node / standard drop
-            const standardNode = (store.standardNodes as any[]).find((n: any) => n.id === standardNodeId);
+            const standardNode = findStandardNode(store.standardNodes as any[], standardNodeId, identity) as any;
             if (!standardNode) return;
             const isHubSourced = !!standardNode.namespace;
             const controlsCopy = JSON.parse(JSON.stringify(standardNode.controls ?? {})) as Record<string, unknown>;
@@ -662,13 +684,24 @@ function CanvasApp() {
                     description: standardNode.description ?? '',
                     interfaces: [],
                     controls: controlsCopy,
+                    ...(identity ? {
+                        metadata: {
+                            ...((standardNode.metadata as Record<string, unknown>) ?? {}),
+                            [STANDARD_IDENTITY_METADATA_KEY]: identity,
+                        },
+                    } : {}),
                     ...(isHubSourced && hasCustomId && standardNode.sha ? { 'definition-id': `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}` } : {}),
                 },
             };
             setNodes((nds) => [...nds, newNode]);
             // Request resolution for Hub-sourced blocks so the webview can render controls
             if (isHubSourced) {
-                postMessage({ type: 'resolveDefinitionId', nodeId: id, curie: newNode.data['definition-id'] as string });
+                postMessage({
+                    type: 'resolveDefinitionId',
+                    nodeId: id,
+                    curie: newNode.data['definition-id'] as string,
+                    ...(identity ?? {}),
+                });
             }
             setTimeout(() => emitChange(true), 0);
             setTimeout(() => enrichNodeControls(reactFlowInstance.getNodes(), loadGeneration.current), 0);
@@ -695,7 +728,7 @@ function CanvasApp() {
     // --- Validate ---
     const handleValidate = useCallback(() => {
         const arch = flowToCalm(nodes, edges, store.documentControls);
-        const issues = validateArchitecture(arch);
+        const issues = validateArchitecture(arch, store.resolvedRequirements);
         // Count controls actually present so the result makes it clear whether there was
         // anything to validate (a common confusion: plain node-type nodes have no controls).
         const archNodes = arch.nodes ?? [];
@@ -890,9 +923,10 @@ function CanvasApp() {
     // --- Control focused (standards panel) ---
 
     // --- Control picker attach ---
-    const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement) => {
-        const key = makeControlMapKey(ref);
-        const entry = buildControlEntry(ref, parsed);
+    const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => {
+        const key = makeControlMapKey(ref, identity);
+        const entry = buildControlEntry(ref, parsed, identity);
+        if (parsed.schema) useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, identity), parsed);
         const target = controlPickerTarget;
         setShowControlPicker(false);
         setControlPickerTarget(null);
@@ -921,7 +955,7 @@ function CanvasApp() {
                 enrichAllControls(reactFlowInstance.getNodes(), generation);
             }, 0);
         } else if (target.type === 'standard-node-draft') {
-            target.onAttach(ref, parsed);
+            target.onAttach(ref, parsed, identity);
         }
     }, [controlPickerTarget, setNodes, emitChange, reactFlowInstance, enrichNodeControls, enrichAllControls]);
 
@@ -942,7 +976,7 @@ function CanvasApp() {
             const reqs = (ctrl as Record<string, unknown>)?.requirements as Array<Record<string, unknown>> | undefined;
             const url = reqs?.[0]?.['requirement-url'];
             if (typeof url === 'string') {
-                keys.add(makeControlMapKey(url));
+                keys.add(makeControlMapKey(url, (ctrl as { hubIdentity?: ControlIdentity })?.hubIdentity));
                 const parsed = parseControlCurie(url);
                 if (parsed) keys.add(parsed.controlName);
             }

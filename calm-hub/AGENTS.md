@@ -144,6 +144,54 @@ CALM Hub supports pluggable storage backends via CDI Producers:
 - Producers in `store/producer/` select the implementation at runtime from `DatabaseMode`. Every
   producer needs a `github` arm: the Mongo store is gated on the mode, so a missing arm fails
   every request in GitHub mode with an unsatisfied resolution.
+- `MongoVersionDocumentStore` and `NitriteVersionDocumentStore` stamp each header and version
+  with `creationDateTime`, `createdBy`, `updateDateTime` and `updatedBy` (#3912), next to
+  `content`, never inside it. `PrincipalWriteStamper` gives the caller's principal name. A write
+  with no request and no caller fails: run in-process writes (migrations, seeders) in
+  `SystemWrites.run(...)`, which stamps `system`
+- `WriteStampStore` reads the stamps through `StampedFamily`, which repeats each store's collection
+  names, id field and discriminator. A new versioned type, or a renamed collection, needs an entry
+  there. A version resource adds `?detail=true`, `Last-Modified` and `…/metadata` through
+  `WriteStampResponses`; the `…/metadata` method calls the version `GET` first, so both give the
+  same errors
+- Each header and version has a `metadata` object (#2856): `status` (`ARCHIVED`, or absent for active), `user`
+  (free data) and `calm`, which only Hub writes (`archivedDateTime`, `archivedBy`, a hidden `revision`, and the
+  ADR 0016 `hooks`). A user patch reaches only `status` and `user` (`MetadataPatch`). Archive state follows
+  `MetadataState.apply`; a version's effective archive is `ItemMetadata.ofVersion`. A metadata patch never changes
+  the update stamp. Mongo patches compare the `revision` and retry. Nitrite merges nested documents on `update`, so
+  it writes a removed value as `null` and clears `user` in its own update first. Test Nitrite changes against a real
+  in-memory database: a mocked collection cannot show this
+- `ResourceMetadataStore` (Mongo, Nitrite, and a GitHub store that refuses a patch with 501) reads and patches
+  that metadata for each `StampedFamily`. A resource's metadata `PATCH` checks that the item exists through the
+  resource's own `GET` first, like the `…/metadata` `GET`. A new versioned type needs routes for both levels
+  (`…/{id}/metadata` and `…/versions/{version}/metadata`), an `AuditRequestFilter` case for a method that does not
+  follow the generic path rules, and a row in `TestWriteStampEndpointsShould`
+- A list of documents or versions leaves out archived items unless `?includeArchived=true`. The resource does this
+  with `ArchivedItems` and the two reads of `ResourceMetadataStore` (`archivedDocumentIds`, `hiddenVersions`), not the
+  store, so store methods and the services that call them still return everything. A new list route of a versioned
+  type takes the `includeArchived` parameter, and a paged list uses `ArchivedItems.visiblePage`, which pages in the
+  store only while no document is archived. A document-level metadata route asks for archived items too, so that an
+  archived document can be unarchived
+- The present state of a document leaves archived versions out too: an implied architecture timeline with its
+  `current-moment`, and "latest" on `GET …/flows/{flowId}` and the name-based route. `CurrentVersions.of` holds the
+  rule: when no version is left, as for an archived document, all are used. A stored timeline follows it too: an
+  archived timeline is not the timeline of an architecture, and its version is picked with `CurrentVersions.of`.
+  `ArchitectureTimelineService` reads both from `ResourceMetadataStore`, unless `includeArchived=true`. A new route that
+  picks or lists versions must apply this rule or `ArchivedItems`
+- With `includeArchived=true`, an archived entry says so: `ArchivedItems` calls `markArchived()` on an `Archivable` summary, `ArchivedItems.Versions` tells `WriteStampResponses.versions` which versions of a `detail=true` list are archived, and the search stores set `SearchResult.archived`. The flag is `true` or absent. A new summary type that a list returns implements `Archivable`
+- Search (`SearchStore.search` with `includeArchived`) and the counts (`CountsService`, through the same two reads) leave out
+  archived documents. `NamespaceContentService.hasContent` does not: a namespace with archived content cannot be deleted.
+  `HubCapabilities` gives the `capabilities` section of `ui/config`, from the storage mode and `calm.readonly`
+- The MCP list and list-versions tools and `searchHub` take an optional `includeArchived` and filter as the resources do
+  (`ArchivedItems`, `ResourceMetadataStore`). A tool that lists for another purpose, such as one that looks a document
+  up by name, still sees archived items
+- A decorator target of `.../architectures/{id}` with no version applies to every version. A version target
+  (`.../architectures/{id}/versions/{v}`) also finds those decorators; an architecture target finds only them.
+  Both decorator stores match through `DecoratorTargets.matching`, so change the rule there, not in each store
+- `resteasy.patchfilter.disabled=true` is required: for a `PATCH` of `application/merge-patch+json`, RESTEasy
+  otherwise calls the `GET` of the same path and gives the patched result to the method, not the patch
+- REST responses use JSON-B (`quarkus-resteasy-jsonb`), not Jackson: `@JsonUnwrapped` and
+  `@JsonInclude` have no effect there. Give a flat field its own getter (see `NamespaceResourceSummary`)
 
 Example Producer Pattern:
 ```java
@@ -303,7 +351,7 @@ Stage 2 — runtime (minimal base)
 
 | Script | Output | Notes |
 |:-------|:-------|:------|
-| `build-readonly-image.sh [--no-docker] [--no-maven] [TAG]` | `calm-hub:read-only-static` | `--no-docker` skips local build (used by CI buildx); `--no-maven` reuses existing build |
+| `build-readonly-image.sh [--no-docker] [--no-maven] [TAG]` | `calm-hub:read-only-static` | `--no-docker` skips local build (used by CI buildx); `--no-maven` reuses existing build (used by CI, which builds with the runner's `mvn`) |
 | `build-native-image.sh [TAG]` | `calm-hub:native` | GraalVM Mandrel container build; requires ≥8 GB Docker RAM |
 | `build-readonly-native-image.sh [TAG]` | `calm-hub:read-only-native` | Builds JVM jar (for seed stage) AND native binary; two-stage Docker |
 
@@ -421,6 +469,10 @@ from; it fails if there is none.
 
 ## Key Concepts
 
+### Resource IDs
+
+`{id}` path segments are strings. `ResourceIdResolver` builds a `NumericResourceId` in MongoDB/standalone modes (non-numeric → `InvalidResourceIdException` → 400) and a `GitHubResourceId` (stem + optional `path`/`variant`) in GitHub mode. Name-based `/calm/...` routes use the same resolver; GitHub resolves the composite identity through `ResourceRegistry.find` and `RegistryLookup.singleOrNull`, which prefers a file with no value for an omitted tag and fails closed when more than one file remains. Document `unique-id` is not part of GitHub identity. `ResourceMapping.numericId` stays a primitive int internally (`NO_NUMERIC_ID = 0` for GitHub) and is omitted from JSON by `ResourceMappingView`. Numeric MongoDB URLs and the `resource_mappings` collection are unchanged — no migration.
+
 ### Quarkus Dev Mode
 - Hot reload for Java code changes
 - Accessible at http://localhost:8080
@@ -454,6 +506,13 @@ from; it fails if there is none.
   they stop CSS injection and `javascript:` links in the UI
 - The response leaves out a section that is not configured or not enabled. The server does not
   read `SecurityIdentity` unless `calm.ui.identity.enabled=true`
+- `calm.ui.branding.*` and `calm.ui.navigation.*` brand the UI and set its menus. `BrandingLogos` reads the logo files
+  one time, with the shared `assets/ImageAsset` checks, and `GET /api/calm/ui/branding/logo/{variant}` serves them.
+  The config gives each logo as that URL with `?v=<version>`, so a new image gets a new URL
+- `navigation.show-*` only hides menu entries. Do not use it in an access check: a deep link to a hidden section
+  must still open
+- `navigation.start-page` accepts only the UI routes in `UiConfigValidator.START_PAGE`. Add a route there when the
+  UI gets a new top-level page that an operator may open first
 
 ### Extensions
 - ADRs 0009–0014 in `decisions/` are the design. `ExtensionRegistry` loads manifests at start up from
@@ -465,6 +524,8 @@ from; it fails if there is none.
   does not bind from an environment variable
 - The unknown-id warning matches `ExtensionRegistry.PER_ID_KEYS` in property and environment-variable form. Add a
   new per-id key there, in `ExtensionsConfig.Extension`, and in the settings table of `docs/docs/calm-hub/index.md`
+- `inspectorWidth` (320 to 1600, schema only) is the width at which the UI opens the inspector on the extension. Each copy
+  of the manifest (`withForms`, `withLogo`, `withRoutes`, the lens copy in the loader) keeps it
 - A field change in `domain/extensions/ExtensionManifest` needs the same change in the schema: the
   schema rejects unknown fields
 - `ExtensionProxyService` holds every rule of a proxied call: route match, path checks, scope, read-only,
@@ -473,13 +534,92 @@ from; it fails if there is none.
 - `mcp/tools/ExtensionTools` registers the command tools after `ExtensionRegistry` loads (observer priority).
   `ToolManager` lists them after the `@Tool` methods, in registration order, so it registers them sorted.
   The MCP server does not check arguments against `inputSchema`, so the handler does
-- `ReadOnlyRequestFilter` exempts only `^/api/calm/extensions/[^/]+/api(/|$)`, in normal form. The proxy
-  then allows a non-GET method only on a `readOnly` route
+- `ReadOnlyRequestFilter` exempts only the proxy and form paths, `^/api/calm/extensions/[^/]+/(api|forms)(/|$)`, the chat endpoint, `^/api/calm/extensions/[^/]+/chat/<entry id>$`, the wizard step endpoint, `^/api/calm/extensions/[^/]+/wizards/<wizard>/steps/<step>$`, and the proposal check, `^/api/calm/extensions/[^/]+/proposals/check$`, in normal form. The proposal save is not exempt. The proxy then allows a non-GET method only on a `readOnly` route
+- A form route (`contributes.form`) is a dedicated route: `ExtensionManifest.dedicatedRoutes()`. Only
+  `ExtensionFormService` calls it, through `ExtensionProxyService.callDedicated`, after it checks the target and the
+  input. `authorise(..., dedicatedRoute)` refuses it on the generic proxy and MCP with a 404, and
+  `checkDedicatedRoutes` in the loader refuses a command or another contribution that names it. A new endpoint
+  of this kind adds its routes to `dedicatedRoutes()` and calls the proxy with its route id
+- A wizard (`contributes.wizard`) has two dedicated routes: `state` (`GET` `readOnly`) and `route` (the save). `ExtensionWizards`
+  holds its loader rules and checks the state reply. A step with `fields` is checked as a form (`ExtensionWizards.stepForm`),
+  so `ExtensionFormService.saveStep` shares the form path. `ExtensionWizardResource` uses `ExtensionFormResource.dispatch`,
+  so its replies have the same `Calm-Extension-Dispatch` header
+- A form `choice` with `optionsFrom` names a `GET` `readOnly` route that the UI calls through the generic proxy, so it
+  is not a dedicated route. Hub does not hold its options and checks the value as one line of text. `ExtensionFormService`
+  checks the `next` link of a `2xx` JSON reply with `ExtensionDestinations.link` and the caller's read access, as
+  `ExtensionSearch` does, and removes it when it fails
+- `ExtensionForms` holds the form rules. `calm-hub-ui/src/extensions/forms/formRules.ts` copies its messages, and
+  `extensions-test/form-input.json` holds the cases that both test. Change both, and the cases, together. An `integer`
+  field takes only whole numbers that JavaScript holds exactly (`MAX_SAFE_INTEGER`), and the loader refuses limits and
+  defaults outside that range
+- `ExtensionFormFiles` holds the `file` field rules: the types it detects from the bytes (`TYPES`; the loader refuses an
+  `accept` type that is not one), canonical base64, the name and the size. It detects an Office file from the names in
+  its ZIP directory and never unpacks it. The check is on part names only: do not describe it as proof that a file
+  has no macros. `extensions-test/office/` holds real Office files that both sides test.
+  Chat `attachments` (`ExtensionManifest.ChatAttachments`) use the same rules: `ExtensionChat` checks the files of the
+  last user message with `attachmentError` and earlier ones, which have no `content`, with `sentAttachmentError`.
+  `extensions-test/chat-attachments.json` holds the cases that both sides test.
+  `ExtensionRegistry` refuses an `accept` type that `calm.extensions.file-types` does not allow, for forms and chats. `ExtensionRegistry` sets each `maxBytes` that
+  the manifest leaves out, and refuses files that do not fit in `max-request-bytes` as base64. The audit entry gets
+  only `files` (`field:type:size`). Never log or store a file's name or content
+- The loader reads the manifest records from the text, not from the Vert.x `JsonObject`, which holds each decimal as
+  a double. So a form `minimum`, `maximum` and `default` keep their digits, and the loader refuses a number that
+  JavaScript would read as another number. The schema still validates the `JsonObject`
+- `ExtensionForms.javaScriptString` writes a double as JavaScript does. Do not use `Double.toString` or Jackson's
+  Schubfach port for this check: they keep at least two digits and write 4.9E-324 where JavaScript writes 5e-324.
+  `extensions-test/javascript-numbers.json` holds the cases: `formRules.test.ts` checks them against JavaScript, and
+  `TestExtensionFormsShould` against Hub
+- `ExtensionFormResource` sets `Calm-Extension-Dispatch` on each reply: `not-sent`, `sent`, or `unknown` (a proxy
+  502 or 504). The UI reads only the header to tell a Hub refusal from a backend reply, so keep it on every path
+- `ExtensionSearch` (endpoint `ExtensionSearchResource`, a `GET`, so no read-only exemption) owns the search
+  contract: it copies only known fields, READ-checks each namespace a result names (`namespace`, `hub.namespace`,
+  `screen.context.namespace`) and drops `next` when it filtered out a whole page. Route scope alone does not show
+  what the caller may see. It refuses a reply whose `next` makes the request for the next page longer than
+  `MAX_REQUEST_LINE` (3584 bytes, under the HTTP server's 4096-byte request line), so the UI can always send a
+  cursor back; it counts a byte that can be percent-encoded as three. Its route is also in `dedicatedRoutes()`
+- A `200` `text/event-stream` reply streams through `ExtensionEventStream` (JAX-RS can skip the body of another 2xx), only to a caller that accepts it and to
+  a dedicated endpoint that passes an `ExtensionEventStream.Policy` (the chat). With a policy, the backend must stream,
+  and the policy filters the events and names the ones that end the stream. It writes each event again with only
+  `event` and `data`, and ends the stream with an `error` event at a limit. Each open stream holds a slot of its pool
+  (`max-concurrent-streams` for the proxy and MCP, `max-concurrent-chat-streams` for the chat), a per-user count
+  (`max-concurrent-streams-per-user`, in each pool) and its backend connection until `close()`, and its writer holds a
+  worker thread until `writeTo` returns. A count of 0 removes the user's entry, so the map holds only users with an
+  open stream. In no-auth mode every caller is the `no-auth` principal, so all callers share one per-user count. Keep the heartbeat comment: a failed write is how Hub sees that the
+  caller went away, and `close()` then cancels the backend call. The writer closes a stream that Hub passes on, and the end of the Vert.x
+  exchange closes it too, because a failed response filter skips the writer. Vert.x does not call an end handler that is
+  added after the exchange ended (the caller left while Hub waited for the backend), so `ExtensionProxyResource` then
+  closes the stream at once. `ExtensionStreamWatchdog` (application scoped, started and stopped with Hub; a stop closes
+  every open stream) calls `close()` `max-stream-seconds` after the stream opens, also when no writer runs. It sends no
+  `error` event: only a running writer does. The call and its stream share one release-once callback for the slot and the user's count, and
+  a stream that the backend opens after its call has failed (a timeout) closes at once. A write to the caller has no
+  time limit (RESTEasy Classic writes block), so a caller that stops reading holds a worker thread until the
+  connection fails, also after `close()`. JAX-RS does not call the writer for `HEAD`, so `ExtensionProxyResource`
+  closes the stream itself. `ExtensionChat` checks the chat body, reads the
+  shared document with the caller's read scope, and drops a citation that `ExtensionDestinations.link` refuses or that
+  names a namespace the caller cannot read, a `suggestions` event over the limits of a chat entry's `suggestions`, and
+  a `status` event that is not one line of 1 to 200 characters (`ExtensionChat.events`). It parses them strictly (no duplicate key, nothing after it), because Hub sends the data on
+  as it came. Only a `chat` entry (`RouteContribution`) can have `opening`, `suggestions`, `opensConversation`, `companion` and
+  `refreshCompanion`: the schema's `chatEntry` allows them, `routeContribution` does not. The loader needs a `companion` to
+  be the route of a `designer-tab` of the same extension, and refuses `refreshCompanion` without a `companion`
+  (`checkCompanion`). With `opensConversation`, `ExtensionChat.body` accepts an
+  opening request: an empty `messages` list, only with a `context`
+- A screen or chat entry with `menu: "caller"` shows in the UI menu only when the `menuRoute` reply lists it for the caller. `RouteContribution.menu`
+  is a `Boolean` or `"caller"` (`menuByCaller()`). The loader needs `menuRoute` to name a `GET` `readOnly` route with no
+  path parameters that is not a dedicated route, and needs `menuRoute` and a `"caller"` screen or chat entry together. The registry refuses `send-identity=false`
+  with a `menuRoute`. Hub does not read the reply: it hides links only and is no access check
+- A chat entry with `availability: "caller"` (`availableByCaller()`) shows anywhere in the UI only when the `menuRoute`
+  reply lists it in `chats`. The loader needs a `menuRoute` for it, and a `menuRoute` accepts it in place of a
+  `"caller"` menu entry. It hides the chat only: the route scope still controls access
+- A route with `callerPermissions` gets the `perm` claim: the caller's `read`/`write`/`admin` on the path's
+  `{namespace}`, from `CalmHubPermissionChecker` after the scope check (`ExtensionProxyService.callerPermissions`), so
+  a global admin has all three. The loader needs `{namespace}` in its path. It shows what the caller can do; it never
+  replaces the route scope check
 - `ExtensionIdentitySigner` signs with the JDK, not a JWT library. `ExtensionAssertionRejectingMechanism`
   refuses a bearer token with `typ: calm-ext+jwt` in every auth mode, and sends the 401 challenge for it itself, so
   that an OIDC provider that is down cannot make it a 500
 - Tests generate key pairs at run time (`ExtensionTestKeys`); `*.pem` is git-ignored. `FixtureBackend` is a
-  loopback backend for proxy tests
+  loopback backend for proxy tests. A test that waits for `streamBroken()` or `brokenStreams()` must use
+  `FixtureBackend.Stream.untilClosed`: a stream of a set size can end before Hub's close takes effect
 - `calm-hub-extensions/` holds the extensions we own (`c4`, `ea-layers`): real services, each with its own notation.
   Each runs as a sidecar and copies its folder to the shared `calm.extensions.dir` volume (`deploy/docker-compose.yml`).
   `TestExtensionManifestLoaderShould` loads that folder, so a manifest or notation that Hub refuses fails the Java tests
@@ -489,10 +629,52 @@ from; it fails if there is none.
   organisation branding: use it for every image that Hub serves, and do not add a remote image fetch. Give
   `ImageAsset.read` an `InputStream`, not the whole file, so that it stops reading at the size limit
 - `ExtensionHubData` builds the body of a `hubData` route, with the scope of the caller: the document, detailed
-  architectures in the same namespace only, and conventions only where `permissions.canRead` allows. The proxy
-  replaces the caller's body with it before it signs, so `bdh` covers it. Keep both limits (`MAX_*`).
+  architectures in the same namespace only, conventions only where `permissions.canRead` allows, and the latest
+  visible version of each pattern, standard and interface of the namespace and each parent that the caller can read
+  (archived documents and versions left out with `ResourceMetadataStore`, `ResourceVersion.latestRelease`). The proxy
+  replaces the caller's body with it before it signs, so `bdh` covers it. Keep the limits (`MAX_*`). The namespace
+  lists also stop before the body passes `max-request-bytes` and name each cut list in `truncated`. A store failure
+  (a `RuntimeException`) fails the call with `503`; only a checked not-found skips an item. Never turn a failed read
+  into an empty list
+  `ExtensionManifestLoader` lets a designer tab or a detail panel name a `hubData` route (`RESOURCE_VIEW_POINTS`); a
+  screen and a landing card still need `GET` (`GET_ONLY_POINTS`). A `hubData` route needs `{namespace}`, and
+  `{resourceType}/{resourceId}` only with `document`
+- A chat route can have `hubData`, but not `document` (the context holds it). The proxy does not build its body:
+  `ExtensionChat.body` calls `ExtensionHubData.add` for the namespace of the checked context and puts the result in
+  `hubData`. The loader skips the path rules for a chat route, because the namespace comes from the context, which
+  the chat endpoint READ-checks. A context can be a namespace alone (`{"namespace": ...}`); its audit entry names
+  only the namespace
+- `ExtensionDestinations` checks a link that Hub passes on to the UI (a search result, a chat citation) against
+  `blocks.schema.json` `$defs/destination` or `$defs/link`, then the limits that the schema cannot express: 8 screen
+  params and 12 table and wizard step keys (any name with a dot) counted apart, 2048 form-encoded characters to the screen route, no control character
+  or lone surrogate, and an `href` whose host and port a browser accepts (an IDN host goes through `IDN.toASCII`).
+  The schema and the UI count lengths in code points. It returns the namespaces that the caller must READ-check. calm-hub-ui
+  `navigation/destinations.ts` has the same limits; change both together
+- A `proposal` (#4048) is a CALM document that an extension returns in a form or wizard `2xx` reply, a chat `proposal`
+  event or a `proposal` block. `ExtensionProposals` holds its shape (`blocks.schema.json` `$defs/proposal` has the same);
+  `ExtensionFormService` and `ExtensionChat.events` drop one that does not match. The extension never writes:
+  `ExtensionProposalResource` checks the document (`ArchitectureSchemaValidator`, against `core.json` of the release that
+  `$schema` names, because Hub does not bundle the JSON Schema meta-schema that `calm.json` also names; it decides
+  validity with `OutputFormat.Flag`, and lists errors only up to `MAX_LISTED_VALUES`, because the validator makes every
+  error before it returns; both endpoints refuse a body over the extension's `max-response-bytes`) and saves it
+  with the caller's grant through `MappingControllerService.createOrAddVersion`, with the title and description from the
+  request (`Details`). It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
+  so the version-document helpers write `metadata.calm.proposal` in the same write as the content, and any other
+  version write clears it. Mongo cannot set `metadata` and a path below it in one update, so an upsert sets the
+  proposal path to the proposal or to `null` in the same update as the content; a read takes `null` as absent. A
+  proposal version must have a separator in it and at most 64 characters (`ExtensionProposals.isVersion`):
+  `SNAPSHOT_VERSION_REGEX` backtracks for seconds on a long string of digits, and these checks run before the grant
+  check. The test classpath has a fixture CALM 1.0 that accepts any document,
+  so a `@QuarkusTest` mocks `ArchitectureSchemaValidator`
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
-  allows it only when every route is `GET` or `readOnly`, so no audited call goes out without a `jti`.
+  allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or
+  a `GET` that is not `readOnly`, then has no `jti` in its entry.
+- Every authenticated chat call is audited as a `READ` (`ExtensionProxyService.chat`), even though its route is `readOnly`.
+  A `401` from `@Authenticated` comes before the audit and sends nothing out, as for the proxy and forms. This differs
+  from core CRUD, where `AuditRequestFilter` records a `401` as `DENIED`.
+  `ExtensionChat.body` gives the validated context to the proxy before its read check, so the entry names the shared
+  resource (`resourceType`, `resourceId`, namespace and version) and a refused one is `DENIED`. Never put message text
+  in an entry. `AuditService` skips the store on a read-only Hub, so the log line is the only record there.
 - Try it: see `local-dev/extensions/example-services/README.md`. `local-dev/demo-extensions/` holds a demo
   (release-tracker) that uses every UI extension point, to test the UI layout.
   Keep it out of `local-dev/extensions`: it has routes, so a Hub that loads it without its `backend-url` does

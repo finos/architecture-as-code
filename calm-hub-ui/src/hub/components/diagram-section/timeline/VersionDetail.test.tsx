@@ -67,4 +67,17 @@ describe('VersionDetail', () => {
         await act(async () => second.resolve([{ kind: 'add', text: 'Added node new' }]));
         expect(screen.getByText('Added node new')).toBeInTheDocument();
     });
+
+    it('says who created and updated the version', () => {
+        render(<VersionDetail moment={moment} loadChanges={() => new Promise(() => undefined)}
+            stamps={{ createdBy: 'alice', updatedBy: 'bob' }} />);
+
+        expect(screen.getByTestId('write-stamps')).toHaveTextContent('Created by alice · Updated by bob');
+    });
+
+    it('shows no stamps line for a version with no stamps', () => {
+        render(<VersionDetail moment={moment} loadChanges={() => new Promise(() => undefined)} />);
+
+        expect(screen.queryByTestId('write-stamps')).not.toBeInTheDocument();
+    });
 });

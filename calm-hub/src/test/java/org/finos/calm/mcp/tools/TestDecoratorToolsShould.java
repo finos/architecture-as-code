@@ -758,7 +758,8 @@ class TestDecoratorToolsShould {
 
     private static Decorator timedDecorator() {
         return new Decorator.DecoratorBuilder().setUniqueId("timed").setType("threat-model")
-                .setCreationDateTime(CREATED).setUpdateDateTime(UPDATED).build();
+                .setCreationDateTime(CREATED).setCreatedBy("alice")
+                .setUpdateDateTime(UPDATED).setUpdatedBy("bob").build();
     }
 
     @Test
@@ -770,9 +771,11 @@ class TestDecoratorToolsShould {
                 new DecoratorHistoryEntry(1, null, 2, "2026-11-03T11:45:00.000Z", timedDecorator())));
 
         assertThat(text(decoratorTools.listDecorators("workshop", null, null)),
-                containsString("creationDateTime: " + CREATED + ", updateDateTime: " + UPDATED));
+                containsString("creationDateTime: " + CREATED + ", createdBy: alice, updateDateTime: " + UPDATED
+                        + ", updatedBy: bob"));
         assertThat(text(decoratorTools.getDecorator("workshop", 1)),
-                containsString("  creationDateTime: " + CREATED + "\n  updateDateTime: " + UPDATED + "\n"));
+                containsString("  creationDateTime: " + CREATED + "\n  createdBy: alice\n  updateDateTime: " + UPDATED
+                        + "\n  updatedBy: bob\n"));
         String history = text(decoratorTools.getDecoratorHistory("workshop", 2));
         assertThat(history, containsString("superseded by: 2, supersededDateTime: 2026-11-03T11:45:00.000Z"));
         assertThat(history, containsString("updateDateTime: " + UPDATED));

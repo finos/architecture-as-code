@@ -12,6 +12,8 @@ import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
 import org.finos.calm.store.DomainStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.FlowStore;
 import org.finos.calm.store.InterfaceStore;
 import org.finos.calm.store.NamespaceStore;
@@ -64,6 +66,8 @@ class TestCountsServiceShould {
     InterfaceStore mockInterfaceStore;
     @Mock
     ControlStore mockControlStore;
+    @Mock
+    ResourceMetadataStore mockResourceMetadata;
 
     CountsService service;
 
@@ -71,7 +75,7 @@ class TestCountsServiceShould {
     void setUp() {
         service = new CountsService(mockNamespaceStore, mockDomainStore, mockArchitectureStore,
                 mockPatternStore, mockFlowStore, mockStandardStore, mockAdrStore,
-                mockInterfaceStore, mockControlStore);
+                mockInterfaceStore, mockControlStore, mockResourceMetadata);
     }
 
     @Test
@@ -385,5 +389,52 @@ class TestCountsServiceShould {
 
         assertThat(result, hasSize(1));
         assertThat(result.get(0).getControlCount(), is(0));
+    }
+
+    @Test
+    void leave_the_archived_documents_out_of_the_counts_of_a_namespace() throws Exception {
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(new NamespaceInfo(NAMESPACE, "FINOS namespace")));
+        when(mockArchitectureStore.getArchitecturesForNamespace(NAMESPACE)).thenReturn(List.of(
+                new NamespaceResourceSummary("a1", "desc", 1, 0), new NamespaceResourceSummary("a2", "desc", 2, 0)));
+        when(mockAdrStore.countAdrsForNamespace(NAMESPACE)).thenReturn(3);
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, NAMESPACE)).thenReturn(Set.of("2"));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.ADR, null, NAMESPACE)).thenReturn(Set.of("5", "6"));
+
+        NamespaceCounts counts = service.getNamespaceCounts(ALL_ACCESS).get(0);
+
+        assertThat(counts.getArchitectures(), is(1));
+        assertThat(counts.getAdrs(), is(1));
+        assertThat(counts.getPatterns(), is(0));
+    }
+
+    @Test
+    void never_count_below_zero_when_more_documents_are_archived_than_listed() throws Exception {
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(new NamespaceInfo(NAMESPACE, "FINOS namespace")));
+        when(mockArchitectureStore.getArchitecturesForNamespace(NAMESPACE)).thenReturn(List.of());
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, NAMESPACE)).thenReturn(Set.of("1"));
+
+        assertThat(service.getNamespaceCounts(ALL_ACCESS).get(0).getArchitectures(), is(0));
+    }
+
+    @Test
+    void count_the_documents_when_the_archived_ones_cannot_be_looked_up() throws Exception {
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(new NamespaceInfo(NAMESPACE, "FINOS namespace")));
+        when(mockArchitectureStore.getArchitecturesForNamespace(NAMESPACE))
+                .thenReturn(List.of(new NamespaceResourceSummary("a1", "desc", 1, 0)));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, NAMESPACE))
+                .thenThrow(new IllegalStateException("store down"));
+
+        assertThat(service.getNamespaceCounts(ALL_ACCESS).get(0).getArchitectures(), is(1));
+    }
+
+    @Test
+    void leave_the_archived_controls_out_of_the_count_of_a_domain() throws Exception {
+        when(mockDomainStore.getDomains()).thenReturn(List.of(DOMAIN));
+        when(mockControlStore.getControlsForDomain(DOMAIN)).thenReturn(List.of(
+                new ControlDetail(1, "Access Control", "Controls access"),
+                new ControlDetail(2, "Encryption", "Data encryption")));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_REQUIREMENT, null, DOMAIN)).thenReturn(Set.of("1"));
+
+        assertThat(service.getDomainCounts(ALL_ACCESS), contains(new DomainControlCount(DOMAIN, 1)));
     }
 }

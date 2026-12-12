@@ -1,53 +1,45 @@
-const expectedNamespace = { name: "finos", description: "FINOS namespace" };
-const expectedPatternId = 1;
-const expectedPatternVersion = "1.0.0";
+import { allowMonacoLoadFailure, stubHub, stubResource } from '../support/hub-stubs.js';
 
-describe('Pattern Tests', () => {
+const route = '/#/finos/patterns/1/1.0.0';
+
+describe('Pattern page', () => {
     beforeEach(() => {
-        cy.intercept("/calm/namespaces", {"values": [expectedNamespace]});
-        cy.intercept("/calm/namespaces/finos/patterns", {"values": [expectedPatternId]});
-        cy.intercept("/calm/namespaces/finos/patterns/1/versions", {"values": [expectedPatternVersion]});
-        cy.intercept("/calm/namespaces/finos/patterns/1/versions/1.0.0", {
-            fixture: "conference-signup-pattern"
+        stubHub({ counts: [{ namespace: 'finos', description: 'FINOS namespace', patterns: 1 }] });
+        stubResource({
+            namespace: 'finos',
+            type: 'patterns',
+            id: '1',
+            name: 'Conference signup',
+            versions: { '1.0.0': 'conference-signup-pattern.json' },
         });
-    })
+    });
 
-    it("Displays pattern diagram by default", () => {
-        cy.visit("/");
-        cy.findByText(expectedNamespace.name).click();
-        cy.findByText(/patterns/i).click();
-        cy.findByText(/1/i).click();
-        cy.findByText(/1.0.0/i).click();
+    it('shows the diagram by default', () => {
+        cy.visit(route);
+        cy.wait('@patterns-1-1.0.0');
 
-        cy.findByRole("tab", { name: /diagram/i }).should("exist");
-        cy.findByRole("button", { name: "Choose a lens" }).should("exist");
-        cy.get('canvas').should("exist");
-    })
+        cy.findByRole('tab', { name: /diagram/i }).should('exist');
+        cy.findByRole('button', { name: 'Choose a lens' }).should('exist');
+        cy.get('.react-flow').should('exist');
+    });
 
-    it("Switches to the JSON lens and displays pattern content", () => {
-        cy.visit("/");
-        cy.findByText(expectedNamespace.name).click();
-        cy.findByText(/patterns/i).click();
-        cy.findByText(/1/i).click();
-        cy.findByText(/1.0.0/i).click();
+    // The JSON content is in Monaco, which needs the internet. JsonRenderer's unit tests cover it.
+    it('switches to the JSON lens', () => {
+        allowMonacoLoadFailure();
+        cy.visit(route);
+        cy.findByRole('button', { name: 'Choose a lens' }).click();
+        cy.findByRole('list', { name: 'Lenses' }).findByRole('button', { name: 'JSON' }).click();
 
-        cy.findByRole("button", { name: "Choose a lens" }).click();
-        cy.findByRole("list", { name: "Lenses" }).findByRole("button", { name: "JSON" }).click();
+        cy.location('hash').should('contain', 'lens=json');
+        cy.findByRole('tab', { name: /json/i }).should('exist');
+        cy.get('.react-flow').should('not.exist');
+    });
 
-        cy.fixture('conference-signup-pattern').then(data => {
-            cy.contains(/\$schema/i).should("exist");
-            cy.contains(data.$schema).should("exist");
+    it('opens from its card on the namespace page', () => {
+        cy.visit('/#/namespace/finos?type=patterns');
+        cy.contains('Conference signup').click();
 
-            cy.contains(/\$id/i).should("exist");
-            cy.contains(data.$id).should("exist");
-
-            cy.contains(/title/i).should("exist");
-            cy.contains(data.title).should("exist");
-
-            cy.contains(/description/i).should("exist");
-            cy.contains(data.description).should("exist");
-
-            cy.contains(/prefixItems/i).should("exist");
-        });
-    })
-})
+        cy.location('hash').should('match', /^#\/finos\/patterns\/1\/1\.0\.0/);
+        cy.wait('@patterns-1-1.0.0');
+    });
+});

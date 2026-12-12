@@ -2,8 +2,10 @@ package org.finos.calm.services;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
+import org.finos.calm.domain.metadata.CurrentVersions;
 import org.finos.calm.domain.*;
 import org.finos.calm.domain.adr.Adr;
 import org.finos.calm.domain.adr.AdrMeta;
@@ -25,11 +27,14 @@ import org.finos.calm.resources.CalmDocumentParser;
 import org.finos.calm.resources.CalmResourceErrorResponses;
 import org.finos.calm.security.AuditRequestFilter;
 import org.finos.calm.store.*;
+import org.finos.calm.store.github.sync.GitHubCloneManager;
 import org.finos.calm.store.util.AdrDocumentMapper;
 import org.finos.calm.store.util.CanonicalVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.Supplier;
+import java.util.Set;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDateTime;
@@ -48,6 +53,9 @@ import static org.finos.calm.resources.ResourceValidationConstants.STRICT_SANITI
 @ApplicationScoped
 public class MappingControllerService {
 
+    /** The name and description of a resource, when they do not come from the document. */
+    public record Details(String name, String description) {}
+
     private final Logger logger = LoggerFactory.getLogger(MappingControllerService.class);
 
     private final ResourceMappingStore mappingStore;
@@ -62,6 +70,8 @@ public class MappingControllerService {
     private final AdrStore adrStore;
     private final CalmDocumentParser documentParser;
     private final AdrDocumentMapper adrDocumentMapper = new AdrDocumentMapper();
+    private final Instance<GitHubCloneManager> gitHubCloneManager;
+    private final ResourceIdResolver resourceIdResolver;
 
     @Inject
     public MappingControllerService(ResourceMappingStore mappingStore,
@@ -74,7 +84,9 @@ public class MappingControllerService {
                                     DomainStore domainStore,
                                     ControlStore controlStore,
                                     AdrStore adrStore,
-                                    CalmDocumentParser documentParser) {
+                                    CalmDocumentParser documentParser,
+                                    Instance<GitHubCloneManager> gitHubCloneManager,
+                                    ResourceIdResolver resourceIdResolver) {
         this.mappingStore = mappingStore;
         this.patternStore = patternStore;
         this.architectureStore = architectureStore;
@@ -86,6 +98,8 @@ public class MappingControllerService {
         this.controlStore = controlStore;
         this.adrStore = adrStore;
         this.documentParser = documentParser;
+        this.gitHubCloneManager = gitHubCloneManager;
+        this.resourceIdResolver = resourceIdResolver;
     }
 
     // =========================================================================
@@ -100,6 +114,18 @@ public class MappingControllerService {
                                        String name, String requestBody,
                                        CalmDocumentParser.VersionSpec versionSpec)
             throws URISyntaxException {
+        return createOrAddVersion(namespace, resourceType, name, requestBody, versionSpec, null);
+    }
+
+    /**
+     * As {@link #createOrAddVersion(String, ResourceType, String, String, CalmDocumentParser.VersionSpec)}, with the
+     * name and description of the resource given apart from the document. A CALM architecture need not have a
+     * {@code title}, so a save from the UI names it (#4048). {@code null} reads both from the document.
+     */
+    public Response createOrAddVersion(String namespace, ResourceType resourceType,
+                                       String name, String requestBody,
+                                       CalmDocumentParser.VersionSpec versionSpec, Details details)
+            throws URISyntaxException {
         if (resourceType == ResourceType.ADR) {
             return Response.status(Response.Status.BAD_REQUEST).entity(CalmDocumentParser.ADR_WRITE_MESSAGE).build();
         }
@@ -111,9 +137,9 @@ public class MappingControllerService {
                 existing = null;
             }
             if (existing == null) {
-                return createNewResource(namespace, resourceType, name, requestBody, versionSpec);
+                return createNewResource(namespace, resourceType, name, requestBody, versionSpec, details);
             } else {
-                return addNewVersion(namespace, name, existing, requestBody, versionSpec);
+                return addNewVersion(namespace, name, existing, requestBody, versionSpec, details);
             }
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when creating/updating resource",
@@ -165,6 +191,25 @@ public class MappingControllerService {
     }
 
     public List<String> getVersionsForMapping(ResourceMapping mapping) throws Exception {
+        return getVersionsNumeric(mapping);
+    }
+
+    /**
+     * Lists versions using the resolved id. Numeric ids go to the numeric stores; a GitHub id is
+     * routed to the composite registry lookup in each GitHub store.
+     */
+    public List<String> getVersions(String namespace, ResourceType type, ResourceId id) throws Exception {
+        return switch (type) {
+            case PATTERN -> patternStore.getPatternVersions(namespace, id);
+            case ARCHITECTURE -> architectureStore.getArchitectureVersions(namespace, id);
+            case FLOW -> flowStore.getFlowVersions(namespace, id);
+            case STANDARD -> standardStore.getStandardVersions(namespace, id);
+            case INTERFACE -> interfaceStore.getInterfaceVersions(namespace, id);
+            case TIMELINE -> timelineStore.getTimelineVersions(namespace, id);
+        };
+    }
+
+    private List<String> getVersionsNumeric(ResourceMapping mapping) throws Exception {
         return switch (mapping.getResourceType()) {
             case PATTERN -> {
                 Pattern pattern = new Pattern.PatternBuilder()
@@ -201,6 +246,22 @@ public class MappingControllerService {
     }
 
     public String getResourceJsonForVersion(ResourceMapping mapping, String version) throws Exception {
+        return getResourceJsonNumeric(mapping, version);
+    }
+
+    /** Reads resource content with the resolved id, routing GitHub ids to composite store lookups. */
+    public String getResourceJson(String namespace, ResourceType type, ResourceId id, String version) throws Exception {
+        return switch (type) {
+            case PATTERN -> patternStore.getPatternForVersion(namespace, id, version);
+            case ARCHITECTURE -> architectureStore.getArchitectureForVersion(namespace, id, version);
+            case FLOW -> flowStore.getFlowForVersion(namespace, id, version);
+            case STANDARD -> standardStore.getStandardForVersion(namespace, id, version);
+            case INTERFACE -> interfaceStore.getInterfaceForVersion(namespace, id, version);
+            case TIMELINE -> timelineStore.getTimelineForVersion(namespace, id, version);
+        };
+    }
+
+    private String getResourceJsonNumeric(ResourceMapping mapping, String version) throws Exception {
         return switch (mapping.getResourceType()) {
             case PATTERN -> {
                 Pattern pattern = new Pattern.PatternBuilder()
@@ -240,6 +301,32 @@ public class MappingControllerService {
                     adrStore.getAdrForVersion(mapping.getNamespace(), mapping.getNumericId(), version).getAdr(),
                     null, mapping.getCustomId());
         };
+    }
+
+    /**
+     * Resolves the concrete latest version for the unversioned GET. In GitHub mode this is the
+     * local clone's HEAD; a missing clone is reported as no version (404 at the resource). In
+     * numeric modes it is the last element of the version-scheme-ordered list.
+     *
+     * @return the concrete version, or {@code null} when GitHub has no local clone yet
+     */
+    public String resolveLatestVersion(String namespace, ResourceType type, ResourceId id) throws Exception {
+        return resolveLatestVersion(namespace, type, id, Set::of);
+    }
+
+    /** As {@link #resolveLatestVersion(String, ResourceType, ResourceId)}, passing over the {@code hidden} versions (#2856). */
+    public String resolveLatestVersion(String namespace, ResourceType type, ResourceId id,
+                                       Supplier<Set<String>> hidden) throws Exception {
+        if (id instanceof GitHubResourceId) {
+            if (!gitHubCloneManager.isResolvable()) {
+                return null;
+            }
+            return gitHubCloneManager.get().headSha(namespace);
+        }
+        List<String> versions = getVersions(namespace, type, id);
+        // Order puts snapshots before their release; latestRelease skips a snapshot that would
+        // otherwise shadow a published version as "latest".
+        return ResourceVersion.latestRelease(CurrentVersions.of(versions, hidden.get()));
     }
 
     public List<ResourceMapping> listMappings(String namespace, ResourceType resourceType)
@@ -597,7 +684,17 @@ public class MappingControllerService {
         return controlStore.getRequirementVersions(domain, controlId);
     }
 
+    public List<String> getRequirementVersions(String domain, ResourceId controlId)
+            throws DomainNotFoundException, ControlNotFoundException {
+        return controlStore.getRequirementVersions(domain, controlId);
+    }
+
     public String getRequirementForVersion(String domain, int controlId, String version)
+            throws DomainNotFoundException, ControlNotFoundException, ControlRequirementVersionNotFoundException {
+        return controlStore.getRequirementForVersion(domain, controlId, version);
+    }
+
+    public String getRequirementForVersion(String domain, ResourceId controlId, String version)
             throws DomainNotFoundException, ControlNotFoundException, ControlRequirementVersionNotFoundException {
         return controlStore.getRequirementForVersion(domain, controlId, version);
     }
@@ -607,12 +704,28 @@ public class MappingControllerService {
         return controlStore.getConfigurationDetailsForControl(domain, controlId);
     }
 
+    public List<ControlConfigDetail> getConfigurationsForControl(String domain, ResourceId controlId)
+            throws DomainNotFoundException, ControlNotFoundException {
+        return controlStore.getConfigurationDetailsForControl(domain, controlId);
+    }
+
     public List<String> getConfigurationVersions(String domain, int controlId, int configId)
             throws DomainNotFoundException, ControlNotFoundException, ControlConfigurationNotFoundException {
         return controlStore.getConfigurationVersions(domain, controlId, configId);
     }
 
+    public List<String> getConfigurationVersions(String domain, ResourceId controlId, ResourceId configId)
+            throws DomainNotFoundException, ControlNotFoundException, ControlConfigurationNotFoundException {
+        return controlStore.getConfigurationVersions(domain, controlId, configId);
+    }
+
     public String getConfigurationForVersion(String domain, int controlId, int configId, String version)
+            throws DomainNotFoundException, ControlNotFoundException, ControlConfigurationNotFoundException,
+                   ControlConfigurationVersionNotFoundException {
+        return controlStore.getConfigurationForVersion(domain, controlId, configId, version);
+    }
+
+    public String getConfigurationForVersion(String domain, ResourceId controlId, ResourceId configId, String version)
             throws DomainNotFoundException, ControlNotFoundException, ControlConfigurationNotFoundException,
                    ControlConfigurationVersionNotFoundException {
         return controlStore.getConfigurationForVersion(domain, controlId, configId, version);
@@ -628,14 +741,27 @@ public class MappingControllerService {
      * @throws DomainNotFoundException   if the domain does not exist
      * @throws ControlNotFoundException  if no control with the given name exists in the domain
      */
-    public int resolveControlId(String domain, String controlName)
+    /**
+     * Resolves a control name to an id in the active storage mode. GitHub mode uses the filename
+     * stem carried by the listing, with its path and variant when present; numeric modes use the
+     * numeric id. Case-insensitive name matching.
+     */
+    public ResourceId resolveControlResourceId(String domain, String controlName)
             throws DomainNotFoundException, ControlNotFoundException {
-        List<ControlDetail> controls = controlStore.getControlsForDomain(domain);
-        return controls.stream()
+        ControlDetail detail = controlStore.getControlsForDomain(domain).stream()
                 .filter(c -> controlName.equalsIgnoreCase(c.getName()))
                 .findFirst()
-                .map(ControlDetail::getId)
                 .orElseThrow(ControlNotFoundException::new);
+        if (resourceIdResolver.isGitHub()) {
+            return resourceIdResolver.forSummary(detail.getId(), detail.getTags());
+        }
+        return new NumericResourceId(ResourceIds.parseNumeric(detail.getId()));
+    }
+
+    /** Numeric form for the control write routes, which GitHub mode refuses with a 501. */
+    public int resolveControlId(String domain, String controlName)
+            throws DomainNotFoundException, ControlNotFoundException {
+        return resourceIdResolver.numericForWrite(resolveControlResourceId(domain, controlName));
     }
 
     /**
@@ -649,14 +775,24 @@ public class MappingControllerService {
      * @throws DomainNotFoundException              if the domain does not exist
      * @throws ControlConfigurationNotFoundException if no configuration with the given name exists
      */
-    public int resolveConfigId(String domain, int controlId, String configName)
+    /** Resolves a configuration name to an id in the active storage mode. */
+    public ResourceId resolveConfigResourceId(String domain, ResourceId controlId, String configName)
             throws DomainNotFoundException, ControlNotFoundException, ControlConfigurationNotFoundException {
-        List<ControlConfigDetail> configs = controlStore.getConfigurationDetailsForControl(domain, controlId);
-        return configs.stream()
+        ControlConfigDetail detail = controlStore.getConfigurationDetailsForControl(domain, controlId).stream()
                 .filter(c -> configName.equalsIgnoreCase(c.getName()))
                 .findFirst()
-                .map(ControlConfigDetail::getId)
                 .orElseThrow(ControlConfigurationNotFoundException::new);
+        if (resourceIdResolver.isGitHub()) {
+            return new GitHubResourceId(detail.getId(), null, null);
+        }
+        return new NumericResourceId(ResourceIds.parseNumeric(detail.getId()));
+    }
+
+    /** Numeric form for the control write routes, which GitHub mode refuses with a 501. */
+    public int resolveConfigId(String domain, int controlId, String configName)
+            throws DomainNotFoundException, ControlNotFoundException, ControlConfigurationNotFoundException {
+        return resourceIdResolver.numericForWrite(resolveConfigResourceId(domain,
+                new NumericResourceId(controlId), configName));
     }
 
     // =========================================================================
@@ -671,7 +807,8 @@ public class MappingControllerService {
      * {@code 400 Bad Request}.</p>
      */
     private Response createNewResource(String namespace, ResourceType resourceType,
-                                       String name, String json, CalmDocumentParser.VersionSpec versionSpec) throws URISyntaxException {
+                                       String name, String json, CalmDocumentParser.VersionSpec versionSpec,
+                                       Details details) throws URISyntaxException {
         String finalVersion = versionSpec.version() != null ? versionSpec.version() : "1.0.0";
         // The request's release spelling must be canonicalised before comparison — releaseVersion
         // alone leaves "100-SNAPSHOT" as "100", which would never equal "1.0.0".
@@ -681,12 +818,12 @@ public class MappingControllerService {
                             + STRICT_SANITIZATION_POLICY.sanitize(finalVersion) + " was requested")
                     .build();
         }
-        String title = documentParser.extractTitle(json, resourceType);
+        String title = details != null ? details.name() : documentParser.extractTitle(json, resourceType);
         if (title.isBlank()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(CalmDocumentParser.missingTitleMessage(resourceType)).build();
         }
-        String description = documentParser.extractStringField(json, "description");
+        String description = details != null ? details.description() : documentParser.extractStringField(json, "description");
         try {
             mappingStore.createMapping(namespace, name, resourceType, 0);
             try {
@@ -732,7 +869,8 @@ public class MappingControllerService {
      * returns {@code 409} if the version already exists.</p>
      */
     private Response addNewVersion(String namespace, String name,
-                                   ResourceMapping mapping, String json, CalmDocumentParser.VersionSpec versionSpec) throws URISyntaxException {
+                                   ResourceMapping mapping, String json, CalmDocumentParser.VersionSpec versionSpec,
+                                   Details details) throws URISyntaxException {
         try {
             List<String> versions = getVersionsForMapping(mapping);
             if (versions.isEmpty()) {
@@ -759,12 +897,12 @@ public class MappingControllerService {
                         newVersion, mapping.getResourceType(), name, namespace);
             }
 
-            String title = documentParser.extractTitle(json, mapping.getResourceType());
+            String title = details != null ? details.name() : documentParser.extractTitle(json, mapping.getResourceType());
             if (title.isBlank()) {
                 return Response.status(Response.Status.BAD_REQUEST)
                         .entity(CalmDocumentParser.missingTitleMessage(mapping.getResourceType())).build();
             }
-            String description = documentParser.extractStringField(json, "description");
+            String description = details != null ? details.description() : documentParser.extractStringField(json, "description");
 
             if (overwriting) {
                 // The resource layer stages a provisional CREATE before it knows whether this

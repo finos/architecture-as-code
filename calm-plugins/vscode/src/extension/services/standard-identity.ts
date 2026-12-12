@@ -1,0 +1,68 @@
+import type { StandardIdentity } from '../types/messages';
+import type { StandardNodeDef } from './workspace-asset-service';
+
+/** Internal node metadata key that carries Hub identity across save and reopen. */
+export const STANDARD_IDENTITY_METADATA_KEY = 'hub-identity';
+
+/** Read the persisted identity from a parsed node's canvas data. */
+export function persistedStandardIdentity(
+    data: Record<string, unknown>
+): StandardIdentity | undefined {
+    const metadata = data.metadata as Record<string, unknown> | undefined;
+    const raw = metadata?.[STANDARD_IDENTITY_METADATA_KEY] as Partial<StandardIdentity> | undefined;
+    if (!raw || typeof raw !== 'object' || typeof raw.hubId !== 'string') return undefined;
+    return {
+        hubId: raw.hubId,
+        ...(typeof raw.path === 'string' ? { path: raw.path } : {}),
+        ...(typeof raw.variant === 'string' ? { variant: raw.variant } : {}),
+    };
+}
+
+/** Tagged Hub standards need an identity; local and untagged resources keep the bare stem. */
+export function standardIdentity(
+    node: Pick<StandardNodeDef, 'namespace' | 'hubId' | 'tags'>
+): StandardIdentity | undefined {
+    if (!node.namespace || !node.hubId || (!node.tags?.path && !node.tags?.variant)) return undefined;
+    return { hubId: node.hubId, path: node.tags.path, variant: node.tags.variant };
+}
+
+/** React key that keeps same-stem standards in different folders apart. */
+export function standardKey(
+    node: Pick<StandardNodeDef, 'namespace' | 'id' | 'hubId' | 'tags'>
+): string {
+    const identity = standardIdentity(node);
+    return [node.namespace ?? '', node.id, identity?.hubId ?? '', identity?.path ?? '', identity?.variant ?? ''].join('~');
+}
+
+/** Pick the standard a drag or a versioned CURIE refers to when stems collide. */
+export function findStandardNode(
+    nodes: readonly StandardNodeDef[],
+    id: string,
+    identity?: StandardIdentity,
+    version?: string
+): StandardNodeDef | undefined {
+    const candidates = nodes.filter((n) => n.id === id);
+    if (candidates.length < 2) return candidates[0];
+
+    if (identity?.hubId) {
+        const exact = candidates.find((n) =>
+            n.hubId === identity.hubId
+            && (n.tags?.path ?? '') === (identity.path ?? '')
+            && (n.tags?.variant ?? '') === (identity.variant ?? ''));
+        if (exact) return exact;
+    }
+
+    if (version) {
+        const byVersion = candidates.filter((n) =>
+            n.versions ? n.versions.includes(version) : n.sha === version
+        );
+        if (byVersion.length > 0) return byVersion.find(untagged) ?? byVersion[0];
+    }
+
+    return candidates.find(untagged) ?? candidates[0];
+}
+
+/** A missing tag means the unqualified file, as it does on the Hub. */
+function untagged(node: StandardNodeDef): boolean {
+    return !node.tags?.path && !node.tags?.variant;
+}

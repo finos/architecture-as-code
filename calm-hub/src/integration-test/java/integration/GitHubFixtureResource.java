@@ -38,16 +38,24 @@ public class GitHubFixtureResource implements QuarkusTestResourceLifecycleManage
             originRoot = Files.createTempDirectory("calm-github-it-origin");
             cloneDirectory = Files.createTempDirectory("calm-github-it-clones");
 
-            createRepo(originRoot.resolve("finos-repo.git"), Map.of(
-                    "controls/security/access-control.json", "{}",
-                    "standard-nodes/rate-limit-policy.json", "{\"name\":\"Rate Limit Policy\"}",
-                    "standards/searchable-standard.json", "{\"name\":\"Searchable Standard\"}",
-                    "adrs/0001-use-oauth2.json", "{\"title\":\"Use OAuth2\",\"status\":\"accepted\","
+            createRepo(originRoot.resolve("finos-repo.git"), Map.ofEntries(
+                    Map.entry("controls/security/access-control.json", "{}"),
+                    Map.entry("standard-nodes/rate-limit-policy.json", "{\"name\":\"Rate Limit Policy\"}"),
+                    Map.entry("standards/searchable-standard.json", "{\"name\":\"Searchable Standard\"}"),
+                    Map.entry("architectures/api.json", "{\"unique-id\":\"api\"}"),
+                    Map.entry("flows/payments.json", "{\"unique-id\":\"payments\"}"),
+                    Map.entry("timelines/roadmap.json", "{\"unique-id\":\"roadmap\"}"),
+                    Map.entry("timelines/team/roadmap.json", "{\"unique-id\":\"team-roadmap\"}"),
+                    Map.entry("patterns/foo.json", "{\"unique-id\":\"foo\"}"),
+                    Map.entry("patterns/foo.dev.json", "{\"unique-id\":\"foo-dev\"}"),
+                    Map.entry("conventions/c4-mapping/team-a/acme.json", "{\"unique-id\":\"acme\",\"node-types\":{}}"),
+                    Map.entry("conventions/c4-mapping/team-b/acme.json", "{\"unique-id\":\"acme\",\"node-types\":{}}"),
+                    Map.entry("adrs/0001-use-oauth2.json", "{\"title\":\"Use OAuth2\",\"status\":\"accepted\","
                             + "\"context-and-problem-statement\":\"We need auth\","
                             + "\"considered-options\":[{\"name\":\"OAuth2\",\"description\":\"Standard\"}],"
-                            + "\"decision-outcome\":{\"chosen-option\":\"OAuth2\",\"rationale\":\"Common\"}}",
-                    "adrs/kafka.json", "{\"slug\":\"event-streaming\",\"title\":\"Use Kafka\",\"status\":\"proposed\","
-                            + "\"contextAndProblemStatement\":\"We need events\"}"
+                            + "\"decision-outcome\":{\"chosen-option\":\"OAuth2\",\"rationale\":\"Common\"}}"),
+                    Map.entry("adrs/kafka.json", "{\"slug\":\"event-streaming\",\"title\":\"Use Kafka\",\"status\":\"proposed\","
+                            + "\"contextAndProblemStatement\":\"We need events\"}")
             ));
             createRepo(originRoot.resolve("other-repo.git"), Map.of(
                     "controls/finance/other-control.json", "{}",

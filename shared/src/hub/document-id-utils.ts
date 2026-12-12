@@ -161,7 +161,7 @@ export function extractDocumentMetadata(document: string): DocumentMetadata {
             description
         };
     } catch (error) {
-        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -174,7 +174,7 @@ export function updateDocumentMetadata(document: string, newDocumentMetadata: Do
         json['description'] = newDocumentMetadata.description ?? '';
         return JSON.stringify(json, null, 2);
     } catch (error) {
-        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -227,7 +227,7 @@ export function extractControlMetadata(document: string): ControlDocumentMetadat
         }
         return parseControlDocumentId(documentId);
     } catch (error) {
-        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -238,7 +238,7 @@ export function updateControlDocumentMetadata(document: string, newMetadata: Con
         json['$id'] = newDocumentId;
         return JSON.stringify(json, null, 2);
     } catch (error) {
-        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -253,6 +253,23 @@ export class DocumentMetadataValidationError extends Error {
         super(`Document metadata does not match the specified ${component}. Expected ${expected}, got ${actual}`);
         this.name = 'DocumentMetadataError';
     }
+}
+
+/** Mirrors CalmHub's normalisation of its configured `calm.hub.base-url`. */
+export function normalizeBaseUrl(url: string): string {
+    // A loop, not /\/+$/, which backtracks polynomially on input with many '/'.
+    const trimmed = url.trim();
+    let end = trimmed.length;
+    while (end > 0 && trimmed[end - 1] === '/') end--;
+    return trimmed.slice(0, end);
+}
+
+/**
+ * CalmHub rejects a `$id` whose base URL is not exactly its own base URL.
+ * Unlike {@link validateDocumentId}, which ignores the base URL on purpose.
+ */
+export function hasExpectedBaseUrl(metadata: Pick<DocumentMetadata, 'baseUrl'>, expectedBaseUrl: string): boolean {
+    return metadata.baseUrl === normalizeBaseUrl(expectedBaseUrl);
 }
 
 /**

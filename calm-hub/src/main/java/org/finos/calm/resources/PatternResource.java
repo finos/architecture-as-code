@@ -1,5 +1,11 @@
 package org.finos.calm.resources;
 
+import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.resources.params.PatternIdParam;
+import org.finos.calm.services.ResourceIdResolver;
+
 import io.quarkus.security.PermissionsAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -21,6 +27,7 @@ import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.pattern.CreatePatternRequest;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.CustomIdEnrichmentService;
+import org.finos.calm.store.PatternLayoutStore;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.slf4j.Logger;
@@ -28,6 +35,9 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_MESSAGE;
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_REGEX;
@@ -37,13 +47,23 @@ import static org.finos.calm.resources.ResourceValidationConstants.SNAPSHOT_VERS
 import static org.finos.calm.resources.ResourceValidationConstants.SNAPSHOT_VERSION_OR_SHA_REGEX;
 import static org.finos.calm.resources.ResourceValidationConstants.VERSION_REGEX;
 
-@Tag(name = "Storage API", description = "Numeric-ID based CALM storage endpoints")
+@Tag(name = "Storage API", description = "String-ID based CALM storage endpoints (numeric in MongoDB/standalone, composite in GitHub mode)")
 @Path("/api/calm/namespaces")
 public class PatternResource {
+
+    @Inject
+    ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private final PatternStore store;
     private final CustomIdEnrichmentService customIds;
     private final ResourceMappingStore mappingStore;
+    private final PatternLayoutStore patternLayoutStore;
 
     private final Logger logger = LoggerFactory.getLogger(PatternResource.class);
 
@@ -51,10 +71,12 @@ public class PatternResource {
     Boolean allowPutOperations;
 
     @Inject
-    public PatternResource(PatternStore store, CustomIdEnrichmentService customIds, ResourceMappingStore mappingStore) {
+    public PatternResource(PatternStore store, CustomIdEnrichmentService customIds,
+                           ResourceMappingStore mappingStore, PatternLayoutStore patternLayoutStore) {
         this.store = store;
         this.customIds = customIds;
         this.mappingStore = mappingStore;
+        this.patternLayoutStore = patternLayoutStore;
     }
 
     @GET
@@ -65,15 +87,19 @@ public class PatternResource {
             description = "Patterns stored in a given namespace. Optional limit/offset query "
                     + "parameters page the result; when omitted the full list is returned. Offset "
                     + "is only applied alongside a limit."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getPatternsForNamespace(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam PaginationQueryParams page
+            @Valid @BeanParam PaginationQueryParams page,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.PATTERN,
-                    store.getPatternsForNamespace(namespace, page.toPageRequest())))).build();
+                    ArchivedItems.visiblePage(page.toPageRequest(), includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.PATTERN, null, namespace),
+                    NamespaceResourceSummary::getId, request -> store.getPatternsForNamespace(namespace, request))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving patterns", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -110,19 +136,27 @@ public class PatternResource {
     @Operation(
             summary = "Retrieve a list of versions for a given pattern",
             description = "Pattern versions are not opinionated, outside of the first version created"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getPatternVersions(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("patternId") int patternId
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        int patternId = resourceIdResolver.numericForWrite(resourceId);
         Pattern pattern = new Pattern.PatternBuilder()
                 .setNamespace(namespace)
                 .setId(patternId)
                 .build();
 
         try {
-            return Response.ok(new ValueWrapper<>(store.getPatternVersions(pattern))).build();
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    store.getPatternVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.PATTERN, null, namespace, resourceId)), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
 
             logger.error("Invalid namespace [{}] when getting versions of pattern", namespace, e);
@@ -143,9 +177,11 @@ public class PatternResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getPattern(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("patternId") int patternId,
+            @Valid @BeanParam PatternIdParam patternIdParam,
             @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
     ) {
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        int patternId = resourceIdResolver.numericForWrite(resourceId);
         Pattern pattern = new Pattern.PatternBuilder()
                 .setNamespace(namespace)
                 .setId(patternId)
@@ -153,7 +189,8 @@ public class PatternResource {
                 .build();
 
         try {
-            return Response.ok(store.getPatternForVersion(pattern)).build();
+            return WriteStampResponses.withLastModified(Response.ok(store.getPatternForVersion(namespace, resourceId, version)),
+                    writeStamps.getCachedVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting a pattern", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -164,6 +201,90 @@ public class PatternResource {
             logger.error("Invalid version [{}] when getting a pattern", version, e);
             return invalidVersionResponse(version);
         }
+    }
+
+    @GET
+    @Path("{namespace}/patterns/{patternId}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of a pattern version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getPatternMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
+    ) {
+        Response versionResponse = getPattern(namespace, patternIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.PATTERN, null, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/patterns/{patternId}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of a pattern", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getPatternDocumentMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam
+    ) {
+        Response exists = getPatternVersions(namespace, patternIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.PATTERN, null, namespace,
+                patternIdParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/patterns/{patternId}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a pattern", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchPatternDocumentMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            String body
+    ) {
+        Response exists = getPatternVersions(namespace, patternIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.PATTERN, null, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.PATTERN, null, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/patterns/{patternId}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a pattern version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchPatternMetadata(
+            @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam PatternIdParam patternIdParam,
+            @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getPattern(namespace, patternIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.PATTERN, null, namespace, resourceId, version, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.PATTERN, null, namespace, resourceId, version),
+                        writeStamps.getVersionStamps(StampedFamily.PATTERN, null, namespace, resourceId, version)));
     }
 
     @POST
@@ -177,10 +298,12 @@ public class PatternResource {
     @PermissionsAllowed(CalmHubScopes.WRITE)
     public Response createVersionedPattern(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("patternId") int patternId,
+            @Valid @BeanParam PatternIdParam patternIdParam,
             @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
             @Valid @NotNull(message = "Request must not be null") CreatePatternRequest patternRequest
     ) throws URISyntaxException {
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        int patternId = resourceIdResolver.numericForWrite(resourceId);
         Pattern pattern = new Pattern.PatternBuilder()
                 .setNamespace(namespace)
                 .setId(patternId)
@@ -219,10 +342,12 @@ public class PatternResource {
     @PermissionsAllowed({CalmHubScopes.WRITE})
     public Response updateVersionedPattern(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("patternId") int patternId,
+            @Valid @BeanParam PatternIdParam patternIdParam,
             @PathParam("version") @jakarta.validation.constraints.Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
             @Valid @NotNull(message = "Request must not be null") CreatePatternRequest patternRequest
     ) throws URISyntaxException {
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        int patternId = resourceIdResolver.numericForWrite(resourceId);
         Pattern pattern = new Pattern.PatternBuilder()
                 .setNamespace(namespace)
                 .setId(patternId)
@@ -263,8 +388,10 @@ public class PatternResource {
     @PermissionsAllowed(CalmHubScopes.GLOBAL_ADMIN)
     public Response deletePattern(
             @PathParam("namespace") @jakarta.validation.constraints.Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("patternId") int patternId
+            @Valid @BeanParam PatternIdParam patternIdParam
     ) {
+        ResourceId resourceId = patternIdParam.toResourceId(resourceIdResolver);
+        int patternId = resourceIdResolver.numericForWrite(resourceId);
         try {
             store.deletePattern(namespace, patternId);
         } catch (NamespaceNotFoundException e) {
@@ -275,6 +402,7 @@ public class PatternResource {
             return invalidPatternResponse(patternId);
         }
         MappingCleanup.deleteMapping(mappingStore, logger, namespace, ResourceType.PATTERN, patternId);
+        LayoutCleanup.deleteLayout(patternLayoutStore, logger, namespace, patternId);
         return Response.noContent().build();
     }
 

@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useExtensions } from '../../extensions/ExtensionsContext.js';
+import { useChatProvider, useExtensions } from '../../extensions/ExtensionsContext.js';
 import { extensionNavLinks } from '../../extensions/contributions.js';
 import { ExtensionLogo } from '../../extensions/ExtensionLogo.js';
+import { useCallerMenus } from '../../extensions/callerMenus.js';
 
 interface ExtensionMenuGroupProps {
     linkClassName: (state: { isActive: boolean }) => string;
@@ -17,8 +18,10 @@ interface ExtensionMenuGroupProps {
  */
 export function ExtensionMenuGroup({ linkClassName, onNavigate, heading }: ExtensionMenuGroupProps) {
     const id = useId();
+    const chat = useChatProvider();
+    const callerMenus = useCallerMenus();
     const groups = useExtensions()
-        .map((extension) => ({ extension, links: extensionNavLinks(extension) }))
+        .map((extension) => ({ extension, links: extensionNavLinks(extension, chat, callerMenus.get(extension.id)) }))
         .filter(({ links }) => links.length > 0);
     if (groups.length === 0) return null;
     return (

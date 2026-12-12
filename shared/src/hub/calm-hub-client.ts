@@ -67,7 +67,8 @@ export interface HubDomainSummary {
 }
 
 export interface HubControlSummary {
-    id?: number;
+    /** String id from Hub; older numeric ids are represented as strings. */
+    id?: string;
     name: string;
     description?: string;
 }

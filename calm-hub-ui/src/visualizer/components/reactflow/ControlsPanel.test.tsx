@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { ControlsPanel } from './ControlsPanel';
 
@@ -149,6 +150,39 @@ describe('ControlsPanel', () => {
         fireEvent.click(screen.getByText('node-1'));
 
         expect(onNodeClick).toHaveBeenCalledWith('node-1');
+    });
+
+    it('selects the node badge and applies-to node tags from the keyboard (#2929)', async () => {
+        const user = userEvent.setup();
+        const onNodeClick = vi.fn();
+        const onControlClick = vi.fn();
+        render(<ControlsPanel controls={mockControls} onNodeClick={onNodeClick} onControlClick={onControlClick} />);
+
+        const badge = screen.getByRole('button', { name: 'Node: API Gateway' });
+        expect(badge).toHaveAttribute('type', 'button');
+        await user.tab();
+        expect(badge).toHaveFocus();
+        await user.keyboard('{Enter}');
+        expect(onNodeClick).toHaveBeenLastCalledWith('node-api-gateway');
+
+        // The requirement links come before the applies-to tags in tab order.
+        const nodeTag = screen.getByRole('button', { name: 'node-1' });
+        nodeTag.focus();
+        expect(nodeTag).toHaveFocus();
+        await user.keyboard(' ');
+        expect(onNodeClick).toHaveBeenLastCalledWith('node-1');
+
+        await user.tab();
+        expect(screen.getByRole('button', { name: 'node-2' })).toHaveFocus();
+        expect(onNodeClick).toHaveBeenCalledTimes(2);
+        // Like a mouse click, a key press on a node does not also open the control.
+        expect(onControlClick).not.toHaveBeenCalled();
+    });
+
+    it('keeps applies-to relationships as plain text, not buttons', () => {
+        render(<ControlsPanel controls={mockControls} onNodeClick={vi.fn()} />);
+
+        expect(screen.getByText('rel-1').closest('button')).toBeNull();
     });
 
     it('renders AIGF Mapping section when mitigations or risks present', () => {

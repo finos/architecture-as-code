@@ -1,6 +1,6 @@
 {
     "name": "@finos/calm-server",
-    "version": "0.11.0",
+    "version": "0.11.2",
     "description": "CALM Server - A server implementation for the Common Architecture Language Model",
     "homepage": "https://calm.finos.org",
     "repository": {
@@ -34,8 +34,7 @@
     "dependencies": {
         "commander": "^15.0.0",
         "express": "^5.2.1",
-        "express-rate-limit": "^8.5.0",
-        "ts-node": "10.9.2"
+        "express-rate-limit": "^8.5.0"
     },
     "devDependencies": {
         "@types/express": "^5.0.0",
@@ -43,11 +42,11 @@
         "@types/supertest": "^6.0.3",
         "@typescript-eslint/eslint-plugin": "^8.0.0",
         "@typescript-eslint/parser": "^8.0.0",
-        "eslint": "^9.0.0",
+        "eslint": "^10.0.0",
         "node-fetch": "^2.7.0",
         "supertest": "^7.0.0",
         "tsup": "^8.3.5",
-        "typescript": "^5.8.2",
+        "typescript": "^6.0.0",
         "vitest": "^5.0.5"
     }
 }

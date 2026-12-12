@@ -6,9 +6,11 @@ import {
 import type { Control } from './control-contracts.js';
 import type { ControlEvaluationDecorator, Decorator } from './decorator-contracts.js';
 import type { DecoratorOverlay, DecoratorView } from './decorator-view-contracts.js';
+import type { ReactNode } from 'react';
 import { Data } from '../../model/calm.js';
 import type { StoredNodePosition } from '../services/node-position-service.js';
 import type { PresentationModeStore } from '../../theme/usePresentationMode.js';
+import type { MotionStore } from '../../theme/useMotion.js';
 
 //These types and interfaces are used in the top-level visualizer components e.g. Drawer, Sidebar, ReactFlowVisualizer.
 
@@ -34,11 +36,16 @@ export interface DrawerProps {
     data?: Data;
     onItemSelect?: (item: SelectedItem) => void;
     /**
+     * The unique-id of the selected node or relationship, which the diagram draws bold. `null` when nothing is selected.
+     * Without it, the diagram keeps React Flow's own selection.
+     */
+    selectedElement?: string | null;
+    /**
      * Every decorator of the architecture version in `data`, kept current by its owner. The overlays draw from it; they
      * are not drawn for a pattern or a dropped file.
      */
     decorators?: Decorator[];
-    /** Opens the full list of a decorator view's decorators, from the overlay legend. */
+    /** Selects a decorator view from the overlay legend, so the details panel lists its decorators. */
     onOpenView?: (view: DecoratorView) => void;
     /** Keeps the overlay legend choices. Injected for tests; see the storage note in calm-hub-ui/AGENTS.md. */
     storage?: Storage;
@@ -77,11 +84,20 @@ export type SelectedItem = {
 } | null;
 
 /**
- * Props for Sidebar component
+ * Props for Sidebar component, the resizable panel that holds the inspector on a wide screen
  */
 export interface SidebarProps {
-    selectedData: CalmNodeSchema | CalmRelationshipSchema;
-    closeSidebar: () => void;
+    children: ReactNode;
+    id?: string;
+    /** The accessible name of the panel. */
+    label: string;
+    /** Hides the panel and keeps its content mounted. */
+    hidden?: boolean;
+    /**
+     * The content on show, such as an extension, which keeps its own stored width, and the width it asks for, such as an
+     * extension's `inspectorWidth`. Without a width it opens at the default width.
+     */
+    preferred?: { key: string; width?: number };
     /** Storage instance for persisting the panel width. Defaults to sessionStorage. Inject a fake in tests. */
     storage?: Storage;
 }
@@ -94,6 +110,11 @@ export interface ReactFlowVisualizerProps {
     onNodeClick?: (nodeData: CalmNodeSchema) => void;
     onEdgeClick?: (edgeData: CalmRelationshipSchema) => void;
     onBackgroundClick?: () => void;
+    /**
+     * The unique-id of the selected node or relationship, which the diagram draws bold. `null` when nothing is selected.
+     * Without it, the diagram keeps React Flow's own selection.
+     */
+    selectedElement?: string | null;
     /** Identifies the diagram (namespace/id) so its viewport can be remembered. */
     viewportKey?: string;
     /** Server-stored default layout for an architecture. undefined = loading, null = none stored. */
@@ -110,6 +131,11 @@ export interface ArchitectureGraphProps {
     jsonData: CalmArchitectureSchema;
     onNodeClick?: (node: CalmNodeSchema) => void;
     onEdgeClick?: (edge: CalmRelationshipSchema) => void;
+    /**
+     * The unique-id of the selected node or relationship, which the diagram draws bold. `null` when nothing is selected.
+     * Without it, the diagram keeps React Flow's own selection.
+     */
+    selectedElement?: string | null;
     /** Identifies the diagram (namespace/id) so its viewport can be remembered. */
     viewportKey?: string;
     /** Server-stored default layout for an architecture. undefined = loading, null = none stored. */
@@ -117,6 +143,11 @@ export interface ArchitectureGraphProps {
     /** Bumped to force a clean re-apply of positions (used by "reset to default"). */
     layoutEpoch?: number;
     onPositionsChange?: PositionsChangeHandler;
+    /**
+     * The unique-ids of the containers that start folded. Without it, a container below the top level with more than
+     * five children starts folded when its top-level container holds another container too.
+     */
+    initialFolded?: string[];
     /**
      * Always show the whole graph: fit on mount, fit again when the pane resizes, and
      * lower the desktop zoom floor so a narrow pane can contain the graph. Use it for
@@ -126,8 +157,12 @@ export interface ArchitectureGraphProps {
     fitToPane?: boolean;
     /** Injected for tests; defaults to the app-wide store. */
     presentationStore?: PresentationModeStore;
+    /** Injected for tests; defaults to the app-wide store. */
+    motionStore?: MotionStore;
     /** Where the decision overlay choice is kept for the session. Injected for tests; defaults to `sessionStorage`. */
     storage?: Storage;
+    /** Where the viewer's drags and folds are kept. Injected for tests; defaults to `localStorage`. */
+    layoutStorage?: Storage;
 }
 
 /**

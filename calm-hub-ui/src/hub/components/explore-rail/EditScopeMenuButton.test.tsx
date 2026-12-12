@@ -53,11 +53,11 @@ describe('EditScopeMenuButton', () => {
 
     it('shows the active state while Can edit is on', () => {
         render(<EditScopeMenuButton scope="editable" onChange={vi.fn()} />);
-        expect(screen.getByRole('button', { name: 'Filter options' })).toHaveStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(screen.getByRole('button', { name: 'Filter options' })).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
     });
 
     it('has no active background while All is on', () => {
         render(<EditScopeMenuButton scope="all" onChange={vi.fn()} />);
-        expect(screen.getByRole('button', { name: 'Filter options' })).not.toHaveStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(screen.getByRole('button', { name: 'Filter options' })).not.toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
     });
 });

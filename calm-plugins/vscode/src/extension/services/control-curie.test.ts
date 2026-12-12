@@ -140,4 +140,24 @@ describe('makeControlMapKey', () => {
         const key = makeControlMapKey('controls/net work/tls.requirement.json');
         expect(key).toMatch(/^[a-zA-Z0-9-]+$/);
     });
+
+    it('uses the Hub identity when two controls share a CURIE', () => {
+        const ref = 'security:controls:seg';
+        const prod = makeControlMapKey(ref, { hubId: 'seg', path: 'aws/prod', variant: '' });
+        const legacy = makeControlMapKey(ref, { hubId: 'seg', path: 'aws/prod', variant: 'v2' });
+        expect(prod).toMatch(/^[a-zA-Z0-9-]+$/);
+        expect(prod).not.toBe(legacy);
+        expect(prod).not.toBe(makeControlMapKey(ref));
+    });
+
+    it('keeps the CURIE key when the Hub id has no tags', () => {
+        const ref = 'security:controls:seg';
+        expect(makeControlMapKey(ref, { hubId: '5' })).toBe('security--seg');
+    });
+
+    it('keeps folder paths distinct from hyphens in the identity', () => {
+        const ref = 'security:controls:seg';
+        expect(makeControlMapKey(ref, { hubId: 'seg', path: 'security/legacy' }))
+            .not.toBe(makeControlMapKey(ref, { hubId: 'seg', path: 'security-legacy' }));
+    });
 });

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { initAllPacks, getAllPacks, type PackDefinition, type NodeTypeEntry } from '@finos/calm-diagram/packs';
+import { standardIdentity, standardKey } from '../../extension/services/standard-identity';
 import { theme, tint } from '../canvas/theme-colors';
 
 initAllPacks();
@@ -13,7 +14,8 @@ interface StandardNode {
     description?: string;
     namespace?: string;
     sha?: string;
-    hubId?: number;
+    hubId?: string;
+    tags?: { path?: string; variant?: string };
 }
 
 interface NodePaletteProps {
@@ -96,6 +98,8 @@ export function NodePalette({ standardNodes, hubLoading }: NodePaletteProps) {
 
     const onDragStart = (e: React.DragEvent, node: StandardNode) => {
         e.dataTransfer.setData('application/standard-node-id', node.id);
+        const identity = standardIdentity(node);
+        if (identity) e.dataTransfer.setData('application/standard-node-identity', JSON.stringify(identity));
         e.dataTransfer.setData('application/standard-node-behaviour', node.behaviour);
         e.dataTransfer.setData('application/calm-node-type', node.nodeType);
         e.dataTransfer.setData('application/calm-node-label', node.name);
@@ -172,7 +176,7 @@ export function NodePalette({ standardNodes, hubLoading }: NodePaletteProps) {
                     {filteredHub.map((group) => (
                         <CollapsibleSub key={group.name} label={`${humanizeNs(group.name)} — Standard Nodes (${group.items.length})`} color={theme.green}>
                             {group.items.map((node) => (
-                                <PaletteItem key={`${node.namespace}:${node.id}`} icon="" iconHtml={hubBlockIcon} label={node.name} onDragStart={(e) => onDragStart(e, node)} title={`[${node.namespace}] ${node.name}`} />
+                                <PaletteItem key={standardKey(node)} icon="" iconHtml={hubBlockIcon} label={standardLabel(node)} onDragStart={(e) => onDragStart(e, node)} title={`[${node.namespace}] ${standardLabel(node)}`} />
                             ))}
                         </CollapsibleSub>
                     ))}
@@ -250,6 +254,11 @@ const hubBlockIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none
 
 function humanizeNs(slug: string): string {
     return slug.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function standardLabel(node: StandardNode): string {
+    const qualifiers = [node.tags?.path, node.tags?.variant].filter(Boolean);
+    return qualifiers.length > 0 ? `${node.name} (${qualifiers.join(' · ')})` : node.name;
 }
 
 function CollapsibleSub({ label, color, children }: { label: string; color: string; children: React.ReactNode }) {

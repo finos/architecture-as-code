@@ -8,6 +8,7 @@ import org.finos.calm.domain.exception.ConventionNotFoundException;
 import org.finos.calm.domain.exception.ConventionVersionExistsException;
 import org.finos.calm.domain.exception.ConventionVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class TestNitriteConventionStoreShould {
         NitriteCounterStore counterStore = mock(NitriteCounterStore.class);
         when(counterStore.getNextConventionSequenceValue()).thenReturn(7, 8);
         doThrow(new NamespaceNotFoundException()).when(namespaceStore).requireNamespace("missing");
-        store = new NitriteConventionStore(database, namespaceStore, counterStore);
+        store = new NitriteConventionStore(database, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     @AfterEach

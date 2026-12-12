@@ -301,6 +301,27 @@ class TestMongoLayoutStoreShould {
         verify(layoutCollection, never()).find(any(Bson.class));
     }
 
+    // ---- deleteLayout ----
+
+    @Test
+    void delete_matching_layout_document() throws NamespaceNotFoundException {
+        String namespace = "finos";
+        when(namespaceStore.namespaceExists(namespace)).thenReturn(true);
+
+        layoutStore.deleteLayout(namespace, 5);
+
+        verify(layoutCollection, times(1)).deleteOne(any(Bson.class));
+    }
+
+    @Test
+    void throw_namespace_not_found_when_deleting_layout_in_unknown_namespace() {
+        String namespace = "unknown";
+        when(namespaceStore.namespaceExists(namespace)).thenReturn(false);
+
+        assertThrows(NamespaceNotFoundException.class, () -> layoutStore.deleteLayout(namespace, 5));
+        verify(layoutCollection, never()).deleteOne(any(Bson.class));
+    }
+
     /**
      * Models {@code getArchitectureIdsWithLayoutForNamespace}'s {@code find(...).projection(...).forEach(...)}
      * chain — the projected iterable drives the given documents through the consumer passed to

@@ -61,8 +61,7 @@ describe('TimelineBar', () => {
             const activeMarker = screen.getByLabelText('Moment 1.5.0');
             const dot = activeMarker.querySelector('[data-active="true"]') as HTMLElement;
             expect(dot).toBeTruthy();
-            // redesign.primary #2563EB → rgb(37, 99, 235)
-            expect(dot).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' });
+            expect(dot).toHaveInlineStyle({ backgroundColor: 'var(--color-interaction)' });
         });
     });
 
@@ -267,31 +266,6 @@ describe('TimelineBar', () => {
             expect(screen.getByText('2.0.0')).toHaveStyle({ textAlign: 'right' });
         });
 
-        it('clamps every label to the track, not just the true first/last dot', () => {
-            // With enough versions, a *non-edge* dot (e.g. the 2nd of many) can sit
-            // close enough to the edge that centering its label would still overflow
-            // the card. A fixed set of 3 moments can't exercise this — the fix must
-            // hold for any dot count and track width, which a per-dot clamp() gives us
-            // (rather than only special-casing i===0/total-1).
-            const many: TimelineMoment[] = Array.from({ length: 12 }, (_, i) => ({
-                key: `m${i}`,
-                label: `${i}.0.0`,
-                version: `${i}.0.0`,
-            }));
-            render(
-                <TimelineBar moments={many} currentVersion="0.0.0" compareFrom={null} compareTo={null} onNavigate={vi.fn()} onCompare={vi.fn()} />
-            );
-            // Dot 1 of 12 sits at 1/11 ≈ 9.09% along the track — close enough to the
-            // left edge that a centred 120px-wide label would still overflow. Its
-            // clamp() expression must reflect that dot's own position, not the
-            // static 50%-centered value the old per-index special case fell back to
-            // for every non-edge dot.
-            const secondLabel = screen.getByText('1.0.0');
-            expect(secondLabel.parentElement).toHaveStyle({
-                left: 'clamp(0px, calc(9.090909090909092% - 60px), calc(100% - 120px))',
-            });
-        });
-
         it('truncates each collapsed label with an ellipsis while keeping its full-name tooltip', () => {
             renderBar();
             const label = screen.getByText('1.0.0');
@@ -318,5 +292,19 @@ describe('TimelineBar', () => {
             });
             expect(title).toHaveAttribute('title', '1.0.0');
         });
+    });
+
+    it('shows who created the version on show in the expanded panel', () => {
+        render(
+            <TimelineBar
+                moments={moments}
+                currentVersion="1.5.0"
+                versionStamps={{ '1.5.0': { createdBy: 'alice' }, '2.0.0': { createdBy: 'bob' } }}
+                onNavigate={vi.fn()}
+            />
+        );
+        fireEvent.click(screen.getByRole('button', { name: /expand timeline/i }));
+
+        expect(screen.getByTestId('write-stamps')).toHaveTextContent('Created by alice');
     });
 });

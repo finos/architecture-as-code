@@ -29,7 +29,7 @@ jobs:
 
             # Step 2: Set up JDK
             - name: Set up JDK
-              uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
               with:
                   distribution: 'temurin'
                   java-version: '21'
@@ -39,13 +39,16 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
               with:
                   path: ~/.m2
-                  key: ${{ runner.os }}-m2-${{ hashFiles('calm-hub/pom.xml') }}
+                  # This build saves the cache that the coverage and image builds restore. It resolves all that
+                  # they resolve. An exact hit is not saved again, so a build that resolves less must not save it.
+                  key: ${{ runner.os }}-m2-calm-hub-integration-${{ hashFiles('pom.xml', 'calm-hub/pom.xml') }}
                   restore-keys: |
+                      ${{ runner.os }}-m2-calm-hub-integration-
                       ${{ runner.os }}-m2-
 
             # Step 4: Set up Docker (Required for Testcontainers)
             - name: Set up Docker
-              uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
             # Step 5: Build and Test
             - name: Build and Test

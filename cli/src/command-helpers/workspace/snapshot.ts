@@ -172,7 +172,7 @@ async function loadTrackedDocument(bundlePath: string, id: string): Promise<{ fi
         throw new Error(
             `'${id}' is not mappable to CalmHub: documents must have a '$id' of the form ` +
             '$BASE_URL/calm/namespaces/$NAMESPACE/$TYPE/$MAPPING_ID/versions/$VERSION ' +
-            `(${e instanceof Error ? e.message : String(e)})`
+            `(${e instanceof Error ? e.message : String(e)})`, { cause: e }
         );
     }
 

@@ -13,6 +13,8 @@ import org.finos.calm.domain.exception.AdrRevisionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.store.AdrStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +38,12 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TestAdrToolsShould {
+
+    @Mock
+    WriteStampStore writeStamps;
+
+    @Mock
+    ResourceMetadataStore resourceMetadata;
 
     @Mock
     AdrStore adrStore;
@@ -73,7 +81,7 @@ class TestAdrToolsShould {
                         new NamespaceAdrSummary("Use PostgreSQL", "accepted", 1)
                 ));
 
-        ToolResponse result = adrTools.listAdrs("finos");
+        ToolResponse result = adrTools.listAdrs("finos", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("finos"));
@@ -86,7 +94,7 @@ class TestAdrToolsShould {
         when(adrStore.getAdrsForNamespace("empty"))
                 .thenReturn(List.of());
 
-        ToolResponse result = adrTools.listAdrs("empty");
+        ToolResponse result = adrTools.listAdrs("empty", null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No ADRs found"));
@@ -97,7 +105,7 @@ class TestAdrToolsShould {
         when(adrStore.getAdrsForNamespace("missing"))
                 .thenThrow(new NamespaceNotFoundException());
 
-        ToolResponse result = adrTools.listAdrs("missing");
+        ToolResponse result = adrTools.listAdrs("missing", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
@@ -107,7 +115,7 @@ class TestAdrToolsShould {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "bad namespace", "bad/ns"})
     void reject_invalid_namespace_for_list_adrs(String namespace) {
-        ToolResponse result = adrTools.listAdrs(namespace);
+        ToolResponse result = adrTools.listAdrs(namespace, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(adrStore);
@@ -117,7 +125,7 @@ class TestAdrToolsShould {
     void return_error_when_mcp_disabled_for_list_adrs() {
         adrTools.mcpEnabled = false;
 
-        ToolResponse result = adrTools.listAdrs("finos");
+        ToolResponse result = adrTools.listAdrs("finos", null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("disabled"));
@@ -215,7 +223,7 @@ class TestAdrToolsShould {
     void return_revisions_for_valid_adr() throws Exception {
         when(adrStore.getAdrRevisions(any(AdrMeta.class))).thenReturn(List.of(1, 2, 3));
 
-        ToolResponse result = adrTools.listAdrRevisions("finos", 1);
+        ToolResponse result = adrTools.listAdrRevisions("finos", 1, null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("1"));
@@ -227,7 +235,7 @@ class TestAdrToolsShould {
     void return_empty_revisions_message_for_adr() throws Exception {
         when(adrStore.getAdrRevisions(any(AdrMeta.class))).thenReturn(List.of());
 
-        ToolResponse result = adrTools.listAdrRevisions("finos", 1);
+        ToolResponse result = adrTools.listAdrRevisions("finos", 1, null);
 
         assertThat(result.isError(), is(false));
         assertThat(text(result), containsString("No revisions found"));
@@ -237,7 +245,7 @@ class TestAdrToolsShould {
     void return_error_when_adr_not_found_for_list_revisions() throws Exception {
         when(adrStore.getAdrRevisions(any(AdrMeta.class))).thenThrow(new AdrNotFoundException());
 
-        ToolResponse result = adrTools.listAdrRevisions("finos", 99);
+        ToolResponse result = adrTools.listAdrRevisions("finos", 99, null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("not found"));
@@ -247,7 +255,7 @@ class TestAdrToolsShould {
     void return_error_when_namespace_not_found_for_list_revisions() throws Exception {
         when(adrStore.getAdrRevisions(any(AdrMeta.class))).thenThrow(new NamespaceNotFoundException());
 
-        ToolResponse result = adrTools.listAdrRevisions("missing", 1);
+        ToolResponse result = adrTools.listAdrRevisions("missing", 1, null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("Namespace"));
@@ -257,7 +265,7 @@ class TestAdrToolsShould {
     void return_error_when_adr_revision_not_found_for_list_revisions() throws Exception {
         when(adrStore.getAdrRevisions(any(AdrMeta.class))).thenThrow(new AdrRevisionNotFoundException());
 
-        ToolResponse result = adrTools.listAdrRevisions("finos", 1);
+        ToolResponse result = adrTools.listAdrRevisions("finos", 1, null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("revision"));
@@ -265,7 +273,7 @@ class TestAdrToolsShould {
 
     @Test
     void reject_non_positive_id_for_list_adr_revisions() {
-        ToolResponse result = adrTools.listAdrRevisions("finos", -1);
+        ToolResponse result = adrTools.listAdrRevisions("finos", -1, null);
 
         assertThat(result.isError(), is(true));
         verifyNoInteractions(adrStore);
@@ -275,7 +283,7 @@ class TestAdrToolsShould {
     void return_error_when_mcp_disabled_for_list_adr_revisions() {
         adrTools.mcpEnabled = false;
 
-        ToolResponse result = adrTools.listAdrRevisions("finos", 1);
+        ToolResponse result = adrTools.listAdrRevisions("finos", 1, null);
 
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("disabled"));
@@ -721,5 +729,34 @@ class TestAdrToolsShould {
         assertThat(result.isError(), is(true));
         assertThat(text(result), containsString("ADR JSON"));
         verifyNoInteractions(adrStore);
+    }
+
+    @Test
+    void leave_out_archived_adrs_unless_asked() throws Exception {
+        when(adrStore.getAdrsForNamespace("workshop")).thenReturn(java.util.List.of(new org.finos.calm.domain.adr.NamespaceAdrSummary("Kept", "accepted", 1), new org.finos.calm.domain.adr.NamespaceAdrSummary("Gone", "accepted", 2)));
+        when(resourceMetadata.archivedDocumentIds(org.finos.calm.store.util.StampedFamily.ADR, null, "workshop"))
+                .thenReturn(java.util.Set.of("2"));
+
+        String hidden = text(adrTools.listAdrs("workshop", null));
+        String shown = text(adrTools.listAdrs("workshop", true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("Kept"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Gone")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("Gone"));
+    }
+
+    @Test
+    void leave_out_hidden_adrs_versions_unless_asked() throws Exception {
+        when(adrStore.getAdrRevisions(org.mockito.ArgumentMatchers.any(org.finos.calm.domain.adr.AdrMeta.class))).thenReturn(java.util.List.of(10, 20));
+        when(resourceMetadata.hiddenVersions(org.mockito.ArgumentMatchers.eq(org.finos.calm.store.util.StampedFamily.ADR), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("workshop"), org.mockito.ArgumentMatchers.any(org.finos.calm.domain.ResourceId.class)))
+                .thenReturn(java.util.Set.of("20"));
+
+        String hidden = text(adrTools.listAdrRevisions("workshop", 5, null));
+        String shown = text(adrTools.listAdrRevisions("workshop", 5, true));
+
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.containsString("10"));
+        org.hamcrest.MatcherAssert.assertThat(hidden, org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("20")));
+        org.hamcrest.MatcherAssert.assertThat(shown, org.hamcrest.Matchers.containsString("20"));
     }
 }

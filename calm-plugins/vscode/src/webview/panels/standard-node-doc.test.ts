@@ -70,6 +70,26 @@ describe('buildStandardNodeDoc', () => {
         expect(control.metadata).toBeUndefined();
     });
 
+    it('keeps same-named Hub controls with different identities apart', () => {
+        const controls: AttachedControl[] = [
+            { ref: 'security:controls:auth', parsed, identity: { domain: 'security', controlName: 'auth', hubId: 'auth', path: 'security' } },
+            { ref: 'security:controls:auth', parsed, identity: { domain: 'security', controlName: 'auth', hubId: 'auth', path: 'security/legacy' } },
+        ];
+        const { json } = buildStandardNodeDoc({
+            name: 'Svc',
+            nodeType: 'service',
+            description: '',
+            controls,
+        });
+        const map = JSON.parse(json).nodes[0].controls;
+        expect(Object.keys(map)).toHaveLength(2);
+        expect(Object.values(map).map((c: { requirements: Array<{ 'requirement-url': string }> }) =>
+            c.requirements[0]['requirement-url'])).toEqual([
+            'security:controls:auth',
+            'security:controls:auth',
+        ]);
+    });
+
     it('emits a local path control with the file-stem key', () => {
         const controls: AttachedControl[] = [
             { ref: 'controls/micro-segmentation.requirement.json', parsed },

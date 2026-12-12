@@ -43,7 +43,7 @@ calm docify -a architecture.json -o reports/ -d my-templates/
 
 - **`-a, --architecture <file>`**: _(required)_ Path to the CALM architecture JSON file.
 - **`-o, --output <file>`**: _(required)_ Path to the output directory where the generated documentation will be written.
-- **`--clear-output-directory`**: Clear the output directory before processing (default: false).
+- **`--clear-output-directory`**: Clear the output directory before processing (default: false). Rejected when `--template` is used with a file `--output` path, and refused if the output directory is a filesystem root or is or contains the current working directory, the architecture file, or the template/bundle path.
 - **`-t, --template <path>`**: Path to a single `.hbs` or `.md` template file to use instead of the built-in bundle.
 - **`-d, --template-dir <path>`**: Path to a directory of `.hbs`/`.md` templates to use instead of the built-in bundle.
 - **`-u, --url-to-local-file-mapping <path>`**: Path to a JSON file that maps URLs to local file paths.

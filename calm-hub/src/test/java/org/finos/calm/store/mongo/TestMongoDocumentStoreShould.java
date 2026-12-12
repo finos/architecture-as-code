@@ -30,6 +30,7 @@ import org.finos.calm.domain.exception.DocumentNotFoundException;
 import org.finos.calm.domain.exception.DocumentVersionExistsException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.DocumentVersionNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -71,7 +72,7 @@ class TestMongoDocumentStoreShould {
         when(versionFind.projection(any(Bson.class))).thenReturn(versionFind);
         when(headers.updateOne(any(Bson.class), any(Bson.class)))
                 .thenReturn(UpdateResult.acknowledged(1, 1L, null));
-        store = new MongoDocumentStore(database, counterStore, namespaceStore);
+        store = new MongoDocumentStore(database, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     @Test
@@ -152,7 +153,9 @@ class TestMongoDocumentStoreShould {
                         && request.getDocumentMarkdown().equals(version.get("content", Document.class).getString("documentMarkdown"))));
         verify(headers).updateOne(any(Bson.class), argThat((Bson update) ->
                 update.toBsonDocument(Document.class, com.mongodb.MongoClientSettings.getDefaultCodecRegistry()).equals(
-                        new Document("$set", new Document("name", request.getName()).append("description", request.getDescription()))
+                        new Document("$set", new Document("name", request.getName()).append("description", request.getDescription())
+                                .append("updateDateTime", FixedWriteStamper.STAMP.dateTime())
+                                .append("updatedBy", FixedWriteStamper.STAMP.by()))
                                 .toBsonDocument(Document.class, com.mongodb.MongoClientSettings.getDefaultCodecRegistry()))));
     }
 

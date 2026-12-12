@@ -22,6 +22,29 @@ describe('DecoratorCard', () => {
         expect(screen.getByText('db')).toBeInTheDocument();
     });
 
+    const architectureTarget = '/api/calm/namespaces/finos/architectures/1';
+
+    it('marks a decorator whose target names the architecture on display with no version', () => {
+        render(<DecoratorCard decorator={{ ...decorator, target: [architectureTarget] }} architectureTarget={architectureTarget} />);
+        expect(screen.getByText('All versions')).toBeInTheDocument();
+    });
+
+    it('does not mark a decorator whose target names a version', () => {
+        render(<DecoratorCard decorator={{ ...decorator, target: [`${architectureTarget}/versions/1-0-0`, 7 as unknown as string] }} architectureTarget={architectureTarget} />);
+        expect(screen.queryByText('All versions')).not.toBeInTheDocument();
+    });
+
+    it('does not mark a decorator for this version that names another architecture with no version', () => {
+        const target = ['/api/calm/namespaces/finos/architectures/2', `${architectureTarget}/versions/1-0-0`];
+        render(<DecoratorCard decorator={{ ...decorator, target }} architectureTarget={architectureTarget} />);
+        expect(screen.queryByText('All versions')).not.toBeInTheDocument();
+    });
+
+    it('does not mark a decorator when the architecture on display is not known', () => {
+        render(<DecoratorCard decorator={{ ...decorator, target: [architectureTarget] }} />);
+        expect(screen.queryByText('All versions')).not.toBeInTheDocument();
+    });
+
     it('links an http(s) schema', () => {
         render(<DecoratorCard decorator={decorator} />);
         expect(screen.getByRole('link', { name: decorator.schema })).toHaveAttribute('href', decorator.schema);
@@ -99,5 +122,23 @@ describe('DecoratorCard', () => {
         expect(screen.queryByText('Created')).not.toBeInTheDocument();
         expect(screen.queryByText('Updated')).not.toBeInTheDocument();
         expect(screen.queryByRole('time')).not.toBeInTheDocument();
+    });
+
+    it('shows who created and updated the decorator', () => {
+        render(<DecoratorCard decorator={{ ...decorator, creationDateTime: '2026-03-01T10:15:00Z', createdBy: 'alice',
+            updatedBy: 'bob' }} />);
+
+        const created = screen.getByText('Created').parentElement!;
+        expect(created).toHaveTextContent(/by alice$/);
+        expect(created.querySelector('time')?.getAttribute('datetime')).toBe('2026-03-01T10:15:00Z');
+        expect(screen.getByText('Updated').parentElement).toHaveTextContent(/^Updated by bob$/);
+    });
+
+    it('shows only the creation when the update is the same', () => {
+        render(<DecoratorCard decorator={{ ...decorator, creationDateTime: '2026-03-01T10:15:00Z', createdBy: 'alice',
+            updateDateTime: '2026-03-01T10:15:00Z', updatedBy: 'alice' }} />);
+
+        expect(screen.getByText('Created')).toBeInTheDocument();
+        expect(screen.queryByText('Updated')).not.toBeInTheDocument();
     });
 });

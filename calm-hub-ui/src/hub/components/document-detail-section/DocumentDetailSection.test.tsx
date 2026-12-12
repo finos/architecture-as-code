@@ -37,6 +37,18 @@ vi.mock('../../../service/calm-service.js', () => ({
     }; }),
 }));
 
+vi.mock('../../../service/write-stamp-service.js', () => ({
+    WriteStampService: vi.fn().mockImplementation(function () { return {
+        fetchVersionStamps: vi.fn().mockResolvedValue({}),
+    }; }),
+}));
+
+vi.mock('../../../service/archive-service.js', () => ({
+    ArchiveService: vi.fn().mockImplementation(function () { return {
+        fetchMetadata: vi.fn().mockRejectedValue(new Error('No Hub in this test')),
+    }; }),
+}));
+
 describe('DocumentDetailSection', () => {
     beforeEach(() => {
         mockNavigate.mockClear();
@@ -190,7 +202,7 @@ describe('DocumentDetailSection', () => {
     });
 
     it('reports when no architecture matches the flow relationships', async () => {
-        mockFetchArchitectureSummaries.mockResolvedValue([{ id: 1 }]);
+        mockFetchArchitectureSummaries.mockResolvedValue([{ id: '1' }]);
         mockFetchArchitecture.mockResolvedValue({ data: { relationships: [{ 'unique-id': 'other' }] } });
         const data: Data = {
             id: '4', version: '1.0.0', name: 'finos', calmType: 'Flows',

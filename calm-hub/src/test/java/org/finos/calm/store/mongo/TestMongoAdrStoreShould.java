@@ -26,6 +26,7 @@ import org.finos.calm.domain.exception.AdrRevisionNotFoundException;
 import org.finos.calm.domain.exception.AdrSlugExistsException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -89,7 +90,7 @@ public class TestMongoAdrStoreShould {
         when(mongoDatabase.getCollection("adrVersions")).thenReturn(versionCollection);
         when(namespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new MongoAdrStore(mongoDatabase, counterStore, namespaceStore);
+        store = new MongoAdrStore(mongoDatabase, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(MongoCollection<Document> collection, List<Document> documents) {

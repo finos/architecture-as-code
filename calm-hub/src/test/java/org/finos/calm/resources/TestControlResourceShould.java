@@ -4,6 +4,8 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import org.bson.json.JsonParseException;
+import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.controls.ControlConfigDetail;
 import org.finos.calm.domain.controls.ControlDetail;
 import org.finos.calm.domain.controls.CreateControlConfiguration;
@@ -19,6 +21,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.stream.Stream;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
+import org.junit.jupiter.api.BeforeEach;
 
 import static io.restassured.RestAssured.given;
 import static org.finos.calm.resources.ResourceValidationConstants.DOMAIN_MESSAGE;
@@ -33,6 +39,20 @@ import static org.mockito.Mockito.*;
 @QuarkusTest
 @ExtendWith(MockitoExtension.class)
 public class TestControlResourceShould {
+
+    @InjectMock
+    WriteStampStore mockWriteStamps;
+    @InjectMock
+    ResourceMetadataStore mockResourceMetadata;
+
+    // A real reader gives no stamps rather than null.
+    @BeforeEach
+    void stubNoWriteStamps() {
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+    }
 
     private static final String INVALID_DOMAIN = "invalid-domain";
     private static final String VALID_DOMAIN = "valid-domain";
@@ -105,7 +125,7 @@ public class TestControlResourceShould {
                 .then()
                 .statusCode(201)
                 .header("Location", containsString("/api/calm/domains/" + VALID_DOMAIN + "/controls/5"))
-                .body("id", equalTo(5))
+                .body("id", equalTo("5"))
                 .body("name", equalTo("New Control"))
                 .body("description", equalTo("New Description"));
 
@@ -162,9 +182,9 @@ public class TestControlResourceShould {
     @MethodSource("provideParametersForRequirementVersionTests")
     void respond_correctly_to_get_requirement_versions_query(String domain, Throwable exceptionToThrow, int expectedStatusCode) throws Exception {
         if (exceptionToThrow != null) {
-            when(mockControlStore.getRequirementVersions(anyString(), anyInt())).thenThrow(exceptionToThrow);
+            when(mockControlStore.getRequirementVersions(anyString(), any(ResourceId.class))).thenThrow(exceptionToThrow);
         } else {
-            when(mockControlStore.getRequirementVersions(anyString(), anyInt())).thenReturn(List.of("1.0.0"));
+            when(mockControlStore.getRequirementVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
         }
 
         if (expectedStatusCode == 200) {
@@ -183,7 +203,7 @@ public class TestControlResourceShould {
                     .statusCode(expectedStatusCode);
         }
 
-        verify(mockControlStore).getRequirementVersions(domain, 1);
+        verify(mockControlStore).getRequirementVersions(eq(domain), any(ResourceId.class));
     }
 
     // --- Requirement for specific version ---
@@ -243,9 +263,9 @@ public class TestControlResourceShould {
     @MethodSource("provideParametersForGetRequirementTests")
     void respond_correctly_to_get_requirement_for_version(String domain, Throwable exceptionToThrow, int expectedStatusCode) throws Exception {
         if (exceptionToThrow != null) {
-            when(mockControlStore.getRequirementForVersion(anyString(), anyInt(), anyString())).thenThrow(exceptionToThrow);
+            when(mockControlStore.getRequirementForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(exceptionToThrow);
         } else {
-            when(mockControlStore.getRequirementForVersion(anyString(), anyInt(), anyString())).thenReturn("{\"type\": \"requirement\"}");
+            when(mockControlStore.getRequirementForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"type\": \"requirement\"}");
         }
 
         if (expectedStatusCode == 200) {
@@ -263,7 +283,7 @@ public class TestControlResourceShould {
                     .statusCode(expectedStatusCode);
         }
 
-        verify(mockControlStore).getRequirementForVersion(domain, 1, "1.0.0");
+        verify(mockControlStore).getRequirementForVersion(eq(domain), any(ResourceId.class), eq("1.0.0"));
     }
 
     // --- Configuration Endpoints ---
@@ -290,9 +310,9 @@ public class TestControlResourceShould {
     @MethodSource("provideParametersForGetConfigurationsTests")
     void respond_correctly_to_get_configurations(String domain, Throwable exceptionToThrow, int expectedStatusCode) throws Exception {
         if (exceptionToThrow != null) {
-            when(mockControlStore.getConfigurationDetailsForControl(anyString(), anyInt())).thenThrow(exceptionToThrow);
+            when(mockControlStore.getConfigurationDetailsForControl(anyString(), any(ResourceId.class))).thenThrow(exceptionToThrow);
         } else {
-            when(mockControlStore.getConfigurationDetailsForControl(anyString(), anyInt()))
+            when(mockControlStore.getConfigurationDetailsForControl(anyString(), any(ResourceId.class)))
                     .thenReturn(List.of(
                             new ControlConfigDetail(10, "config-a", "Config A Title"),
                             new ControlConfigDetail(20, "config-b", null)));
@@ -305,10 +325,10 @@ public class TestControlResourceShould {
                     .then()
                     .statusCode(expectedStatusCode)
                     .body("values", hasSize(2))
-                    .body("values[0].id", equalTo(10))
+                    .body("values[0].id", equalTo("10"))
                     .body("values[0].name", equalTo("config-a"))
                     .body("values[0].title", equalTo("Config A Title"))
-                    .body("values[1].id", equalTo(20))
+                    .body("values[1].id", equalTo("20"))
                     .body("values[1].name", equalTo("config-b"));
         } else {
             given()
@@ -318,12 +338,12 @@ public class TestControlResourceShould {
                     .statusCode(expectedStatusCode);
         }
 
-        verify(mockControlStore).getConfigurationDetailsForControl(domain, 1);
+        verify(mockControlStore).getConfigurationDetailsForControl(domain, new NumericResourceId(1));
     }
 
     @Test
     void return_empty_configurations_for_control_with_none() throws Exception {
-        when(mockControlStore.getConfigurationDetailsForControl(VALID_DOMAIN, 1)).thenReturn(List.of());
+        when(mockControlStore.getConfigurationDetailsForControl(VALID_DOMAIN, new NumericResourceId(1))).thenReturn(List.of());
 
         given()
                 .when()
@@ -332,7 +352,7 @@ public class TestControlResourceShould {
                 .statusCode(200)
                 .body("values", is(empty()));
 
-        verify(mockControlStore).getConfigurationDetailsForControl(VALID_DOMAIN, 1);
+        verify(mockControlStore).getConfigurationDetailsForControl(VALID_DOMAIN, new NumericResourceId(1));
     }
 
     // --- Configuration Version Endpoints ---
@@ -360,9 +380,9 @@ public class TestControlResourceShould {
     @MethodSource("provideParametersForGetConfigurationVersionsTests")
     void respond_correctly_to_get_configuration_versions(String domain, Throwable exceptionToThrow, int expectedStatusCode) throws Exception {
         if (exceptionToThrow != null) {
-            when(mockControlStore.getConfigurationVersions(anyString(), anyInt(), anyInt())).thenThrow(exceptionToThrow);
+            when(mockControlStore.getConfigurationVersions(anyString(), any(ResourceId.class), any(ResourceId.class))).thenThrow(exceptionToThrow);
         } else {
-            when(mockControlStore.getConfigurationVersions(anyString(), anyInt(), anyInt())).thenReturn(List.of("1.0.0", "2.0.0"));
+            when(mockControlStore.getConfigurationVersions(anyString(), any(ResourceId.class), any(ResourceId.class))).thenReturn(List.of("1.0.0", "2.0.0"));
         }
 
         if (expectedStatusCode == 200) {
@@ -382,7 +402,7 @@ public class TestControlResourceShould {
                     .statusCode(expectedStatusCode);
         }
 
-        verify(mockControlStore).getConfigurationVersions(domain, 1, 10);
+        verify(mockControlStore).getConfigurationVersions(domain, new NumericResourceId(1), new NumericResourceId(10));
     }
 
     // --- Configuration for specific version ---
@@ -431,9 +451,9 @@ public class TestControlResourceShould {
     @MethodSource("provideParametersForGetConfigurationForVersionTests")
     void respond_correctly_to_get_configuration_for_version(String domain, Throwable exceptionToThrow, int expectedStatusCode) throws Exception {
         if (exceptionToThrow != null) {
-            when(mockControlStore.getConfigurationForVersion(anyString(), anyInt(), anyInt(), anyString())).thenThrow(exceptionToThrow);
+            when(mockControlStore.getConfigurationForVersion(anyString(), any(ResourceId.class), any(ResourceId.class), anyString())).thenThrow(exceptionToThrow);
         } else {
-            when(mockControlStore.getConfigurationForVersion(anyString(), anyInt(), anyInt(), anyString())).thenReturn("{\"version\": \"specific\"}");
+            when(mockControlStore.getConfigurationForVersion(anyString(), any(ResourceId.class), any(ResourceId.class), anyString())).thenReturn("{\"version\": \"specific\"}");
         }
 
         if (expectedStatusCode == 200) {
@@ -451,7 +471,7 @@ public class TestControlResourceShould {
                     .statusCode(expectedStatusCode);
         }
 
-        verify(mockControlStore).getConfigurationForVersion(domain, 1, 10, "1.0.0");
+        verify(mockControlStore).getConfigurationForVersion(domain, new NumericResourceId(1), new NumericResourceId(10), "1.0.0");
     }
 
     // --- createRequirementForVersion ---

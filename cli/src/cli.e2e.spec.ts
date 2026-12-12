@@ -54,10 +54,10 @@ function tutorialControl(prompt: string, what: string) {
 }
 
 const tutorials = path.resolve(__dirname, '../../docs/docs/tutorials');
+// Tutorial 07 renders its reference example (diagram and JSON block) from this file.
+const tutorialArchitectureFile = path.join(tutorials, 'beginner/architectures/ecommerce-platform.calm.json');
 function tutorialArchitecture() {
-    const beginner = fs.readFileSync(path.join(tutorials, 'beginner/07-complete-architecture.md'), 'utf8');
-    return JSON.parse(lastTutorialBlock(beginner, /```json\n([\s\S]*?)\n```/g,
-        'Tutorial 07 final architecture JSON block')[1]);
+    return JSON.parse(fs.readFileSync(tutorialArchitectureFile, 'utf8'));
 }
 
 function tutorialCommand(tutorial: string, what: string) {
@@ -321,6 +321,17 @@ describe('CLI Integration Tests', () => {
         expect(parsedOutput).toEqual(expected);
     });
 
+    test('validates the complete architecture tutorial reference example with the documented command', async () => {
+        const tutorial = fs.readFileSync(path.join(tutorials, 'beginner/07-complete-architecture.md'), 'utf8');
+        expect(tutorial).toContain('<CalmDiagram src="./architectures/ecommerce-platform.calm.json" />');
+        expect(tutorial).toContain('import { architecture as ecommercePlatform } from \'./architectures/ecommerce-platform.calm.json\'');
+        const tutorialDir = path.join(tempDir, 'complete-architecture-tutorial');
+        fs.mkdirSync(path.join(tutorialDir, 'architectures'), { recursive: true });
+        fs.copyFileSync(tutorialArchitectureFile, path.join(tutorialDir, 'architectures/ecommerce-platform.json'));
+        const { stdout } = await cli.run(tutorialCommand(tutorial, 'Tutorial 07'), { cwd: tutorialDir });
+        expect(JSON.parse(String(stdout))).toMatchObject(validTutorialOutput);
+    });
+
     test('validates the controls tutorial with the documented command', async () => {
         const tutorial = fs.readFileSync(path.join(tutorials, 'intermediate/08-controls.md'), 'utf8');
         const architecture = tutorialArchitecture();
@@ -488,6 +499,57 @@ describe('CLI Integration Tests', () => {
         removeLineNumbers(parsedOutput);
         removeLineNumbers(expectedJson);
         expect(parsedOutput).toEqual(expectedJson);
+    });
+
+    test('validate command resolves custom schemas from --schema-directory', async () => {
+        const schemaDir = path.join(tempDir, 'custom-schemas');
+        fs.mkdirSync(schemaDir, { recursive: true });
+        const customSchemaId = 'https://example.org/calm/custom-pattern.json';
+        fs.writeFileSync(
+            path.join(schemaDir, 'custom-pattern.json'),
+            JSON.stringify({
+                $schema: 'https://calm.finos.org/release/1.2/meta/calm.json',
+                $id: customSchemaId,
+                type: 'object',
+            })
+        );
+        const archPath = path.join(tempDir, 'custom-arch.json');
+        fs.writeFileSync(
+            archPath,
+            JSON.stringify({
+                $schema: customSchemaId,
+                nodes: [
+                    {
+                        'unique-id': 'svc-a',
+                        'node-type': 'service',
+                        name: 'Service A',
+                        description: 'First service',
+                    },
+                    {
+                        'unique-id': 'svc-b',
+                        'node-type': 'service',
+                        name: 'Service B',
+                        description: 'Second service',
+                    },
+                ],
+                relationships: [
+                    {
+                        'unique-id': 'rel-ab',
+                        description: 'A calls B',
+                        'relationship-type': {
+                            interacts: {
+                                actor: 'svc-a',
+                                nodes: ['svc-b'],
+                            },
+                        },
+                    },
+                ],
+            })
+        );
+
+        const { exitCode, stdout } = await cli.run(['validate', '-a', archPath, '-s', schemaDir]);
+        expect(exitCode).toBe(0);
+        expect(JSON.parse(stdout).hasErrors).toBe(false);
     });
 
     test('validate command outputs JUNIT to stdout', async () => {
@@ -779,6 +841,23 @@ describe('CLI Integration Tests', () => {
         expect(actualContent).toEqual(expectedContent);
     });
 
+    test('template command loads a TypeScript transformer', async () => {
+        const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');
+        const outputDir = path.join(tempDir, 'output-ts');
+        const outputFile = path.join(outputDir, 'cli-e2e-output.html');
+
+        await cli.run([
+            'template',
+            '--architecture', path.join(fixtureDir, 'model/document-system.json'),
+            '--bundle', path.join(fixtureDir, 'template-bundles/doc-system-ts'),
+            '--output', outputDir,
+            '--url-to-local-file-mapping', path.join(fixtureDir, 'model/url-to-file-directory.json')
+        ]);
+
+        const actualContent = fs.readFileSync(outputFile, 'utf8').trim();
+        const expectedContent = fs.readFileSync(path.join(fixtureDir, 'expected-output/cli-e2e-output.html'), 'utf8').trim();
+        expect(actualContent).toEqual(expectedContent);
+    });
 
     test('template command works with --template mode', async () => {
         const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');

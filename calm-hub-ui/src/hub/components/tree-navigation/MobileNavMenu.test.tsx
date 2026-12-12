@@ -6,6 +6,7 @@ import type { NamespaceCounts, DomainControlCount } from '../../../model/counts.
 import { colors } from '../../../theme/colors.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 import { UserAccessProvider } from '../../../admin/context/UserAccessContext.js';
+import { UiConfigContext } from '../../../components/ui-config/UiConfigContext.js';
 import type { UserAccess } from '../../../model/user-access.js';
 import type { UserAccessService } from '../../../service/user-access-service.js';
 
@@ -27,7 +28,7 @@ vi.mock('../../../components/navbar/ExplorerSearch.js', () => ({
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () { return ({
         fetchNamespaces: vi.fn().mockResolvedValue(['finos', 'traderx']),
-        fetchArchitectureSummaries: vi.fn().mockResolvedValue([{ id: 1, name: 'Arch One' }]),
+        fetchArchitectureSummaries: vi.fn().mockResolvedValue([{ id: '1', name: 'Arch One' }]),
         fetchPatternSummaries: vi.fn().mockResolvedValue([]),
         fetchFlowSummaries: vi.fn().mockResolvedValue([]),
         fetchStandardSummaries: vi.fn().mockResolvedValue([]),
@@ -44,7 +45,7 @@ vi.mock('../../../service/calm-service.js', () => ({
 vi.mock('../../../service/control-service.js', () => ({
     ControlService: vi.fn().mockImplementation(function () { return ({
         fetchDomains: vi.fn().mockResolvedValue(['security']),
-        fetchControlsForDomain: vi.fn().mockResolvedValue([{ id: 5, name: 'Encryption', description: 'Encrypt data' }]),
+        fetchControlsForDomain: vi.fn().mockResolvedValue([{ id: '5', name: 'Encryption', description: 'Encrypt data' }]),
     }); }),
 }));
 
@@ -105,6 +106,19 @@ describe('MobileNavMenu', () => {
         expect(screen.queryByLabelText('Back')).not.toBeInTheDocument();
     });
 
+    it('leaves out a root row that the operator hides', () => {
+        render(
+            <UiConfigContext.Provider value={{ navigation: { layout: 'menu', showNamespaces: false, showControlDomains: true } }}>
+                <MemoryRouter>
+                    <MobileNavMenu {...props} />
+                </MemoryRouter>
+            </UiConfigContext.Provider>
+        );
+
+        expect(screen.queryByText('Namespaces')).not.toBeInTheDocument();
+        expect(screen.getByText('Control Domains')).toBeInTheDocument();
+    });
+
     it('drills into namespaces and shows resource types', async () => {
         renderMenu();
         fireEvent.click(screen.getByText('Namespaces'));
@@ -149,7 +163,7 @@ describe('MobileNavMenu', () => {
 
         // Zero-count badges are dimmed (faint bg), matching the desktop type tabs.
         const zeroBadge = badges.find((b) => b.textContent === '0')!;
-        expect(zeroBadge).toHaveStyle({ backgroundColor: colors.redesign.badgeBgFaint });
+        expect(zeroBadge).toHaveInlineStyle({ backgroundColor: colors.redesign.badgeBgFaint });
     });
 
     it('shows a count badge on each control-domain row', async () => {
@@ -167,7 +181,7 @@ describe('MobileNavMenu', () => {
         fireEvent.click(screen.getByText('Namespaces'));
 
         const activeRow = (await screen.findByText('traderx')).closest('button')!;
-        expect(activeRow).toHaveStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(activeRow).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
     });
 
     it('navigates to a resource and closes when a leaf is selected', async () => {
@@ -434,7 +448,7 @@ describe('MobileNavMenu edit scope', () => {
         await selectCanEdit();
 
         expect(rowLabels()).toEqual([expect.stringMatching(/^a/), expect.stringMatching(/^c/)]);
-        expect(screen.getByText('a')).toHaveStyle({ color: colors.redesign.faintAlt });
+        expect(screen.getByText('a')).toHaveInlineStyle({ color: colors.redesign.faintAlt });
         expect(screen.queryByRole('button', { name: /Collapse a/ })).not.toBeInTheDocument();
     });
 

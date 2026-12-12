@@ -1,5 +1,11 @@
 package org.finos.calm.resources;
 
+import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.resources.params.ArchitectureIdParam;
+import org.finos.calm.services.ResourceIdResolver;
+
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.PermissionsAllowed;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -10,10 +16,12 @@ import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -33,6 +41,10 @@ import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.services.ArchitectureTimelineService;
 import org.finos.calm.services.CustomIdEnrichmentService;
 import org.finos.calm.store.ArchitectureStore;
+import org.finos.calm.store.LayoutStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.ResourceMappingStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,15 +64,25 @@ import static org.finos.calm.resources.ResourceValidationConstants.VERSION_REGEX
 /**
  * Resource for managing architectures in a given namespace
  */
-@Tag(name = "Storage API", description = "Numeric-ID based CALM storage endpoints")
+@Tag(name = "Storage API", description = "String-ID based CALM storage endpoints (numeric in MongoDB/standalone, composite in GitHub mode)")
 @Path("/api/calm/namespaces")
 @Authenticated
 public class ArchitectureResource {
+
+    @Inject
+    ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private final ArchitectureStore store;
     private final ArchitectureTimelineService timelineService;
     private final CustomIdEnrichmentService customIds;
     private final ResourceMappingStore mappingStore;
+    private final LayoutStore layoutStore;
 
     private final Logger logger = LoggerFactory.getLogger(ArchitectureResource.class);
 
@@ -69,11 +91,13 @@ public class ArchitectureResource {
 
     @Inject
     public ArchitectureResource(ArchitectureStore store, ArchitectureTimelineService timelineService,
-                                CustomIdEnrichmentService customIds, ResourceMappingStore mappingStore) {
+                                CustomIdEnrichmentService customIds, ResourceMappingStore mappingStore,
+                                LayoutStore layoutStore) {
         this.store = store;
         this.timelineService = timelineService;
         this.customIds = customIds;
         this.mappingStore = mappingStore;
+        this.layoutStore = layoutStore;
     }
 
     /**
@@ -90,15 +114,19 @@ public class ArchitectureResource {
             description = "Architecture stored in a given namespace. Optional limit/offset query "
                     + "parameters page the result; when omitted the full list is returned. Offset "
                     + "is only applied alongside a limit."
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitecturesForNamespace(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @Valid @BeanParam PaginationQueryParams page
+            @Valid @BeanParam PaginationQueryParams page,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.ARCHITECTURE,
-                    store.getArchitecturesForNamespace(namespace, page.toPageRequest())))).build();
+                    ArchivedItems.visiblePage(page.toPageRequest(), includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.ARCHITECTURE, null, namespace),
+                    NamespaceResourceSummary::getId, request -> store.getArchitecturesForNamespace(namespace, request))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architectures", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -142,20 +170,29 @@ public class ArchitectureResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Retrieve a list of versions for a given architecture",
-            description = "Architecture versions are not opinionated, outside of the first version created"
+            description = "Architecture versions are not opinionated, outside of the first version created. With "
+                    + "detail=true, each entry is an object with the version and who created and updated it, and when"
+                    + ArchivedItems.DESCRIPTION
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitectureVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("architectureId") int architectureId
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        int architectureId = resourceIdResolver.numericForWrite(resourceId);
         Architecture architecture = new Architecture.ArchitectureBuilder()
                 .setNamespace(namespace)
                 .setId(architectureId)
                 .build();
 
         try {
-            return Response.ok(new ValueWrapper<>(store.getArchitectureVersions(architecture))).build();
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    store.getArchitectureVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.ARCHITECTURE, null, namespace, resourceId)), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting versions of architecture", architecture, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -175,8 +212,10 @@ public class ArchitectureResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitecture(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("architectureId") int architectureId,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
             @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version) {
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        int architectureId = resourceIdResolver.numericForWrite(resourceId);
         Architecture architecture = new Architecture.ArchitectureBuilder()
                 .setNamespace(namespace)
                 .setId(architectureId)
@@ -184,7 +223,9 @@ public class ArchitectureResource {
                 .build();
 
         try {
-            return Response.ok(store.getArchitectureForVersion(architecture)).build();
+            String content = store.getArchitectureForVersion(namespace, resourceId, version);
+            return WriteStampResponses.withLastModified(Response.ok(content),
+                    writeStamps.getCachedVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting an architecture", architecture, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -197,6 +238,89 @@ public class ArchitectureResource {
         }
     }
 
+    @GET
+    @Path("{namespace}/architectures/{architectureId}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of an architecture version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getArchitectureMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version) {
+        Response versionResponse = getArchitecture(namespace, architectureIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/architectures/{architectureId}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of an architecture", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getArchitectureDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam
+    ) {
+        Response exists = getArchitectureVersions(namespace, architectureIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.ARCHITECTURE, null, namespace,
+                architectureIdParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/architectures/{architectureId}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of an architecture", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchArchitectureDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            String body
+    ) {
+        Response exists = getArchitectureVersions(namespace, architectureIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/architectures/{architectureId}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of an architecture version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchArchitectureMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getArchitecture(namespace, architectureIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version),
+                        writeStamps.getVersionStamps(StampedFamily.ARCHITECTURE, null, namespace, resourceId, version)));
+    }
+
     @POST
     @Path("{namespace}/architectures/{architectureId}/versions/{version}")
     @Consumes(MediaType.APPLICATION_JSON)
@@ -204,10 +328,12 @@ public class ArchitectureResource {
     @PermissionsAllowed(CalmHubScopes.WRITE)
     public Response createVersionedArchitecture(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("architectureId") int architectureId,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
             @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
             ArchitectureRequest architectureRequest
     ) throws URISyntaxException {
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        int architectureId = resourceIdResolver.numericForWrite(resourceId);
         Architecture architecture = new Architecture.ArchitectureBuilder()
                 .setNamespace(namespace)
                 .setId(architectureId)
@@ -246,9 +372,11 @@ public class ArchitectureResource {
     @PermissionsAllowed(CalmHubScopes.WRITE)
     public Response updateVersionedArchitecture(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("architectureId") int architectureId,
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
             @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
             ArchitectureRequest architectureRequest) throws URISyntaxException {
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        int architectureId = resourceIdResolver.numericForWrite(resourceId);
         Architecture architecture = new Architecture.ArchitectureBuilder()
                 .setNamespace(namespace)
                 .setId(architectureId)
@@ -286,24 +414,31 @@ public class ArchitectureResource {
             summary = "Retrieve a timeline for a given architecture",
             description = "Returns the CALM timeline for an architecture. If an explicit timeline is linked to the "
                     + "architecture it is returned; otherwise an implied timeline projecting the architecture's "
-                    + "version history is returned."
+                    + "version history is returned. Unless includeArchived=true, an archived timeline is not used, "
+                    + "and archived versions are passed over unless the document has no other version."
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getArchitectureTimeline(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("architectureId") int architectureId
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
         try {
-            return Response.ok(timelineService.getTimelineForArchitecture(namespace, architectureId)).build();
+            return Response.ok(timelineService.getTimelineForArchitecture(namespace, resourceId, includeArchived)).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architecture timeline", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
         } catch (ArchitectureNotFoundException e) {
-            logger.error("Invalid architecture [{}] when retrieving architecture timeline", architectureId, e);
-            return invalidArchitectureResponse(architectureId);
+            logger.error("Invalid architecture [{}] when retrieving architecture timeline",
+                    STRICT_SANITIZATION_POLICY.sanitize(architectureIdParam.rawId()), e);
+            return invalidArchitectureResponse(architectureIdParam.rawId());
         } catch (JsonProcessingException e) {
-            logger.error("Failed to serialise timeline for architecture [{}] in namespace [{}]", architectureId, namespace, e);
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity("Failed to build timeline for architecture: " + architectureId).build();
+            logger.error("Failed to serialise timeline for architecture [{}] in namespace [{}]",
+                    STRICT_SANITIZATION_POLICY.sanitize(architectureIdParam.rawId()), namespace, e);
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("Failed to build timeline for architecture: "
+                            + STRICT_SANITIZATION_POLICY.sanitize(architectureIdParam.rawId())).build();
         }
     }
 
@@ -317,8 +452,10 @@ public class ArchitectureResource {
     @PermissionsAllowed(CalmHubScopes.GLOBAL_ADMIN)
     public Response deleteArchitecture(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("architectureId") int architectureId
+            @Valid @BeanParam ArchitectureIdParam architectureIdParam
     ) {
+        ResourceId resourceId = architectureIdParam.toResourceId(resourceIdResolver);
+        int architectureId = resourceIdResolver.numericForWrite(resourceId);
         try {
             store.deleteArchitecture(namespace, architectureId);
         } catch (NamespaceNotFoundException e) {
@@ -329,6 +466,7 @@ public class ArchitectureResource {
             return invalidArchitectureResponse(architectureId);
         }
         MappingCleanup.deleteMapping(mappingStore, logger, namespace, ResourceType.ARCHITECTURE, architectureId);
+        LayoutCleanup.deleteLayout(layoutStore, logger, namespace, architectureId);
         return Response.noContent().build();
     }
 
@@ -337,7 +475,12 @@ public class ArchitectureResource {
     }
 
     private Response invalidArchitectureResponse(int architectureId) {
-        return Response.status(Response.Status.NOT_FOUND).entity("Invalid architecture provided: " + architectureId).build();
+        return invalidArchitectureResponse(String.valueOf(architectureId));
+    }
+
+    private Response invalidArchitectureResponse(String architectureId) {
+        return Response.status(Response.Status.NOT_FOUND).entity("Invalid architecture provided: "
+                + STRICT_SANITIZATION_POLICY.sanitize(architectureId)).build();
     }
 
     private Response invalidVersionResponse(String version) {

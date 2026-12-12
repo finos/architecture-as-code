@@ -3,6 +3,7 @@ import { RulesetDefinition } from '@stoplight/spectral-core';
 import { ValidationOutcome } from '../validation.output';
 import validationRulesForPattern from '../../../spectral/rules-pattern.js';
 import validationRulesForArchitecture from '../../../spectral/rules-architecture.js';
+import validationRulesForTimeline from '../../../spectral/rules-timeline.js';
 import type { OutputFormatter } from '../format-output.js';
 
 export default function createJUnitReport(
@@ -12,11 +13,12 @@ export default function createJUnitReport(
     const builder = junitReportBuilder.newBuilder();
 
     const jsonSchemaSuite = createTestSuite(builder, 'JSON Schema Validation');
-    const jsonSchemaValidationOutput = validationOutcome.jsonSchemaValidationOutputs;
-    if (jsonSchemaValidationOutput.length <= 0) {
+    const jsonSchemaValidationErrors = validationOutcome.jsonSchemaValidationOutputs
+        .filter(item => item.severity === 'error');
+    if (jsonSchemaValidationErrors.length <= 0) {
         createSucceedingTestCase(jsonSchemaSuite, 'JSON Schema Validation succeeded');
     } else {
-        jsonSchemaValidationOutput.forEach(jsonSchemaError => {
+        jsonSchemaValidationErrors.forEach(jsonSchemaError => {
             const testName = `${jsonSchemaError.message} at ${jsonSchemaError.schemaPath}`;
             createFailingTestCase(jsonSchemaSuite, testName);
         });
@@ -61,8 +63,13 @@ function getRuleNamesFromRuleset(ruleset: RulesetDefinition): string[] {
 }
 
 function extractSpectralRuleNames(): string[] {
-    return getRuleNamesFromRuleset(validationRulesForArchitecture)
-        .concat(getRuleNamesFromRuleset(validationRulesForPattern));
+    return [
+        ...new Set([
+            ...getRuleNamesFromRuleset(validationRulesForArchitecture),
+            ...getRuleNamesFromRuleset(validationRulesForPattern),
+            ...getRuleNamesFromRuleset(validationRulesForTimeline),
+        ])
+    ];
 }
 
 export const junitFormatter: OutputFormatter = (outcome) => createJUnitReport(outcome, extractSpectralRuleNames());

@@ -126,3 +126,16 @@ h3 {
   background: var(--ifm-color-primary-light);
   color: var(--calm-ink);
 }
+
+/* Link to llms.txt for AI agents (src/theme/Layout). Kept in the DOM, not shown. */
+.llms-directive {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

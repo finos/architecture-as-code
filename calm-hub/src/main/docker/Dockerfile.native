@@ -52,4 +52,8 @@ COPY --chmod=0755 --chown=1001:root target/*-runner /deployments/calm-hub-runner
 EXPOSE 8080
 USER 1001
 
+# GitHub storage mode: uid 1001 has no home directory here, so the ${user.home} default
+# is not writable. /tmp is not shared with another user inside the container.
+ENV CALM_GITHUB_CLONE_DIRECTORY=/tmp/calm-hub-clones
+
 ENTRYPOINT ["/deployments/calm-hub-runner", "-Dquarkus.http.host=0.0.0.0"]

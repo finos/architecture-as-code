@@ -5,6 +5,35 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.74.4](https://github.com/finos/architecture-as-code/compare/cli-v1.74.3...cli-v1.74.4) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* forward --schema-directory to document loader in calm validate ([#3931](https://github.com/finos/architecture-as-code/issues/3931)) ([0b3c1ed](https://github.com/finos/architecture-as-code/commit/0b3c1edeee00c6ca20274952f60884d8e28c5b67)), closes [#3930](https://github.com/finos/architecture-as-code/issues/3930)
+* include timeline rules and ignore warnings in JUnit output ([#3925](https://github.com/finos/architecture-as-code/issues/3925)) ([31a10b1](https://github.com/finos/architecture-as-code/commit/31a10b17bf07de8868d46994c5116311e2eabb77)), closes [#3924](https://github.com/finos/architecture-as-code/issues/3924)
+* render click links when link-map is set without link-prefix ([#3923](https://github.com/finos/architecture-as-code/issues/3923)) ([7e22993](https://github.com/finos/architecture-as-code/commit/7e22993357cbb9c0ea923da71c08f277eb1b5b05)), closes [#3922](https://github.com/finos/architecture-as-code/issues/3922)
+* report a pattern item whose obligation changed ([#3788](https://github.com/finos/architecture-as-code/issues/3788)) ([44fce40](https://github.com/finos/architecture-as-code/commit/44fce40c52ba4025d254953a413d1bede88a744c)), closes [#3111](https://github.com/finos/architecture-as-code/issues/3111)
+
+## [1.74.3](https://github.com/finos/architecture-as-code/compare/cli-v1.74.2...cli-v1.74.3) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* move to mermaid 12 and drop the katex suppression ([#3885](https://github.com/finos/architecture-as-code/issues/3885)) ([ee6759c](https://github.com/finos/architecture-as-code/commit/ee6759cc8a656e9b1d7d8c20330024da485d203c))
+* normalize static asset root paths in MermaidBrowserRenderer on Windows ([#3884](https://github.com/finos/architecture-as-code/issues/3884)) ([8d065a0](https://github.com/finos/architecture-as-code/commit/8d065a0fc961c6f9193a1c7a7132f579a2571cd2))
+* prevent --clear-output-directory from deleting parent or unsafe directories ([#3882](https://github.com/finos/architecture-as-code/issues/3882)) ([a9bc4f7](https://github.com/finos/architecture-as-code/commit/a9bc4f7063195a0ea91219a28d326a7ea4e4786e)), closes [#3881](https://github.com/finos/architecture-as-code/issues/3881)
+
+## [1.74.2](https://github.com/finos/architecture-as-code/compare/cli-v1.74.1...cli-v1.74.2) (2026-11-25)
+
+### ⚡ Performance Improvements
+
+* load the schema directory once per generation ([#3847](https://github.com/finos/architecture-as-code/issues/3847)) ([6729bf8](https://github.com/finos/architecture-as-code/commit/6729bf887fd3f43b7e6af2e069f1ca6d93992eec))
+
+## [1.74.1](https://github.com/finos/architecture-as-code/compare/cli-v1.74.0...cli-v1.74.1) (2026-11-23)
+
+### 🐛 Bug Fixes
+
+* check workspace $id base URLs against CalmHub ([#3839](https://github.com/finos/architecture-as-code/issues/3839)) ([b7cdaca](https://github.com/finos/architecture-as-code/commit/b7cdacacc2076a10d21bdca9555769e4acde8628))
+
 ## [1.74.0](https://github.com/finos/architecture-as-code/compare/cli-v1.73.0...cli-v1.74.0) (2026-11-18)
 
 ### 🚀 Features

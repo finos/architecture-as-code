@@ -165,7 +165,7 @@ export function createTopLevelLayout(
 }
 
 /**
- * Resizes every container node to hug its children with equal padding on all
+ * Resizes every container node to hug its children with room for its label on top and the side padding on the other
  * sides, growing or shrinking in any direction as the children move.
  *
  * A ReactFlow child's position is relative to its parent's top-left origin, and
@@ -181,7 +181,8 @@ export function createTopLevelLayout(
  * after a drag. Returns a new array; the input nodes are not mutated.
  */
 export function reflowContainersToFitChildren(nodes: Node[]): Node[] {
-    const padding = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+    const top = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+    const side = GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING;
 
     // Shallow-clone nodes (and the fields we mutate) so callers' state is untouched.
     const working = nodes.map((n) => ({
@@ -219,11 +220,11 @@ export function reflowContainersToFitChildren(nodes: Node[]): Node[] {
             maxY = Math.max(maxY, child.position.y + getNodeHeight(child));
         });
 
-        // Offset that puts the top/left-most child exactly `padding` from the
+        // Offset that puts the top/left-most child exactly the padding from the
         // container origin. Positive grows up/left, negative shrinks (reclaims
-        // slack) — so the box hugs its children with equal padding on all sides.
-        const shiftX = padding - minX;
-        const shiftY = padding - minY;
+        // slack) — so the box hugs its children, with room for the label on top.
+        const shiftX = side - minX;
+        const shiftY = top - minY;
 
         if (shiftX !== 0 || shiftY !== 0) {
             children.forEach((child) => {
@@ -234,8 +235,8 @@ export function reflowContainersToFitChildren(nodes: Node[]): Node[] {
             container.position.y -= shiftY;
         }
 
-        const width = maxX + shiftX + padding;
-        const height = maxY + shiftY + padding;
+        const width = maxX + shiftX + side;
+        const height = maxY + shiftY + side;
         container.width = width;
         container.height = height;
         container.style = { ...container.style, width, height };

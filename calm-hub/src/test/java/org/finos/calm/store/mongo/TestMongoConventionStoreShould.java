@@ -21,6 +21,7 @@ import org.finos.calm.domain.exception.ConventionNotFoundException;
 import org.finos.calm.domain.exception.ConventionVersionExistsException;
 import org.finos.calm.domain.exception.ConventionVersionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -85,7 +86,7 @@ class TestMongoConventionStoreShould {
         when(headerFind.sort(any(Bson.class))).thenReturn(headerFind);
         when(versionFind.projection(any(Bson.class))).thenReturn(versionFind);
         when(headers.updateOne(any(Bson.class), any(Bson.class))).thenReturn(UpdateResult.acknowledged(1, 1L, null));
-        store = new MongoConventionStore(database, counterStore, namespaceStore);
+        store = new MongoConventionStore(database, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     @Test
@@ -109,7 +110,7 @@ class TestMongoConventionStoreShould {
         doAnswer(forEach(header)).when(headerFind).forEach(any());
         doAnswer(forEach(new Document("version", "1.0.0"))).when(versionFind).forEach(any());
 
-        assertThat(store.getConventionsForNamespace("finos", C4).get(0).getId(), is(7));
+        assertThat(store.getConventionsForNamespace("finos", C4).get(0).getId(), is("7"));
         assertThat(store.getConventionVersions("finos", C4, 7), contains("1.0.0"));
         assertThat(Document.parse(store.getConventionForVersion("finos", C4, 7, "1.0.0")).getString("unique-id"), is("acme"));
         ArgumentCaptor<Bson> listFilter = ArgumentCaptor.forClass(Bson.class);

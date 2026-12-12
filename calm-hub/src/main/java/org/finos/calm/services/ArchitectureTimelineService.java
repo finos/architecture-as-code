@@ -7,11 +7,15 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.finos.calm.domain.Architecture;
+import org.finos.calm.domain.metadata.CurrentVersions;
+import org.finos.calm.domain.GitHubResourceId;
+import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.ResourceMapping;
 import org.finos.calm.domain.ResourceType;
 import org.finos.calm.domain.ResourceVersion;
 import org.finos.calm.domain.Semver;
+import org.finos.calm.domain.exception.AmbiguousResourceIdException;
 import org.finos.calm.domain.exception.ArchitectureNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.domain.exception.TimelineNotFoundException;
@@ -20,11 +24,14 @@ import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ResourceMappingStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.TimelineStore;
 import org.finos.calm.store.util.SemanticVersionOrder;
+import org.finos.calm.store.util.StampedFamily;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,21 +57,27 @@ import java.util.List;
 @ApplicationScoped
 public class ArchitectureTimelineService {
 
-    public static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.3/meta/calm-timeline.json";
+    public static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.4/meta/calm-timeline.json";
 
     private final ArchitectureStore architectureStore;
     private final TimelineStore timelineStore;
     private final ResourceMappingStore mappingStore;
+    private final ResourceIdResolver resourceIdResolver;
+    private final ResourceMetadataStore resourceMetadata;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Logger logger = LoggerFactory.getLogger(ArchitectureTimelineService.class);
 
     @Inject
     public ArchitectureTimelineService(ArchitectureStore architectureStore,
                                        TimelineStore timelineStore,
-                                       ResourceMappingStore mappingStore) {
+                                       ResourceMappingStore mappingStore,
+                                       ResourceIdResolver resourceIdResolver,
+                                       ResourceMetadataStore resourceMetadata) {
         this.architectureStore = architectureStore;
         this.timelineStore = timelineStore;
         this.mappingStore = mappingStore;
+        this.resourceIdResolver = resourceIdResolver;
+        this.resourceMetadata = resourceMetadata;
     }
 
     /**
@@ -76,14 +89,33 @@ public class ArchitectureTimelineService {
      */
     public String getTimelineForArchitecture(String namespace, int architectureId)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
+        return getTimelineForArchitecture(namespace, new NumericResourceId(architectureId));
+    }
 
-        String explicit = findExplicitTimeline(namespace, architectureId);
+    /**
+     * Resolves the timeline from the id the REST route resolved, so GitHub stems reach the store
+     * unchanged instead of being converted to a numeric zero.
+     */
+    public String getTimelineForArchitecture(String namespace, ResourceId architectureId)
+            throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
+        return getTimelineForArchitecture(namespace, architectureId, true);
+    }
+
+    /**
+     * As {@link #getTimelineForArchitecture(String, ResourceId)}. Unless {@code includeArchived}, an archived timeline
+     * is not the timeline of the architecture, and archived versions are passed over as {@link CurrentVersions} says:
+     * the versions of an implied timeline, and the version of a stored timeline that is used (#2856).
+     */
+    public String getTimelineForArchitecture(String namespace, ResourceId architectureId, boolean includeArchived)
+            throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
+
+        String explicit = findExplicitTimeline(namespace, architectureId, includeArchived);
         if (explicit != null) {
             logger.debug("Returning explicit timeline for architecture {} in namespace '{}'",
-                    architectureId, namespace);
+                    idText(architectureId), namespace);
             return explicit;
         }
-        return buildImpliedTimeline(namespace, architectureId);
+        return buildImpliedTimeline(namespace, architectureId, includeArchived);
     }
 
     /**
@@ -97,7 +129,7 @@ public class ArchitectureTimelineService {
      * The {@code /versions/} suffix keeps the match exact so e.g. architecture 6 is not matched
      * by a reference to 60.</p>
      */
-    private String findExplicitTimeline(String namespace, int architectureId)
+    private String findExplicitTimeline(String namespace, ResourceId architectureId, boolean includeArchived)
             throws NamespaceNotFoundException {
 
         List<NamespaceTimelineSummary> summaries = timelineStore.getTimelinesForNamespace(namespace);
@@ -105,47 +137,61 @@ public class ArchitectureTimelineService {
             return null;
         }
         List<String> markers = architectureMarkers(namespace, architectureId);
+        Set<String> archivedTimelines = includeArchived
+                ? Set.of() : resourceMetadata.archivedDocumentIds(StampedFamily.TIMELINE, null, namespace);
 
         for (NamespaceTimelineSummary summary : summaries) {
+            if (archivedTimelines.contains(summary.getId())) {
+                continue;
+            }
             try {
-                Timeline base = new Timeline.TimelineBuilder()
-                        .setNamespace(namespace)
-                        .setId(summary.getId())
-                        .build();
-
-                List<String> versions = timelineStore.getTimelineVersions(base);
+                ResourceId timelineId = timelineId(summary);
+                List<String> versions = timelineStore.getTimelineVersions(namespace, timelineId);
                 if (versions == null || versions.isEmpty()) {
                     continue;
                 }
+                List<String> current = includeArchived ? versions
+                        : CurrentVersions.of(versions, resourceMetadata.hiddenVersions(StampedFamily.TIMELINE, null, namespace, timelineId));
 
-                String latest = ResourceVersion.latestRelease(orderVersions(versions));
-                Timeline versioned = new Timeline.TimelineBuilder()
-                        .setNamespace(namespace)
-                        .setId(summary.getId())
-                        .setVersion(latest)
-                        .build();
-
-                String timelineJson = timelineStore.getTimelineForVersion(versioned);
+                String latest = ResourceVersion.latestRelease(orderVersions(current));
+                String timelineJson = timelineStore.getTimelineForVersion(namespace, timelineId, latest);
                 if (referencesArchitecture(timelineJson, markers)) {
                     return timelineJson;
                 }
-            } catch (TimelineNotFoundException | TimelineVersionNotFoundException e) {
+            } catch (TimelineNotFoundException | TimelineVersionNotFoundException | AmbiguousResourceIdException e) {
                 logger.debug("Skipping timeline {} while resolving explicit timeline for architecture {}",
-                        summary.getId(), architectureId, e);
+                        summary.getId(), idText(architectureId), e);
             }
         }
         return null;
     }
 
-    private List<String> architectureMarkers(String namespace, int architectureId)
+    /** Timeline summaries carry string ids; their tags disambiguate equal stems in GitHub mode. */
+    private ResourceId timelineId(NamespaceTimelineSummary summary) {
+        return resourceIdResolver.forSummary(summary.getId(), summary.getTags());
+    }
+
+    private List<String> architectureMarkers(String namespace, ResourceId architectureId)
             throws NamespaceNotFoundException {
+        String id = idText(architectureId);
         List<String> markers = new ArrayList<>();
-        markers.add("/architectures/" + architectureId + "/versions/");
-        for (ResourceMapping mapping : mappingStore.listMappingsByNumericIds(
-                namespace, ResourceType.ARCHITECTURE, List.of(architectureId))) {
-            markers.add("/calm/namespaces/" + namespace + "/architectures/" + mapping.getCustomId() + "/versions/");
+        markers.add("/architectures/" + id + "/versions/");
+        if (architectureId instanceof NumericResourceId numeric) {
+            for (ResourceMapping mapping : mappingStore.listMappingsByNumericIds(
+                    namespace, ResourceType.ARCHITECTURE, List.of(numeric.value()))) {
+                markers.add("/calm/namespaces/" + namespace + "/architectures/" + mapping.getCustomId() + "/versions/");
+            }
+        } else {
+            markers.add("/calm/namespaces/" + namespace + "/architectures/" + id + "/versions/");
         }
         return markers;
+    }
+
+    private static String idText(ResourceId id) {
+        if (id instanceof NumericResourceId numeric) {
+            return String.valueOf(numeric.value());
+        }
+        return ((GitHubResourceId) id).name();
     }
 
     private boolean referencesArchitecture(String timelineJson, List<String> markers) {
@@ -170,23 +216,20 @@ public class ArchitectureTimelineService {
         return false;
     }
 
-    private String buildImpliedTimeline(String namespace, int architectureId)
+    private String buildImpliedTimeline(String namespace, ResourceId architectureId, boolean includeArchived)
             throws NamespaceNotFoundException, ArchitectureNotFoundException, JsonProcessingException {
 
-        Architecture architecture = new Architecture.ArchitectureBuilder()
-                .setNamespace(namespace)
-                .setId(architectureId)
-                .build();
-
-        List<String> versions = architectureStore.getArchitectureVersions(architecture);
-        List<String> orderedVersions = orderVersions(versions);
+        List<String> versions = architectureStore.getArchitectureVersions(namespace, architectureId);
+        Set<String> hidden = includeArchived
+                ? Set.of() : resourceMetadata.hiddenVersions(StampedFamily.ARCHITECTURE, null, namespace, architectureId);
+        List<String> orderedVersions = orderVersions(CurrentVersions.of(versions, hidden));
 
         ObjectNode timeline = objectMapper.createObjectNode();
         timeline.put("$schema", TIMELINE_SCHEMA);
 
         ArrayNode moments = timeline.putArray("moments");
         for (String version : orderedVersions) {
-            moments.add(buildMoment(namespace, architectureId, version));
+            moments.add(buildMoment(namespace, idText(architectureId), version));
         }
 
         if (!orderedVersions.isEmpty()) {
@@ -194,7 +237,7 @@ public class ArchitectureTimelineService {
         }
 
         logger.debug("Built implied timeline for architecture {} in namespace '{}' with {} moments",
-                architectureId, namespace, orderedVersions.size());
+                idText(architectureId), namespace, orderedVersions.size());
 
         return objectMapper.writeValueAsString(timeline);
     }
@@ -239,7 +282,7 @@ public class ArchitectureTimelineService {
         }
     }
 
-    private ObjectNode buildMoment(String namespace, int architectureId, String version) {
+    private ObjectNode buildMoment(String namespace, String architectureId, String version) {
         ObjectNode moment = objectMapper.createObjectNode();
         moment.put("unique-id", version);
         moment.put("node-type", "moment");

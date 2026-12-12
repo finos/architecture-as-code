@@ -22,7 +22,7 @@ describe('Resolvable', () => {
 
     it('should not call resolver if already resolved', async () => {
         const r = new Resolvable('http://example.com/foo');
-        let called = false;
+        let called: boolean;
         await r.dereference(async (_url) => {
             called = true;
             return { foo: 'bar' };
@@ -57,7 +57,7 @@ describe('ResolvableAndAdaptable', () => {
 
     it('should not call resolver if already resolved', async () => {
         const r = new ResolvableAndAdaptable('http://example.com/foo', (s: string) => s + ' adapted');
-        let called = false;
+        let called: boolean;
         await r.dereference(async (_url) => {
             called = true;
             return 'bar';

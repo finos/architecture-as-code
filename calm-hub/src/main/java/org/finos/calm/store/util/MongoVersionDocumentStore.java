@@ -14,15 +14,25 @@ import com.mongodb.client.result.DeleteResult;
 import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.domain.exception.MetadataConflictException;
 import org.finos.calm.domain.exception.StorageWriteException;
+import org.finos.calm.domain.metadata.ArchiveStatus;
+import org.finos.calm.domain.metadata.ItemMetadata;
+import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.domain.metadata.MetadataState;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Shared MongoDB access for the header/version document shape: one <em>header</em>
@@ -74,6 +84,15 @@ public class MongoVersionDocumentStore {
     static final String DESCRIPTION_FIELD = "description";
     static final String VERSION_COUNT_FIELD = "versionCount";
     static final String METADATA_FIELD = "metadata";
+    private static final String STATUS_PATH = METADATA_FIELD + ".status";
+    private static final String USER_PATH = METADATA_FIELD + ".user";
+    private static final String ARCHIVED_AT_PATH = METADATA_FIELD + ".calm.archivedDateTime";
+    private static final String ARCHIVED_BY_PATH = METADATA_FIELD + ".calm.archivedBy";
+    /** Hub-internal: counts metadata patches, so that two patches of one item cannot lose each other's change. */
+    private static final String REVISION_PATH = METADATA_FIELD + ".calm.revision";
+    private static final String PROPOSAL_PATH = METADATA_FIELD + ".calm." + ProposalWrites.KEY;
+    private static final int MAX_PATCH_ATTEMPTS = 5;
+    private static final Bson NOT_ARCHIVED = Filters.ne(STATUS_PATH, ArchiveStatus.ARCHIVED.name());
 
     /** The version every resource is created with. */
     public static final String INITIAL_VERSION = "1.0.0";
@@ -85,6 +104,10 @@ public class MongoVersionDocumentStore {
     private final VersionScheme versionScheme;
     private final String discriminatorField;
     private final String discriminatorValue;
+    private final WriteStamper stamper;
+
+    private static final Bson STAMP_PROJECTION = Projections.include(WriteStamp.CREATION_DATE_TIME_FIELD,
+            WriteStamp.CREATED_BY_FIELD, WriteStamp.UPDATE_DATE_TIME_FIELD, WriteStamp.UPDATED_BY_FIELD);
 
     /**
      * @param headerCollection  the existing per-type collection, now holding headers
@@ -94,12 +117,14 @@ public class MongoVersionDocumentStore {
      * @param idField           the type's numeric id field (e.g. {@code architectureId})
      * @param resourceLabel     human-readable type name, used only to synthesise a
      *                          display name when a header has none (e.g. {@code Architecture})
+     * @param stamper           gives the writer and time that each write records (#3912)
      */
     public MongoVersionDocumentStore(MongoCollection<Document> headerCollection,
                                      MongoCollection<Document> versionCollection,
                                      String idField,
-                                     String resourceLabel) {
-        this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC);
+                                     String resourceLabel,
+                                     WriteStamper stamper) {
+        this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC, stamper);
     }
 
     /**
@@ -112,8 +137,9 @@ public class MongoVersionDocumentStore {
                                      MongoCollection<Document> versionCollection,
                                      String idField,
                                      String resourceLabel,
-                                     VersionScheme versionScheme) {
-        this(headerCollection, versionCollection, idField, resourceLabel, versionScheme, null, null);
+                                     VersionScheme versionScheme,
+                                     WriteStamper stamper) {
+        this(headerCollection, versionCollection, idField, resourceLabel, versionScheme, null, null, stamper);
     }
 
     /**
@@ -127,9 +153,10 @@ public class MongoVersionDocumentStore {
                                      String idField,
                                      String resourceLabel,
                                      String discriminatorField,
-                                     String discriminatorValue) {
+                                     String discriminatorValue,
+                                     WriteStamper stamper) {
         this(headerCollection, versionCollection, idField, resourceLabel, VersionScheme.SEMANTIC,
-                discriminatorField, discriminatorValue);
+                discriminatorField, discriminatorValue, stamper);
     }
 
     private MongoVersionDocumentStore(MongoCollection<Document> headerCollection,
@@ -138,7 +165,8 @@ public class MongoVersionDocumentStore {
                                       String resourceLabel,
                                       VersionScheme versionScheme,
                                       String discriminatorField,
-                                      String discriminatorValue) {
+                                      String discriminatorValue,
+                                      WriteStamper stamper) {
         this.headerCollection = headerCollection;
         this.versionCollection = versionCollection;
         this.idField = idField;
@@ -146,6 +174,7 @@ public class MongoVersionDocumentStore {
         this.versionScheme = versionScheme;
         this.discriminatorField = discriminatorField;
         this.discriminatorValue = discriminatorValue;
+        this.stamper = stamper;
     }
 
     /**
@@ -159,8 +188,8 @@ public class MongoVersionDocumentStore {
     }
 
     /**
-     * Inserts the header that makes a resource exist, with a zero version count and
-     * empty metadata.
+     * Inserts the header that makes a resource exist, with a zero version count, empty
+     * metadata and the creation stamp.
      *
      * <p>A plain insert with no duplicate-key retry: unlike the old shape — where
      * concurrent first-writes to a new namespace raced to create the shared namespace
@@ -205,6 +234,7 @@ public class MongoVersionDocumentStore {
                 .append(DESCRIPTION_FIELD, description)
                 .append(VERSION_COUNT_FIELD, 0)
                 .append(METADATA_FIELD, new Document());
+        header.putAll(createdFields(stamper.stamp()));
         header.putAll(extraFields);
         addDiscriminator(header);
         return header;
@@ -343,11 +373,13 @@ public class MongoVersionDocumentStore {
      */
     public boolean createVersion(String namespace, int resourceId, String version, Document content) {
         String canonicalVersion = versionScheme.canonicalise(version);
+        WriteStamp stamp = stamper.stamp();
         Document versionDocument = new Document(NAMESPACE_FIELD, namespace)
                 .append(idField, resourceId)
                 .append(VERSION_FIELD, canonicalVersion)
                 .append(CONTENT_FIELD, content)
-                .append(METADATA_FIELD, new Document());
+                .append(METADATA_FIELD, newVersionMetadata());
+        versionDocument.putAll(createdFields(stamp));
         addDiscriminator(versionDocument);
         try {
             versionCollection.insertOne(versionDocument);
@@ -360,14 +392,14 @@ public class MongoVersionDocumentStore {
                     namespace, idField, resourceId, canonicalVersion, e);
             throw MongoWriteFailures.toStorageWriteException(e);
         }
-        incrementVersionCount(namespace, resourceId);
+        recordVersionWrite(namespace, resourceId, stamp, true);
         return true;
     }
 
     /**
      * Writes a version whether or not it already exists, for the update-in-place path.
      *
-     * <p>Updates {@code content} only, deliberately leaving any {@code metadata} on an
+     * <p>Updates {@code content} and the update stamp, deliberately leaving any {@code metadata} on an
      * existing version document untouched — overwriting the whole document would
      * silently discard per-version metadata (the field reserved for document archiving).
      * Metadata is initialised to empty only when this call is the one that inserts.</p>
@@ -380,24 +412,30 @@ public class MongoVersionDocumentStore {
         // Canonical before the filter is built, so an upsert-insert derives its stored
         // version field from the canonical form via the filter's equality conditions.
         String canonicalVersion = versionScheme.canonicalise(version);
-        Bson update = Updates.combine(
+        WriteStamp stamp = stamper.stamp();
+        ProposalWrites.Proposal proposal = ProposalWrites.current();
+        List<Bson> updates = new ArrayList<>(List.of(
                 Updates.set(CONTENT_FIELD, content),
-                Updates.setOnInsert(METADATA_FIELD, new Document()));
+                Updates.set(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime()),
+                Updates.set(WriteStamp.UPDATED_BY_FIELD, stamp.by()),
+                Updates.setOnInsert(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime()),
+                Updates.setOnInsert(WriteStamp.CREATED_BY_FIELD, stamp.by())));
+        // One update writes the content and the proposal key, so a concurrent write cannot leave the key of another
+        // write. A write that is not a proposal sets it to null, which a read takes as absent, as Nitrite does.
+        updates.add(Updates.set(PROPOSAL_PATH, proposal == null ? null : new Document(proposal.asMap())));
         boolean inserted;
         try {
-            UpdateResult result = versionCollection.updateOne(
-                    versionFilter(namespace, resourceId, canonicalVersion), update, new UpdateOptions().upsert(true));
+            Bson filter = versionFilter(namespace, resourceId, canonicalVersion);
+            UpdateResult result = versionCollection.updateOne(filter, Updates.combine(updates), new UpdateOptions().upsert(true));
             inserted = result.getUpsertedId() != null;
         } catch (MongoWriteException e) {
             LOG.error("Failed to write version [namespace={}, {}={}, version={}]",
                     namespace, idField, resourceId, canonicalVersion, e);
             throw MongoWriteFailures.toStorageWriteException(e);
         }
-        // Outside the try, matching createVersion: the count is best-effort follow-up
+        // Outside the try, matching createVersion: the header write is best-effort follow-up
         // work once the version is stored, not part of the write being translated above.
-        if (inserted) {
-            incrementVersionCount(namespace, resourceId);
-        }
+        recordVersionWrite(namespace, resourceId, stamp, inserted);
     }
 
     /**
@@ -414,7 +452,7 @@ public class MongoVersionDocumentStore {
      * the name untouched. Calling this first would rename on a request that then fails
      * with a 409, which no caller expects.</p>
      *
-     * <p>Unlike {@link #incrementVersionCount}, a failure here is translated and thrown
+     * <p>Unlike {@link #recordVersionWrite}, a failure here is translated and thrown
      * rather than swallowed: this is user-supplied data, not a derived counter, so
      * silently dropping a rename is a wrong answer rather than a stale display number.
      * The cost is that the atomicity the old shape had is genuinely gone — a failure
@@ -423,7 +461,8 @@ public class MongoVersionDocumentStore {
     public void updateHeaderDetails(String namespace, int resourceId, String name, String description) {
         try {
             UpdateResult result = headerCollection.updateOne(headerFilter(namespace, resourceId),
-                    Updates.combine(Updates.set(NAME_FIELD, name), Updates.set(DESCRIPTION_FIELD, description)));
+                    Updates.combine(Updates.set(NAME_FIELD, name), Updates.set(DESCRIPTION_FIELD, description),
+                            updatedFields(stamper.stamp())));
             if (result.getMatchedCount() == 0) {
                 LOG.warn("No header to update details on [namespace={}, {}={}]", namespace, idField, resourceId);
             }
@@ -457,6 +496,7 @@ public class MongoVersionDocumentStore {
         if (updates.isEmpty()) {
             return;
         }
+        updates.add(updatedFields(stamper.stamp()));
         try {
             UpdateResult result = headerCollection.updateOne(
                     headerFilter(namespace, resourceId), Updates.combine(updates));
@@ -491,12 +531,60 @@ public class MongoVersionDocumentStore {
      * safe given the version count per resource is small.
      */
     public List<String> listVersions(String namespace, int resourceId) {
+        return listVersions(namespace, resourceId, true);
+    }
+
+    /**
+     * As {@link #listVersions(String, int)}. Without {@code includeArchived} it leaves out each version that is
+     * archived itself, and every version of an archived document.
+     */
+    public List<String> listVersions(String namespace, int resourceId, boolean includeArchived) {
+        Bson filter = headerFilter(namespace, resourceId);
+        if (!includeArchived) {
+            Document header = headerCollection.find(filter).projection(Projections.include(METADATA_FIELD)).first();
+            if (header != null && stateOf(header).status() == ArchiveStatus.ARCHIVED) {
+                return new ArrayList<>();
+            }
+            filter = Filters.and(filter, NOT_ARCHIVED);
+        }
         List<String> versions = new ArrayList<>();
-        versionCollection.find(headerFilter(namespace, resourceId))
+        versionCollection.find(filter)
                 .projection(Projections.include(VERSION_FIELD))
                 .forEach(document -> versions.add(document.getString(VERSION_FIELD)));
         versions.sort(versionScheme.order());
         return versions;
+    }
+
+    /**
+     * @return the stamps of one version, with {@code null} fields for a version stored before Hub recorded them, or
+     * {@code null} if that version (or the resource) doesn't exist.
+     */
+    public WriteStamps getVersionStamps(String namespace, int resourceId, String version) {
+        Document versionDocument = versionCollection
+                .find(versionFilter(namespace, resourceId, versionScheme.canonicalise(version)))
+                .projection(STAMP_PROJECTION)
+                .first();
+        return versionDocument == null ? null : stampsOf(versionDocument);
+    }
+
+    /**
+     * @return the stamps of every version of one resource, keyed by version, in this store's version order. Reads only
+     * the version and stamp fields, never the content.
+     */
+    public Map<String, WriteStamps> listVersionStamps(String namespace, int resourceId) {
+        Map<String, WriteStamps> stamps = new HashMap<>();
+        versionCollection.find(headerFilter(namespace, resourceId))
+                .projection(Projections.fields(Projections.include(VERSION_FIELD), STAMP_PROJECTION))
+                .forEach(document -> stamps.put(document.getString(VERSION_FIELD), stampsOf(document)));
+        Map<String, WriteStamps> ordered = new LinkedHashMap<>();
+        stamps.keySet().stream().sorted(versionScheme.order()).forEach(version -> ordered.put(version, stamps.get(version)));
+        return ordered;
+    }
+
+    private static WriteStamps stampsOf(Document document) {
+        return new WriteStamps(document.getString(WriteStamp.CREATION_DATE_TIME_FIELD),
+                document.getString(WriteStamp.CREATED_BY_FIELD), document.getString(WriteStamp.UPDATE_DATE_TIME_FIELD),
+                document.getString(WriteStamp.UPDATED_BY_FIELD));
     }
 
     /**
@@ -539,7 +627,12 @@ public class MongoVersionDocumentStore {
      * migration creates, so this is answered from the index without fetching documents.</p>
      */
     public int countHeaders(String namespace) {
-        return (int) headerCollection.countDocuments(namespaceFilter(namespace));
+        return countHeaders(namespace, true);
+    }
+
+    /** As {@link #countHeaders(String)}. Without {@code includeArchived} it leaves out the archived documents. */
+    public int countHeaders(String namespace, boolean includeArchived) {
+        return (int) headerCollection.countDocuments(headersOf(namespace, includeArchived));
     }
 
     /**
@@ -552,7 +645,13 @@ public class MongoVersionDocumentStore {
      * defined order, which would make paging return overlapping or missing rows.</p>
      */
     public List<NamespaceResourceSummary> listSummariesPaged(String namespace, PageRequest page) {
-        FindIterable<Document> headers = headerCollection.find(namespaceFilter(namespace))
+        return listSummariesPaged(namespace, page, true);
+    }
+
+    /** As {@link #listSummariesPaged(String, PageRequest)}, leaving out archived documents unless asked. */
+    public List<NamespaceResourceSummary> listSummariesPaged(String namespace, PageRequest page,
+                                                             boolean includeArchived) {
+        FindIterable<Document> headers = headerCollection.find(headersOf(namespace, includeArchived))
                 .sort(Sorts.ascending(idField));
         if (page.offset() != null) {
             headers = headers.skip(page.normalizedOffset());
@@ -570,18 +669,23 @@ public class MongoVersionDocumentStore {
         String name = header.getString(NAME_FIELD);
         String description = header.getString(DESCRIPTION_FIELD);
         Integer versionCount = header.getInteger(VERSION_COUNT_FIELD);
-        return new NamespaceResourceSummary(
+        NamespaceResourceSummary summary = new NamespaceResourceSummary(
                 name == null ? resourceLabel + " " + resourceId : name,
                 description == null ? "" : description,
                 resourceId,
                 versionCount == null ? 0 : versionCount);
+        summary.setStamps(WriteStamps.ofNullable(header.getString(WriteStamp.CREATION_DATE_TIME_FIELD),
+                header.getString(WriteStamp.CREATED_BY_FIELD), header.getString(WriteStamp.UPDATE_DATE_TIME_FIELD),
+                header.getString(WriteStamp.UPDATED_BY_FIELD)));
+        return summary;
     }
 
     /**
-     * Keeps the header's denormalised {@code versionCount} in step with the version
-     * collection. Best-effort by design: it is always called <em>after</em> the version
-     * document is durably stored, so neither a miss nor a failed write is worth failing
-     * the caller's write over.
+     * Keeps the header in step with a version write: the update stamp always, and the
+     * denormalised {@code versionCount} when the write inserted a version. One update, so
+     * the two cannot disagree. Best-effort by design: it is always called <em>after</em> the
+     * version document is durably stored, so neither a miss nor a failed write is worth
+     * failing the caller's write over.
      *
      * <p>A miss means the header is gone while its versions aren't — a real inconsistency
      * worth surfacing. A driver failure means the count write itself didn't land. Both
@@ -594,23 +698,25 @@ public class MongoVersionDocumentStore {
      * version that <em>was</em> written, and a caller retrying that "failure" would then
      * be told the version already exists.</p>
      */
-    private void incrementVersionCount(String namespace, int resourceId) {
+    private void recordVersionWrite(String namespace, int resourceId, WriteStamp stamp, boolean inserted) {
+        Bson update = inserted
+                ? Updates.combine(Updates.inc(VERSION_COUNT_FIELD, 1), updatedFields(stamp))
+                : updatedFields(stamp);
         try {
-            UpdateResult result = headerCollection.updateOne(
-                    headerFilter(namespace, resourceId), Updates.inc(VERSION_COUNT_FIELD, 1));
+            UpdateResult result = headerCollection.updateOne(headerFilter(namespace, resourceId), update);
             if (result.getMatchedCount() == 0) {
-                LOG.warn("Wrote a version with no matching header to count it [namespace={}, {}={}] — "
-                        + "versionCount for this resource is now understated", namespace, idField, resourceId);
+                LOG.warn("Wrote a version with no matching header to record it on [namespace={}, {}={}] — "
+                        + "the header's versionCount and update stamp are now stale", namespace, idField, resourceId);
             }
         } catch (MongoException e) {
-            LOG.warn("Failed to increment versionCount after writing a version [namespace={}, {}={}] — "
-                    + "versionCount for this resource is now understated", namespace, idField, resourceId, e);
+            LOG.warn("Failed to record a version write on its header [namespace={}, {}={}] — "
+                    + "the header's versionCount and update stamp are now stale", namespace, idField, resourceId, e);
         }
     }
 
     /**
-     * Undoes {@link #incrementVersionCount}, called only after a version document has
-     * actually been deleted. Best-effort, matching {@link #incrementVersionCount}: a
+     * Undoes {@link #recordVersionWrite}, called only after a version document has
+     * actually been deleted. Best-effort, matching {@link #recordVersionWrite}: a
      * derived counter must not fail a delete that already succeeded.
      *
      * <p>Filtered to {@code versionCount > 0} so the {@code $inc(-1)} can never go negative.</p>
@@ -629,6 +735,154 @@ public class MongoVersionDocumentStore {
             LOG.warn("Failed to decrement versionCount after deleting a version [namespace={}, {}={}] — "
                     + "versionCount for this resource is now overstated", namespace, idField, resourceId, e);
         }
+    }
+
+    /**
+     * @return the metadata of a document, or {@code null} if it does not exist. The archive date and user are the
+     * document's own.
+     */
+    public ItemMetadata getHeaderMetadata(String namespace, int resourceId) {
+        Document header = headerCollection.find(headerFilter(namespace, resourceId))
+                .projection(Projections.include(METADATA_FIELD)).first();
+        return header == null ? null : ItemMetadata.ofDocument(stateOf(header));
+    }
+
+    /**
+     * @return the metadata of a version, or {@code null} if it does not exist. The archive date and user are the
+     * earlier of the version's own and its document's.
+     */
+    public ItemMetadata getVersionMetadata(String namespace, int resourceId, String version) {
+        Document versionDocument = versionCollection
+                .find(versionFilter(namespace, resourceId, versionScheme.canonicalise(version)))
+                .projection(Projections.include(METADATA_FIELD)).first();
+        if (versionDocument == null) {
+            return null;
+        }
+        Document header = headerCollection.find(headerFilter(namespace, resourceId))
+                .projection(Projections.include(METADATA_FIELD)).first();
+        return ItemMetadata.ofVersion(stateOf(versionDocument), header == null ? MetadataState.EMPTY : stateOf(header));
+    }
+
+    /**
+     * Applies a patch to the metadata of a document. It leaves the update stamp alone: a metadata patch is not a
+     * content write (#3912).
+     *
+     * @return {@code false} if the document does not exist
+     */
+    public boolean patchHeaderMetadata(String namespace, int resourceId, MetadataPatch patch) {
+        return patchMetadata(headerCollection, headerFilter(namespace, resourceId), patch);
+    }
+
+    /** As {@link #patchHeaderMetadata}, for one version. */
+    public boolean patchVersionMetadata(String namespace, int resourceId, String version, MetadataPatch patch) {
+        return patchMetadata(versionCollection,
+                versionFilter(namespace, resourceId, versionScheme.canonicalise(version)), patch);
+    }
+
+    /**
+     * Reads, merges in memory and writes back only if the revision is the one that was read, so a concurrent patch
+     * is never lost. After {@value #MAX_PATCH_ATTEMPTS} lost races it throws {@link MetadataConflictException}.
+     */
+    private boolean patchMetadata(MongoCollection<Document> collection, Bson filter, MetadataPatch patch) {
+        for (int attempt = 0; attempt < MAX_PATCH_ATTEMPTS; attempt++) {
+            Document stored = collection.find(filter).projection(Projections.include(METADATA_FIELD)).first();
+            if (stored == null) {
+                return false;
+            }
+            WriteStamp now = stamper.stamp();
+            MetadataState next = stateOf(stored).apply(patch, now.dateTime(), now.by());
+            Long revision = revisionOf(stored);
+            Bson sameRevision = revision == null
+                    ? Filters.exists(REVISION_PATH, false)
+                    : Filters.eq(REVISION_PATH, revision);
+            try {
+                UpdateResult result = collection.updateOne(Filters.and(filter, sameRevision),
+                        Updates.combine(metadataUpdates(next), Updates.inc(REVISION_PATH, 1)));
+                if (result.getMatchedCount() > 0) {
+                    return true;
+                }
+            } catch (MongoWriteException e) {
+                LOG.error("Failed to patch metadata", e);
+                throw MongoWriteFailures.toStorageWriteException(e);
+            }
+        }
+        throw new MetadataConflictException(MAX_PATCH_ATTEMPTS);
+    }
+
+    private static Bson metadataUpdates(MetadataState state) {
+        List<Bson> updates = new ArrayList<>();
+        updates.add(state.status() == ArchiveStatus.ARCHIVED
+                ? Updates.set(STATUS_PATH, ArchiveStatus.ARCHIVED.name())
+                : Updates.unset(STATUS_PATH));
+        updates.add(state.user().isEmpty() ? Updates.unset(USER_PATH) : Updates.set(USER_PATH, new Document(state.user())));
+        if (state.archivedDateTime() == null) {
+            updates.add(Updates.unset(ARCHIVED_AT_PATH));
+            updates.add(Updates.unset(ARCHIVED_BY_PATH));
+        } else {
+            updates.add(Updates.set(ARCHIVED_AT_PATH, state.archivedDateTime()));
+            updates.add(Updates.set(ARCHIVED_BY_PATH, state.archivedBy()));
+        }
+        return Updates.combine(updates);
+    }
+
+    /** The metadata of a new version: empty, or the proposal that it saves (#4048). */
+    private static Document newVersionMetadata() {
+        ProposalWrites.Proposal proposal = ProposalWrites.current();
+        return proposal == null ? new Document()
+                : new Document("calm", new Document(ProposalWrites.KEY, new Document(proposal.asMap())));
+    }
+
+    private static MetadataState stateOf(Document document) {
+        Document metadata = document.get(METADATA_FIELD, Document.class);
+        if (metadata == null) {
+            return MetadataState.EMPTY;
+        }
+        Document calm = metadata.get("calm", Document.class);
+        Document user = metadata.get("user", Document.class);
+        return new MetadataState(ArchiveStatus.ofStored(metadata.getString("status")),
+                user == null ? Map.of() : new LinkedHashMap<>(user),
+                calm == null ? null : calm.getString("archivedDateTime"),
+                calm == null ? null : calm.getString("archivedBy"),
+                calm == null || calm.get(ProposalWrites.KEY, Document.class) == null
+                        ? null : new LinkedHashMap<>(calm.get(ProposalWrites.KEY, Document.class)));
+    }
+
+    private static Long revisionOf(Document document) {
+        Document metadata = document.get(METADATA_FIELD, Document.class);
+        Document calm = metadata == null ? null : metadata.get("calm", Document.class);
+        Object revision = calm == null ? null : calm.get("revision");
+        return revision instanceof Number number ? number.longValue() : null;
+    }
+
+    /** @return the ids of the documents of a namespace that are archived themselves */
+    public Set<Integer> archivedHeaderIds(String namespace) {
+        Set<Integer> ids = new HashSet<>();
+        headerCollection.find(Filters.and(namespaceFilter(namespace), Filters.eq(STATUS_PATH, ArchiveStatus.ARCHIVED.name())))
+                .projection(Projections.include(idField))
+                .forEach(header -> {
+                    Integer id = header.getInteger(idField);
+                    if (id != null) {
+                        ids.add(id);
+                    }
+                });
+        return ids;
+    }
+
+    private Bson headersOf(String namespace, boolean includeArchived) {
+        return includeArchived ? namespaceFilter(namespace) : Filters.and(namespaceFilter(namespace), NOT_ARCHIVED);
+    }
+
+    private static Document createdFields(WriteStamp stamp) {
+        return new Document(WriteStamp.CREATION_DATE_TIME_FIELD, stamp.dateTime())
+                .append(WriteStamp.CREATED_BY_FIELD, stamp.by())
+                .append(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime())
+                .append(WriteStamp.UPDATED_BY_FIELD, stamp.by());
+    }
+
+    private static Bson updatedFields(WriteStamp stamp) {
+        return Updates.combine(
+                Updates.set(WriteStamp.UPDATE_DATE_TIME_FIELD, stamp.dateTime()),
+                Updates.set(WriteStamp.UPDATED_BY_FIELD, stamp.by()));
     }
 
     private Bson headerFilter(String namespace, int resourceId) {

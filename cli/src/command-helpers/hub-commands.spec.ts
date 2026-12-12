@@ -1968,10 +1968,10 @@ describe('hub-commands', () => {
 
     describe('printIdCreateResult', () => {
         it('calls printTableSuccess with STATUS/ID/LOCATION when format is pretty', () => {
-            printIdCreateResult({ id: 7, location: '/api/calm/domains/7' }, 'pretty');
+            printIdCreateResult({ id: '7', location: '/api/calm/domains/7' }, 'pretty');
 
             expect(hubOutput.printTableSuccess).toHaveBeenCalledWith(
-                [{ STATUS: 'Created', ID: 7, LOCATION: '/api/calm/domains/7' }],
+                [{ STATUS: 'Created', ID: '7', LOCATION: '/api/calm/domains/7' }],
                 [
                     { key: 'STATUS', header: 'STATUS' },
                     { key: 'ID', header: 'ID' },
@@ -1981,9 +1981,9 @@ describe('hub-commands', () => {
         });
 
         it('calls printJsonSuccess with id and location when format is json', () => {
-            printIdCreateResult({ id: 7, location: '/api/calm/domains/7' }, 'json');
+            printIdCreateResult({ id: '7', location: '/api/calm/domains/7' }, 'json');
 
-            expect(hubOutput.printJsonSuccess).toHaveBeenCalledWith({ id: 7, location: '/api/calm/domains/7' });
+            expect(hubOutput.printJsonSuccess).toHaveBeenCalledWith({ id: '7', location: '/api/calm/domains/7' });
             expect(hubOutput.printTableSuccess).not.toHaveBeenCalled();
         });
     });
@@ -2381,7 +2381,7 @@ describe('hub-commands', () => {
     describe('runListControls', () => {
         it('prints JSON array of control summaries', async () => {
             const { mockClient } = await getSharedMocks();
-            const controls = [{ id: 19, name: 'rate-limit', description: 'rate limit is needed' }];
+            const controls = [{ id: '19', name: 'rate-limit', description: 'rate limit is needed' }];
             vi.mocked(mockClient.listControls).mockResolvedValue(controls);
 
             await runListControls({ calmHubOptions: { calmHubUrl: 'http://hub' }, domain: 'security' });
@@ -2392,12 +2392,12 @@ describe('hub-commands', () => {
 
         it('renders a NAME/ID/DESCRIPTION table when format is pretty', async () => {
             const { mockClient } = await getSharedMocks();
-            vi.mocked(mockClient.listControls).mockResolvedValue([{ id: 19, name: 'rate-limit', description: 'rate limit is needed' }]);
+            vi.mocked(mockClient.listControls).mockResolvedValue([{ id: '19', name: 'rate-limit', description: 'rate limit is needed' }]);
 
             await runListControls({ calmHubOptions: { calmHubUrl: 'http://hub' }, domain: 'security', format: 'pretty' });
 
             expect(hubOutput.printTableSuccess).toHaveBeenCalledWith(
-                [{ NAME: 'rate-limit', ID: 19, DESCRIPTION: 'rate limit is needed' }],
+                [{ NAME: 'rate-limit', ID: '19', DESCRIPTION: 'rate limit is needed' }],
                 [
                     { key: 'NAME', header: 'NAME' },
                     { key: 'ID', header: 'ID' },
@@ -2428,7 +2428,7 @@ describe('hub-commands', () => {
     describe('runListControlConfigurations', () => {
         it('prints JSON array of configuration summaries', async () => {
             const { mockClient } = await getSharedMocks();
-            const configs = [{ id: 1, name: 'prod' }, { id: 2, name: 'dev' }];
+            const configs = [{ id: '1', name: 'prod' }, { id: '2', name: 'dev' }];
             vi.mocked(mockClient.listControlConfigurations).mockResolvedValue(configs);
 
             await runListControlConfigurations({ calmHubOptions: { calmHubUrl: 'http://hub' }, domain: 'security', controlName: 'access-control' });
@@ -2439,12 +2439,12 @@ describe('hub-commands', () => {
 
         it('renders a NAME/ID/DESCRIPTION table when format is pretty', async () => {
             const { mockClient } = await getSharedMocks();
-            vi.mocked(mockClient.listControlConfigurations).mockResolvedValue([{ id: 1, name: 'prod' }]);
+            vi.mocked(mockClient.listControlConfigurations).mockResolvedValue([{ id: '1', name: 'prod' }]);
 
             await runListControlConfigurations({ calmHubOptions: { calmHubUrl: 'http://hub' }, domain: 'security', controlName: 'access-control', format: 'pretty' });
 
             expect(hubOutput.printTableSuccess).toHaveBeenCalledWith(
-                [{ NAME: 'prod', ID: 1, DESCRIPTION: '' }],
+                [{ NAME: 'prod', ID: '1', DESCRIPTION: '' }],
                 [
                     { key: 'NAME', header: 'NAME' },
                     { key: 'ID', header: 'ID' },

@@ -151,14 +151,28 @@ public class TestDecoratorShould {
     }
 
     @Test
-    void copy_every_field_and_add_the_hub_owned_times() {
-        Decorator timed = buildFullDecorator().withTimestamps("2026-11-01T09:00:00.000Z", "2026-11-02T10:30:00.000Z");
+    void copy_every_field_and_add_the_hub_owned_times_and_writers() {
+        Decorator timed = buildFullDecorator().withStamps("2026-11-01T09:00:00.000Z", "alice",
+                "2026-11-02T10:30:00.000Z", "bob");
 
         assertThat(timed.getCreationDateTime(), equalTo("2026-11-01T09:00:00.000Z"));
+        assertThat(timed.getCreatedBy(), equalTo("alice"));
         assertThat(timed.getUpdateDateTime(), equalTo("2026-11-02T10:30:00.000Z"));
-        assertThat(timed.withTimestamps(null, null), equalTo(buildFullDecorator()));
+        assertThat(timed.getUpdatedBy(), equalTo("bob"));
+        assertThat(timed.withStamps(null, null, null, null), equalTo(buildFullDecorator()));
         assertThat(timed, not(equalTo(buildFullDecorator())));
+        assertThat(timed.hashCode(), not(equalTo(buildFullDecorator().hashCode())));
         assertThat(timed.toString(), containsString("updateDateTime='2026-11-02T10:30:00.000Z'"));
+        assertThat(timed.toString(), containsString("createdBy='alice'"));
+        assertThat(timed.toString(), containsString("updatedBy='bob'"));
+    }
+
+    @Test
+    void differ_when_only_a_writer_differs() {
+        Decorator byAlice = buildFullDecorator().withStamps("t", "alice", "t", "alice");
+
+        assertThat(byAlice, not(equalTo(buildFullDecorator().withStamps("t", "bob", "t", "alice"))));
+        assertThat(byAlice, not(equalTo(buildFullDecorator().withStamps("t", "alice", "t", "bob"))));
     }
 
     private Decorator buildFullDecorator() {

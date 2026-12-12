@@ -1,8 +1,10 @@
+import type { WriteStamps } from './calm.js';
 /**
  * Represents an interface summary returned from the API.
  */
-export interface InterfaceDetail {
-    id: number;
+export interface InterfaceDetail extends WriteStamps {
+    archived?: boolean;
+    id: string;
     name: string;
     description: string;
     customId?: string;
@@ -13,7 +15,7 @@ export interface InterfaceDetail {
  */
 export interface InterfaceData {
     namespace: string;
-    interfaceId: number;
+    interfaceId: string;
     interfaceName: string;
     interfaceDescription: string;
 }
