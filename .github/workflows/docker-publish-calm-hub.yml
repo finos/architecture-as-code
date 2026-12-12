@@ -125,7 +125,7 @@ jobs:
             # The cache-to here primes the GHA layer cache so the multi-arch push
             # below is a cache hit for the amd64 layer.
             - name: Build image for smoke test
-              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: calm-hub
                   file: calm-hub/src/main/docker/Dockerfile.jvm
@@ -160,7 +160,7 @@ jobs:
 
             # Step 9: Build and push Docker image
             - name: Build and push
-              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: calm-hub
                   file: calm-hub/src/main/docker/Dockerfile.jvm
