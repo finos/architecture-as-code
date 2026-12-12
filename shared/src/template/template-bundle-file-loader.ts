@@ -191,7 +191,7 @@ export class TemplateBundleFileLoader implements ITemplateBundleLoader {
         } catch (error) {
             const message = getErrorMessage(error);
             logger.error(`❌ Error reading index.json: ${message}`);
-            throw new Error(`Failed to parse index.json: ${message}`);
+            throw new Error(`Failed to parse index.json: ${message}`, { cause: error });
         }
     }
 

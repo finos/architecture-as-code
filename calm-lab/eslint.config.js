@@ -1,6 +1,6 @@
 import js from '@eslint/js';
 import globals from 'globals';
-import react from 'eslint-plugin-react';
+import eslintReact from '@eslint-react/eslint-plugin';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
@@ -25,13 +25,18 @@ export default tseslint.config(
     },
     {
         files: ['**/*.tsx'],
-        plugins: { react },
-        settings: { react: { version: 'detect' } },
+        extends: [eslintReact.configs['recommended-typescript']],
+        // eslint-plugin-react-hooks owns these rules.
         rules: {
-            ...react.configs.flat.recommended.rules,
-            ...react.configs.flat['jsx-runtime'].rules,
-            // Props are typed by TypeScript interfaces; prop-types would duplicate them.
-            'react/prop-types': 'off',
+            '@eslint-react/error-boundaries': 'off',
+            '@eslint-react/exhaustive-deps': 'off',
+            '@eslint-react/purity': 'off',
+            '@eslint-react/rules-of-hooks': 'off',
+            '@eslint-react/set-state-in-effect': 'off',
+            '@eslint-react/set-state-in-render': 'off',
+            '@eslint-react/static-components': 'off',
+            '@eslint-react/unsupported-syntax': 'off',
+            '@eslint-react/use-memo': 'off',
         },
     }
 );

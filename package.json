@@ -81,7 +81,7 @@
         "conventional-changelog-conventionalcommits": "^9.3.1",
         "conventional-changelog-writer": "^8.4.0",
         "conventional-commits-parser": "^6.4.0",
-        "eslint": "^9.39.2",
+        "eslint": "^10.0.0",
         "globals": "^16.0.0",
         "husky": "^9.1.7",
         "jsdom": "^31.0.1",
@@ -140,13 +140,7 @@
         "websocket-driver@^0.7.0": "^0.8.1",
         "ws": "^8.20.1",
         "@stoplight/spectral-ruleset-bundler": "1.7.0",
-        "eslint": {
-            "minimatch": "^3.1.4"
-        },
         "@stoplight/spectral-core": {
-            "minimatch": "^3.1.4"
-        },
-        "eslint-plugin-react": {
             "minimatch": "^3.1.4"
         },
         "eslint-plugin-import": {

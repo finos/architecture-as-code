@@ -160,7 +160,7 @@
       "allowedVersions": "<10"
     },
     {
-      "description": "Keep the minimatch overrides on v3: eslint, Spectral and serve-handler call require('minimatch') as a function, which v4+ removed",
+      "description": "Keep the minimatch overrides on v3: Spectral and serve-handler call require('minimatch') as a function, which v4+ removed",
       "matchManagers": ["npm"],
       "matchPackageNames": ["minimatch"],
       "allowedVersions": "<4"
