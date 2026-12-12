@@ -7,10 +7,10 @@ sidebar_position: 8
 # Decorators
 
 :::info Schema Version
-Decorators were introduced in **CALM schema version 1.2**. Version 1.3 adds the optional `$schema` and `target-type` properties. To use decorators, reference the following schema in your decorator document:
+Decorators were introduced in **CALM schema version 1.2**. Version 1.3 adds the optional `$schema` and `target-type` properties. Version 1.4 makes `applies-to` optional and adds the `flow` target type. To use decorators, reference the following schema in your decorator document:
 
 ```json
-"$schema": "https://calm.finos.org/release/1.3/meta/decorators.json#/defs/decorator"
+"$schema": "https://calm.finos.org/release/1.4/meta/decorators.json#/defs/decorator"
 ```
 
 In 1.2, a decorator that has `$schema` fails validation.
@@ -27,9 +27,9 @@ A decorator is a standalone object that references one or more architecture elem
 - **$schema** (optional): The URI of the schema this decorator conforms to, for example a decorator standard
 - **unique-id**: A unique identifier for this decorator instance
 - **type**: A string identifying the category of decorator (e.g. `guide`, `business`, `threat-model`, `deployment`). This is a free-form string, not an enum — any value is valid
-- **target-type** (optional): An array of the types of CALM document this decorator can target. The only type is `architecture`, because `applies-to` holds the unique-ids of architecture elements
-- **target**: An array of file paths or URLs referencing the CALM architectures this decorator targets. In CALM Hub, a target can name an architecture with no version, and the decorator then applies to every version (see [Decorator targets](../calm-hub/mcp-and-api.md#decorator-targets))
-- **applies-to**: An array of `unique-id` values referencing the architecture elements within the targeted documents this decorator relates to
+- **target-type** (optional): An array of the types of CALM document this decorator can target. The types are `architecture`, and `flow` for a flow document that names its architecture in `architecture-url`
+- **target**: An array of file paths or URLs referencing the CALM architectures or flow documents this decorator targets. In CALM Hub, a target can name an architecture with no version, and the decorator then applies to every version (see [Decorator targets](../calm-hub/mcp-and-api.md#decorator-targets))
+- **applies-to** (optional): An array of `unique-id` values referencing the architecture elements within the targeted documents this decorator relates to. A missing or empty array means the whole target
 - **data**: A JSON object containing the decorator's payload, whose shape is determined by the decorator type
 
 ### Base Decorator Schema
@@ -39,7 +39,7 @@ The base decorator schema defines the top-level structure that all decorators mu
 ```json
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://calm.finos.org/release/1.3/meta/decorators.json",
+    "$id": "https://calm.finos.org/release/1.4/meta/decorators.json",
     "title": "Common Architecture Language Model Decorators",
     "defs": {
         "decorator": {
@@ -56,7 +56,7 @@ The base decorator schema defines the top-level structure that all decorators mu
                 },
                 "target-type": {
                     "type": "array",
-                    "items": { "type": "string", "enum": ["architecture"] },
+                    "items": { "type": "string", "enum": ["architecture", "flow"] },
                     "minItems": 1,
                     "uniqueItems": true
                 },
@@ -67,15 +67,14 @@ The base decorator schema defines the top-level structure that all decorators mu
                 },
                 "applies-to": {
                     "type": "array",
-                    "items": { "type": "string" },
-                    "minItems": 1
+                    "items": { "type": "string" }
                 },
                 "data": {
                     "type": "object",
                     "minProperties": 1
                 }
             },
-            "required": ["unique-id", "type", "target", "applies-to", "data"],
+            "required": ["unique-id", "type", "target", "data"],
             "additionalProperties": false
         }
     }
