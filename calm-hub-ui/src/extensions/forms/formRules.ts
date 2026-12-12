@@ -422,7 +422,7 @@ export function targetName(target: ExtensionContext): string {
 }
 
 /** A lower-case version 4 UUID. crypto.randomUUID needs a secure context, and Hub can be served over plain http. */
-export function newSubmissionId(random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
+export function newSubmissionId(random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
     const bytes = random(new Uint8Array(16));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;

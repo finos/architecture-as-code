@@ -28,7 +28,7 @@
         "@typescript-eslint/parser": "^8.0.0",
         "eslint": "^9.0.0",
         "tsup": "^8.3.5",
-        "typescript": "^5.8.2",
+        "typescript": "^6.0.0",
         "vitest": "^5.0.5"
     }
 }
