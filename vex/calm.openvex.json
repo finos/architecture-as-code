@@ -3,8 +3,8 @@
   "@id": "https://github.com/finos/architecture-as-code/blob/main/vex/calm.openvex.json",
   "author": "Architecture as Code (CALM) Maintainers",
   "role": "Project maintainers",
-  "timestamp": "2026-12-07T00:00:00Z",
-  "version": 33,
+  "timestamp": "2026-12-12T00:00:00Z",
+  "version": 34,
   "tooling": "Maintained by hand alongside osv-scanner.toml",
   "statements": [
     {
@@ -27,7 +27,7 @@
       "status": "not_affected",
       "status_notes": "Review again by 2027-02-28, when the suppression in osv-scanner.toml expires.",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "opentelemetry-api 1.62.0 comes in through the Quarkus 3.40 BOM. The flaw is quadratic CPU use when the W3C propagator parses an inbound tracestate header. CALM Hub turns off the OpenTelemetry SDK by default (CALM_OTEL_DISABLED=true). Quarkus then builds a no-op SDK and disables the HTTP server instrumenter, so it does not parse tracestate. A deployment that sets CALM_OTEL_DISABLED=false is exposed. The fix (1.67.0) cannot be overridden, because Quarkus 3.40 does not start with OpenTelemetry 1.67. Quarkus 3.40.1.1, the latest 3.40 LTS release, still manages 1.62.0, and only the Quarkus 4.0 pre-releases move on. It needs a Quarkus release that manages OpenTelemetry 1.67.0 or later."
+      "impact_statement": "opentelemetry-api 1.62.0 comes in through the Quarkus 3.40 BOM. The flaw is quadratic CPU use when the W3C propagator parses an inbound tracestate header. CALM Hub turns off the OpenTelemetry SDK by default (CALM_OTEL_DISABLED=true). Quarkus then builds a no-op SDK and disables the HTTP server instrumenter, so it does not parse tracestate. A deployment that sets CALM_OTEL_DISABLED=false is exposed. The fix (1.67.0) cannot be overridden, because Quarkus 3.40 does not start with OpenTelemetry 1.67. Quarkus 3.40.2, the latest 3.40 LTS release, still manages 1.62.0. Quarkus 4.0 manages 1.67.0, but CALM Hub uses LTS releases only, and 4.0 is not one. It needs a Quarkus release that manages OpenTelemetry 1.67.0 or later."
     },
     {
       "vulnerability": {
@@ -681,5 +681,5 @@
       "impact_statement": "tar 7.5.22 is bundled inside npm 11.21.2, a dev dependency through semantic-release and @semantic-release/npm. It is not part of any published package. The flaw is in reading a tar archive. The release workflows run semantic-release only as a dry run with npmPublish: false, so @semantic-release/npm never starts npm. npm is hoisted to node_modules/.bin, so npm run scripts that call npm or npx use it. In CI they only run scripts and installed binaries, so this npm never fetches, packs, lists or extracts an archive. The release workflows pack and publish with the npm of the runner. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (8.0.0) yet: npm 12.2.3 also bundles tar ^7.5.22."
     }
   ],
-  "last_updated": "2026-12-07T00:00:00Z"
+  "last_updated": "2026-12-12T00:00:00Z"
 }

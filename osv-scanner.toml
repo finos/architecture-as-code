@@ -10,8 +10,8 @@
 # tracestate parsing runs only when the OpenTelemetry SDK is on. CALM Hub turns it off by
 # default (CALM_OTEL_DISABLED=true), and then Quarkus does not extract inbound trace context.
 # The fix (1.67.0) cannot be overridden: Quarkus 3.40 does not start with OpenTelemetry 1.67.
-# Quarkus 3.40.1.1, the latest 3.40 LTS release, still manages it at 1.62.0. Only the
-# Quarkus 4.0 pre-releases move on, and CALM Hub uses LTS releases only.
+# Quarkus 3.40.2, the latest 3.40 LTS release, still manages it at 1.62.0. Quarkus 4.0
+# manages 1.67.0, but CALM Hub uses LTS releases only, and 4.0 is not one.
 [[IgnoredVulns]]
 id = "GHSA-ccrj-gw8r-854m"
 ignoreUntil = 2027-02-28
