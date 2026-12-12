@@ -4,6 +4,7 @@ import org.dizitart.no2.Nitrite;
 import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.collection.NitriteCollection;
 import org.dizitart.no2.exceptions.UniqueConstraintException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class TestNitriteAdrSlugMigrationStepShould {
         database = Nitrite.builder().openOrCreate();
         headers = database.getCollection("adrs");
         versions = database.getCollection("adrVersions");
-        step = new NitriteAdrSlugMigrationStep(database);
+        step = new NitriteAdrSlugMigrationStep(database, FixedWriteStamper.STAMPER);
     }
 
     @AfterEach
@@ -67,7 +68,7 @@ class TestNitriteAdrSlugMigrationStepShould {
 
     @Test
     void run_at_schema_version_sixteen() {
-        assertThat(step.fromVersion(), is(16));
+        assertThat(step.fromVersion(), is(18));
     }
 
     @Test

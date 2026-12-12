@@ -16,6 +16,7 @@ import org.finos.calm.migration.SchemaMigrationStep;
 import org.finos.calm.store.util.AdrSlugAllocator;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,7 +35,7 @@ import static org.dizitart.no2.filters.FluentFilter.where;
  * a slug, with the same deterministic collision suffixes, then creates a unique
  * {@code (namespace, slug)} index.
  *
- * <p>Version 16 → 17. Nitrite's unique index cannot be partial: headers without a slug
+ * <p>Version 18 → 19. Nitrite's unique index cannot be partial: headers without a slug
  * collide with each other, and a failed {@code createIndex} still leaves the index
  * registered. So the index is only created once every header has a namespace and a slug.
  * {@code NitriteAdrStore} does not depend on it; see that class for why.</p>
@@ -53,15 +54,15 @@ public class NitriteAdrSlugMigrationStep implements SchemaMigrationStep {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Inject
-    public NitriteAdrSlugMigrationStep(@StandaloneQualifier Nitrite db) {
+    public NitriteAdrSlugMigrationStep(@StandaloneQualifier Nitrite db, WriteStamper stamper) {
         this.headerCollection = db.getCollection("adrs");
         this.documentStore = new NitriteVersionDocumentStore(
-                headerCollection, db.getCollection("adrVersions"), ID_FIELD, "ADR", VersionScheme.NUMERIC);
+                headerCollection, db.getCollection("adrVersions"), ID_FIELD, "ADR", VersionScheme.NUMERIC, stamper);
     }
 
     @Override
     public int fromVersion() {
-        return 16;
+        return 18;
     }
 
     @Override

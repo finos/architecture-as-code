@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -55,7 +56,7 @@ class TestMongoAdrSlugMigrationStepShould {
         when(database.getCollection("adrs")).thenReturn(headerCollection);
         when(database.getCollection("adrVersions")).thenReturn(versionCollection);
 
-        step = new MongoAdrSlugMigrationStep(database);
+        step = new MongoAdrSlugMigrationStep(database, FixedWriteStamper.STAMPER);
         step.databaseMode = "mongo";
     }
 
@@ -122,7 +123,7 @@ class TestMongoAdrSlugMigrationStepShould {
 
     @Test
     void run_at_schema_version_sixteen() {
-        assertThat(step.fromVersion(), is(16));
+        assertThat(step.fromVersion(), is(18));
     }
 
     @Test

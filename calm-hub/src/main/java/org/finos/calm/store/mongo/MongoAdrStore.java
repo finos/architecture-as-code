@@ -121,9 +121,9 @@ public class MongoAdrStore implements AdrStore {
         }
         List<NamespaceAdrSummary> summaries = new ArrayList<>();
         for (NamespaceResourceSummary header : documentStore.listSummariesPaged(namespace, PageRequest.UNPAGED)) {
-            NamespaceAdrSummary summary =
-                    toAdrSummary(namespace, header.getId() == null ? null : ResourceIds.parseNumeric(header.getId()));
-            summary.setSlug(slugs.get(header.getId()));
+            Integer adrId = header.getId() == null ? null : ResourceIds.parseNumeric(header.getId());
+            NamespaceAdrSummary summary = toAdrSummary(namespace, adrId);
+            summary.setSlug(slugs.get(adrId));
             summary.setStamps(header.getStamps());
             summaries.add(summary);
         }

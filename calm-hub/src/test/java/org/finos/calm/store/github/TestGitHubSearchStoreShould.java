@@ -143,7 +143,7 @@ class TestGitHubSearchStoreShould {
 
         assertThat(result.getAdrs(), hasSize(1));
         assertThat(result.getAdrs().get(0).getName(), is("payment-decision"));
-        assertThat(result.getAdrs().get(0).getId(), is("payment-decision".hashCode() & 0x7FFFFFFF));
+        assertThat(result.getAdrs().get(0).getId(), is("payment-decision"));
         assertThat(result.getAdrs().get(0).getNamespace(), is("finos"));
     }
 

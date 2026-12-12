@@ -718,9 +718,10 @@ public class MappingControllerResource {
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response listAdrs(
-            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
-        return listNamedResources(namespace, CalmDocumentParser.TYPE_PLURAL_MAP.get(ResourceType.ADR));
+        return listNamedResources(namespace, CalmDocumentParser.TYPE_PLURAL_MAP.get(ResourceType.ADR), includeArchived);
     }
 
     // The generic semver POST must refuse ADRs with a 400. Declared here for the same reason

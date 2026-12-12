@@ -1,5 +1,7 @@
 package org.finos.calm.store.github;
 
+import org.finos.calm.domain.GitHubResourceId;
+import org.finos.calm.domain.NumericResourceId;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.adr.AdrSlugMapping;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
@@ -172,6 +174,21 @@ class TestGitHubAdrStoreShould {
         assertThat(adr.getAdr().getDecisionOutcome().getChosenOption().getDescription(), is("Standard"));
         assertThat(store.getAdrRevisions(meta(id, 0)), contains(1));
         assertThat(store.getAdrRevision(meta(id, 1)).getAdr().getTitle(), is("Use OAuth2"));
+    }
+
+    @Test
+    void resolve_a_github_id_by_number_slug_or_filename_stem() throws Exception {
+        RegistryEntry kebab = entry("adrs/0001-use-oauth2.json");
+        namespaceHolds(Map.of(kebab, KEBAB_ADR), kebab);
+
+        assertThat(store.resolveAdrId(NAMESPACE, new NumericResourceId(idOf(kebab))), is(idOf(kebab)));
+        assertThat(store.resolveAdrId(NAMESPACE, new GitHubResourceId(String.valueOf(idOf(kebab)), null, null)),
+                is(idOf(kebab)));
+        assertThat(store.resolveAdrId(NAMESPACE, new GitHubResourceId("use-oauth2", null, null)), is(idOf(kebab)));
+        assertThat(store.resolveAdrId(NAMESPACE, new GitHubResourceId("0001-use-oauth2", null, null)),
+                is(idOf(kebab)));
+        assertThrows(AdrNotFoundException.class,
+                () -> store.resolveAdrId(NAMESPACE, new GitHubResourceId("missing", null, null)));
     }
 
     @Test

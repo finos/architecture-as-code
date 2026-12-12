@@ -15,6 +15,7 @@ import org.finos.calm.migration.SchemaMigrationStep;
 import org.finos.calm.store.util.AdrSlugAllocator;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,7 +30,7 @@ import java.util.Set;
  * Gives every existing ADR header a slug, then creates the unique {@code (namespace, slug)}
  * index that {@code MongoAdrStore} relies on to keep slugs unique.
  *
- * <p>Version 16 → 17. The slug is derived from revision 1's title, as for a new ADR
+ * <p>Version 18 → 19. The slug is derived from revision 1's title, as for a new ADR
  * ({@link AdrSlugAllocator}). Headers are visited in ascending {@code adrId} order within a
  * namespace, so when two titles give the same slug the older ADR keeps it and the newer one
  * gets {@code -2}, {@code -3}, ... — the same result on every run.</p>
@@ -57,15 +58,15 @@ public class MongoAdrSlugMigrationStep implements SchemaMigrationStep {
     @ConfigProperty(name = "calm.database.mode", defaultValue = "mongo")
     String databaseMode;
 
-    public MongoAdrSlugMigrationStep(MongoDatabase database) {
+    public MongoAdrSlugMigrationStep(MongoDatabase database, WriteStamper stamper) {
         this.headerCollection = database.getCollection("adrs");
         this.documentStore = new MongoVersionDocumentStore(
-                headerCollection, database.getCollection("adrVersions"), ID_FIELD, "ADR", VersionScheme.NUMERIC);
+                headerCollection, database.getCollection("adrVersions"), ID_FIELD, "ADR", VersionScheme.NUMERIC, stamper);
     }
 
     @Override
     public int fromVersion() {
-        return 16;
+        return 18;
     }
 
     @Override

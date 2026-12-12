@@ -206,6 +206,7 @@ public class MappingControllerService {
             case STANDARD -> standardStore.getStandardVersions(namespace, id);
             case INTERFACE -> interfaceStore.getInterfaceVersions(namespace, id);
             case TIMELINE -> timelineStore.getTimelineVersions(namespace, id);
+            case ADR -> adrStore.getAdrVersions(namespace, adrStore.resolveAdrId(namespace, id));
         };
     }
 
@@ -258,6 +259,10 @@ public class MappingControllerService {
             case STANDARD -> standardStore.getStandardForVersion(namespace, id, version);
             case INTERFACE -> interfaceStore.getInterfaceForVersion(namespace, id, version);
             case TIMELINE -> timelineStore.getTimelineForVersion(namespace, id, version);
+            case ADR -> {
+                AdrMeta adrMeta = adrStore.getAdrForVersion(namespace, adrStore.resolveAdrId(namespace, id), version);
+                yield adrDocumentMapper.toDocument(adrMeta.getAdr(), null, adrMeta.getSlug());
+            }
         };
     }
 

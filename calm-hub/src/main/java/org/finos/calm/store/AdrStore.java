@@ -1,6 +1,10 @@
 package org.finos.calm.store;
 
+import org.finos.calm.domain.GitHubResourceId;
+import org.finos.calm.domain.NumericResourceId;
+import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.adr.AdrMeta;
+import org.finos.calm.domain.adr.AdrSlugs;
 import org.finos.calm.domain.adr.AdrSlugMapping;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
 import org.finos.calm.domain.adr.Status;
@@ -65,6 +69,38 @@ public interface AdrStore {
      * @throws AdrNotFoundException if no ADR in the namespace has the slug
      */
     int getAdrIdBySlug(String namespace, String slug) throws NamespaceNotFoundException, AdrNotFoundException;
+
+    /**
+     * The numeric id a resolved {@link ResourceId} addresses. GitHub ids carry no number
+     * ({@code numericForWrite} yields 0 for them), so a GitHub name is read as the numeric
+     * id a listing handed out, else as a slug — or as a filename stem, whose derived slug
+     * ({@code 0001-use-oauth2} → {@code use-oauth2}) is tried next.
+     *
+     * @throws AdrNotFoundException if a GitHub name matches no ADR in the namespace
+     */
+    default int resolveAdrId(String namespace, ResourceId id) throws NamespaceNotFoundException, AdrNotFoundException {
+        if (id instanceof NumericResourceId numeric) {
+            return numeric.value();
+        }
+        if (id instanceof GitHubResourceId github) {
+            String name = github.name();
+            try {
+                return Integer.parseInt(name);
+            } catch (NumberFormatException ignored) {
+                // A slug or filename stem, resolved below.
+            }
+            try {
+                return getAdrIdBySlug(namespace, name);
+            } catch (AdrNotFoundException e) {
+                String derived = AdrSlugs.derive(name);
+                if (derived != null && !derived.equals(name)) {
+                    return getAdrIdBySlug(namespace, derived);
+                }
+                throw e;
+            }
+        }
+        return 0;
+    }
 
     /**
      * @return every slug in the namespace and the ADR it addresses, in ascending id order.

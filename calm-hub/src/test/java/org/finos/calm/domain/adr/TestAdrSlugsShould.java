@@ -41,6 +41,14 @@ class TestAdrSlugsShould {
     }
 
     @Test
+    void derive_from_the_unescaped_title_when_a_sanitizer_escaped_it() {
+        assertThat(AdrSlugs.derive("Use R&amp;D"), is("use-r-d"));
+        assertThat(AdrSlugs.derive("Use R&#64;D"), is("use-r-d"));
+        assertThat(AdrSlugs.derive("---a---b---"), is("a-b"));
+        assertThat(AdrSlugs.withSuffix("use-", 2), is("use-2"));
+    }
+
+    @Test
     void return_null_for_a_null_title() {
         assertThat(AdrSlugs.derive(null), is(nullValue()));
     }

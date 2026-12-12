@@ -4,6 +4,7 @@ import org.dizitart.no2.Nitrite;
 import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.index.IndexOptions;
 import org.dizitart.no2.index.IndexType;
+import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.adr.Adr;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.adr.AdrSlugMapping;
@@ -12,6 +13,7 @@ import org.finos.calm.domain.adr.Status;
 import org.finos.calm.domain.exception.AdrNotFoundException;
 import org.finos.calm.domain.exception.AdrSlugExistsException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +62,7 @@ class TestNitriteAdrStoreSlugsShould {
         doCallRealMethod().when(namespaceStore).requireNamespace(anyString());
         when(namespaceStore.namespaceExists(NAMESPACE)).thenReturn(true);
         when(counterStore.getNextAdrSequenceValue()).thenAnswer(invocation -> nextId.getAndIncrement());
-        store = new NitriteAdrStore(database, namespaceStore, counterStore);
+        store = new NitriteAdrStore(database, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
     }
 
     @AfterEach
@@ -111,8 +113,10 @@ class TestNitriteAdrStoreSlugsShould {
         assertThat(revised.getAdr().getStatus(), is(Status.accepted));
         assertThat(store.updateAdrStatus(key, Status.rejected).getSlug(), is("use-kafka"));
         // The slug is immutable: a later title does not move it.
-        assertThat(store.getAdrsForNamespace(NAMESPACE),
-                contains(new NamespaceAdrSummary("Renamed", "rejected", created.getId(), "use-kafka")));
+        NamespaceAdrSummary expected = new NamespaceAdrSummary("Renamed", "rejected", created.getId(), "use-kafka");
+        expected.setStamps(new WriteStamps(FixedWriteStamper.STAMP.dateTime(), "test-user",
+                FixedWriteStamper.STAMP.dateTime(), "test-user"));
+        assertThat(store.getAdrsForNamespace(NAMESPACE), contains(expected));
     }
 
     @Test
@@ -135,7 +139,7 @@ class TestNitriteAdrStoreSlugsShould {
         // A second store instance has its own lock, like a second process on the same file.
         // Only the unique index the migration creates keeps the two apart.
         database.getCollection("adrs").createIndex(IndexOptions.indexOptions(IndexType.UNIQUE), "namespace", "slug");
-        NitriteAdrStore otherWriter = new NitriteAdrStore(database, namespaceStore, counterStore);
+        NitriteAdrStore otherWriter = new NitriteAdrStore(database, namespaceStore, counterStore, FixedWriteStamper.STAMPER);
 
         List<String> slugs = createConcurrently(store, otherWriter);
 

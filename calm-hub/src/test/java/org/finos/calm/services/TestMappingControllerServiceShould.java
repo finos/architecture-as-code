@@ -1,5 +1,6 @@
 package org.finos.calm.services;
 
+import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.core.Response;
 import org.finos.calm.domain.ResourceMapping;
 import org.finos.calm.domain.ResourceType;
@@ -19,6 +20,7 @@ import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.finos.calm.store.StandardStore;
 import org.finos.calm.store.TimelineStore;
+import org.finos.calm.store.github.sync.GitHubCloneManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +55,8 @@ class TestMappingControllerServiceShould {
     @Mock private DomainStore mockDomainStore;
     @Mock private ControlStore mockControlStore;
     @Mock private AdrStore mockAdrStore;
+    @Mock private Instance<GitHubCloneManager> mockCloneManagers;
+    @Mock private ResourceIdResolver mockResolver;
 
     private MappingControllerService service;
 
@@ -60,7 +64,7 @@ class TestMappingControllerServiceShould {
     void setup() {
         service = new MappingControllerService(mockMappingStore, mockPatternStore, mockArchitectureStore, mockFlowStore,
                 mockStandardStore, mockInterfaceStore, mockTimelineStore, mockDomainStore, mockControlStore, mockAdrStore,
-                new CalmDocumentParser());
+                new CalmDocumentParser(), mockCloneManagers, mockResolver);
     }
 
     private static ResourceMapping adrMapping() {

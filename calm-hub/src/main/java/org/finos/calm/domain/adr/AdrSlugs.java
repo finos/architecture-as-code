@@ -26,7 +26,7 @@ public final class AdrSlugs {
         if (title == null) {
             return null;
         }
-        String slug = title.toLowerCase(Locale.ROOT);
+        String slug = decodeEntities(title).toLowerCase(Locale.ROOT);
         slug = slug.replaceAll("[^\\x00-\\x7F]", "");
         slug = slug.replaceAll("[^a-z0-9]", "-");
         slug = trimHyphens(slug);
@@ -53,7 +53,7 @@ public final class AdrSlugs {
         String suffix = "-" + attempt;
         int maxBase = MAX_LENGTH - suffix.length();
         String trimmed = base.length() > maxBase ? base.substring(0, maxBase) : base;
-        trimmed = trimmed.replaceAll("-+$", "");
+        trimmed = trimTrailingHyphens(trimmed);
         return trimmed + suffix;
     }
 
@@ -61,8 +61,82 @@ public final class AdrSlugs {
         return slug != null && VALID_SLUG.matcher(slug).matches();
     }
 
+    // Loops, not regexes: a title of nothing but hyphens must not backtrack (polynomial-redos).
+    /**
+     * Undoes HTML-escaping ({@code &amp;}, {@code &#64;}, ...) a sanitizer applied, so a slug
+     * is derived from the title a human wrote — {@code Use R&amp;D} slugs to {@code use-r-d},
+     * not {@code use-r-amp-d}. Unknown or malformed entities are left as they are.
+     */
+    static String decodeEntities(String value) {
+        StringBuilder decoded = null;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c != '&') {
+                if (decoded != null) {
+                    decoded.append(c);
+                }
+                continue;
+            }
+            int semi = value.indexOf(';', i + 1);
+            String replacement = null;
+            if (semi > i + 1 && semi - i <= 10) {
+                replacement = switch (value.substring(i + 1, semi)) {
+                    case "amp" -> "&";
+                    case "lt" -> "<";
+                    case "gt" -> ">";
+                    case "quot" -> "\"";
+                    case "apos" -> "'";
+                    default -> decodeCodePoint(value.substring(i + 2, semi), value.charAt(i + 1) == '#');
+                };
+            }
+            if (replacement == null) {
+                if (decoded != null) {
+                    decoded.append(c);
+                }
+                continue;
+            }
+            if (decoded == null) {
+                decoded = new StringBuilder(value.length()).append(value, 0, i);
+            }
+            decoded.append(replacement);
+            i = semi;
+        }
+        return decoded == null ? value : decoded.toString();
+    }
+
+    private static String decodeCodePoint(String digits, boolean numeric) {
+        if (!numeric || digits.isEmpty()) {
+            return null;
+        }
+        try {
+            int codePoint = digits.startsWith("x") || digits.startsWith("X")
+                    ? Integer.parseInt(digits.substring(1), 16)
+                    : Integer.parseInt(digits);
+            return Character.isValidCodePoint(codePoint) && !Character.isSurrogate((char) codePoint)
+                    ? new String(Character.toChars(codePoint)) : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private static String trimHyphens(String value) {
-        return value.replaceAll("^-+|-+$", "");
+        int start = 0;
+        int end = value.length();
+        while (start < end && value.charAt(start) == '-') {
+            start++;
+        }
+        while (end > start && value.charAt(end - 1) == '-') {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    private static String trimTrailingHyphens(String value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == '-') {
+            end--;
+        }
+        return value.substring(0, end);
     }
 
     // Cuts at the last hyphen inside the limit, so no word is split. A single word longer

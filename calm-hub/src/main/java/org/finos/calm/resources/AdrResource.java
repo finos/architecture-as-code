@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 
 import org.finos.calm.resources.params.AdrIdParam;
 import org.finos.calm.services.ResourceIdResolver;
+import org.finos.calm.domain.NumericResourceId;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
 import org.finos.calm.domain.WriteStamps;
@@ -160,7 +161,7 @@ public class AdrResource {
             NewAdrRequest newAdrRequest
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         Adr adr = new Adr.AdrBuilder(newAdrRequest)
                 .setUpdateDateTime(LocalDateTime.now())
                 .build();
@@ -204,7 +205,7 @@ public class AdrResource {
             @Valid @BeanParam AdrIdParam adrIdParam
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
                 .setId(adrId)
@@ -239,7 +240,7 @@ public class AdrResource {
             @QueryParam("detail") boolean detail,
             @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
                 .setId(adrId)
@@ -282,7 +283,7 @@ public class AdrResource {
             @PathParam("revision") int revision
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
                 .setId(adrId)
@@ -406,7 +407,7 @@ public class AdrResource {
             @PathParam("status") Status status
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
 
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
@@ -440,7 +441,7 @@ public class AdrResource {
             @Valid @BeanParam AdrIdParam adrIdParam
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         try {
             store.deleteAdr(namespace, adrId);
         } catch (AmbiguousResourceIdException e) {
@@ -455,6 +456,19 @@ public class AdrResource {
 
     private Response adrWithLocationResponse(AdrMeta adrMeta) throws URISyntaxException {
         return Response.created(new URI("/api/calm/namespaces/" + adrMeta.getNamespace() + "/adrs/" + adrMeta.getId() + "/revisions/" + adrMeta.getRevision())).build();
+    }
+
+    // An unresolvable GitHub name yields -1, which no store holds, so the store's own
+    // not-found handling produces the 404 through the handlers below.
+    private int adrId(String namespace, ResourceId resourceId) {
+        if (resourceId instanceof NumericResourceId numeric) {
+            return numeric.value();
+        }
+        try {
+            return store.resolveAdrId(namespace, resourceId);
+        } catch (NamespaceNotFoundException | AdrNotFoundException e) {
+            return -1;
+        }
     }
 
     private Response handleException(Exception e, String namespace) {

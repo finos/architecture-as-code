@@ -108,11 +108,11 @@ public final class NewAdrRequest {
     }
 
     public void setRequesters(List<String> requesters) {
-        this.requesters = sanitizeAll(requesters);
+        this.requesters = sanitizePlainTextAll(requesters);
     }
 
     public void setApprovers(List<String> approvers) {
-        this.approvers = sanitizeAll(approvers);
+        this.approvers = sanitizePlainTextAll(approvers);
     }
 
     public void setContextAndProblemStatement(String contextAndProblemStatement) {
@@ -138,6 +138,13 @@ public final class NewAdrRequest {
 
     private List<String> sanitizeAll(List<String> values) {
         return (values == null) ? null : values.stream().map(SANITIZATION_POLICY::sanitize).toList();
+    }
+
+    // Names and emails, not prose: tags are stripped, but the escaping the sanitizer applies
+    // to @, & and ' is undone so alice@finos.org is stored as written, not alice&#64;finos.org.
+    private List<String> sanitizePlainTextAll(List<String> values) {
+        return (values == null) ? null : values.stream()
+                .map(value -> AdrSlugs.decodeEntities(SANITIZATION_POLICY.sanitize(value))).toList();
     }
 
     @Override

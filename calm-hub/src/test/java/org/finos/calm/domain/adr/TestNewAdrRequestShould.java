@@ -105,6 +105,16 @@ class TestNewAdrRequestShould {
     }
 
     @Test
+    void keep_emails_and_names_as_written_for_requesters_and_approvers() {
+        NewAdrRequest newAdrRequest = new NewAdrRequest();
+        newAdrRequest.setRequesters(List.of("alice@finos.org", "O'Brien & Co"));
+        newAdrRequest.setApprovers(List.of("bob+adr@finos.org"));
+
+        assertThat(newAdrRequest.getRequesters(), is(List.of("alice@finos.org", "O'Brien & Co")));
+        assertThat(newAdrRequest.getApprovers(), is(List.of("bob+adr@finos.org")));
+    }
+
+    @Test
     void leave_unset_optional_fields_null() {
         NewAdrRequest newAdrRequest = new NewAdrRequest();
         newAdrRequest.setSlug(null);

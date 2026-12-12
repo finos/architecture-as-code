@@ -22,6 +22,7 @@ import org.finos.calm.security.AuditService;
 import org.finos.calm.security.CalmHubPermissionChecker;
 import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.ResourceMappingStore;
+import org.finos.calm.store.ResourceMetadataStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -81,6 +82,7 @@ public class TestMappingControllerAdrResourceShould {
     @InjectMock ResourceMappingStore mockMappingStore;
     @InjectMock CalmHubPermissionChecker mockPermissionChecker;
     @InjectMock AuditService mockAuditService;
+    @InjectMock ResourceMetadataStore mockResourceMetadata;
 
     @BeforeEach
     void allowWrites() {
