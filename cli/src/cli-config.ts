@@ -161,7 +161,7 @@ async function loadPluginClassInstance<T>(
         return instance;
     } catch (error) {
         logger.error(`❌ Error loading ${logPrefix}: ${error}`);
-        throw new Error(`❌ Error loading ${logPrefix}: ${error}`);
+        throw new Error(`❌ Error loading ${logPrefix}: ${error}`, { cause: error });
     }
 }
 

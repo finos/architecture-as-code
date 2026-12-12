@@ -46,7 +46,7 @@ export class FixtureLoader {
             try {
                 context = JSON.parse(stripped);
             } catch (err2) {
-                throw new Error(`Failed to parse JSON context file ${contextPath}: ${err2 instanceof Error ? err2.message : String(err2)}`);
+                throw new Error(`Failed to parse JSON context file ${contextPath}: ${err2 instanceof Error ? err2.message : String(err2)}`, { cause: err2 });
             }
         }
         const template = fs.readFileSync(templatePath, 'utf-8');

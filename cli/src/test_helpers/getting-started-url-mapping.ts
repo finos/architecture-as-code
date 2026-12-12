@@ -18,7 +18,7 @@ export function collectGettingStartedUrlsFromFile(
         architecture = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     } catch (err) {
         throw new Error(
-            `Failed to read or parse JSON from file "${filePath}": ${err instanceof Error ? err.message : String(err)}`
+            `Failed to read or parse JSON from file "${filePath}": ${err instanceof Error ? err.message : String(err)}`, { cause: err }
         );
     }
     collectGettingStartedUrls(architecture, urls);
@@ -31,7 +31,7 @@ export function loadGettingStartedMapping(
         return JSON.parse(fs.readFileSync(mappingPath, 'utf8'));
     } catch (err) {
         throw new Error(
-            `Failed to read or parse JSON from mapping file "${mappingPath}": ${err instanceof Error ? err.message : String(err)}`
+            `Failed to read or parse JSON from mapping file "${mappingPath}": ${err instanceof Error ? err.message : String(err)}`, { cause: err }
         );
     }
 }

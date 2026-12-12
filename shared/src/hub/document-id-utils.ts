@@ -161,7 +161,7 @@ export function extractDocumentMetadata(document: string): DocumentMetadata {
             description
         };
     } catch (error) {
-        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -174,7 +174,7 @@ export function updateDocumentMetadata(document: string, newDocumentMetadata: Do
         json['description'] = newDocumentMetadata.description ?? '';
         return JSON.stringify(json, null, 2);
     } catch (error) {
-        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -227,7 +227,7 @@ export function extractControlMetadata(document: string): ControlDocumentMetadat
         }
         return parseControlDocumentId(documentId);
     } catch (error) {
-        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
@@ -238,7 +238,7 @@ export function updateControlDocumentMetadata(document: string, newMetadata: Con
         json['$id'] = newDocumentId;
         return JSON.stringify(json, null, 2);
     } catch (error) {
-        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to parse control document metadata: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
 }
 
