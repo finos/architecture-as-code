@@ -64,18 +64,7 @@ public class GitHubCloneManager {
         int failed = 0;
 
         for (Map.Entry<String, NamespaceRepo> entry : namespaceRepos.entrySet()) {
-            String namespace = entry.getKey();
-            NamespaceRepo repo = entry.getValue();
-            Path targetDir = config.getCloneDirectory().resolve(namespace);
-
-            boolean success;
-            if (repoSync.isValidRepo(targetDir)) {
-                success = repoSync.pullRepo(targetDir, repo.branch(), config.getServiceToken());
-            } else {
-                success = repoSync.cloneRepo(repo.repoFullName(), repo.branch(), targetDir, config.getServiceToken());
-            }
-
-            if (success) {
+            if (syncNamespace(entry.getKey(), entry.getValue())) {
                 succeeded++;
             } else {
                 failed++;
@@ -103,18 +92,7 @@ public class GitHubCloneManager {
         int failed = 0;
 
         for (Map.Entry<String, NamespaceRepo> entry : namespaceRepos.entrySet()) {
-            String namespace = entry.getKey();
-            NamespaceRepo repo = entry.getValue();
-            Path targetDir = config.getCloneDirectory().resolve(namespace);
-
-            // A namespace whose initial clone failed (or whose clone dir was otherwise left
-            // invalid) never goes through cloneAll again — this is the only recovery path for
-            // it, so it needs the same clone fallback cloneAll itself uses, not just a pull.
-            boolean success = repoSync.isValidRepo(targetDir)
-                    ? repoSync.pullRepo(targetDir, repo.branch(), config.getServiceToken())
-                    : repoSync.cloneRepo(repo.repoFullName(), repo.branch(), targetDir, config.getServiceToken());
-
-            if (success) {
+            if (syncNamespace(entry.getKey(), entry.getValue())) {
                 succeeded++;
             } else {
                 failed++;
@@ -127,6 +105,21 @@ public class GitHubCloneManager {
             state = State.DEGRADED;
         } else {
             state = State.READY;
+        }
+    }
+
+    private boolean syncNamespace(String namespace, NamespaceRepo repo) {
+        try {
+            Path targetDir = config.getCloneDirectory().resolve(namespace);
+            // A namespace whose initial clone failed (or whose clone dir was otherwise left
+            // invalid) never goes through cloneAll again — pullAll is the only recovery path
+            // for it, so both cloneAll and pullAll share the same pull-or-clone fallback.
+            return repoSync.isValidRepo(targetDir)
+                    ? repoSync.pullRepo(targetDir, repo.repoFullName(), repo.branch(), config.getServiceToken())
+                    : repoSync.cloneRepo(repo.repoFullName(), repo.branch(), targetDir, config.getServiceToken());
+        } catch (RuntimeException e) {
+            LOG.error("Failed to sync namespace [{}]: {}", namespace, e.getMessage());
+            return false;
         }
     }
 

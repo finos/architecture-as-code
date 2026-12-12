@@ -5,6 +5,7 @@ import path from 'node:path';
 import { runDiff, formatDiff, hasChanges, detectDocumentType, diffDocuments } from './diff.js';
 import type { NodesAndRelationshipsDiffResult } from '@finos/calm-models/diff';
 import type { TimelineInput } from '@finos/calm-models/diff';
+import testArchitectures from '../../../../calm-models/src/diff/fixtures/diff-test-architectures.json' with { type: 'json' };
 
 const loggerMock = {
     info: vi.fn(),
@@ -186,6 +187,24 @@ describe('runDiff', () => {
         expect(result.hasChanges).toBe(true);
     });
 
+    it('treats a node that moves into a catalogue as a change', async () => {
+        const cache = { properties: { 'unique-id': { const: 'cache' }, 'node-type': { const: 'database' } } };
+        const pattern = (nodes: Record<string, unknown>) => ({
+            $schema: 'https://calm.finos.org/release/1.3/meta/calm.json',
+            type: 'object',
+            properties: { nodes: { type: 'array', ...nodes }, relationships: { type: 'array', prefixItems: [] } },
+        });
+        const a = writeArch('a.pattern.json', pattern({ prefixItems: [cache], minItems: 1 }));
+        const b = writeArch('b.pattern.json', pattern({ prefixItems: [], items: { anyOf: [cache] } }));
+
+        const result = await runDiff(a, b, { format: 'summary' });
+
+        expect(result.hasChanges).toBe(true);
+        expect(result.formatted).toContain('Nodes:         +0  -0  ~1  ↔0  =0');
+        expect(result.formatted).toContain('Nodes modified:\n  - cache (required -> catalogue)');
+        expect(result.formatted).toContain('Nodes minItems:         1 -> 0');
+    });
+
     it('diffs two pattern files and reports a pattern-titled summary', async () => {
         const a = writeArch('a.pattern.json', makePattern('Service A'));
         const b = writeArch('b.pattern.json', makePattern('Service A v2'));
@@ -257,6 +276,9 @@ describe('hasChanges', () => {
         ['edgesRemoved'],
         ['edgesModified'],
         ['edgesRenamed'],
+        ['flowsAdded'],
+        ['flowsRemoved'],
+        ['flowsModified'],
     ] as const)('returns true when %s has entries', (key) => {
         const r: NodesAndRelationshipsDiffResult = { ...emptyResult, [key]: [{ placeholder: true }] as never };
         expect(hasChanges(r)).toBe(true);
@@ -282,6 +304,22 @@ describe('hasChanges', () => {
         const r: NodesAndRelationshipsDiffResult = {
             ...emptyResult,
             undiffableItems: { nodes: [{ name: 'unpinned' }], relationships: [] },
+        };
+        expect(hasChanges(r)).toBe(true);
+    });
+
+    it('returns true when only a minItems change is present', () => {
+        const r: NodesAndRelationshipsDiffResult = { ...emptyResult, minItemsChanged: { relationships: { from: 1, to: 2 } } };
+        expect(hasChanges(r)).toBe(true);
+    });
+
+    it('returns true when only obligation changes are present', () => {
+        const r: NodesAndRelationshipsDiffResult = {
+            ...emptyResult,
+            obligationChanged: {
+                nodes: [],
+                relationships: [{ item: { 'unique-id': 'r1' }, from: 'catalogue', to: 'required' }],
+            },
         };
         expect(hasChanges(r)).toBe(true);
     });
@@ -318,6 +356,7 @@ describe('formatDiff', () => {
     it('omits empty sections in the summary view', () => {
         const out = formatDiff(emptyResult, 'summary');
         expect(out).toContain('CALM architecture diff');
+        expect(out).toContain('Key: + added  - removed  ~ modified  ↔ renamed  = unchanged');
         expect(out).not.toContain('Nodes added:');
     });
 
@@ -337,6 +376,26 @@ describe('formatDiff', () => {
         };
         const out = formatDiff(r, 'summary');
         expect(out).toContain('Undiffable items: 1 node(s) + 1 relationship(s)');
+    });
+
+    it('counts an obligation change once, on the line of a modified or renamed item', () => {
+        const r: NodesAndRelationshipsDiffResult = {
+            ...emptyResult,
+            nodesModified: [{ original: { 'unique-id': 'db' }, updated: { 'unique-id': 'db' } }] as never,
+            nodesRenamed: [{ oldId: 'old', newId: 'new' }] as never,
+            obligationChanged: {
+                nodes: [
+                    { item: { 'unique-id': 'db' }, from: 'required', to: 'alternative' },
+                    { item: { 'unique-id': 'new' }, from: 'alternative', to: 'catalogue' },
+                    { item: { 'unique-id': 'cache' }, from: 'catalogue', to: 'required' },
+                ] as never,
+                relationships: [],
+            },
+        };
+        const out = formatDiff(r, 'summary', 'pattern');
+        expect(out).toContain('Nodes:         +0  -0  ~2  ↔1  =0');
+        expect(out).toContain('Nodes modified:\n  - db (required -> alternative)\n  - cache (catalogue -> required)');
+        expect(out).toContain('Nodes renamed:\n  - old -> new (alternative -> catalogue)');
     });
 
     it('surfaces architecture-level ADR, control, and metadata counts in the summary view', () => {
@@ -382,6 +441,21 @@ describe('formatDiff', () => {
 });
 
 describe('diff core', () => {
+    it.each([
+        ['flowTwoMissingIdsArchitecture', 'flowOneMissingIdArchitecture', 3],
+        ['flowTwoMissingIdsArchitecture', 'flowRemovalArchitecture', 2],
+        ['flowRemovalArchitecture', 'flowOneMissingIdArchitecture', 1],
+    ] as const)('flags invalid flows from %s versus %s', async (a, b, count) => {
+        const { diffDocuments } = await import('./diff-core');
+        const result = diffDocuments(testArchitectures[a], testArchitectures[b], { format: 'summary' });
+        expect(result.hasChanges).toBe(true);
+        expect(result.diff.invalidItems?.flows).toHaveLength(count);
+        expect(result.diff.flowsSame).toEqual([]);
+        expect(result.formatted).toContain(`+ ${count} flow(s) skipped (missing unique-id)`);
+        expect(loggerMock.warn).toHaveBeenCalledWith(expect.stringContaining(`${count} flow(s)`));
+        expect(JSON.parse(formatDiff(result.diff, 'json')).invalidItems.flows).toHaveLength(count);
+    });
+
     const archA = { nodes: [{ 'unique-id': 'a', 'node-type': 'service', name: 'A', description: 'x' }], relationships: [] };
     const archB = { nodes: [...archA.nodes, { 'unique-id': 'b', 'node-type': 'service', name: 'B', description: 'y' }], relationships: [] };
 
@@ -391,6 +465,31 @@ describe('diff core', () => {
         expect(result.hasChanges).toBe(true);
         expect(result.diff.nodesAdded.map((n) => n['unique-id'])).toEqual(['b']);
         expect(result.formatted).toContain('Nodes added:');
+    });
+
+    it('reports flow changes in the summary and hasChanges result', async () => {
+        const { diffDocuments } = await import('./diff-core');
+        const withFlow = testArchitectures.flowBaseArchitecture;
+        const result = diffDocuments(testArchitectures.flowRemovalArchitecture, withFlow, { format: 'summary' });
+        expect(result.hasChanges).toBe(true);
+        expect(result.formatted).toContain('Flows:         +1  -0  ~0  =0');
+        expect(result.formatted).toContain('Flows added:\n  - write-flow');
+    });
+
+    it('omits the flows summary line when neither document has flows', async () => {
+        const { diffDocuments } = await import('./diff-core');
+        const result = diffDocuments(archA, archB, { format: 'summary' });
+        expect(result.formatted).not.toContain('Flows:');
+    });
+
+    it('shows the flows summary line when flows are unchanged', async () => {
+        const { diffDocuments } = await import('./diff-core');
+        const withFlow = testArchitectures.flowBaseArchitecture;
+        const result = diffDocuments(withFlow, withFlow, { format: 'summary' });
+        expect(result.hasChanges).toBe(false);
+        const unchanged = result.diff.flowsSame?.length ?? 0;
+        expect(unchanged).toBeGreaterThan(0);
+        expect(result.formatted).toContain(`Flows:         +0  -0  ~0  =${unchanged}`);
     });
 
     it('uses labels in the mismatch error instead of file paths', async () => {

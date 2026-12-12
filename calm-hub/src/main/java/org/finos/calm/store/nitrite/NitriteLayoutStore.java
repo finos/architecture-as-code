@@ -119,6 +119,22 @@ public class NitriteLayoutStore implements LayoutStore {
     }
 
     @Override
+    public void deleteLayout(String namespace, int architectureId) throws NamespaceNotFoundException {
+        namespaceStore.requireNamespace(namespace);
+
+        lock.lock();
+        try {
+            Document existing = fetchLayoutDocument(namespace, architectureId);
+            if (existing != null) {
+                layoutCollection.remove(existing);
+                LOG.debug("Deleted default layout for architecture {} in namespace '{}'", architectureId, namespace);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
     public List<Integer> getArchitectureIdsWithLayoutForNamespace(String namespace) throws NamespaceNotFoundException {
         namespaceStore.requireNamespace(namespace);
 

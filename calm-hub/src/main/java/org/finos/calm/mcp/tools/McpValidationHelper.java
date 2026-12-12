@@ -2,6 +2,7 @@ package org.finos.calm.mcp.tools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.ToolResponse;
+import org.finos.calm.resources.ResourceValidationConstants;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -12,6 +13,8 @@ import java.util.stream.Collectors;
 import static org.finos.calm.resources.ResourceValidationConstants.DOMAIN_REGEX;
 import static org.finos.calm.resources.ResourceValidationConstants.NAMESPACE_REGEX;
 import static org.finos.calm.resources.ResourceValidationConstants.QUERY_PARAM_NO_WHITESPACE_REGEX;
+import static org.finos.calm.resources.ResourceValidationConstants.SNAPSHOT_VERSION_OR_SHA_REGEX;
+import static org.finos.calm.resources.ResourceValidationConstants.VERSION_OR_SHA_REGEX;
 import static org.finos.calm.resources.ResourceValidationConstants.VERSION_REGEX;
 
 /**
@@ -88,11 +91,39 @@ final class McpValidationHelper {
      * @return error string, or {@code null} if valid
      */
     static String validateVersion(String version) {
+        return validateVersionAgainst(version, VERSION_REGEX, "semantic version (e.g. '1.0.0')");
+    }
+
+    /**
+     * Validates a version for a read tool whose REST endpoint accepts
+     * {@code VERSION_OR_SHA_REGEX}. GitHub mode uses commit SHAs as versions.
+     *
+     * @param version the version string to validate
+     * @return error string, or {@code null} if valid
+     */
+    static String validateVersionOrSha(String version) {
+        return validateVersionAgainst(version, VERSION_OR_SHA_REGEX,
+                "semantic version (e.g. '1.0.0') or a commit SHA (7-40 hex characters)");
+    }
+
+    /**
+     * Validates a version for a read tool whose REST endpoint accepts
+     * {@code SNAPSHOT_VERSION_OR_SHA_REGEX}.
+     *
+     * @param version the version string to validate
+     * @return error string, or {@code null} if valid
+     */
+    static String validateSnapshotVersionOrSha(String version) {
+        return validateVersionAgainst(version, SNAPSHOT_VERSION_OR_SHA_REGEX,
+                "semantic version (e.g. '1.0.0' or '1.0.0-SNAPSHOT') or a commit SHA (7-40 hex characters)");
+    }
+
+    private static String validateVersionAgainst(String version, String regex, String expected) {
         if (version == null || version.isBlank()) {
             return "Error: Version must not be blank.";
         }
-        if (!version.matches(VERSION_REGEX)) {
-            return "Error: Invalid version format '" + version + "'. Expected semantic version (e.g. '1.0.0').";
+        if (!version.matches(regex)) {
+            return "Error: Invalid version format '" + version + "'. Expected " + expected + ".";
         }
         return null;
     }
@@ -154,6 +185,34 @@ final class McpValidationHelper {
                 .map(Enum::name)
                 .collect(Collectors.joining(", "));
         return "Error: Invalid " + fieldName + " '" + value + "'. Valid values: " + validValues + ".";
+    }
+
+    /** Validates a storage id; GitHub mode uses filename stems, numeric modes use decimal ids. */
+    static String validateResourceId(String id, String fieldName) {
+        if (id == null || id.isBlank()) {
+            return "Error: " + fieldName + " is required.";
+        }
+        if (!id.matches("[A-Za-z0-9_-]+")) {
+            return "Error: " + fieldName + " must be letters, digits, '-' or '_'.";
+        }
+        if (id.matches("0+|-\\d+")) {
+            return "Error: " + fieldName + " must be a positive integer or a GitHub filename stem.";
+        }
+        return null;
+    }
+
+    static String validateOptionalPath(String path) {
+        if (path != null && !path.matches(ResourceValidationConstants.PATH_QUERY_PARAM_REGEX)) {
+            return "Error: path must be a '/'-separated list of folder names.";
+        }
+        return null;
+    }
+
+    static String validateOptionalVariant(String variant) {
+        if (variant != null && !variant.matches(ResourceValidationConstants.VARIANT_QUERY_PARAM_REGEX)) {
+            return "Error: variant must be empty or a single token of letters, digits, '-' or '_'.";
+        }
+        return null;
     }
 
     /**

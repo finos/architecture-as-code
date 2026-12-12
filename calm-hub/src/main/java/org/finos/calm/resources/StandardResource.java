@@ -1,6 +1,14 @@
 package org.finos.calm.resources;
 
+import org.finos.calm.domain.ResourceId;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.resources.params.StandardIdParam;
+import org.finos.calm.services.ResourceIdResolver;
+
 import io.quarkus.security.PermissionsAllowed;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -23,12 +31,25 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
 
 import static org.finos.calm.resources.ResourceValidationConstants.*;
 
-@Tag(name = "Storage API", description = "Numeric-ID based CALM storage endpoints")
+@Tag(name = "Storage API", description = "String-ID based CALM storage endpoints (numeric in MongoDB/standalone, composite in GitHub mode)")
 @Path("/api/calm/namespaces")
 public class StandardResource {
+
+    @Inject
+    ResourceIdResolver resourceIdResolver;
+
+    @Inject
+    WriteStampStore writeStamps;
+
+    @Inject
+    ResourceMetadataStore resourceMetadata;
 
     private final StandardStore standardStore;
     private final CustomIdEnrichmentService customIds;
@@ -45,13 +66,16 @@ public class StandardResource {
     @GET
     @Path("{namespace}/standards")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the standard documents of a namespace", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getStandardsForNamespace(
-            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
         try {
             return Response.ok(new ValueWrapper<>(customIds.enrich(namespace, ResourceType.STANDARD,
-                    standardStore.getStandardsForNamespace(namespace)))).build();
+                    ArchivedItems.visible(standardStore.getStandardsForNamespace(namespace), NamespaceResourceSummary::getId, includeArchived,
+                    () -> resourceMetadata.archivedDocumentIds(StampedFamily.STANDARD, null, namespace))))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving architectures", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -79,13 +103,21 @@ public class StandardResource {
     @GET
     @Path("{namespace}/standards/{standardId}/versions")
     @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "List the versions of a standard", description = ArchivedItems.DESCRIPTION)
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getStandardVersions(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("standardId") Integer standardId
+            @Valid @BeanParam StandardIdParam standardIdParam,
+            @QueryParam("detail") boolean detail,
+            @QueryParam("includeArchived") boolean includeArchived
     ) {
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        int standardId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(new ValueWrapper<>(standardStore.getStandardVersions(namespace, standardId))).build();
+            return Response.ok(WriteStampResponses.versions(ArchivedItems.visibleVersions(
+                    standardStore.getStandardVersions(namespace, resourceId), includeArchived,
+                    () -> resourceMetadata.hiddenVersions(StampedFamily.STANDARD, null, namespace, resourceId)), detail,
+                    () -> writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId))).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when retrieving standard versions", namespace, e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
@@ -101,11 +133,14 @@ public class StandardResource {
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getStandardForVersion(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("standardId") Integer standardId,
+            @Valid @BeanParam StandardIdParam standardIdParam,
             @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
     ) {
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        int standardId = resourceIdResolver.numericForWrite(resourceId);
         try {
-            return Response.ok(standardStore.getStandardForVersion(namespace, standardId, version)).build();
+            return WriteStampResponses.withLastModified(Response.ok(standardStore.getStandardForVersion(namespace, resourceId, version)),
+                    writeStamps.getCachedVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId, version)).build();
         } catch (StandardNotFoundException e) {
             logger.error("Invalid standard [{}] when retrieving standard versions", standardId, e);
             return invalidStandardResponse(standardId);
@@ -118,6 +153,90 @@ public class StandardResource {
         }
     }
 
+    @GET
+    @Path("{namespace}/standards/{standardId}/versions/{version}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the Hub metadata of a standard version", description = WriteStampResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getStandardMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam StandardIdParam standardIdParam,
+            @PathParam("version") @Pattern(regexp = SNAPSHOT_VERSION_OR_SHA_REGEX, message = SNAPSHOT_VERSION_OR_SHA_MESSAGE) String version
+    ) {
+        Response versionResponse = getStandardForVersion(namespace, standardIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.metadata(
+                resourceMetadata.getVersionMetadata(StampedFamily.STANDARD, null, namespace, resourceId, version),
+                writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId, version));
+    }
+
+    @GET
+    @Path("{namespace}/standards/{standardId}/metadata")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Retrieve the metadata of a standard", description = MetadataResponses.METADATA_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.READ)
+    public Response getStandardDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam StandardIdParam standardIdParam
+    ) {
+        Response exists = getStandardVersions(namespace, standardIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        return MetadataResponses.metadata(resourceMetadata.getDocumentMetadata(StampedFamily.STANDARD, null, namespace,
+                standardIdParam.toResourceId(resourceIdResolver)), WriteStamps.NONE);
+    }
+
+    @PATCH
+    @Path("{namespace}/standards/{standardId}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a standard", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchStandardDocumentMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam StandardIdParam standardIdParam,
+            String body
+    ) {
+        Response exists = getStandardVersions(namespace, standardIdParam, false, true);
+        if (!WriteStampResponses.found(exists)) {
+            return exists;
+        }
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchDocumentMetadata(StampedFamily.STANDARD, null, namespace, resourceId, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getDocumentMetadata(StampedFamily.STANDARD, null, namespace, resourceId),
+                        WriteStamps.NONE));
+    }
+
+    @PATCH
+    @Path("{namespace}/standards/{standardId}/versions/{version}/metadata")
+    @Consumes(MetadataResponses.MERGE_PATCH)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Patch the metadata of a standard version", description = MetadataResponses.PATCH_DESCRIPTION)
+    @PermissionsAllowed(CalmHubScopes.WRITE)
+    public Response patchStandardMetadata(
+            @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
+            @Valid @BeanParam StandardIdParam standardIdParam,
+            @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
+            String body
+    ) {
+        Response versionResponse = getStandardForVersion(namespace, standardIdParam, version);
+        if (!WriteStampResponses.found(versionResponse)) {
+            return versionResponse;
+        }
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        return MetadataResponses.patch(body,
+                patch -> resourceMetadata.patchVersionMetadata(StampedFamily.STANDARD, null, namespace, resourceId, version, patch),
+                () -> MetadataResponses.metadata(
+                        resourceMetadata.getVersionMetadata(StampedFamily.STANDARD, null, namespace, resourceId, version),
+                        writeStamps.getVersionStamps(StampedFamily.STANDARD, null, namespace, resourceId, version)));
+    }
+
     @POST
     @Path("{namespace}/standards/{standardId}/versions/{version}")
     @Produces(MediaType.APPLICATION_JSON)
@@ -125,10 +244,12 @@ public class StandardResource {
     @PermissionsAllowed(CalmHubScopes.WRITE)
     public Response createStandardForVersion(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("standardId") Integer standardId,
+            @Valid @BeanParam StandardIdParam standardIdParam,
             @PathParam("version") @Pattern(regexp = VERSION_REGEX, message = VERSION_MESSAGE) String version,
             CreateStandardRequest createStandardRequest
     ) throws URISyntaxException {
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        int standardId = resourceIdResolver.numericForWrite(resourceId);
 
         try {
             standardStore.createStandardForVersion(createStandardRequest, namespace, standardId, version);
@@ -151,8 +272,10 @@ public class StandardResource {
     @PermissionsAllowed(CalmHubScopes.GLOBAL_ADMIN)
     public Response deleteStandard(
             @PathParam("namespace") @Pattern(regexp = NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
-            @PathParam("standardId") Integer standardId
+            @Valid @BeanParam StandardIdParam standardIdParam
     ) {
+        ResourceId resourceId = standardIdParam.toResourceId(resourceIdResolver);
+        int standardId = resourceIdResolver.numericForWrite(resourceId);
         try {
             standardStore.deleteStandard(namespace, standardId);
         } catch (NamespaceNotFoundException e) {

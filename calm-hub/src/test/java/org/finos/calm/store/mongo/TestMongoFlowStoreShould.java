@@ -23,6 +23,7 @@ import org.finos.calm.domain.exception.FlowVersionNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.flow.CreateFlowRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -89,7 +90,7 @@ public class TestMongoFlowStoreShould {
         when(mongoDatabase.getCollection("flowVersions")).thenReturn(versionCollection);
         when(namespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new MongoFlowStore(mongoDatabase, counterStore, namespaceStore);
+        store = new MongoFlowStore(mongoDatabase, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     private FindIterable<Document> stubFind(MongoCollection<Document> collection, List<Document> documents) {
@@ -403,9 +404,8 @@ public class TestMongoFlowStoreShould {
         store.updateFlowForVersion(flow("1.0.1"));
 
         verify(versionCollection).updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class));
-        // Replacing an existing version doesn't move the count, so the only header write
-        // here is the name/description update.
-        verify(headerCollection).updateOne(any(Bson.class), any(Bson.class));
+        // Two header writes: the update stamp of the version write, then the name/description update.
+        verify(headerCollection, Mockito.times(2)).updateOne(any(Bson.class), any(Bson.class));
     }
 
     @Test

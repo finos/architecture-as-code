@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.9](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.8...vscode-v0.9.9) (2026-12-10)
+
+### 🐛 Bug Fixes
+
+* **vscode:** apply canvas edits one at a time ([#4038](https://github.com/finos/architecture-as-code/issues/4038)) ([f991327](https://github.com/finos/architecture-as-code/commit/f991327e557831e2443ee87bbf30220d4e8157ac))
+* **vscode:** keep a resized container large enough for its children ([#4039](https://github.com/finos/architecture-as-code/issues/4039)) ([8edb43f](https://github.com/finos/architecture-as-code/commit/8edb43f161eccc1ee7680bf0d24f147316c72b56)), closes [#3623](https://github.com/finos/architecture-as-code/issues/3623)
+
+## [0.9.8](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.7...vscode-v0.9.8) (2026-12-03)
+
+### 🚀 Features
+
+* **vscode:** adapt extension to string resource ids from CALM Hub ([#3843](https://github.com/finos/architecture-as-code/issues/3843)) ([f7068e9](https://github.com/finos/architecture-as-code/commit/f7068e9759ba89b2fb6170ac65502ed48e865a53))
+
+### 🐛 Bug Fixes
+
+* **vscode:** disambiguate same-stem Hub standards ([#3879](https://github.com/finos/architecture-as-code/issues/3879)) ([ad09743](https://github.com/finos/architecture-as-code/commit/ad09743a5e21abc3037fbdf246b97ca7e140a4b8))
+* **vscode:** ignore mutating canvas shortcuts in readonly mode and text inputs ([#3891](https://github.com/finos/architecture-as-code/issues/3891)) ([1034faf](https://github.com/finos/architecture-as-code/commit/1034faf8e526c82561d43208711380863e409ffa)), closes [#3890](https://github.com/finos/architecture-as-code/issues/3890)
+
+## [0.9.7](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.6...vscode-v0.9.7) (2026-11-19)
+
+### 🚀 Features
+
+* **vscode:** add clear canvas button, set editor layout and improve properties panel ([#3764](https://github.com/finos/architecture-as-code/issues/3764)) ([444f932](https://github.com/finos/architecture-as-code/commit/444f932c8eb289e5887a3abc205c51a6e3e75c7d))
+
+### 🐛 Bug Fixes
+
+* **vscode:** keep documents that have no nodes or relationships keys ([#3637](https://github.com/finos/architecture-as-code/issues/3637)) ([e4aa1c3](https://github.com/finos/architecture-as-code/commit/e4aa1c3c9aad3b25bb1e26846a2d3cf2de6d7018)), closes [#3633](https://github.com/finos/architecture-as-code/issues/3633)
+* **vscode:** keep the data of each relationship in a connects pair ([#3567](https://github.com/finos/architecture-as-code/issues/3567)) ([bb61dc2](https://github.com/finos/architecture-as-code/commit/bb61dc29161cfa95146a8a698d74fee55841e361)), closes [#3519](https://github.com/finos/architecture-as-code/issues/3519)
+
 ## [0.9.6](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.5...vscode-v0.9.6) (2026-11-11)
 
 ### 🚀 Features

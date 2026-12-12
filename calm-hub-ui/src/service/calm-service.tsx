@@ -4,6 +4,7 @@ import { Data, ResourceSummary, ResourceMapping, isSlug } from '../model/calm.js
 import { getAuthHeaders } from '../authService.js';
 import { Decorator } from '../visualizer/contracts/decorator-contracts.js';
 import { apiClient } from './utils/api-client.js';
+import { archivedParams } from './utils/archived-params.js';
 
 /**
  * Build the optional `limit`/`offset` query string for the namespace summary endpoints.
@@ -177,13 +178,15 @@ export class CalmService {
     public async fetchPatternSummaries(
         namespace: string,
         limit?: number,
-        offset?: number
+        offset?: number,
+        includeArchived = false
     ): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         const query = summaryPageQuery(limit, offset);
         return this.ax
             .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns${query}`, {
                 headers,
+                ...archivedParams(includeArchived),
             })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
@@ -196,10 +199,10 @@ export class CalmService {
             });
     }
 
-    public async fetchFlowSummaries(namespace: string): Promise<ResourceSummary[]> {
+    public async fetchFlowSummaries(namespace: string, includeArchived = false): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows`, { headers, ...archivedParams(includeArchived) })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
             })
@@ -214,13 +217,15 @@ export class CalmService {
     public async fetchArchitectureSummaries(
         namespace: string,
         limit?: number,
-        offset?: number
+        offset?: number,
+        includeArchived = false
     ): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         const query = summaryPageQuery(limit, offset);
         return this.ax
             .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures${query}`, {
                 headers,
+                ...archivedParams(includeArchived),
             })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
@@ -236,7 +241,7 @@ export class CalmService {
     public async fetchPatternVersions(namespace: string, patternID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/patterns/${patternID}/versions`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns/${encodeURIComponent(patternID)}/versions`, { headers })
             .then((res) => res.data.values)
             .catch((error) => {
                 const errorMessage = `Error fetching versions for pattern ID ${patternID}:`;
@@ -249,7 +254,7 @@ export class CalmService {
     public async fetchFlowVersions(namespace: string, flowID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/flows/${flowID}/versions`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows/${encodeURIComponent(flowID)}/versions`, { headers })
             .then((res) => res.data.values)
             .catch((error) => {
                 const errorMessage = `Error fetching versions for flow ID ${flowID}:`;
@@ -262,7 +267,7 @@ export class CalmService {
     public async fetchArchitectureVersions(namespace: string, architectureID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/architectures/${architectureID}/versions`, {
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(architectureID)}/versions`, {
                 headers,
             })
             .then((res) => res.data.values)
@@ -277,7 +282,7 @@ export class CalmService {
     public async fetchPattern(namespace: string, patternID: string, version: string): Promise<Data> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/patterns/${patternID}/versions/${version}`, {
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/patterns/${encodeURIComponent(patternID)}/versions/${encodeURIComponent(version)}`, {
                 headers,
             })
             .then((res) => ({
@@ -298,7 +303,7 @@ export class CalmService {
     public async fetchFlow(namespace: string, flowID: string, version: string): Promise<Data> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${namespace}/flows/${flowID}/versions/${version}`, {
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/flows/${encodeURIComponent(flowID)}/versions/${encodeURIComponent(version)}`, {
                 headers,
             })
             .then((res) => ({
@@ -324,7 +329,7 @@ export class CalmService {
         const headers = await getAuthHeaders();
         return this.ax
             .get(
-                `/api/calm/namespaces/${namespace}/architectures/${architectureID}/versions/${version}`,
+                `/api/calm/namespaces/${encodeURIComponent(namespace)}/architectures/${encodeURIComponent(architectureID)}/versions/${encodeURIComponent(version)}`,
                 { headers }
             )
             .then((res) => ({
@@ -342,10 +347,10 @@ export class CalmService {
             });
     }
 
-    public async fetchStandardSummaries(namespace: string): Promise<ResourceSummary[]> {
+    public async fetchStandardSummaries(namespace: string, includeArchived = false): Promise<ResourceSummary[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards`, { headers, ...archivedParams(includeArchived) })
             .then((res) => {
                 return Array.isArray(res.data?.values) ? res.data.values : [];
             })
@@ -360,7 +365,7 @@ export class CalmService {
     public async fetchStandardVersions(namespace: string, standardID: string): Promise<string[]> {
         const headers = await getAuthHeaders();
         return this.ax
-            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${standardID}/versions`, { headers })
+            .get(`/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${encodeURIComponent(standardID)}/versions`, { headers })
             .then((res) => res.data.values)
             .catch((error) => {
                 const errorMessage = `Error fetching versions for standard ID ${standardID}:`;
@@ -374,7 +379,7 @@ export class CalmService {
         const headers = await getAuthHeaders();
         return this.ax
             .get(
-                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${standardID}/versions/${version}`,
+                `/api/calm/namespaces/${encodeURIComponent(namespace)}/standards/${encodeURIComponent(standardID)}/versions/${encodeURIComponent(version)}`,
                 { headers }
             )
             .then((res) => ({
@@ -454,26 +459,32 @@ export class CalmService {
     }
 
     /**
-     * Builds the exact-match decorator target for one architecture version.
+     * Builds the decorator targets for one architecture version: the target of the version, and the target of the
+     * architecture with no version, which applies to every version. A read matches a target string exactly.
      *
      * Resolves a slug identifier to its numeric ID via the mapping API. Returns undefined when the slug has no
      * mapping, and rejects when the mappings request fails, so the caller can tell a failure from no decorators.
      */
-    public async resolveArchitectureVersionTarget(namespace: string, id: string, version: string): Promise<string | undefined> {
+    public async resolveArchitectureTargets(
+        namespace: string,
+        id: string,
+        version: string
+    ): Promise<{ architectureTarget: string; versionTarget: string } | undefined> {
         const versionPath = version.replace(/\./g, '-');
-        let numericId = id;
+        let targetId = id;
         if (isSlug(id)) {
             const mappings = await this.requestMappings(namespace, 'Architectures');
             const match = mappings.find((m) => m.customId === id);
             if (!match) return undefined;
-            numericId = String(match.numericId);
+            targetId = match.id;
         }
-        return `/api/calm/namespaces/${namespace}/architectures/${numericId}/versions/${versionPath}`;
+        const architectureTarget = `/api/calm/namespaces/${namespace}/architectures/${encodeURIComponent(targetId)}`;
+        return { architectureTarget, versionTarget: `${architectureTarget}/versions/${versionPath}` };
     }
 
     /**
      * Fetches the decorators recorded against one architecture version, of one type or of all types, given the target
-     * from `resolveArchitectureVersionTarget`.
+     * from `resolveArchitectureTargets`.
      *
      * Unlike `fetchDecoratorValues` this rejects when the request fails, so a caller that refreshes can tell a failed
      * refresh from a version with no decorators and keep what it last showed. It does not log: a caller polling an

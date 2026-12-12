@@ -7,6 +7,8 @@ import { parseStringPromise } from 'xml2js';
 import { expectDirectoryMatch, expectFilesMatch } from '../../shared/src/test/file-comparison';
 import { installPackedCli, type CliInstall } from './test_helpers/cli-runner';
 import { patchJson } from './test_helpers/json-file';
+import testArchitectures from '../../calm-models/src/diff/fixtures/diff-test-architectures.json' with { type: 'json' };
+import testPatterns from '../../calm-models/src/diff/fixtures/diff-test-patterns.json' with { type: 'json' };
 import { STATIC_GETTING_STARTED_MAPPING_PATH } from './test_helpers/getting-started-url-mapping';
 import { CALM_META_SCHEMA_BASE_URL } from './command-helpers/calm-schema-release';
 
@@ -52,10 +54,10 @@ function tutorialControl(prompt: string, what: string) {
 }
 
 const tutorials = path.resolve(__dirname, '../../docs/docs/tutorials');
+// Tutorial 07 renders its reference example (diagram and JSON block) from this file.
+const tutorialArchitectureFile = path.join(tutorials, 'beginner/architectures/ecommerce-platform.calm.json');
 function tutorialArchitecture() {
-    const beginner = fs.readFileSync(path.join(tutorials, 'beginner/07-complete-architecture.md'), 'utf8');
-    return JSON.parse(lastTutorialBlock(beginner, /```json\n([\s\S]*?)\n```/g,
-        'Tutorial 07 final architecture JSON block')[1]);
+    return JSON.parse(fs.readFileSync(tutorialArchitectureFile, 'utf8'));
 }
 
 function tutorialCommand(tutorial: string, what: string) {
@@ -319,6 +321,17 @@ describe('CLI Integration Tests', () => {
         expect(parsedOutput).toEqual(expected);
     });
 
+    test('validates the complete architecture tutorial reference example with the documented command', async () => {
+        const tutorial = fs.readFileSync(path.join(tutorials, 'beginner/07-complete-architecture.md'), 'utf8');
+        expect(tutorial).toContain('<CalmDiagram src="./architectures/ecommerce-platform.calm.json" />');
+        expect(tutorial).toContain('import { architecture as ecommercePlatform } from \'./architectures/ecommerce-platform.calm.json\'');
+        const tutorialDir = path.join(tempDir, 'complete-architecture-tutorial');
+        fs.mkdirSync(path.join(tutorialDir, 'architectures'), { recursive: true });
+        fs.copyFileSync(tutorialArchitectureFile, path.join(tutorialDir, 'architectures/ecommerce-platform.json'));
+        const { stdout } = await cli.run(tutorialCommand(tutorial, 'Tutorial 07'), { cwd: tutorialDir });
+        expect(JSON.parse(String(stdout))).toMatchObject(validTutorialOutput);
+    });
+
     test('validates the controls tutorial with the documented command', async () => {
         const tutorial = fs.readFileSync(path.join(tutorials, 'intermediate/08-controls.md'), 'utf8');
         const architecture = tutorialArchitecture();
@@ -486,6 +499,57 @@ describe('CLI Integration Tests', () => {
         removeLineNumbers(parsedOutput);
         removeLineNumbers(expectedJson);
         expect(parsedOutput).toEqual(expectedJson);
+    });
+
+    test('validate command resolves custom schemas from --schema-directory', async () => {
+        const schemaDir = path.join(tempDir, 'custom-schemas');
+        fs.mkdirSync(schemaDir, { recursive: true });
+        const customSchemaId = 'https://example.org/calm/custom-pattern.json';
+        fs.writeFileSync(
+            path.join(schemaDir, 'custom-pattern.json'),
+            JSON.stringify({
+                $schema: 'https://calm.finos.org/release/1.2/meta/calm.json',
+                $id: customSchemaId,
+                type: 'object',
+            })
+        );
+        const archPath = path.join(tempDir, 'custom-arch.json');
+        fs.writeFileSync(
+            archPath,
+            JSON.stringify({
+                $schema: customSchemaId,
+                nodes: [
+                    {
+                        'unique-id': 'svc-a',
+                        'node-type': 'service',
+                        name: 'Service A',
+                        description: 'First service',
+                    },
+                    {
+                        'unique-id': 'svc-b',
+                        'node-type': 'service',
+                        name: 'Service B',
+                        description: 'Second service',
+                    },
+                ],
+                relationships: [
+                    {
+                        'unique-id': 'rel-ab',
+                        description: 'A calls B',
+                        'relationship-type': {
+                            interacts: {
+                                actor: 'svc-a',
+                                nodes: ['svc-b'],
+                            },
+                        },
+                    },
+                ],
+            })
+        );
+
+        const { exitCode, stdout } = await cli.run(['validate', '-a', archPath, '-s', schemaDir]);
+        expect(exitCode).toBe(0);
+        expect(JSON.parse(stdout).hasErrors).toBe(false);
     });
 
     test('validate command outputs JUNIT to stdout', async () => {
@@ -777,6 +841,23 @@ describe('CLI Integration Tests', () => {
         expect(actualContent).toEqual(expectedContent);
     });
 
+    test('template command loads a TypeScript transformer', async () => {
+        const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');
+        const outputDir = path.join(tempDir, 'output-ts');
+        const outputFile = path.join(outputDir, 'cli-e2e-output.html');
+
+        await cli.run([
+            'template',
+            '--architecture', path.join(fixtureDir, 'model/document-system.json'),
+            '--bundle', path.join(fixtureDir, 'template-bundles/doc-system-ts'),
+            '--output', outputDir,
+            '--url-to-local-file-mapping', path.join(fixtureDir, 'model/url-to-file-directory.json')
+        ]);
+
+        const actualContent = fs.readFileSync(outputFile, 'utf8').trim();
+        const expectedContent = fs.readFileSync(path.join(fixtureDir, 'expected-output/cli-e2e-output.html'), 'utf8').trim();
+        expect(actualContent).toEqual(expectedContent);
+    });
 
     test('template command works with --template mode', async () => {
         const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');
@@ -1073,6 +1154,40 @@ describe('CLI Integration Tests', () => {
         expect(parsed).toHaveLength(1);
         expect(parsed[0]).toMatchObject({ from: 'moment-v1', to: 'moment-v2' });
         expect(parsed[0].diff.nodesAdded.map((n: { 'unique-id': string }) => n['unique-id'])).toContain('service-c');
+    });
+
+    test.each([
+        ['flowTwoMissingIdsArchitecture', 'flowOneMissingIdArchitecture', 3],
+        ['flowTwoMissingIdsArchitecture', 'flowRemovalArchitecture', 2],
+        ['flowRemovalArchitecture', 'flowOneMissingIdArchitecture', 1],
+    ] as const)('diff --exit-code rejects missing flow IDs from %s versus %s', async (a, b, count) => {
+        const fileA = path.join(tempDir, 'flow-a.json');
+        const fileB = path.join(tempDir, 'flow-b.json');
+        fs.writeFileSync(fileA, JSON.stringify(testArchitectures[a]));
+        fs.writeFileSync(fileB, JSON.stringify(testArchitectures[b]));
+        await expect(cli.run(['diff', '-a', fileA, '-b', fileB, '--format', 'summary', '--exit-code']))
+            .rejects.toMatchObject({
+                exitCode: 1,
+                stdout: expect.stringContaining(`+ ${count} flow(s) skipped (missing unique-id)`),
+            });
+    });
+
+    test('diff --exit-code passes unchanged valid flows and rejects changed valid flows', async () => {
+        const fileA = path.join(tempDir, 'valid-flow-a.json');
+        const fileB = path.join(tempDir, 'valid-flow-b.json');
+        fs.writeFileSync(fileA, JSON.stringify(testArchitectures.flowBaseArchitecture));
+        const unchanged = await cli.run(['diff', '-a', fileA, '-b', fileA, '--exit-code']);
+        expect(JSON.parse(unchanged.stdout).flowsSame).toHaveLength(1);
+        fs.writeFileSync(fileB, JSON.stringify(testArchitectures.flowChangedArchitecture));
+        await expect(cli.run(['diff', '-a', fileA, '-b', fileB, '--exit-code']))
+            .rejects.toHaveProperty('exitCode', 1);
+    });
+
+    test('diff --exit-code preserves pattern diffs without flow fields', async () => {
+        const patternPath = path.join(tempDir, 'flow-regression.pattern.json');
+        fs.writeFileSync(patternPath, JSON.stringify(testPatterns.basePattern));
+        const result = await cli.run(['diff', '-a', patternPath, '-b', patternPath, '--exit-code']);
+        expect(JSON.parse(result.stdout)).not.toHaveProperty('flowsSame');
     });
 
     test('diff --timeline --exit-code exits non-zero when moments differ', async () => {

@@ -47,9 +47,9 @@ describe('SegmentedTypeTabs', () => {
         render(<SegmentedTypeTabs types={tabs} active="Architectures" onSelect={() => {}} />);
         const tab = screen.getByTestId('type-tab-Architectures');
         expect(tab).toHaveAttribute('aria-selected', 'true');
-        expect(tab).toHaveStyle({ color: colors.redesign.activeText });
+        expect(tab).toHaveInlineStyle({ color: colors.redesign.activeText });
         // Active count badge is filled blue.
-        expect(within(tab).getByTestId('count-badge')).toHaveStyle({
+        expect(within(tab).getByTestId('count-badge')).toHaveInlineStyle({
             backgroundColor: colors.redesign.primary,
         });
     });
@@ -58,8 +58,8 @@ describe('SegmentedTypeTabs', () => {
         render(<SegmentedTypeTabs types={tabs} active="Architectures" onSelect={() => {}} />);
         const tab = screen.getByTestId('type-tab-Patterns');
         expect(tab).toHaveAttribute('aria-selected', 'false');
-        expect(tab).toHaveStyle({ color: colors.redesign.bodyAlt });
-        expect(within(tab).getByTestId('count-badge')).toHaveStyle({
+        expect(tab).toHaveInlineStyle({ color: colors.redesign.bodyAlt });
+        expect(within(tab).getByTestId('count-badge')).toHaveInlineStyle({
             backgroundColor: colors.redesign.badgeBg,
         });
     });
@@ -70,8 +70,8 @@ describe('SegmentedTypeTabs', () => {
         const tab = screen.getByTestId('type-tab-Standards');
         // Visible (rendered) and dimmed.
         expect(tab).toBeInTheDocument();
-        expect(tab).toHaveStyle({ color: colors.redesign.disabled });
-        expect(within(tab).getByTestId('count-badge')).toHaveStyle({
+        expect(tab).toHaveInlineStyle({ color: colors.redesign.disabled });
+        expect(within(tab).getByTestId('count-badge')).toHaveInlineStyle({
             backgroundColor: colors.redesign.badgeBgFaint,
         });
         // Still selectable.
@@ -96,7 +96,7 @@ describe('SegmentedTypeTabs', () => {
         // A non-active, count-unknown tab is resting (body text), not the
         // disabled/faint dimmed styling reserved for a known zero.
         const tab = screen.getByTestId('type-tab-Patterns');
-        expect(tab).toHaveStyle({ color: colors.redesign.bodyAlt });
+        expect(tab).toHaveInlineStyle({ color: colors.redesign.bodyAlt });
         // No badge renders while the count is unknown — no premature "0".
         expect(within(tab).queryByTestId('count-badge')).not.toBeInTheDocument();
         expect(tab).not.toHaveTextContent('0');
@@ -109,7 +109,7 @@ describe('SegmentedTypeTabs', () => {
         const tab = screen.getByTestId('type-tab-Standards');
         const badge = within(tab).getByTestId('count-badge');
         expect(badge).toHaveTextContent('0');
-        expect(badge).toHaveStyle({ backgroundColor: colors.redesign.badgeBgFaint });
+        expect(badge).toHaveInlineStyle({ backgroundColor: colors.redesign.badgeBgFaint });
     });
 
     it('wires the ARIA tabs pattern: ids, aria-controls and roving tabindex', () => {

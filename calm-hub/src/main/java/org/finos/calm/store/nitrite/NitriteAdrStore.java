@@ -8,6 +8,7 @@ import jakarta.enterprise.inject.Typed;
 import jakarta.inject.Inject;
 import org.dizitart.no2.Nitrite;
 import org.finos.calm.config.StandaloneQualifier;
+import org.finos.calm.domain.ResourceIds;
 import org.finos.calm.domain.adr.Adr;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
@@ -17,7 +18,9 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,9 +47,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 public class NitriteAdrStore implements AdrStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitriteAdrStore.class);
-    private static final String HEADER_COLLECTION = "adrs";
-    private static final String VERSION_COLLECTION = "adrVersions";
-    private static final String ID_FIELD = "adrId";
+    private static final String HEADER_COLLECTION = StampedFamily.ADR.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.ADR.versionCollection();
+    private static final String ID_FIELD = StampedFamily.ADR.idField();
     private static final String RESOURCE_LABEL = "ADR";
 
     private final NitriteNamespaceStore namespaceStore;
@@ -55,7 +58,7 @@ public class NitriteAdrStore implements AdrStore {
     private final ObjectMapper objectMapper;
 
     @Inject
-    public NitriteAdrStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore) {
+    public NitriteAdrStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore, WriteStamper stamper) {
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
         this.documentStore = new NitriteVersionDocumentStore(
@@ -63,7 +66,8 @@ public class NitriteAdrStore implements AdrStore {
                 db.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
                 RESOURCE_LABEL,
-                VersionScheme.NUMERIC);
+                VersionScheme.NUMERIC,
+                stamper);
         this.objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
         LOG.info("NitriteAdrStore initialized with collections: {} / {}", HEADER_COLLECTION, VERSION_COLLECTION);
@@ -75,7 +79,10 @@ public class NitriteAdrStore implements AdrStore {
 
         List<NamespaceAdrSummary> summaries = new ArrayList<>();
         for (NamespaceResourceSummary header : documentStore.listSummariesPaged(namespace, PageRequest.UNPAGED)) {
-            summaries.add(toAdrSummary(namespace, header.getId()));
+            NamespaceAdrSummary summary =
+                    toAdrSummary(namespace, header.getId() == null ? null : ResourceIds.parseNumeric(header.getId()));
+            summary.setStamps(header.getStamps());
+            summaries.add(summary);
         }
         return summaries;
     }

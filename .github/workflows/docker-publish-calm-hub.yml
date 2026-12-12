@@ -44,24 +44,27 @@ jobs:
         steps:
             # Step 1: Checkout the repository
             - name: Checkout
-              uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   ref: ${{ inputs.ref }}
 
             # Step 2: Set up JDK
             - name: Set up JDK
-              uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
               with:
                   distribution: 'temurin'
                   java-version: '21'
 
             # Step 3: Cache Maven Dependencies
             - name: Cache Maven Dependencies
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
               with:
                   path: ~/.m2
-                  key: ${{ runner.os }}-m2-${{ hashFiles('calm-hub/pom.xml') }}
+                  # Restore only. build-calm-hub.yml saves this cache, and its build resolves all that this
+                  # build resolves. A cache for each build fills the cache quota of the repository.
+                  key: ${{ runner.os }}-m2-calm-hub-integration-${{ hashFiles('pom.xml', 'calm-hub/pom.xml') }}
                   restore-keys: |
+                      ${{ runner.os }}-m2-calm-hub-integration-
                       ${{ runner.os }}-m2-
 
             # Step 4: Build the application with Maven
@@ -71,11 +74,11 @@ jobs:
 
             # Step 5: Set up Docker Buildx for multi-architecture builds
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
             # Step 6: Login to Docker Hub
             - name: Login to Docker Hub
-              uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
               with:
                   username: ${{ secrets.DOCKER_USERNAME }}
                   password: ${{ secrets.DOCKER_PASSWORD }}
@@ -90,17 +93,25 @@ jobs:
                   IMAGE: ${{ secrets.DOCKER_USERNAME }}/calm-hub:${{ inputs.version }}
               run: bash ../scripts/check-calm-hub-release.sh "$VERSION" "$IMAGE" >> "$GITHUB_OUTPUT"
 
+            # The checkout can be a bare SHA, so the metadata action cannot read the commit from git.
+            - name: Resolve the commit
+              id: commit
+              env:
+                  SHA: ${{ inputs.ref || github.sha }}
+              run: echo "short=${SHA::7}" >> "$GITHUB_OUTPUT"
+
             # Step 7: Extract metadata for Docker
             - name: Extract Docker metadata
               id: meta
-              uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
               with:
-                  context: git
                   images: ${{ secrets.DOCKER_USERNAME }}/calm-hub
+                  labels: |
+                      org.opencontainers.image.revision=${{ inputs.ref || github.sha }}
                   flavor: latest=false
                   tags: |
                       type=raw,value=main,enable=${{ inputs.version == '' }}
-                      type=sha,format=short,enable=${{ inputs.version == '' }}
+                      type=raw,value=sha-${{ steps.commit.outputs.short }},enable=${{ inputs.version == '' }}
                       type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
                       type=raw,value=${{ steps.release.outputs.minor }},enable=${{ inputs.version != '' }}
                       type=raw,value=latest,enable=${{ inputs.version != '' }}
@@ -114,7 +125,7 @@ jobs:
             # The cache-to here primes the GHA layer cache so the multi-arch push
             # below is a cache hit for the amd64 layer.
             - name: Build image for smoke test
-              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: calm-hub
                   file: calm-hub/src/main/docker/Dockerfile.jvm
@@ -122,7 +133,7 @@ jobs:
                   load: true
                   tags: calm-hub:smoke
                   cache-from: type=gha
-                  cache-to: type=gha,mode=max
+                  cache-to: ${{ inputs.version == '' && 'type=gha,mode=max' || '' }}
 
             - name: Smoke test
               run: |
@@ -149,7 +160,7 @@ jobs:
 
             # Step 9: Build and push Docker image
             - name: Build and push
-              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: calm-hub
                   file: calm-hub/src/main/docker/Dockerfile.jvm
@@ -160,4 +171,4 @@ jobs:
                   tags: ${{ steps.meta.outputs.tags }}
                   labels: ${{ steps.meta.outputs.labels }}
                   cache-from: type=gha
-                  cache-to: type=gha,mode=max
+                  cache-to: ${{ inputs.version == '' && 'type=gha,mode=max' || '' }}

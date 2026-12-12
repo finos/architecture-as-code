@@ -5,6 +5,10 @@ import { MobileNavMenu } from './MobileNavMenu.js';
 import type { NamespaceCounts, DomainControlCount } from '../../../model/counts.js';
 import { colors } from '../../../theme/colors.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
+import { UserAccessProvider } from '../../../admin/context/UserAccessContext.js';
+import { UiConfigContext } from '../../../components/ui-config/UiConfigContext.js';
+import type { UserAccess } from '../../../model/user-access.js';
+import type { UserAccessService } from '../../../service/user-access-service.js';
 
 vi.mock('react-router-dom', async () => {
     const actual = await vi.importActual('react-router-dom');
@@ -24,7 +28,7 @@ vi.mock('../../../components/navbar/ExplorerSearch.js', () => ({
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () { return ({
         fetchNamespaces: vi.fn().mockResolvedValue(['finos', 'traderx']),
-        fetchArchitectureSummaries: vi.fn().mockResolvedValue([{ id: 1, name: 'Arch One' }]),
+        fetchArchitectureSummaries: vi.fn().mockResolvedValue([{ id: '1', name: 'Arch One' }]),
         fetchPatternSummaries: vi.fn().mockResolvedValue([]),
         fetchFlowSummaries: vi.fn().mockResolvedValue([]),
         fetchStandardSummaries: vi.fn().mockResolvedValue([]),
@@ -41,7 +45,7 @@ vi.mock('../../../service/calm-service.js', () => ({
 vi.mock('../../../service/control-service.js', () => ({
     ControlService: vi.fn().mockImplementation(function () { return ({
         fetchDomains: vi.fn().mockResolvedValue(['security']),
-        fetchControlsForDomain: vi.fn().mockResolvedValue([{ id: 5, name: 'Encryption', description: 'Encrypt data' }]),
+        fetchControlsForDomain: vi.fn().mockResolvedValue([{ id: '5', name: 'Encryption', description: 'Encrypt data' }]),
     }); }),
 }));
 
@@ -102,6 +106,19 @@ describe('MobileNavMenu', () => {
         expect(screen.queryByLabelText('Back')).not.toBeInTheDocument();
     });
 
+    it('leaves out a root row that the operator hides', () => {
+        render(
+            <UiConfigContext.Provider value={{ navigation: { layout: 'menu', showNamespaces: false, showControlDomains: true } }}>
+                <MemoryRouter>
+                    <MobileNavMenu {...props} />
+                </MemoryRouter>
+            </UiConfigContext.Provider>
+        );
+
+        expect(screen.queryByText('Namespaces')).not.toBeInTheDocument();
+        expect(screen.getByText('Control Domains')).toBeInTheDocument();
+    });
+
     it('drills into namespaces and shows resource types', async () => {
         renderMenu();
         fireEvent.click(screen.getByText('Namespaces'));
@@ -146,7 +163,7 @@ describe('MobileNavMenu', () => {
 
         // Zero-count badges are dimmed (faint bg), matching the desktop type tabs.
         const zeroBadge = badges.find((b) => b.textContent === '0')!;
-        expect(zeroBadge).toHaveStyle({ backgroundColor: colors.redesign.badgeBgFaint });
+        expect(zeroBadge).toHaveInlineStyle({ backgroundColor: colors.redesign.badgeBgFaint });
     });
 
     it('shows a count badge on each control-domain row', async () => {
@@ -164,7 +181,7 @@ describe('MobileNavMenu', () => {
         fireEvent.click(screen.getByText('Namespaces'));
 
         const activeRow = (await screen.findByText('traderx')).closest('button')!;
-        expect(activeRow).toHaveStyle({ backgroundColor: colors.redesign.tintBg });
+        expect(activeRow).toHaveInlineStyle({ backgroundColor: colors.redesign.tintBg });
     });
 
     it('navigates to a resource and closes when a leaf is selected', async () => {
@@ -335,5 +352,110 @@ describe('MobileNavMenu', () => {
             expect(await screen.findByText('platform')).toBeInTheDocument();
             expect(screen.queryByText('payments')).not.toBeInTheDocument();
         });
+    });
+});
+
+describe('MobileNavMenu edit scope', () => {
+    const abc = [
+        { namespace: 'a', total: 1 },
+        { namespace: 'a.b', total: 2 },
+        { namespace: 'a.c', total: 3 },
+    ] as NamespaceCounts[];
+
+    const renderWithAccess = (grants: UserAccess[], storage: Storage = createMemoryStorage()) => {
+        const service = { getCurrentUserAccess: () => Promise.resolve(grants) } as unknown as UserAccessService;
+        return render(
+            <UserAccessProvider service={service}>
+                <MemoryRouter>
+                    <MobileNavMenu {...props} namespaceCounts={abc} storage={storage} />
+                </MemoryRouter>
+            </UserAccessProvider>
+        );
+    };
+    const grant = (namespace: string, permission: UserAccess['permission']): UserAccess => ({
+        userAccessId: 0,
+        username: 'alice',
+        permission,
+        namespace,
+    });
+    const rowLabels = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+    const selectCanEdit = async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Filter options' }));
+        fireEvent.click(screen.getByRole('menuitemradio', { name: 'Can edit' }));
+    };
+    const chip = () => screen.queryByRole('button', { name: 'Clear the Can edit filter' });
+
+    it('shows the filter button in the header at the namespaces and domains levels, not the root', async () => {
+        renderWithAccess([grant('a.c', 'write')]);
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Filter options' })).not.toBeInTheDocument());
+        fireEvent.click(screen.getByText('Namespaces'));
+        expect(await screen.findByRole('button', { name: 'Filter options' })).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Back'));
+        fireEvent.click(screen.getByText('Control Domains'));
+        expect(screen.getByRole('button', { name: 'Filter options' })).toBeInTheDocument();
+    });
+
+    it('shows the chip row only while Can edit is on', async () => {
+        renderWithAccess([grant('a.c', 'write')]);
+        fireEvent.click(screen.getByText('Namespaces'));
+        await screen.findByRole('button', { name: 'Filter options' });
+        expect(chip()).not.toBeInTheDocument();
+
+        await selectCanEdit();
+        expect(chip()).toBeInTheDocument();
+
+        fireEvent.click(chip()!);
+        expect(chip()).not.toBeInTheDocument();
+        expect(rowLabels()).toHaveLength(3);
+    });
+
+    it('keeps the scope when moving between levels', async () => {
+        renderWithAccess([grant('a.c', 'write')]);
+        fireEvent.click(screen.getByText('Namespaces'));
+        await selectCanEdit();
+        fireEvent.click(screen.getByLabelText('Back'));
+        fireEvent.click(screen.getByText('Control Domains'));
+        expect(chip()).toBeInTheDocument();
+        expect(screen.getByText('You cannot edit any control domains')).toBeInTheDocument();
+    });
+
+    it('starts with the choice remembered in storage', async () => {
+        const storage = createMemoryStorage();
+        storage.setItem('calmHub.editScope', 'editable');
+        renderWithAccess([grant('a.c', 'write')], storage);
+        fireEvent.click(screen.getByText('Namespaces'));
+        expect(await screen.findByRole('button', { name: 'Clear the Can edit filter' })).toBeInTheDocument();
+    });
+
+    it('shows only the control domains the user can edit', async () => {
+        const domainGrant: UserAccess = { userAccessId: 0, username: 'alice', permission: 'admin', domain: 'security' };
+        renderWithAccess([domainGrant]);
+        fireEvent.click(screen.getByText('Control Domains'));
+        await selectCanEdit();
+        expect(screen.getByText('security')).toBeInTheDocument();
+    });
+
+    it('hides the filter button when the user has no grants', async () => {
+        renderMenu();
+        fireEvent.click(screen.getByText('Namespaces'));
+        await screen.findByText('finos');
+        expect(screen.queryByRole('button', { name: 'Filter options' })).not.toBeInTheDocument();
+    });
+
+    it('shows editable namespaces with muted parents and no collapse chevrons', async () => {
+        renderWithAccess([grant('a.c', 'write')]);
+        fireEvent.click(screen.getByText('Namespaces'));
+        await selectCanEdit();
+
+        expect(rowLabels()).toEqual([expect.stringMatching(/^a/), expect.stringMatching(/^c/)]);
+        expect(screen.getByText('a')).toHaveInlineStyle({ color: colors.redesign.faintAlt });
+        expect(screen.queryByRole('button', { name: /Collapse a/ })).not.toBeInTheDocument();
+    });
+
+    it('says so when the user cannot edit any namespace', async () => {
+        renderWithAccess([grant('a', 'read')]);
+        fireEvent.click(screen.getByText('Namespaces'));
+        await selectCanEdit();
+        expect(screen.getByText('You cannot edit any namespaces')).toBeInTheDocument();
     });
 });

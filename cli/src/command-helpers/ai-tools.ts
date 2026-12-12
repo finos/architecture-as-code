@@ -154,7 +154,7 @@ async function createAgentConfig(agentFile: string, aiTemplatePath: string, valu
         } catch (err) {
             const errorMessage = err instanceof Error ? err.message : String(err);
             logger.error(`Error parsing JSON from ${valuesPath}: ${errorMessage}`);
-            throw new Error(`Failed to load AI configuration: ${errorMessage}`);
+            throw new Error(`Failed to load AI configuration: ${errorMessage}`, { cause: err });
         }
 
         // Compile prompt template with specific AI assistant data
@@ -192,7 +192,7 @@ async function createAgentConfig(agentFile: string, aiTemplatePath: string, valu
         logger.info('✅ Created configuration from bundled resource');
     } catch (error) {
         logger.error(`❌  Could not load bundled agent config: ${error}`);
-        throw new Error(`Agent configuration setup failed: ${error}`);
+        throw new Error(`Agent configuration setup failed: ${error}`, { cause: error });
     }
 
     // Verify the file was created successfully
@@ -203,7 +203,7 @@ async function createAgentConfig(agentFile: string, aiTemplatePath: string, valu
         }
     } catch (verifyError) {
         logger.error(`❌ Failed to verify agent file creation: ${verifyError}`);
-        throw new Error(`Agent configuration verification failed: ${verifyError}`);
+        throw new Error(`Agent configuration verification failed: ${verifyError}`, { cause: verifyError });
     }
 }
 

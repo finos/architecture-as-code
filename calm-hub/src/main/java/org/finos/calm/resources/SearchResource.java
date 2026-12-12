@@ -49,10 +49,11 @@ public class SearchResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Global Search",
-            description = "Search across all resource types (architectures, patterns, flows, standards, interfaces, controls, ADRs) with results grouped by type"
+            description = "Search across all resource types (architectures, patterns, flows, standards, interfaces, controls, ADRs) with results grouped by type."
+                    + ArchivedItems.DESCRIPTION
     )
     @Authenticated
-    public Response search(@QueryParam("q") String query) {
+    public Response search(@QueryParam("q") String query, @QueryParam("includeArchived") boolean includeArchived) {
         if (query == null || query.isBlank()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("{\"error\":\"Query parameter 'q' is required\"}")
@@ -66,7 +67,8 @@ public class SearchResource {
         }
 
         try {
-            GroupedSearchResults results = searchStore.search(query, resolveReadableNamespaces(), resolveReadableDomains());
+            GroupedSearchResults results = searchStore.search(query, resolveReadableNamespaces(), resolveReadableDomains(),
+                    includeArchived);
             return Response.ok(results).build();
         } catch (Exception e) {
             log.error("Error performing search for query: {}", sanitizeForLog(query), e);

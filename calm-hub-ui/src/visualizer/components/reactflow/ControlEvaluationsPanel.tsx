@@ -4,6 +4,8 @@ import { FindingText } from './FindingText.js';
 import { OVERLAY_STYLES } from './overlay/overlayStyle.js';
 import { overlayStatus, statusText } from '../../overlay/overlayEngine.js';
 import type { ControlEvaluationDecorator, DecoratorOverlay } from '../../contracts/contracts.js';
+import { useDecorators } from '../../context/DecoratorsContext.js';
+import { appliesToEveryVersion } from '../../../decorator-renderer/index.js';
 
 interface Chip {
     label: string;
@@ -33,6 +35,7 @@ function chipFor(evaluation: ControlEvaluationDecorator, overlay?: DecoratorOver
 function EvaluationRow({ evaluation, overlay }: { evaluation: ControlEvaluationDecorator; overlay?: DecoratorOverlay }) {
     const { data } = evaluation;
     const chip = chipFor(evaluation, overlay);
+    const { architectureTarget } = useDecorators();
     const findings = data.status === 'not-met' ? (data.findings ?? []) : [];
     const evaluatedAt = new Date(data['evaluated-at']);
 
@@ -68,6 +71,9 @@ function EvaluationRow({ evaluation, overlay }: { evaluation: ControlEvaluationD
                 </span>
                 {data.control?.['control-id'] && (
                     <span style={{ fontSize: '12px', color: THEME.colors.muted }}>{data.control['unique-id']}</span>
+                )}
+                {appliesToEveryVersion(evaluation, architectureTarget) && (
+                    <span style={{ fontSize: '12px', color: THEME.colors.muted }}>All versions</span>
                 )}
                 <span style={{ fontSize: '12px', color: THEME.colors.muted, marginLeft: 'auto' }}>
                     {Number.isNaN(evaluatedAt.getTime()) ? data['evaluated-at'] : evaluatedAt.toLocaleString()}

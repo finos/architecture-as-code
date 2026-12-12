@@ -3,9 +3,11 @@ import { IoSearchOutline, IoCloseOutline } from 'react-icons/io5';
 import { SearchService } from '../../service/search-service.js';
 import { CalmService } from '../../service/calm-service.js';
 import { AdrService } from '../../service/adr-service/adr-service.js';
-import { SearchResult } from '../../model/search.js';
+import { SearchResult, searchResultKey } from '../../model/search.js';
 import { FlatResult, TYPE_LABELS, useSearchNavigation } from '../../hooks/useSearchNavigation.js';
 import { useCatalogueSearch } from '../../hooks/useCatalogueSearch.js';
+import { useProductName } from '../branding/brand-names.js';
+import { SearchChatEntry } from '../../extensions/chat/SearchChatEntry.js';
 
 interface ExplorerSearchProps {
     searchService?: SearchService;
@@ -26,6 +28,7 @@ export function ExplorerSearch({
     adrService: adrServiceProp,
     onSearchingChange,
 }: ExplorerSearchProps) {
+    const productName = useProductName();
     const {
         query,
         results,
@@ -42,7 +45,7 @@ export function ExplorerSearch({
     const listboxId = useId();
     const calmService = useMemo(() => calmServiceProp ?? new CalmService(), [calmServiceProp]);
     const adrService = useMemo(() => adrServiceProp ?? new AdrService(), [adrServiceProp]);
-    const { navigateToResult: goToResult } = useSearchNavigation({ calmService, adrService });
+    const { navigateToResult: goToResult, submitSearch } = useSearchNavigation({ calmService, adrService });
 
     // Results render inline while a query is present, so this keys off the query
     // rather than the hook's `open` (dropdown) flag.
@@ -69,7 +72,7 @@ export function ExplorerSearch({
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
-            if (!active || flatResults.length === 0) return;
+            if (!active) return;
 
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
@@ -77,29 +80,43 @@ export function ExplorerSearch({
             } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 moveSelection(-1);
-            } else if (e.key === 'Enter' && selectedIndex >= 0) {
+            } else if (e.key === 'Enter') {
                 e.preventDefault();
-                navigateToResult(flatResults[selectedIndex]);
+                if (selectedIndex >= 0 && flatResults[selectedIndex]) {
+                    navigateToResult(flatResults[selectedIndex]);
+                } else {
+                    clear();
+                    submitSearch(query);
+                }
             } else if (e.key === 'Escape') {
                 handleClear();
             }
         },
-        [active, flatResults, selectedIndex, moveSelection, navigateToResult, handleClear]
+        [active, flatResults, selectedIndex, moveSelection, navigateToResult, handleClear, clear, query, submitSearch]
     );
 
+    const groups = results
+        ? Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0)
+        : [];
+    const statusMessage = error
+        ? 'Search failed, please try again'
+        : results && groups.length === 0
+          ? 'No results found'
+          : null;
+    const listboxVisible = active && groups.length > 0;
+    // Empty while a search is loading, so that every completed search changes the
+    // text of the always-present live region below and screen readers announce it.
+    const announcement = active && !loading && statusMessage ? statusMessage : '';
+
+    // Keep the keyboard-highlighted option visible inside the scrollable dropdown.
+    useEffect(() => {
+        if (!listboxVisible || selectedIndex < 0) return;
+        document
+            .getElementById(`${listboxId}-option-${selectedIndex}`)
+            ?.scrollIntoView?.({ block: 'nearest' });
+    }, [listboxVisible, listboxId, selectedIndex]);
+
     const renderGroupedResults = () => {
-        if (error) {
-            return <div className="p-3 text-sm text-error">Search failed, please try again</div>;
-        }
-
-        if (!results) return null;
-
-        const groups = Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0);
-
-        if (groups.length === 0) {
-            return <div className="p-3 text-sm text-base-content/60">No results found</div>;
-        }
-
         let globalIndex = 0;
 
         return groups.map(([type, items]) => (
@@ -114,13 +131,14 @@ export function ExplorerSearch({
                     const currentIndex = globalIndex++;
                     return (
                         <button
-                            key={`${type}-${item.namespace}-${item.id}`}
+                            key={searchResultKey(type, item)}
                             id={optionId(currentIndex)}
                             className={`w-full text-left px-3 py-2 text-sm hover:bg-base-200 cursor-pointer ${
                                 currentIndex === selectedIndex ? 'bg-base-200' : ''
                             }`}
                             onMouseDown={() => navigateToResult({ type, result: item })}
                             role="option"
+                            tabIndex={-1}
                             aria-selected={currentIndex === selectedIndex}
                         >
                             <div className="font-medium text-base-content">{item.name}</div>
@@ -141,16 +159,16 @@ export function ExplorerSearch({
                 <input
                     ref={inputRef}
                     type="text"
-                    placeholder="Search CALM Hub..."
-                    className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm text-base-content placeholder:text-base-content/40"
+                    placeholder={`Search ${productName}...`}
+                    className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm text-base-content text-ellipsis placeholder:text-base-content/40"
                     value={query}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
                     aria-label="Search"
                     role="combobox"
-                    aria-expanded={active}
+                    aria-expanded={listboxVisible}
                     aria-haspopup="listbox"
-                    aria-controls={active ? listboxId : undefined}
+                    aria-controls={listboxVisible ? listboxId : undefined}
                     aria-activedescendant={activeDescendant}
                 />
                 {loading && <span className="loading loading-spinner loading-xs text-base-content/50" />}
@@ -165,10 +183,25 @@ export function ExplorerSearch({
                 )}
             </div>
             {active && (
-                <div id={listboxId} className="flex-1 min-h-0 overflow-y-auto" role="listbox">
-                    {renderGroupedResults()}
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                    {listboxVisible && (
+                        <div id={listboxId} role="listbox">
+                            {renderGroupedResults()}
+                        </div>
+                    )}
+                    {statusMessage && (
+                        <div
+                            className={`p-3 text-sm ${error ? 'text-error' : 'text-base-content/60'}`}
+                        >
+                            {statusMessage}
+                        </div>
+                    )}
+                    <SearchChatEntry />
                 </div>
             )}
+            <div className="sr-only" role="status" aria-live="polite">
+                {announcement}
+            </div>
         </>
     );
 }

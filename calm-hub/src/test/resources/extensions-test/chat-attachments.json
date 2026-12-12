@@ -1,0 +1,47 @@
+{
+  "description": "The rules of chat attachments that Hub (ExtensionChat, ExtensionFormFiles) and the UI (ChatAttachments.tsx, formRules.ts) share. TestExtensionChatShould and ChatAttachments.test.tsx both read these cases. Each case is one file of the message that the user sends now.",
+  "attachments": { "accept": [ "image/png", "application/pdf" ], "maxBytes": 20, "max": 2 },
+  "tooMany": "Attach at most 2 files.",
+  "cases": [
+    {
+      "name": "a PNG",
+      "file": { "name": "diagram.png", "type": "image/png", "size": 8, "content": "iVBORw0KGgo=" },
+      "error": null
+    },
+    {
+      "name": "a PDF",
+      "file": { "name": "slide.pdf", "type": "application/pdf", "size": 8, "content": "JVBERi0xLjc=" },
+      "error": null
+    },
+    {
+      "name": "a type that the chat does not accept",
+      "file": { "name": "notes.txt", "type": "text/plain", "size": 5, "content": "aGVsbG8=" },
+      "error": "Choose a PNG or PDF file."
+    },
+    {
+      "name": "a type that the bytes do not hold",
+      "file": { "name": "diagram.png", "type": "image/png", "size": 8, "content": "JVBERi0xLjc=" },
+      "error": "Choose a PNG or PDF file."
+    },
+    {
+      "name": "a file over maxBytes",
+      "file": { "name": "diagram.png", "type": "image/png", "size": 21, "content": "" },
+      "error": "Choose a file of at most 20 bytes."
+    },
+    {
+      "name": "a size that is not the size of the content",
+      "file": { "name": "diagram.png", "type": "image/png", "size": 9, "content": "iVBORw0KGgo=" },
+      "error": "The file cannot be read. Choose it again."
+    },
+    {
+      "name": "a name with a folder",
+      "file": { "name": "exports/diagram.png", "type": "image/png", "size": 8, "content": "iVBORw0KGgo=" },
+      "error": "Rename the file to one line of at most 255 characters, with no folder."
+    },
+    {
+      "name": "a key that a file does not have",
+      "file": { "name": "diagram.png", "type": "image/png", "size": 8, "content": "iVBORw0KGgo=", "path": "/tmp" },
+      "error": "The file cannot be read. Choose it again."
+    }
+  ]
+}

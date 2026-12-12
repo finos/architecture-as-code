@@ -7,6 +7,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.finos.calm.store.github.config.GitHubStoreConfig;
+import org.finos.calm.store.util.DecoratorTimestamps;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,6 +20,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -89,13 +92,35 @@ public class GitHubFileHistoryClient {
         if (cached.isPresent()) {
             return cached.get();
         }
+        return getFileHistory(repoFullName, branch, filePath).stream().map(FileCommit::sha).toList();
+    }
 
+    /**
+     * The commits of a file, oldest first, with who wrote each one and when (#3912). One request fills this and
+     * {@link #getFileVersions}, so the stamps cost no extra API call.
+     *
+     * @return empty if no history could be determined
+     */
+    public List<FileCommit> getFileHistory(String repoFullName, String branch, String filePath) {
+        Optional<List<FileCommit>> cached = getCachedFileHistory(repoFullName, branch, filePath);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+        return fetchFileHistory(repoFullName, branch, filePath);
+    }
+
+    /** The commits of a file from the cache only, with no API call. */
+    public Optional<List<FileCommit>> getCachedFileHistory(String repoFullName, String branch, String filePath) {
+        return cache.getHistory(repoFullName, branch, filePath);
+    }
+
+    private List<FileCommit> fetchFileHistory(String repoFullName, String branch, String filePath) {
         try {
-            List<String> allShas = new ArrayList<>();
+            List<FileCommit> allCommits = new ArrayList<>();
             String url = storeConfig.getApiUrl() + "/repos/" + repoFullName + "/commits?path="
                     + encodePathSegment(filePath) + "&sha=" + encodeQueryValue(branch) + "&per_page=100";
 
-            while (url != null && allShas.size() < maxVersions) {
+            while (url != null && allCommits.size() < maxVersions) {
                 HttpRequest request = buildRequest(url);
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
@@ -104,14 +129,14 @@ public class GitHubFileHistoryClient {
                     break;
                 }
 
-                List<String> pageShas = extractShas(response.body(), maxVersions - allShas.size());
-                allShas.addAll(pageShas);
+                allCommits.addAll(extractCommits(response.body(), maxVersions - allCommits.size()));
                 url = nextPageUrl(response.headers());
             }
 
-            List<String> chronological = new ArrayList<>(allShas);
+            List<FileCommit> chronological = new ArrayList<>(allCommits);
             Collections.reverse(chronological);
-            cache.putVersions(repoFullName, branch, filePath, chronological);
+            cache.putHistory(repoFullName, branch, filePath, chronological);
+            cache.putVersions(repoFullName, branch, filePath, chronological.stream().map(FileCommit::sha).toList());
             return chronological;
         } catch (Exception e) {
             LOG.warn("Failed to fetch versions for {}/{}: {}", repoFullName, filePath, e.getMessage());
@@ -162,23 +187,46 @@ public class GitHubFileHistoryClient {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
-    private List<String> extractShas(String json, int limit) {
-        List<String> shas = new ArrayList<>();
+    private List<FileCommit> extractCommits(String json, int limit) {
+        List<FileCommit> commits = new ArrayList<>();
         try {
-            JsonNode commits = MAPPER.readTree(json);
-            if (commits.isArray()) {
-                for (JsonNode commit : commits) {
+            JsonNode nodes = MAPPER.readTree(json);
+            if (nodes.isArray()) {
+                for (JsonNode commit : nodes) {
                     JsonNode shaNode = commit.get("sha");
-                    if (shaNode != null && shaNode.isTextual() && shas.size() < limit) {
+                    if (shaNode != null && shaNode.isTextual() && commits.size() < limit) {
                         String fullSha = shaNode.asText();
-                        shas.add(fullSha.length() >= 7 ? fullSha.substring(0, 7) : fullSha);
+                        commits.add(new FileCommit(fullSha.length() >= 7 ? fullSha.substring(0, 7) : fullSha,
+                                author(commit), authorTime(commit)));
                     }
                 }
             }
         } catch (Exception e) {
             LOG.warn("Failed to parse commits JSON: {}", e.getMessage());
         }
-        return shas;
+        return commits;
+    }
+
+    // The GitHub account when GitHub knows it, else the name in the commit.
+    private static String author(JsonNode commit) {
+        String login = textOrNull(commit.path("author").path("login"));
+        return login != null ? login : textOrNull(commit.path("commit").path("author").path("name"));
+    }
+
+    private static String authorTime(JsonNode commit) {
+        String date = textOrNull(commit.path("commit").path("author").path("date"));
+        if (date == null) {
+            return null;
+        }
+        try {
+            return DecoratorTimestamps.format(Instant.parse(date));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static String textOrNull(JsonNode node) {
+        return node.isTextual() && !node.asText().isBlank() ? node.asText() : null;
     }
 
     private String extractNextLink(HttpHeaders headers) {

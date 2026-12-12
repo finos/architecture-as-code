@@ -35,6 +35,8 @@ The `jvm` and `native` profiles seed MongoDB with the released CALM meta-schemas
 npm ci && npm run calm-hub:copy-schemas
 ```
 
+The `jvm` and `native` profiles also run the [extensions we own](../calm-hub-extensions/README.md) as sidecars, for the C4 and Layers lenses of the Diagram tab. Compose builds their images from source the first time.
+
 A version of CALM Hub will be up and running on: [http://localhost:8080](http://localhost:8080)
 The API documentation can be found at: [http://localhost:8080/q/swagger-ui/#/](http://localhost:8080/q/swagger-ui/#/)
 
@@ -102,10 +104,13 @@ GitHub storage mode serves none from `/calm/schemas`.
 
 ### Storage Modes
 
-Calm Hub supports two different storage modes:
+Calm Hub supports three different storage modes:
 
 1. **MongoDB Mode (Default)**: Uses MongoDB for data persistence. This is the default mode and is suitable for production deployments.
 2. **Standalone Mode**: Uses NitriteDB (an embedded NoSQL database) for data persistence. This mode is useful for development and testing without requiring an external MongoDB instance.
+3. **GitHub Mode**: Read-only; namespaces map to cloned repositories. Versions are commit SHAs.
+
+Resource IDs are strings on the wire. MongoDB and standalone modes parse `{id}` as a decimal number (a non-numeric value returns `400`); GitHub mode resolves the filename stem with optional `?path=` and `?variant=` query parameters. Existing numeric URLs stay valid, and no MongoDB migration is required. `id` fields in listing and search responses are strings in every mode. See [MCP & API Reference](../docs/docs/calm-hub/mcp-and-api.md#resource-ids-in-responses-breaking-change) for the full contract.
 
 #### Selecting Storage Mode
 
@@ -319,6 +324,19 @@ by default, and stays off when auth is off, when Hub is read-only, and in GitHub
 ```
 
 See [PERSONAL_NAMESPACES.md](PERSONAL_NAMESPACES.md) for the API, the grants and the naming rules.
+
+### UI branding and navigation
+
+The `calm.ui.branding.*` and `calm.ui.navigation.*` properties set the organisation name, logo and colour of
+the UI, its menu layout, the sections it shows and its start page. CALM Hub reads the logo files at start up and does
+not start if a value is not valid.
+
+```bash
+../mvnw quarkus:dev -Pstandalone "-Dcalm.ui.branding.organisation-name=Northstar Financial" \
+  -Dcalm.ui.branding.colour=#0f766e -Dcalm.ui.navigation.layout=sidebar
+```
+
+See [UI Customization](https://calm.finos.org/calm-hub/#ui-customization) for every property and the logo rules.
 
 ### UI with hot reload (from src/main/webapp)
 

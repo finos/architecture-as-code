@@ -17,6 +17,8 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.InterfaceStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,9 +39,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 public class NitriteInterfaceStore implements InterfaceStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitriteInterfaceStore.class);
-    private static final String HEADER_COLLECTION = "interfaces";
-    private static final String VERSION_COLLECTION = "interfaceVersions";
-    private static final String ID_FIELD = "interfaceId";
+    private static final String HEADER_COLLECTION = StampedFamily.INTERFACE.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.INTERFACE.versionCollection();
+    private static final String ID_FIELD = StampedFamily.INTERFACE.idField();
     private static final String RESOURCE_LABEL = "Interface";
 
     private final NitriteNamespaceStore namespaceStore;
@@ -47,14 +49,15 @@ public class NitriteInterfaceStore implements InterfaceStore {
     private final NitriteVersionDocumentStore documentStore;
 
     @Inject
-    public NitriteInterfaceStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore) {
+    public NitriteInterfaceStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore, WriteStamper stamper) {
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
         this.documentStore = new NitriteVersionDocumentStore(
                 db.getCollection(HEADER_COLLECTION),
                 db.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
         LOG.info("NitriteInterfaceStore initialized with collections: {} / {}", HEADER_COLLECTION, VERSION_COLLECTION);
     }
 
@@ -68,7 +71,10 @@ public class NitriteInterfaceStore implements InterfaceStore {
 
     /** Drops the version count, which {@link NamespaceInterfaceSummary} does not carry. */
     private static NamespaceInterfaceSummary toInterfaceSummary(NamespaceResourceSummary summary) {
-        return new NamespaceInterfaceSummary(summary.getName(), summary.getDescription(), summary.getId());
+        NamespaceInterfaceSummary interfaceSummary =
+                new NamespaceInterfaceSummary(summary.getName(), summary.getDescription(), summary.getId());
+        interfaceSummary.setStamps(summary.getStamps());
+        return interfaceSummary;
     }
 
     @Override

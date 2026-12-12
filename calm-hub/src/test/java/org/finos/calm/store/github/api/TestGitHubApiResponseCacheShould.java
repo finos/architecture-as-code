@@ -40,6 +40,16 @@ class TestGitHubApiResponseCacheShould {
     }
 
     @Test
+    void keep_a_history_for_each_branch_and_ignore_a_null_history() {
+        FileCommit commit = new FileCommit("abc1234", "octocat", "2026-11-30T10:00:00.000Z");
+        cache.putHistory("org/repo", "main", "path/file.json", List.of(commit));
+        cache.putHistory("org/repo", "dev", "path/file.json", null);
+
+        assertThat(cache.getHistory("org/repo", "main", "path/file.json").orElse(null), contains(commit));
+        assertThat(cache.getHistory("org/repo", "dev", "path/file.json").isEmpty(), is(true));
+    }
+
+    @Test
     void return_empty_versions_for_a_missing_key() {
         assertThat(cache.getVersions("org/repo", "main", "path/file.json").isEmpty(), is(true));
     }

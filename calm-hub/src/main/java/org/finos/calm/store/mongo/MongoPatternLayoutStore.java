@@ -102,6 +102,14 @@ public class MongoPatternLayoutStore implements PatternLayoutStore {
     }
 
     @Override
+    public void deleteLayout(String namespace, int patternId) throws NamespaceNotFoundException {
+        requireNamespace(namespace);
+
+        layoutCollection.deleteOne(layoutFilter(namespace, patternId));
+        LOG.debug("Deleted default layout for pattern {} in namespace '{}'", patternId, namespace);
+    }
+
+    @Override
     public List<Integer> getPatternIdsWithLayoutForNamespace(String namespace) throws NamespaceNotFoundException {
         requireNamespace(namespace);
 

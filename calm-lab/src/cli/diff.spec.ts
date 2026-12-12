@@ -25,6 +25,7 @@ describe('calm diff', () => {
         expect(lines.slice(1)).toEqual([
             'CALM architecture diff',
             '----------------------',
+            'Key: + added  - removed  ~ modified  ↔ renamed  = unchanged',
             'Nodes:         +1  -0  ~0  ↔0  =1',
             'Relationships: +0  -0  ~0  ↔0  =0',
             '',

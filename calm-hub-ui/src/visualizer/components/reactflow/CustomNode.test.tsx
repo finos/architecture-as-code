@@ -10,6 +10,9 @@ import { mockOffsetSize } from '../../../test-support/layout-mocks.js';
 import { THEME, getRiskLevelColor, getNodeTypeColor } from './theme.js';
 import { EvaluationOverlayProvider } from '../../../test-support/evaluation-overlay.js';
 import { DecisionOverlayContext } from '../../context/DecisionOverlayContext.js';
+import { DecoratorOverlayContext } from '../../context/DecoratorOverlayContext.js';
+import { DecoratorsContext } from '../../context/DecoratorsContext.js';
+import { fakeElement, fakeView } from '../../../test-support/fake-overlays.js';
 import type { ElementEvaluation, ControlEvaluationDecorator } from '../../contracts/contracts.js';
 
 const { storeNodes } = vi.hoisted(() => ({ storeNodes: new Map<string, object>() }));
@@ -234,6 +237,19 @@ describe('CustomNode — external URL support', () => {
             expect(nodeDiv.style.borderColor).toBe(normalisedColor(BLOCK_BLUE));
         });
 
+        it('draws a selected node with a ring of its border colour, and keeps its border, so its size does not change', () => {
+            const card = (selected: boolean) => {
+                const { container } = renderNode({ ...makeNodeProps(undefined, { metadata: { 'standard-node-style': { background: BLOCK_BLUE } } }), selected });
+                return container.querySelector('[data-testid="custom-node"] > div') as HTMLElement;
+            };
+            const plain = card(false);
+            const selected = card(true);
+
+            expect(selected.style.border).toBe(plain.style.border);
+            expect(plain.style.boxShadow).not.toContain('0px 0px 0px 3px');
+            expect(selected.style.boxShadow).toContain(`${normalisedColor(BLOCK_BLUE)} 0px 0px 0px 3px`);
+        });
+
         it('keeps the AIGF risk colour as the border when a block style is also set', () => {
             const nodeDiv = renderStyled({
                 'standard-node-style': { background: BLOCK_BLUE },
@@ -416,7 +432,7 @@ describe('control evaluations', () => {
     it('labels the badge for assistive technology, hides its icon, and has no native tooltip', () => {
         renderWithEvaluation(new Map([['node-1', evaluation('not-met')]]));
         const badge = screen.getByTestId('overlay-badge');
-        expect(badge.getAttribute('aria-label')).toBe('Control evaluations: Not met');
+        expect(badge.getAttribute('aria-label')).toBe('Control evaluations · Built-in: Not met');
         expect(badge.hasAttribute('title')).toBe(false);
         expect(badge.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     });
@@ -459,6 +475,27 @@ describe('control evaluations', () => {
         expect(screen.getByTestId('overlay-badge').textContent).toContain('Met');
         fireEvent.mouseEnter(screen.getByTestId('custom-node'));
         expect(screen.getByText(/approved by alice/)).toBeTruthy();
+    });
+
+    it('marks on hover an evaluation that applies to every version of the architecture on display', () => {
+        const architectureTarget = '/api/calm/namespaces/finos/architectures/42';
+        const [latest] = evaluation('met').latest;
+        const withControl = (id: string, target: string) => ({ ...latest, uniqueId: id, target: [target], data: { ...latest.data, control: { ...latest.data.control, 'unique-id': id } } });
+        const map = new Map<string, ElementEvaluation>([['node-1', { status: 'met', latest: [
+            withControl('every-version-control', architectureTarget),
+            withControl('one-version-control', `${architectureTarget}/versions/1-0-0`),
+        ] }]]);
+        render(
+            <DecoratorsContext.Provider value={{ decorators: [], drawnAs: new Map(), architectureTarget }}>
+                <EvaluationOverlayProvider value={map}>
+                    <CustomNode {...makeNodeProps(undefined, { 'unique-id': 'node-1' })} />
+                </EvaluationOverlayProvider>
+            </DecoratorsContext.Provider>
+        );
+        fireEvent.mouseEnter(screen.getByTestId('custom-node'));
+        const marks = screen.getAllByText(/All versions/);
+        expect(marks).toHaveLength(1);
+        expect(marks[0].parentElement?.textContent).toContain('every-version-control');
     });
 });
 
@@ -593,5 +630,56 @@ describe('decision overlay', () => {
     it('sizes the overlay badge with the diagram text size', () => {
         renderOverlay(true, notMet(), false, '1.5');
         expect(screen.getByTestId('overlay-badge').style.fontSize).toBe('18px');
+    });
+});
+
+describe('extension overlays', () => {
+    it('draws one badge for each extension when two extensions use the same view id', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const overlays = ['ext-a', 'ext-b'].map((extension) => ({
+            view: fakeView(extension, 'risk'),
+            elements: new Map([['node-1', fakeElement('warn')]]),
+        }));
+        render(
+            <DecoratorOverlayContext.Provider value={{ overlays, hiddenViews: new Set(), toggleView: vi.fn() }}>
+                <CustomNode {...makeNodeProps(undefined, { 'unique-id': 'node-1' })} />
+            </DecoratorOverlayContext.Provider>
+        );
+        expect(screen.getAllByTestId('overlay-badge')).toHaveLength(2);
+        expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+        error.mockRestore();
+    });
+});
+
+describe('an operator view with the built-in control-evaluation id', () => {
+    const renderWith = (builtIn: boolean) => {
+        const view = { ...fakeView(builtIn ? 'control-evaluation' : 'ops', 'control-evaluation'), source: {
+            id: builtIn ? 'control-evaluation' : 'ops', name: 'Ops', builtIn,
+        } };
+        const decorator = builtIn
+            ? { uniqueId: 'd1', type: 'control-evaluation', target: [], appliesTo: ['node-1'],
+                data: { status: 'met', control: { 'control-id': 'ctl-1', 'unique-id': 'ctl-1' } } }
+            : { uniqueId: 'd1', type: 'control-evaluation', target: [], appliesTo: ['node-1'], data: { status: 'met' } };
+        const overlays = [{
+            view,
+            elements: new Map([['node-1', fakeElement('ok', [{ decorator, value: 'met', status: 'ok' }] as never)]]),
+        }];
+        render(
+            <DecoratorOverlayContext.Provider value={{ overlays, hiddenViews: new Set(), toggleView: vi.fn() }}>
+                <CustomNode {...makeNodeProps(undefined, { 'unique-id': 'node-1' })} />
+            </DecoratorOverlayContext.Provider>
+        );
+        fireEvent.mouseEnter(screen.getByTestId('custom-node'));
+    };
+
+    it('draws its badge but not the control-evaluation details, which read fields it may not have', () => {
+        renderWith(false);
+        expect(screen.getByTestId('overlay-badge')).toBeTruthy();
+        expect(screen.queryByText('Latest control evaluations:')).toBeNull();
+    });
+
+    it('shows the control-evaluation details for the built-in view', () => {
+        renderWith(true);
+        expect(screen.getByText('Latest control evaluations:')).toBeTruthy();
     });
 });

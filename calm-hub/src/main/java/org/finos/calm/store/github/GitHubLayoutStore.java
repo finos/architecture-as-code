@@ -27,6 +27,11 @@ public class GitHubLayoutStore implements LayoutStore {
     }
 
     @Override
+    public void deleteLayout(String namespace, int architectureId) throws NamespaceNotFoundException {
+        // no-op — layouts not persisted in GitHub mode
+    }
+
+    @Override
     public List<Integer> getArchitectureIdsWithLayoutForNamespace(String namespace) throws NamespaceNotFoundException {
         return List.of();
     }

@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>calm-hub</artifactId>
-    <version>0.7.7</version>
+    <version>0.10.0</version>
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -132,11 +132,18 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-hibernate-validator</artifactId>
         </dependency>
-        <!-- Validates extension manifests (ADR 0012), and decorators against the bundled decorator Standards.
-             Version from the Vert.x BOM in the Quarkus BOM. -->
+        <!-- Validates extension manifests (ADR 0012), extension MCP tool input, and decorators against the bundled
+             decorator Standards. Version from the Vert.x BOM in the Quarkus BOM. -->
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-json-schema</artifactId>
+        </dependency>
+
+        <!-- Matches MCP tool input against schema patterns in linear time. -->
+        <dependency>
+            <groupId>com.google.re2j</groupId>
+            <artifactId>re2j</artifactId>
+            <version>1.8</version>
         </dependency>
 
         <!-- MCP Server -->

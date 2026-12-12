@@ -91,13 +91,15 @@ function ControlCardHeader({ controlId, control, onNodeClick }: ControlCardHeade
 function NodeBadge({ nodeName, nodeId, onClick }: NodeBadgeProps) {
     return (
         <div style={{ marginTop: '6px', marginBottom: '8px' }}>
-            <span
+            <button
+                type="button"
                 onClick={(e) => {
                     e.stopPropagation();
                     if (nodeId) onClick?.(nodeId);
                 }}
                 style={{
                     display: 'inline-block',
+                    font: 'inherit',
                     padding: '2px 8px',
                     borderRadius: '4px',
                     background: THEME.colors.backgroundSecondary,
@@ -114,7 +116,7 @@ function NodeBadge({ nodeName, nodeId, onClick }: NodeBadgeProps) {
                 }}
             >
                 Node: {nodeName}
-            </span>
+            </button>
         </div>
     );
 }

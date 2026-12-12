@@ -21,8 +21,18 @@ export type CalmType = 'Architectures' | 'Patterns' | 'Flows' | 'ADRs' | 'Standa
 /**
  * Summary returned from the API for namespace-scoped resources.
  */
-export interface ResourceSummary {
-    id: number;
+/** Who created and last updated a stored resource or version, and when (#3912). Each field can be missing. */
+export interface WriteStamps {
+    creationDateTime?: string;
+    createdBy?: string;
+    updateDateTime?: string;
+    updatedBy?: string;
+}
+
+export interface ResourceSummary extends WriteStamps {
+    /** `true` for an archived item in a list that asked for archived items. Absent otherwise (#2856). */
+    archived?: boolean;
+    id: string;
     name: string;
     description: string;
     customId?: string;
@@ -41,7 +51,9 @@ export interface ResourceMapping {
     namespace: string;
     customId: string;
     resourceType: string;
-    numericId: number;
+    id: string;
+    /** Absent in GitHub mode, where mappings have no numeric id. */
+    numericId?: number;
 }
 
 /**
@@ -55,7 +67,8 @@ export function isSlug(id: string): boolean {
 /**
  * Summary returned from the API for ADR resources (title + status instead of name + description).
  */
-export interface AdrSummary {
+export interface AdrSummary extends WriteStamps {
+    archived?: boolean;
     id: number;
     title: string;
     status: string;

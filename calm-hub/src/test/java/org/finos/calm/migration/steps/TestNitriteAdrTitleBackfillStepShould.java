@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.util.List;
+import org.finos.calm.store.util.FixedWriteStamper;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -43,7 +44,7 @@ class TestNitriteAdrTitleBackfillStepShould {
         when(db.getCollection("adrs")).thenReturn(headerCollection);
         when(db.getCollection("adrVersions")).thenReturn(versionCollection);
 
-        step = new NitriteAdrTitleBackfillStep(db);
+        step = new NitriteAdrTitleBackfillStep(db, FixedWriteStamper.STAMPER);
     }
 
     private void stubHeaders(List<Document> headers) {

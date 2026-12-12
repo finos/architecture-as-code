@@ -10,6 +10,7 @@ import org.finos.calm.config.StandaloneQualifier;
 import org.finos.calm.migration.SchemaMigrationStep;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,10 +50,10 @@ public class NitriteAdrTitleBackfillStep implements SchemaMigrationStep {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Inject
-    public NitriteAdrTitleBackfillStep(@StandaloneQualifier Nitrite db) {
+    public NitriteAdrTitleBackfillStep(@StandaloneQualifier Nitrite db, WriteStamper stamper) {
         this.headerCollection = db.getCollection("adrs");
         this.documentStore = new NitriteVersionDocumentStore(
-                headerCollection, db.getCollection("adrVersions"), "adrId", "ADR", VersionScheme.NUMERIC);
+                headerCollection, db.getCollection("adrVersions"), "adrId", "ADR", VersionScheme.NUMERIC, stamper);
     }
 
     @Override

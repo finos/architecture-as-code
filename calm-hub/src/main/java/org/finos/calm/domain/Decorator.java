@@ -1,5 +1,7 @@
 package org.finos.calm.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +10,8 @@ import java.util.Objects;
 /**
  * Represents a decorator in the CALM system.
  * A decorator contains metadata and properties that can be applied to architectures or other elements.
+ * {@code creationDateTime}, {@code createdBy}, {@code updateDateTime} and {@code updatedBy} are Hub-owned and stored
+ * outside the decorator itself.
  *
  * <p>Immutable</p>
  */
@@ -19,6 +23,10 @@ public class Decorator {
     private final List<String> targetType;
     private final List<String> appliesTo;
     private final Object data;
+    private final String creationDateTime;
+    private final String createdBy;
+    private final String updateDateTime;
+    private final String updatedBy;
 
     private Decorator(DecoratorBuilder builder) {
         this.schema = builder.schema;
@@ -28,6 +36,10 @@ public class Decorator {
         this.targetType = builder.targetType;
         this.appliesTo = builder.appliesTo;
         this.data = builder.data;
+        this.creationDateTime = builder.creationDateTime;
+        this.createdBy = builder.createdBy;
+        this.updateDateTime = builder.updateDateTime;
+        this.updatedBy = builder.updatedBy;
     }
 
     public String getSchema() {
@@ -58,6 +70,43 @@ public class Decorator {
         return data;
     }
 
+    // A decorator stored before Hub recorded times or writers has none.
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getCreationDateTime() {
+        return creationDateTime;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getUpdateDateTime() {
+        return updateDateTime;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getUpdatedBy() {
+        return updatedBy;
+    }
+
+    public Decorator withStamps(String creationDateTime, String createdBy, String updateDateTime, String updatedBy) {
+        return new DecoratorBuilder()
+                .setSchema(schema)
+                .setUniqueId(uniqueId)
+                .setType(type)
+                .setTarget(target)
+                .setTargetType(targetType)
+                .setAppliesTo(appliesTo)
+                .setData(data)
+                .setCreationDateTime(creationDateTime)
+                .setCreatedBy(createdBy)
+                .setUpdateDateTime(updateDateTime)
+                .setUpdatedBy(updatedBy)
+                .build();
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
@@ -68,12 +117,17 @@ public class Decorator {
                 && Objects.equals(target, that.target)
                 && Objects.equals(targetType, that.targetType)
                 && Objects.equals(appliesTo, that.appliesTo)
-                && Objects.equals(data, that.data);
+                && Objects.equals(data, that.data)
+                && Objects.equals(creationDateTime, that.creationDateTime)
+                && Objects.equals(createdBy, that.createdBy)
+                && Objects.equals(updateDateTime, that.updateDateTime)
+                && Objects.equals(updatedBy, that.updatedBy);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(schema, uniqueId, type, target, targetType, appliesTo, data);
+        return Objects.hash(schema, uniqueId, type, target, targetType, appliesTo, data, creationDateTime, createdBy,
+                updateDateTime, updatedBy);
     }
 
     @Override
@@ -86,6 +140,10 @@ public class Decorator {
                 ", targetType=" + targetType +
                 ", appliesTo=" + appliesTo +
                 ", data=" + data +
+                ", creationDateTime='" + creationDateTime + '\'' +
+                ", createdBy='" + createdBy + '\'' +
+                ", updateDateTime='" + updateDateTime + '\'' +
+                ", updatedBy='" + updatedBy + '\'' +
                 '}';
     }
 
@@ -131,6 +189,10 @@ public class Decorator {
         private List<String> targetType;
         private List<String> appliesTo;
         private Object data;
+        private String creationDateTime;
+        private String createdBy;
+        private String updateDateTime;
+        private String updatedBy;
 
         public DecoratorBuilder setSchema(String schema) {
             this.schema = schema;
@@ -164,6 +226,26 @@ public class Decorator {
 
         public DecoratorBuilder setData(Object data) {
             this.data = data;
+            return this;
+        }
+
+        public DecoratorBuilder setCreationDateTime(String creationDateTime) {
+            this.creationDateTime = creationDateTime;
+            return this;
+        }
+
+        public DecoratorBuilder setCreatedBy(String createdBy) {
+            this.createdBy = createdBy;
+            return this;
+        }
+
+        public DecoratorBuilder setUpdateDateTime(String updateDateTime) {
+            this.updateDateTime = updateDateTime;
+            return this;
+        }
+
+        public DecoratorBuilder setUpdatedBy(String updatedBy) {
+            this.updatedBy = updatedBy;
             return this;
         }
 

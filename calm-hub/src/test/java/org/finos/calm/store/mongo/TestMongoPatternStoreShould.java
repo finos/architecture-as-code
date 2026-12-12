@@ -24,6 +24,7 @@ import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.pattern.CreatePatternRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -90,7 +91,7 @@ public class TestMongoPatternStoreShould {
         when(mongoDatabase.getCollection("patternVersions")).thenReturn(versionCollection);
         when(namespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new MongoPatternStore(mongoDatabase, counterStore, namespaceStore);
+        store = new MongoPatternStore(mongoDatabase, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     private FindIterable<Document> stubFind(MongoCollection<Document> collection, List<Document> documents) {
@@ -519,9 +520,8 @@ public class TestMongoPatternStoreShould {
         store.updatePatternForVersion(pattern("1.0.1"));
 
         verify(versionCollection).updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class));
-        // Replacing an existing version doesn't move the count, so the only header write
-        // here is the name/description update.
-        verify(headerCollection).updateOne(any(Bson.class), any(Bson.class));
+        // Two header writes: the update stamp of the version write, then the name/description update.
+        verify(headerCollection, Mockito.times(2)).updateOne(any(Bson.class), any(Bson.class));
     }
 
     @Test

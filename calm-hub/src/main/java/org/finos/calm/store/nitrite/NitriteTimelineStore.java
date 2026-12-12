@@ -17,6 +17,8 @@ import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
 import org.finos.calm.store.TimelineStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.NitriteVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,9 +46,9 @@ import static org.finos.calm.store.util.NitriteVersionDocumentStore.INITIAL_VERS
 public class NitriteTimelineStore implements TimelineStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(NitriteTimelineStore.class);
-    private static final String HEADER_COLLECTION = "timelines";
-    private static final String VERSION_COLLECTION = "timelineVersions";
-    private static final String ID_FIELD = "timelineId";
+    private static final String HEADER_COLLECTION = StampedFamily.TIMELINE.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.TIMELINE.versionCollection();
+    private static final String ID_FIELD = StampedFamily.TIMELINE.idField();
     private static final String RESOURCE_LABEL = "Timeline";
 
     private final NitriteNamespaceStore namespaceStore;
@@ -54,14 +56,15 @@ public class NitriteTimelineStore implements TimelineStore {
     private final NitriteVersionDocumentStore documentStore;
 
     @Inject
-    public NitriteTimelineStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore) {
+    public NitriteTimelineStore(@StandaloneQualifier Nitrite db, NitriteNamespaceStore namespaceStore, NitriteCounterStore counterStore, WriteStamper stamper) {
         this.namespaceStore = namespaceStore;
         this.counterStore = counterStore;
         this.documentStore = new NitriteVersionDocumentStore(
                 db.getCollection(HEADER_COLLECTION),
                 db.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
         LOG.info("NitriteTimelineStore initialized with collections: {} / {}", HEADER_COLLECTION, VERSION_COLLECTION);
     }
 
@@ -75,7 +78,10 @@ public class NitriteTimelineStore implements TimelineStore {
 
     /** Drops the version count, which {@link NamespaceTimelineSummary} does not carry. */
     private static NamespaceTimelineSummary toTimelineSummary(NamespaceResourceSummary summary) {
-        return new NamespaceTimelineSummary(summary.getName(), summary.getDescription(), summary.getId());
+        NamespaceTimelineSummary timelineSummary =
+                new NamespaceTimelineSummary(summary.getName(), summary.getDescription(), summary.getId());
+        timelineSummary.setStamps(summary.getStamps());
+        return timelineSummary;
     }
 
     @Override

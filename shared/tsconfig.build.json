@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "moduleResolution": "bundler",
+    "rootDir": "./src",
     "strict": true
   },
   "exclude": ["**/*.spec.ts", "src/docify/**/*"]

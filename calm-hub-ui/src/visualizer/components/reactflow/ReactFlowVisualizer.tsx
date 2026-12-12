@@ -10,6 +10,7 @@ export function ReactFlowVisualizer({
   onNodeClick,
   onEdgeClick,
   onBackgroundClick,
+  selectedElement,
   viewportKey,
   defaultLayout,
   layoutEpoch,
@@ -38,6 +39,7 @@ export function ReactFlowVisualizer({
         jsonData={calmData}
         onNodeClick={onNodeClick}
         onEdgeClick={onEdgeClick}
+        selectedElement={selectedElement}
         viewportKey={viewportKey}
         defaultLayout={defaultLayout}
         layoutEpoch={layoutEpoch}

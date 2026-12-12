@@ -23,6 +23,7 @@ import org.finos.calm.domain.exception.TimelineVersionNotFoundException;
 import org.finos.calm.domain.exception.StorageWriteException;
 import org.finos.calm.domain.timeline.CreateTimelineRequest;
 import org.finos.calm.domain.timeline.NamespaceTimelineSummary;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -89,7 +90,7 @@ public class TestMongoTimelineStoreShould {
         when(mongoDatabase.getCollection("timelineVersions")).thenReturn(versionCollection);
         when(namespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new MongoTimelineStore(mongoDatabase, counterStore, namespaceStore);
+        store = new MongoTimelineStore(mongoDatabase, counterStore, namespaceStore, FixedWriteStamper.STAMPER);
     }
 
     private FindIterable<Document> stubFind(MongoCollection<Document> collection, List<Document> documents) {
@@ -387,9 +388,8 @@ public class TestMongoTimelineStoreShould {
         store.updateTimelineForVersion(timeline("1.0.1"));
 
         verify(versionCollection).updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class));
-        // Replacing an existing version doesn't move the count, so the only header write
-        // here is the name/description update.
-        verify(headerCollection).updateOne(any(Bson.class), any(Bson.class));
+        // Two header writes: the update stamp of the version write, then the name/description update.
+        verify(headerCollection, Mockito.times(2)).updateOne(any(Bson.class), any(Bson.class));
     }
 
     @Test

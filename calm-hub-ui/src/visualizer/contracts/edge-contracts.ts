@@ -38,6 +38,20 @@ export interface Risk {
  * Edge data from CALM relationships - all fields optional as different
  * relationship types have different data (connects, interacts, etc.)
  */
+interface Box {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** An edge route from the automatic layout, in absolute coordinates, with the boxes its ends had. */
+export interface EdgeRoute {
+    points: { x: number; y: number }[];
+    source: Box;
+    target: Box;
+}
+
 export interface EdgeData {
     id: string;
     /** The relationship's CALM unique-id, used to look up its control evaluation. */
@@ -54,6 +68,8 @@ export interface EdgeData {
     flowActive?: boolean;
     /** Set by flow animation - true when this edge has already been visited. */
     flowVisited?: boolean;
+    /** The automatic layout's route for the edge. The edge draws it while its ends stay where the layout put them. */
+    route?: EdgeRoute;
     metadata?: {
         /** How the edge is drawn: a `straight` line, a right-angled `smoothstep`, or a `bezier` curve (default). */
         routing?: 'bezier' | 'smoothstep' | 'straight';

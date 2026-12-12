@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { loadResource, loadResourceForId, resolveResourceDetailPath } from './navigation-loaders.js';
 import { CalmService } from '../../../service/calm-service.js';
 import { AdrService } from '../../../service/adr-service/adr-service.js';
+import type { ArchiveService } from '../../../service/archive-service.js';
 
 describe('resolveResourceDetailPath', () => {
     it('returns the /detail pseudo-version path for interfaces without touching version APIs', async () => {
@@ -24,13 +25,30 @@ describe('resolveResourceDetailPath', () => {
         expect(path).toBe('/traderx/architectures/1/2.0.0');
     });
 
+    it('encodes each segment of an interface path', async () => {
+        const path = await resolveResourceDetailPath('a/b#c', 'Interfaces', 'ns?x', {} as CalmService, {} as AdrService);
+
+        expect(path).toBe('/ns%3Fx/interfaces/a%2Fb%23c/detail');
+    });
+
+    it('encodes each segment of a versioned resource path', async () => {
+        const calmService = {
+            fetchVersionsByCustomId: vi.fn().mockResolvedValue(['1.0.0']),
+        } as unknown as CalmService;
+
+        const path = await resolveResourceDetailPath('a/b#c', 'Architectures', 'ns?x', calmService, {} as AdrService);
+
+        expect(path).toBe('/ns%3Fx/architectures/a%2Fb%23c/1.0.0');
+    });
+
     it('returns null when no versions are found', async () => {
         const calmService = {
             fetchArchitectureVersions: vi.fn().mockResolvedValue([]),
         } as unknown as CalmService;
         const adrService = {} as AdrService;
+        const archiveService = { fetchAllVersions: vi.fn().mockResolvedValue([]) } as unknown as ArchiveService;
 
-        const path = await resolveResourceDetailPath('1', 'Architectures', 'traderx', calmService, adrService);
+        const path = await resolveResourceDetailPath('1', 'Architectures', 'traderx', calmService, adrService, archiveService);
 
         expect(path).toBeNull();
     });

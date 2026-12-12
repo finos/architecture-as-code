@@ -4,6 +4,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import org.bson.json.JsonParseException;
+import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.Pattern;
 import org.finos.calm.domain.ResourceMapping;
 import org.finos.calm.domain.ResourceType;
@@ -14,6 +15,7 @@ import org.finos.calm.domain.exception.PatternVersionNotFoundException;
 import org.finos.calm.domain.pattern.CreatePatternRequest;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.PageRequest;
+import org.finos.calm.store.PatternLayoutStore;
 import org.finos.calm.store.PatternStore;
 import org.finos.calm.store.ResourceMappingStore;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
+import org.junit.jupiter.api.BeforeEach;
 
 import static io.restassured.RestAssured.given;
 import static org.finos.calm.resources.ResourceValidationConstants.LIMIT_MESSAGE;
@@ -47,10 +53,27 @@ import static org.mockito.Mockito.*;
 public class TestPatternResourceShould {
 
     @InjectMock
+    WriteStampStore mockWriteStamps;
+    @InjectMock
+    ResourceMetadataStore mockResourceMetadata;
+
+    // A real reader gives no stamps rather than null.
+    @BeforeEach
+    void stubNoWriteStamps() {
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any()))
+                .thenReturn(WriteStamps.NONE);
+    }
+
+    @InjectMock
     PatternStore mockPatternStore;
 
     @InjectMock
     ResourceMappingStore mockResourceMappingStore;
+
+    @InjectMock
+    PatternLayoutStore mockPatternLayoutStore;
 
     @Test
     void return_a_404_when_an_invalid_namespace_is_provided_on_get_patterns() throws NamespaceNotFoundException {
@@ -90,11 +113,11 @@ public class TestPatternResourceShould {
                 .statusCode(200)
                 .body("values[0].name", equalTo("Pattern One"))
                 .body("values[0].description", equalTo("First"))
-                .body("values[0].id", equalTo(12345))
+                .body("values[0].id", equalTo("12345"))
                 .body("values[0].versionCount", equalTo(3))
                 .body("values[1].name", equalTo("Pattern Two"))
                 .body("values[1].description", equalTo("Second"))
-                .body("values[1].id", equalTo(54321))
+                .body("values[1].id", equalTo("54321"))
                 .body("values[1].versionCount", equalTo(1));
 
         verify(mockPatternStore, times(1)).getPatternsForNamespace("finos", PageRequest.UNPAGED);
@@ -120,9 +143,9 @@ public class TestPatternResourceShould {
                 .get("/api/calm/namespaces/finos/patterns")
                 .then()
                 .statusCode(200)
-                .body("values[0].id", equalTo(12345))
+                .body("values[0].id", equalTo("12345"))
                 .body("values[0].customId", equalTo("api-gateway-pattern"))
-                .body("values[1].id", equalTo(54321))
+                .body("values[1].id", equalTo("54321"))
                 .body("values[1].customId", nullValue());
     }
 
@@ -139,7 +162,7 @@ public class TestPatternResourceShould {
                 .then()
                 .statusCode(200)
                 .body("values[0].name", equalTo("Pattern One"))
-                .body("values[0].id", equalTo(12345))
+                .body("values[0].id", equalTo("12345"))
                 .body("values[0].customId", nullValue());
     }
 
@@ -272,7 +295,7 @@ public class TestPatternResourceShould {
                 .setId(12)
                 .build();
 
-        verify(mockPatternStore, times(1)).getPatternVersions(expectedPatternToRetrieve);
+        verify(mockPatternStore, times(1)).getPatternVersions(anyString(), any(ResourceId.class));
     }
 
     static Stream<Arguments> provideParametersForPatternVersionTests() {
@@ -288,9 +311,9 @@ public class TestPatternResourceShould {
     void respond_correctly_to_get_pattern_versions_query(String namespace, Throwable exceptionToThrow, int expectedStatusCode) throws PatternNotFoundException, NamespaceNotFoundException {
         var versions = List.of("1.0.0", "1.0.1");
         if (exceptionToThrow != null) {
-            when(mockPatternStore.getPatternVersions(any(Pattern.class))).thenThrow(exceptionToThrow);
+            when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenThrow(exceptionToThrow);
         } else {
-            when(mockPatternStore.getPatternVersions(any(Pattern.class))).thenReturn(versions);
+            when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(versions);
         }
 
         if (expectedStatusCode == 200 ) {
@@ -349,7 +372,7 @@ public class TestPatternResourceShould {
                 .setVersion("1.0.0")
                 .build();
 
-        verify(mockPatternStore, times(1)).getPatternForVersion(expectedPatternToRetrieve);
+        verify(mockPatternStore, times(1)).getPatternForVersion(anyString(), any(ResourceId.class), anyString());
     }
 
     static Stream<Arguments> provideParametersForGetPatternTests() {
@@ -365,10 +388,10 @@ public class TestPatternResourceShould {
     @MethodSource("provideParametersForGetPatternTests")
     void respond_to_get_pattern_for_a_specific_version_correctly(String namespace, Throwable exceptionToThrow, int expectedStatusCode) throws PatternNotFoundException, NamespaceNotFoundException, PatternVersionNotFoundException {
         if (exceptionToThrow != null) {
-            when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenThrow(exceptionToThrow);
+            when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(exceptionToThrow);
         } else {
             String pattern = "{ \"test\": \"json\" }";
-            when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenReturn(pattern);
+            when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn(pattern);
         }
 
         if (expectedStatusCode == 200) {
@@ -432,7 +455,7 @@ public class TestPatternResourceShould {
         // GET keeps SNAPSHOT_VERSION_REGEX, so a snapshot created via the name-based API stays
         // readable here. A 404 (not 400) proves the path param passed validation and reached
         // the store.
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenThrow(new PatternVersionNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new PatternVersionNotFoundException());
 
         given()
                 .when()
@@ -570,5 +593,29 @@ public class TestPatternResourceShould {
                 .statusCode(404);
 
         verifyNoInteractions(mockResourceMappingStore);
+    }
+
+    @Test
+    void delete_pattern_also_cleans_up_its_saved_layout() throws Exception {
+        given()
+                .when()
+                .delete("/api/calm/namespaces/valid/patterns/12")
+                .then()
+                .statusCode(204);
+
+        verify(mockPatternLayoutStore, times(1)).deleteLayout("valid", 12);
+    }
+
+    @Test
+    void not_clean_up_the_saved_layout_when_deleting_a_missing_pattern() throws Exception {
+        doThrow(new PatternNotFoundException()).when(mockPatternStore).deletePattern("valid", 12);
+
+        given()
+                .when()
+                .delete("/api/calm/namespaces/valid/patterns/12")
+                .then()
+                .statusCode(404);
+
+        verifyNoInteractions(mockPatternLayoutStore);
     }
 }

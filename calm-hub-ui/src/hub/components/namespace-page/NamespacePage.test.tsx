@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi, Mock } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi, Mock } from 'vitest';
 import { NamespacePage } from './NamespacePage.js';
 import { resolveResourceDetailPath } from '../tree-navigation/navigation-loaders.js';
 import { NamespaceCounts } from '../../../model/counts.js';
 import { colors } from '../../../theme/colors.js';
+import { ChatProviderContext, ExtensionsContext } from '../../../extensions/ExtensionsContext.js';
+import { fakeExtension } from '../../../test-support/fake-extensions.js';
 
 vi.mock('react-router-dom', async () => {
     const actual = await vi.importActual('react-router-dom');
@@ -16,7 +18,7 @@ vi.mock('../../../service/calm-service.js', () => ({
         return {
             fetchArchitectureSummaries: vi
                 .fn()
-                .mockResolvedValue([{ id: 1, name: 'Arch One', description: 'An arch', customId: 'arch-one' }]),
+                .mockResolvedValue([{ id: '1', name: 'Arch One', description: 'An arch', customId: 'arch-one' }]),
             fetchPatternSummaries: vi.fn().mockResolvedValue([]),
             fetchFlowSummaries: vi.fn().mockResolvedValue([]),
             fetchStandardSummaries: vi.fn().mockResolvedValue([]),
@@ -29,7 +31,7 @@ vi.mock('../../../service/interface-service.js', () => ({
         return {
             fetchInterfacesForNamespace: vi
                 .fn()
-                .mockResolvedValue([{ id: 7, name: 'My Interface', description: '' }]),
+                .mockResolvedValue([{ id: '7', name: 'My Interface', description: '' }]),
         };
     }),
 }));
@@ -37,6 +39,12 @@ vi.mock('../../../service/interface-service.js', () => ({
 vi.mock('../../../service/adr-service/adr-service.js', () => ({
     AdrService: vi.fn().mockImplementation(function () {
         return { fetchAdrSummaries: vi.fn().mockResolvedValue([]) };
+    }),
+}));
+
+vi.mock('../../../service/convention-service.js', () => ({
+    ConventionService: vi.fn().mockImplementation(function () {
+        return { fetchConventionTypes: vi.fn().mockResolvedValue([]) };
     }),
 }));
 
@@ -78,6 +86,48 @@ describe('NamespacePage', () => {
         expect(screen.getByText('Explore')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'traderx' })).toBeInTheDocument();
         expect(screen.getByText('2 artefacts')).toBeInTheDocument();
+        await screen.findByText('Arch One');
+    });
+
+    it('links to the chat that the operator chose, and to no chat without one', async () => {
+        const { unmount } = renderPage();
+        expect(screen.queryByTestId('chat-entry-link')).not.toBeInTheDocument();
+        await screen.findByText('Arch One');
+        unmount();
+
+        render(
+            <MemoryRouter initialEntries={['/namespace/traderx']}>
+                <ExtensionsContext.Provider value={[fakeExtension(1, ['chat'])]}>
+                    <ChatProviderContext.Provider value={{ extension: 'ext-1', contribution: 'chat' }}>
+                        <NamespacePage namespace="traderx" counts={counts} />
+                    </ChatProviderContext.Provider>
+                </ExtensionsContext.Provider>
+            </MemoryRouter>
+        );
+        const link = screen.getByRole('link', { name: 'chat 1' });
+        expect(link).toHaveAttribute('href', '/chat');
+        expect(link).toHaveTextContent('chat 1');
+        await screen.findByText('Arch One');
+    });
+
+    it('shows only the chat icon on a phone, with the entry title as its name', async () => {
+        const original = window.matchMedia;
+        window.matchMedia = ((query: string) => ({ matches: query.includes('max-width'), media: query,
+            addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} })) as unknown as typeof window.matchMedia;
+        onTestFinished(() => {
+            window.matchMedia = original;
+        });
+        render(
+            <MemoryRouter initialEntries={['/namespace/traderx']}>
+                <ExtensionsContext.Provider value={[fakeExtension(1, ['chat'])]}>
+                    <ChatProviderContext.Provider value={{ extension: 'ext-1', contribution: 'chat' }}>
+                        <NamespacePage namespace="traderx" counts={counts} />
+                    </ChatProviderContext.Provider>
+                </ExtensionsContext.Provider>
+            </MemoryRouter>
+        );
+        expect(screen.getByRole('link', { name: 'chat 1' })).not.toHaveTextContent('chat 1');
+        expect(screen.getByRole('heading', { name: 'traderx' })).toBeInTheDocument();
         await screen.findByText('Arch One');
     });
 
@@ -216,7 +266,7 @@ describe('NamespacePage', () => {
         it('renders all tabs resting (not dimmed) and shows a spinner, not a grid', () => {
             const { container } = renderLoading();
             // No tab is dimmed: an arbitrary tab still reads as resting body text.
-            expect(screen.getByTestId('type-tab-Patterns')).toHaveStyle({
+            expect(screen.getByTestId('type-tab-Patterns')).toHaveInlineStyle({
                 color: colors.redesign.bodyAlt,
             });
             // Grid is gated until counts resolve — spinner, no cards, no empty state.

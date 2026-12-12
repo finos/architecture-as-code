@@ -14,6 +14,7 @@ import { TimelineBar } from '../diagram-section/timeline/TimelineBar.js';
 import { momentsFromVersions } from '../diagram-section/timeline/timelineMoments.js';
 import { FlowSequenceDiagram } from '../flow-sequence-diagram/FlowSequenceDiagram.js';
 import { FlowArchitectureDiagram } from '../flow-sequence-diagram/FlowArchitectureDiagram.js';
+import { useVersionStamps } from '../../../hooks/useVersionStamps.js';
 
 type FlowViewMode = 'sequence' | 'architecture' | 'raw';
 
@@ -59,6 +60,8 @@ export function DocumentDetailSection({ data }: DocumentDetailSectionProps) {
     const [loadedVersions, setLoadedVersions] = useState<{ source: Data; versions: string[] } | null>(null);
     const [loadedArchitecture, setLoadedArchitecture] = useState<{ source: Data; state: ArchitectureViewState } | null>(null);
     const versions = data && loadedVersions?.source === data ? loadedVersions.versions : NO_VERSIONS;
+    const versionStamps = useVersionStamps(data?.name, data ? calmTypeToUrlSegment(data.calmType) : undefined, data?.id,
+        versions);
     const architectureViewState =
         data && loadedArchitecture?.source === data ? loadedArchitecture.state : ARCHITECTURE_LOADING;
 
@@ -247,6 +250,7 @@ export function DocumentDetailSection({ data }: DocumentDetailSectionProps) {
                     <TimelineBar
                         moments={timelineMoments}
                         currentVersion={data.version}
+                        versionStamps={versionStamps}
                         displayName={displayName}
                         onNavigate={handleVersionChange}
                     />

@@ -5,6 +5,62 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.74.4](https://github.com/finos/architecture-as-code/compare/cli-v1.74.3...cli-v1.74.4) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* forward --schema-directory to document loader in calm validate ([#3931](https://github.com/finos/architecture-as-code/issues/3931)) ([0b3c1ed](https://github.com/finos/architecture-as-code/commit/0b3c1edeee00c6ca20274952f60884d8e28c5b67)), closes [#3930](https://github.com/finos/architecture-as-code/issues/3930)
+* include timeline rules and ignore warnings in JUnit output ([#3925](https://github.com/finos/architecture-as-code/issues/3925)) ([31a10b1](https://github.com/finos/architecture-as-code/commit/31a10b17bf07de8868d46994c5116311e2eabb77)), closes [#3924](https://github.com/finos/architecture-as-code/issues/3924)
+* render click links when link-map is set without link-prefix ([#3923](https://github.com/finos/architecture-as-code/issues/3923)) ([7e22993](https://github.com/finos/architecture-as-code/commit/7e22993357cbb9c0ea923da71c08f277eb1b5b05)), closes [#3922](https://github.com/finos/architecture-as-code/issues/3922)
+* report a pattern item whose obligation changed ([#3788](https://github.com/finos/architecture-as-code/issues/3788)) ([44fce40](https://github.com/finos/architecture-as-code/commit/44fce40c52ba4025d254953a413d1bede88a744c)), closes [#3111](https://github.com/finos/architecture-as-code/issues/3111)
+
+## [1.74.3](https://github.com/finos/architecture-as-code/compare/cli-v1.74.2...cli-v1.74.3) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* move to mermaid 12 and drop the katex suppression ([#3885](https://github.com/finos/architecture-as-code/issues/3885)) ([ee6759c](https://github.com/finos/architecture-as-code/commit/ee6759cc8a656e9b1d7d8c20330024da485d203c))
+* normalize static asset root paths in MermaidBrowserRenderer on Windows ([#3884](https://github.com/finos/architecture-as-code/issues/3884)) ([8d065a0](https://github.com/finos/architecture-as-code/commit/8d065a0fc961c6f9193a1c7a7132f579a2571cd2))
+* prevent --clear-output-directory from deleting parent or unsafe directories ([#3882](https://github.com/finos/architecture-as-code/issues/3882)) ([a9bc4f7](https://github.com/finos/architecture-as-code/commit/a9bc4f7063195a0ea91219a28d326a7ea4e4786e)), closes [#3881](https://github.com/finos/architecture-as-code/issues/3881)
+
+## [1.74.2](https://github.com/finos/architecture-as-code/compare/cli-v1.74.1...cli-v1.74.2) (2026-11-25)
+
+### ⚡ Performance Improvements
+
+* load the schema directory once per generation ([#3847](https://github.com/finos/architecture-as-code/issues/3847)) ([6729bf8](https://github.com/finos/architecture-as-code/commit/6729bf887fd3f43b7e6af2e069f1ca6d93992eec))
+
+## [1.74.1](https://github.com/finos/architecture-as-code/compare/cli-v1.74.0...cli-v1.74.1) (2026-11-23)
+
+### 🐛 Bug Fixes
+
+* check workspace $id base URLs against CalmHub ([#3839](https://github.com/finos/architecture-as-code/issues/3839)) ([b7cdaca](https://github.com/finos/architecture-as-code/commit/b7cdacacc2076a10d21bdca9555769e4acde8628))
+
+## [1.74.0](https://github.com/finos/architecture-as-code/compare/cli-v1.73.0...cli-v1.74.0) (2026-11-18)
+
+### 🚀 Features
+
+* add a c4-diagram widget and --c4-mapping to docify ([#3750](https://github.com/finos/architecture-as-code/issues/3750)) ([b6d71d5](https://github.com/finos/architecture-as-code/commit/b6d71d5294897cff0c112000e79c1d65e8a43368))
+* deprecate C4Model ([#3751](https://github.com/finos/architecture-as-code/issues/3751)) ([82ad819](https://github.com/finos/architecture-as-code/commit/82ad819052c04db702a430d43c9ddfca7e1c15bc))
+
+### 🐛 Bug Fixes
+
+* apply a decision answer only to its own decision ([#3786](https://github.com/finos/architecture-as-code/issues/3786)) ([e4ae68c](https://github.com/finos/architecture-as-code/commit/e4ae68c5cf5de841ff3ea3e2e9f8c4be809032bc))
+* quote Mermaid flowchart labels instead of entity-escaping special characters ([#3792](https://github.com/finos/architecture-as-code/issues/3792)) ([fb6b445](https://github.com/finos/architecture-as-code/commit/fb6b44568af202b3eb45fe258ce78be07ff54ea5))
+* report inline control config errors under /config ([#3781](https://github.com/finos/architecture-as-code/issues/3781)) ([35ee5f0](https://github.com/finos/architecture-as-code/commit/35ee5f0f6a62e4cf81c145fe093529bd5a738ebd))
+* treat a namespace below this one as the same team in C4 rule E3 ([#3784](https://github.com/finos/architecture-as-code/issues/3784)) ([a42dff1](https://github.com/finos/architecture-as-code/commit/a42dff1ced87a92ed387be7a90a444953db3e2c9))
+
+## [1.73.0](https://github.com/finos/architecture-as-code/compare/cli-v1.72.0...cli-v1.73.0) (2026-11-16)
+
+### 🚀 Features
+
+* add a C4 projection from the C4 mapping standard ([#3748](https://github.com/finos/architecture-as-code/issues/3748)) ([f06ab1f](https://github.com/finos/architecture-as-code/commit/f06ab1f070ee81a3675b3dcbcff43bd16cab41e5))
+* add hub extension commands ([#3710](https://github.com/finos/architecture-as-code/issues/3710)) ([0bb1ea4](https://github.com/finos/architecture-as-code/commit/0bb1ea41f5013e399d77e98679a934a625e7fde7))
+* add hub push, pull and list for conventions ([#3745](https://github.com/finos/architecture-as-code/issues/3745)) ([1e38a51](https://github.com/finos/architecture-as-code/commit/1e38a517bcfbf91edad0d4dd7614367d8c5328df))
+
+### 🐛 Bug Fixes
+
+* apply every answer of a decision in validate, as generate does ([#3768](https://github.com/finos/architecture-as-code/issues/3768)) ([06715e4](https://github.com/finos/architecture-as-code/commit/06715e43a3521a31b1d88ec52e5c3633d201ed7a))
+* include flows in architecture diffs ([#3046](https://github.com/finos/architecture-as-code/issues/3046)) ([4adfd43](https://github.com/finos/architecture-as-code/commit/4adfd43e048dfd412ff2b0591611abcdeef17ced))
+
 ## [1.72.0](https://github.com/finos/architecture-as-code/compare/cli-v1.71.0...cli-v1.72.0) (2026-11-14)
 
 ### 🚀 Features

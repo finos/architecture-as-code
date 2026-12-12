@@ -19,6 +19,7 @@ import org.finos.calm.domain.audit.AuditLogEntry;
 import org.finos.calm.domain.audit.AuditOutcome;
 import org.finos.calm.resources.AdrResource;
 import org.finos.calm.resources.ArchitectureResource;
+import org.finos.calm.resources.ConventionResource;
 import org.finos.calm.resources.ControlResource;
 import org.finos.calm.resources.CoreSchemaResource;
 import org.finos.calm.resources.DecoratorResource;
@@ -116,7 +117,7 @@ public class AuditRequestFilter implements ContainerResponseFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(AuditRequestFilter.class);
 
-    private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "DELETE");
+    private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Set<Integer> DENIED_STATUSES = Set.of(401, 403);
 
     /**
@@ -175,6 +176,7 @@ public class AuditRequestFilter implements ContainerResponseFilter {
             Map.entry(InterfaceResource.class, AuditEntityType.INTERFACE),
             Map.entry(StandardResource.class, AuditEntityType.STANDARD),
             Map.entry(DocumentResource.class, AuditEntityType.DOCUMENT),
+            Map.entry(ConventionResource.class, AuditEntityType.CONVENTION),
             Map.entry(TimelineResource.class, AuditEntityType.TIMELINE),
             Map.entry(AdrResource.class, AuditEntityType.ADR),
             Map.entry(DecoratorResource.class, AuditEntityType.DECORATOR),
@@ -193,6 +195,9 @@ public class AuditRequestFilter implements ContainerResponseFilter {
             Map.entry(AuditEntityType.INTERFACE, "interfaceId"),
             Map.entry(AuditEntityType.STANDARD, "standardId"),
             Map.entry(AuditEntityType.DOCUMENT, "id"),
+            Map.entry(AuditEntityType.CONVENTION, "id"),
+            // A namespace has one default per convention type, so the type identifies it.
+            Map.entry(AuditEntityType.CONVENTION_DEFAULT, "conventionType"),
             Map.entry(AuditEntityType.TIMELINE, "timelineId"),
             Map.entry(AuditEntityType.ADR, "adrId"),
             Map.entry(AuditEntityType.DECORATOR, "id"),
@@ -309,6 +314,9 @@ public class AuditRequestFilter implements ContainerResponseFilter {
         if (resourceClass == MappingControllerResource.class) {
             return resolveMappingController(methodName, uriInfo, outcome, responseContext);
         }
+        if (resourceClass == ConventionResource.class && ("setDefault".equals(methodName) || "deleteDefault".equals(methodName))) {
+            return resolveGeneric(AuditEntityType.CONVENTION_DEFAULT, uriInfo, method, outcome, responseContext);
+        }
 
         AuditEntityType entityType = RESOURCE_CLASS_TO_ENTITY_TYPE.get(resourceClass);
         if (entityType == null) {
@@ -327,12 +335,16 @@ public class AuditRequestFilter implements ContainerResponseFilter {
         String namespace = uriInfo.getPathParameters().getFirst("namespace");
         String domain = uriInfo.getPathParameters().getFirst("domain");
         String version = uriInfo.getPathParameters().getFirst("version");
+        if (version == null) {
+            // An ADR names a version a revision.
+            version = uriInfo.getPathParameters().getFirst("revision");
+        }
         String idParam = ENTITY_TYPE_TO_ID_PARAM.get(entityType);
         String pathEntityId = idParam == null ? null : uriInfo.getPathParameters().getFirst(idParam);
         boolean isUserAccessPath = uriInfo.getPath().contains("/user-access");
 
         AuditAction action;
-        if ("PUT".equals(method)) {
+        if ("PUT".equals(method) || "PATCH".equals(method)) {
             action = AuditAction.UPDATE;
         } else if (isUserAccessPath) {
             action = "POST".equals(method) ? AuditAction.GRANT : AuditAction.REVOKE;
@@ -385,6 +397,14 @@ public class AuditRequestFilter implements ContainerResponseFilter {
                     AuditEntityType.CONTROL_CONFIGURATION, domain, outcome, responseContext);
             case "createConfigurationForVersion" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
                     AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("configId"), version);
+            case "patchRequirementDocumentMetadata" -> new AuditContext(AuditEntityType.CONTROL_REQUIREMENT,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("controlId"), null);
+            case "patchRequirementMetadata" -> new AuditContext(AuditEntityType.CONTROL_REQUIREMENT,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("controlId"), version);
+            case "patchConfigurationDocumentMetadata" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("configId"), null);
+            case "patchConfigurationMetadata" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
+                    AuditAction.UPDATE, null, domain, uriInfo.getPathParameters().getFirst("configId"), version);
             case "deleteControlRequirement" -> new AuditContext(AuditEntityType.CONTROL_REQUIREMENT,
                     AuditAction.DELETE, null, domain, uriInfo.getPathParameters().getFirst("controlId"), null);
             case "deleteControlConfiguration" -> new AuditContext(AuditEntityType.CONTROL_CONFIGURATION,
@@ -405,6 +425,12 @@ public class AuditRequestFilter implements ContainerResponseFilter {
             // a defensive fallback), so there's nothing reliable to report.
             case "createResourceFromDocument", "updateResourceFromDocument" -> null;
             case "createResourceVersion" -> {
+                AuditEntityType entityType = resourceTypeToEntityType(
+                        uriInfo.getPathParameters().getFirst("type"));
+                yield entityType == null ? null : new AuditContext(entityType, AuditAction.UPDATE,
+                        namespace, null, uriInfo.getPathParameters().getFirst("name"), version);
+            }
+            case "patchResourceMetadata", "patchResourceVersionMetadata" -> {
                 AuditEntityType entityType = resourceTypeToEntityType(
                         uriInfo.getPathParameters().getFirst("type"));
                 yield entityType == null ? null : new AuditContext(entityType, AuditAction.UPDATE,

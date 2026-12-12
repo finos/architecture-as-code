@@ -15,6 +15,7 @@ import org.finos.calm.domain.exception.AdrNotFoundException;
 import org.finos.calm.domain.exception.AdrRevisionExistsException;
 import org.finos.calm.domain.exception.AdrRevisionNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.store.util.FixedWriteStamper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -75,7 +76,7 @@ public class TestNitriteAdrStoreShould {
         when(mockDb.getCollection("adrVersions")).thenReturn(versionCollection);
         when(mockNamespaceStore.namespaceExists(anyString())).thenReturn(true);
 
-        store = new NitriteAdrStore(mockDb, mockNamespaceStore, mockCounterStore);
+        store = new NitriteAdrStore(mockDb, mockNamespaceStore, mockCounterStore, FixedWriteStamper.STAMPER);
     }
 
     private void stubFind(NitriteCollection collection, List<Document> documents) {

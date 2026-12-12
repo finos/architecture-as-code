@@ -1,25 +1,40 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type InitialEntry } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { DiagramSection } from './DiagramSection.js';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { BreadcrumbItem, Data } from '../../../model/calm.js';
 import { saveNodePositions } from '../../../visualizer/services/node-position-service.js';
 import type { Node } from '@xyflow/react';
+import { ExtensionsContext, ExtensionsStatusContext, type ExtensionsStatus } from '../../../extensions/ExtensionsContext.js';
+import type { ExtensionSummary } from '../../../model/extensions.js';
+import { DestinationLink } from '../../../navigation/DestinationLink.js';
+import { destinationLocation } from '../../../navigation/destinations.js';
+import { ReturnLink } from '../../../navigation/ReturnLink.js';
+import { ReturnPointProvider } from '../../../navigation/ReturnPointProvider.js';
 
-const DECORATOR_TARGET = '/api/calm/namespaces/arch-namespace/architectures/42/versions/1-0-0';
+const releaseTracker: ExtensionSummary = {
+    id: 'release-tracker',
+    name: 'Release tracker',
+    hubApi: 0,
+    routes: [{ id: 'tab', method: 'GET', path: '/tab', scope: 'authenticated', readOnly: false }],
+    contributes: { 'designer-tab': [{ id: 'releases', title: 'Releases', route: 'tab' }] },
+};
+
+const ARCHITECTURE_TARGET = '/api/calm/namespaces/arch-namespace/architectures/42';
+const DECORATOR_TARGET = `${ARCHITECTURE_TARGET}/versions/1-0-0`;
 
 const calmServiceMock = {
-    resolveArchitectureVersionTarget: vi.fn().mockResolvedValue(DECORATOR_TARGET),
+    resolveArchitectureTargets: vi.fn().mockResolvedValue({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: DECORATOR_TARGET }),
     fetchDecoratorsForTarget: vi.fn().mockResolvedValue([]),
     fetchVersionsByCustomId: vi.fn().mockResolvedValue(['1.0.0', '2.0.0']),
     fetchArchitectureTimeline: vi.fn().mockRejectedValue(new Error('no timeline')),
     fetchArchitectureSummaries: vi
         .fn()
-        .mockResolvedValue([{ id: 1, name: 'Trading System', description: '', customId: 'test-arch' }]),
+        .mockResolvedValue([{ id: '1', name: 'Trading System', description: '', customId: 'test-arch' }]),
     fetchPatternSummaries: vi
         .fn()
-        .mockResolvedValue([{ id: 1, name: 'Signup Pattern', description: '', customId: 'test-pattern' }]),
+        .mockResolvedValue([{ id: '1', name: 'Signup Pattern', description: '', customId: 'test-pattern' }]),
     fetchMappings: vi
         .fn()
         .mockResolvedValue([{ namespace: 'arch-namespace', customId: 'test-arch', resourceType: 'Architectures', numericId: 42 }]),
@@ -61,7 +76,7 @@ vi.mock('../../../visualizer/components/drawer/Drawer.js', () => ({
         decorators?: { uniqueId: string }[];
         onPositionsChange?: (positions: { id: string; position: { x: number; y: number } }[]) => void;
         onDroppedFileChange?: (dropped: boolean) => void;
-        onOpenView?: (view: { id: string; label: string; match: { type?: string; schema?: string } }) => void;
+        onOpenView?: (view: { id: string; label: string; match: { type?: string } }) => void;
     }) => (
         <div data-testid="drawer">
             Drawer for {data.id}
@@ -75,13 +90,26 @@ vi.mock('../../../visualizer/components/drawer/Drawer.js', () => ({
             <button onClick={() => onOpenView?.({ id: 'deployment', label: 'Deployments', match: { type: 'deployment' } })}>
                 simulate-open-view
             </button>
-            <button onClick={() => onOpenView?.({ id: 'scan', label: 'Scans', match: { schema: 'https://example.org/scan.json' } })}>
-                simulate-open-schema-view
-            </button>
-            <button
-                onClick={() => onOpenView?.({ id: 'scan', label: 'Scans', match: { type: 'observability', schema: 'https://example.org/scan.json' } })}
-            >
-                simulate-open-type-and-schema-view
+        </div>
+    ),
+}));
+
+vi.mock('../../../extensions/lens/DiagramLensView.js', () => ({
+    DiagramLensView: ({ context, params, decorators, onParamsChange, onSelectElement, onOpenDecoratorView }: {
+        context: { selectedElement?: string; version?: string };
+        params: Record<string, string | undefined>;
+        decorators?: { uniqueId: string }[];
+        onParamsChange: (params: Record<string, string>, select?: string) => void;
+        onSelectElement: (uniqueId: string) => void;
+        onOpenDecoratorView?: (view: { id: string; label: string; match: { type?: string } }) => void;
+    }) => (
+        <div data-testid="c4-lens" data-selected={context.selectedElement ?? ''} data-params={JSON.stringify(params)}
+            data-decorators={decorators?.map((decorator) => decorator.uniqueId).join(' ') ?? ''}>
+            <button onClick={() => onParamsChange({ level: 'container', scope: 'shop' })}>open-container</button>
+            <button onClick={() => onParamsChange({ level: 'container', scope: 'shop' }, 'shop')}>open-shop</button>
+            <button onClick={() => onSelectElement('api')}>select-api</button>
+            <button onClick={() => onOpenDecoratorView?.({ id: 'deployment', label: 'Deployments', match: { type: 'deployment' } })}>
+                lens-open-view
             </button>
         </div>
     ),
@@ -118,7 +146,7 @@ vi.mock('./timeline/TimelineBar.js', () => ({
 
 vi.mock('../../../service/calm-service.js', () => ({
     CalmService: vi.fn().mockImplementation(function () { return {
-        resolveArchitectureVersionTarget: calmServiceMock.resolveArchitectureVersionTarget,
+        resolveArchitectureTargets: calmServiceMock.resolveArchitectureTargets,
         fetchDecoratorsForTarget: calmServiceMock.fetchDecoratorsForTarget,
         fetchVersionsByCustomId: calmServiceMock.fetchVersionsByCustomId,
         fetchArchitectureTimeline: calmServiceMock.fetchArchitectureTimeline,
@@ -141,7 +169,25 @@ vi.mock('../../../service/layout-service.js', () => ({
     }; }),
 }));
 
+vi.mock('../../../service/write-stamp-service.js', () => ({
+    WriteStampService: vi.fn().mockImplementation(function () { return {
+        fetchVersionStamps: vi.fn().mockResolvedValue({}),
+    }; }),
+}));
+
 const userAccessMock = { canWriteNamespace: vi.fn().mockReturnValue(false) };
+vi.mock('../../../components/archive/ArchiveControls.js', () => ({
+    ArchiveControls: ({ typeSegment, id, version }: { typeSegment: string; id: string; version: string }) => (
+        <div data-testid="archive-controls">{`${typeSegment}/${id}/${version}`}</div>
+    ),
+}));
+
+vi.mock('../../../components/archive/ArchiveScope.js', () => ({
+    ArchiveScope: ({ enabled, typeSegment, id, version, children }: { enabled: boolean; typeSegment: string; id: string; version: string; children: React.ReactNode }) => (
+        <div data-testid="archive-scope">{enabled ? `${typeSegment}/${id}/${version}` : 'off'}{children}</div>
+    ),
+}));
+
 vi.mock('../../../admin/context/UserAccessContext.js', () => ({
     useUserAccess: () => userAccessMock,
 }));
@@ -162,10 +208,34 @@ const patternData: Data & { calmType: 'Patterns' } = {
     data: undefined,
 };
 
+// Desktop: the chevron of the Diagram tab lists the lenses. Mobile: the Lens group of the View sheet.
+const openLensMenu = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Choose a lens' }));
+// An extension lens row also shows the extension name, so a lens is found by the start of its name.
+const menuLens = (name: string) =>
+    within(screen.getByRole('button', { name: 'Choose a lens' }).parentElement!).getByRole('button', { name: new RegExp(`^${name}`) });
+const menuLensNames = (list = 'Lenses') => within(screen.getByRole('list', { name: list })).getAllByRole('button').map((b) => b.textContent);
+const C4_EXTENSION: ExtensionSummary = {
+    id: 'c4',
+    name: 'C4 model',
+    hubApi: 0,
+    routes: [{ id: 'lens', method: 'POST', path: '/lens/{namespace}/{resourceType}/{resourceId}', scope: 'read', readOnly: true }],
+    contributes: {
+        'diagram-lens': [{
+            id: 'c4', title: 'C4', description: 'C4 context, container, component and deployment diagrams', route: 'lens',
+            notation: 'notation.json', appliesTo: { resourceTypes: ['architectures'] },
+            params: { level: { values: ['context', 'container', 'component'], default: 'context' }, scope: { pattern: '^[a-z]+$' } },
+        }],
+    },
+};
+const chooseLens = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await openLensMenu(user);
+    await user.click(menuLens(name));
+};
+
 describe('DiagramSection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        calmServiceMock.resolveArchitectureVersionTarget.mockResolvedValue(DECORATOR_TARGET);
+        calmServiceMock.resolveArchitectureTargets.mockResolvedValue({ architectureTarget: ARCHITECTURE_TARGET, versionTarget: DECORATOR_TARGET });
         calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([]);
         calmServiceMock.fetchVersionsByCustomId.mockResolvedValue(['1.0.0', '2.0.0']);
         calmServiceMock.fetchArchitectureTimeline.mockRejectedValue(new Error('no timeline'));
@@ -218,7 +288,7 @@ describe('DiagramSection', () => {
         });
 
         it('hides the tab for a pattern that has no name', async () => {
-            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: 1, name: 'Signup Pattern', description: '' }]);
+            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: '1', name: 'Signup Pattern', description: '' }]);
             renderPattern({ ...patternData, id: '1' });
 
             await waitFor(() => expect(calmServiceMock.fetchPatternSummaries).toHaveBeenCalled());
@@ -367,7 +437,7 @@ describe('DiagramSection', () => {
         });
 
         it('does not show the panel from a link when the pattern has no name', async () => {
-            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: 1, name: 'Signup Pattern', description: '' }]);
+            calmServiceMock.fetchPatternSummaries.mockResolvedValueOnce([{ id: '1', name: 'Signup Pattern', description: '' }]);
             render(
                 <MemoryRouter initialEntries={['/?tab=used-by']}>
                     <DiagramSection data={{ ...patternData, id: '1' }} />
@@ -393,7 +463,7 @@ describe('DiagramSection', () => {
         });
     });
 
-    describe('decorators tab', () => {
+    describe('decorators', () => {
         const deployment = {
             uniqueId: 'dep-1',
             type: 'deployment',
@@ -407,14 +477,6 @@ describe('DiagramSection', () => {
             target: ['/api/calm/namespaces/arch-namespace/architectures/42/versions/1-0-0'],
             appliesTo: ['api', 'db'],
             data: { dashboard: 'https://grafana.example.com/d/abc' },
-        };
-        const scan = {
-            uniqueId: 'scan-1',
-            type: 'observability',
-            schema: 'https://example.org/scan.json',
-            target: ['/api/calm/namespaces/arch-namespace/architectures/42/versions/1-0-0'],
-            appliesTo: ['api'],
-            data: { result: 'clean' },
         };
 
         function LocationProbe() {
@@ -435,191 +497,35 @@ describe('DiagramSection', () => {
             calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([deployment, observability]);
         });
 
-        it('shows the tab for an architecture, not for a pattern', () => {
-            const { unmount } = renderArchitecture();
-            expect(screen.getByRole('tab', { name: 'Decorators' })).toBeInTheDocument();
-            unmount();
+        it('passes a view chosen in the overlay legend to Hub, and stays on the diagram', async () => {
+            const onSelectDecoratorView = vi.fn();
+            const user = userEvent.setup();
+            renderArchitecture('/', { onSelectDecoratorView });
 
-            render(
-                <MemoryRouter>
-                    <DiagramSection data={patternData} />
-                </MemoryRouter>
-            );
+            await user.click(screen.getByText('simulate-open-view'));
+            expect(onSelectDecoratorView).toHaveBeenCalledWith(expect.objectContaining({ id: 'deployment' }));
+            expect(screen.getByTestId('location').textContent).toBe('');
+        });
+
+        it('has no Decorators tab', () => {
+            renderArchitecture();
             expect(screen.queryByRole('tab', { name: 'Decorators' })).not.toBeInTheDocument();
         });
 
-        it('lists decorators of every type when the tab opens, and writes the tab to the URL', async () => {
-            const user = userEvent.setup();
-            renderArchitecture();
-
-            await user.click(screen.getByRole('tab', { name: 'Decorators' }));
-
-            expect(await screen.findByRole('article', { name: 'deployment decorator dep-1' })).toBeInTheDocument();
-            expect(screen.getByRole('article', { name: 'observability decorator obs-1' })).toBeInTheDocument();
-            expect(screen.getByTestId('location')).toHaveTextContent('?tab=decorators');
-            expect(screen.queryByTestId('drawer')).not.toBeInTheDocument();
+        it.each([
+            ['Decorators', '/?tab=decorators&type=deployment&schema=https%3A%2F%2Fexample.org%2Fscan.json&node=api'],
+            ['Deployments', '/?tab=deployments&type=deployment&node=api'],
+        ])('opens the diagram for an old %s tab link, without its filters', async (_name, entry) => {
+            renderArchitecture(entry);
+            await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('?node=api'));
+            expect(screen.getByRole('tab', { name: 'Diagram' }).className).toContain('tab-active');
+            expect(await screen.findByTestId('drawer-decorators')).toHaveTextContent('dep-1 obs-1');
         });
-
-        it('reads the type filter from the URL', async () => {
-            renderArchitecture('/?tab=decorators&type=observability');
-
-            expect(await screen.findByRole('article', { name: 'observability decorator obs-1' })).toBeInTheDocument();
-            expect(screen.queryByRole('article', { name: 'deployment decorator dep-1' })).not.toBeInTheDocument();
-            expect(screen.getByRole('combobox')).toHaveValue('observability');
-        });
-
-        it('writes the type filter to the URL, and removes it for all types', async () => {
-            const user = userEvent.setup();
-            renderArchitecture('/?tab=decorators');
-
-            await user.selectOptions(await screen.findByRole('combobox'), 'deployment');
-            expect(screen.getByTestId('location')).toHaveTextContent('?tab=decorators&type=deployment');
-            expect(screen.queryByRole('article', { name: 'observability decorator obs-1' })).not.toBeInTheDocument();
-
-            await user.selectOptions(screen.getByRole('combobox'), '');
-            expect(screen.getByTestId('location').textContent).toBe('?tab=decorators');
-        });
-
-        it('drops the type filter when another tab opens', async () => {
-            const user = userEvent.setup();
-            renderArchitecture('/?tab=decorators&type=deployment');
-
-            await user.click(screen.getByRole('tab', { name: 'JSON' }));
-
-            expect(screen.getByTestId('location').textContent).toBe('?tab=json');
-        });
-
-        it('keeps the tab and the type filter on navigation to another version', async () => {
-            const navigate = vi.fn();
-            vi.mocked(useNavigate).mockReturnValue(navigate);
-            const user = userEvent.setup();
-            renderArchitecture('/?tab=decorators&type=deployment&node=api');
-
-            await user.click(screen.getByText('nav-2.0.0'));
-
-            expect(navigate).toHaveBeenCalledWith(
-                '/arch-namespace/architectures/test-arch/2.0.0?tab=decorators&type=deployment',
-                expect.anything()
-            );
-        });
-
-        it('says so when the decorators cannot be loaded', async () => {
-            calmServiceMock.fetchDecoratorsForTarget.mockRejectedValue(new Error('boom'));
-            renderArchitecture('/?tab=decorators');
-
-            expect(await screen.findByText(/^Could not load decorators\./)).toBeInTheDocument();
-        });
-
-        it('redirects the old Deployments tab to the Decorators tab filtered to deployment', async () => {
-            renderArchitecture('/?tab=deployments');
-
-            expect(screen.getByRole('tab', { name: 'Decorators' }).className).toContain('tab-active');
-            await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?tab=decorators&type=deployment'));
-            expect(await screen.findByText(/dep-1/)).toBeInTheDocument();
-            expect(screen.queryByText(/obs-1/)).not.toBeInTheDocument();
-        });
-
-        it('opens the Decorators tab filtered to a view from the overlay legend', async () => {
-            const user = userEvent.setup();
-            renderArchitecture();
-
-            await user.click(screen.getByText('simulate-open-view'));
-            expect(screen.getByTestId('location')).toHaveTextContent('?tab=decorators&type=deployment');
-            expect(await screen.findByText(/dep-1/)).toBeInTheDocument();
-        });
-
-        it('opens the Decorators tab filtered to the $schema of a view that matches on $schema', async () => {
-            calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([deployment, observability, scan]);
-            const user = userEvent.setup();
-            renderArchitecture();
-
-            await user.click(screen.getByText('simulate-open-schema-view'));
-            expect(new URLSearchParams(screen.getByTestId('location').textContent ?? '').get('schema')).toBe('https://example.org/scan.json');
-            expect(await screen.findByRole('article', { name: 'observability decorator scan-1' })).toBeInTheDocument();
-            expect(screen.queryByRole('article', { name: 'observability decorator obs-1' })).not.toBeInTheDocument();
-            expect(screen.queryByRole('article', { name: 'deployment decorator dep-1' })).not.toBeInTheDocument();
-        });
-
-        it('moves focus to the Decorators tab content after View all, but not after a tab click', async () => {
-            const user = userEvent.setup();
-            renderArchitecture();
-
-            await user.click(screen.getByText('simulate-open-view'));
-            expect(await screen.findByRole('region', { name: 'Decorators' })).toHaveFocus();
-
-            await user.click(screen.getByRole('tab', { name: 'Diagram' }));
-            await user.click(screen.getByRole('tab', { name: 'Decorators' }));
-            expect(screen.getByRole('region', { name: 'Decorators' })).not.toHaveFocus();
-        });
-
-        it('does not move focus again when the Decorators tab is reached some other way after View all', async () => {
-            function QueryLinks() {
-                const [, setSearchParams] = useSearchParams();
-                return (
-                    <>
-                        <button onClick={() => setSearchParams({ tab: 'diagram' })}>link-diagram</button>
-                        <button onClick={() => setSearchParams({ tab: 'decorators' })}>link-decorators</button>
-                    </>
-                );
-            }
-            const user = userEvent.setup();
-            render(
-                <MemoryRouter>
-                    <DiagramSection data={architectureData} />
-                    <QueryLinks />
-                </MemoryRouter>
-            );
-
-            await user.click(screen.getByText('simulate-open-view'));
-            expect(await screen.findByRole('region', { name: 'Decorators' })).toHaveFocus();
-
-            await user.click(screen.getByText('link-diagram'));
-            await user.click(screen.getByText('link-decorators'));
-            expect(await screen.findByRole('region', { name: 'Decorators' })).not.toHaveFocus();
-        });
-
-        it('filters on both the type and the $schema of a view that matches on both', async () => {
-            calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([deployment, observability, scan]);
-            const user = userEvent.setup();
-            renderArchitecture();
-
-            await user.click(screen.getByText('simulate-open-type-and-schema-view'));
-            const query = new URLSearchParams(screen.getByTestId('location').textContent ?? '');
-            expect([query.get('type'), query.get('schema')]).toEqual(['observability', 'https://example.org/scan.json']);
-            expect(await screen.findByRole('article', { name: 'observability decorator scan-1' })).toBeInTheDocument();
-            expect(screen.queryByRole('article', { name: 'observability decorator obs-1' })).not.toBeInTheDocument();
-        });
-
-        it('keeps the $schema filter when the type changes, and drops it on "Show all schemas"', async () => {
-            calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([deployment, observability, scan]);
-            const user = userEvent.setup();
-            renderArchitecture('/?tab=decorators&schema=https%3A%2F%2Fexample.org%2Fscan.json');
-
-            await user.selectOptions(await screen.findByRole('combobox'), 'observability');
-            let query = new URLSearchParams(screen.getByTestId('location').textContent ?? '');
-            expect([query.get('type'), query.get('schema')]).toEqual(['observability', 'https://example.org/scan.json']);
-
-            await user.click(screen.getByRole('button', { name: 'Show all schemas' }));
-            query = new URLSearchParams(screen.getByTestId('location').textContent ?? '');
-            expect([query.get('type'), query.get('schema')]).toEqual(['observability', null]);
-            expect(await screen.findByRole('article', { name: 'observability decorator obs-1' })).toBeInTheDocument();
-        });
-
-        it('offers the tab in the mobile view menu, selected when active', async () => {
-            const restore = mockMobileViewport();
-            const user = userEvent.setup();
-            renderArchitecture('/?tab=decorators');
-
-            await user.click(screen.getByRole('button', { name: /view options/i }));
-            expect(await screen.findByRole('tab', { name: 'Decorators' })).toHaveAttribute('aria-selected', 'true');
-            restore();
-        });
-
         it('reports the decorators for the details drawer, and an empty list on unmount', async () => {
             const onDecoratorsChange = vi.fn();
             const { unmount } = renderArchitecture('/', { onDecoratorsChange });
 
-            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability]));
+            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability], ARCHITECTURE_TARGET));
 
             unmount();
             expect(onDecoratorsChange).toHaveBeenLastCalledWith([]);
@@ -629,21 +535,21 @@ describe('DiagramSection', () => {
             const user = userEvent.setup();
             const onDecoratorsChange = vi.fn();
             renderArchitecture('/', { onDecoratorsChange });
-            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability]));
+            await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability], ARCHITECTURE_TARGET));
 
             await user.click(screen.getByText('simulate-file-drop'));
 
-            expect(onDecoratorsChange).toHaveBeenLastCalledWith([]);
+            expect(onDecoratorsChange).toHaveBeenLastCalledWith([], undefined);
         });
 
-        it('gives the diagram, the tab and the details drawer one polled list, with one request per refresh', async () => {
+        it('gives the diagram and the details drawer one polled list, with one request per refresh', async () => {
             vi.useFakeTimers({ shouldAdvanceTime: true });
             try {
                 const onDecoratorsChange = vi.fn();
                 renderArchitecture('/', { onDecoratorsChange });
                 await waitFor(() => expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 obs-1'));
                 // The report is a passive effect, which can run after the commit that waitFor saw.
-                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability]));
+                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, observability], ARCHITECTURE_TARGET));
                 expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(1);
 
                 const newer = { ...deployment, uniqueId: 'dep-2' };
@@ -652,7 +558,7 @@ describe('DiagramSection', () => {
 
                 expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(2);
                 expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 dep-2');
-                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, newer]));
+                await waitFor(() => expect(onDecoratorsChange).toHaveBeenLastCalledWith([deployment, newer], ARCHITECTURE_TARGET));
             } finally {
                 vi.useRealTimers();
             }
@@ -661,7 +567,6 @@ describe('DiagramSection', () => {
         it.each([
             ['the JSON tab', '/?tab=json', false, 0],
             ['the JSON tab with the details drawer open', '/?tab=json', true, 2],
-            ['the Decorators tab', '/?tab=decorators', false, 2],
             ['the diagram', '/', false, 2],
         ])('polls the decorators on %s only if something there shows them', async (_name, entry, hasDetailsPanel, calls) => {
             vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -675,12 +580,53 @@ describe('DiagramSection', () => {
             }
         });
 
-        it('loads the decorators at once when the diagram opens from another tab', async () => {
+        it('passes a view chosen in the legend of an extension lens to Hub', async () => {
+            const onSelectDecoratorView = vi.fn();
             const user = userEvent.setup();
-            renderArchitecture('/?tab=json');
+            render(
+                <ExtensionsStatusContext.Provider value="loaded">
+                    <ExtensionsContext.Provider value={[C4_EXTENSION]}>
+                        <MemoryRouter initialEntries={['/?lens=c4']}>
+                            <DiagramSection data={architectureData} onSelectDecoratorView={onSelectDecoratorView} />
+                        </MemoryRouter>
+                    </ExtensionsContext.Provider>
+                </ExtensionsStatusContext.Provider>
+            );
+
+            await user.click(await screen.findByText('lens-open-view'));
+            expect(onSelectDecoratorView).toHaveBeenCalledWith(expect.objectContaining({ id: 'deployment' }));
+        });
+
+        it('polls the decorators while an extension lens shows, and gives the lens the list', async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            try {
+                render(
+                    <ExtensionsStatusContext.Provider value="loaded">
+                        <ExtensionsContext.Provider value={[C4_EXTENSION]}>
+                            <MemoryRouter initialEntries={['/?lens=c4']}>
+                                <DiagramSection data={architectureData} />
+                            </MemoryRouter>
+                        </ExtensionsContext.Provider>
+                    </ExtensionsStatusContext.Provider>
+                );
+                await waitFor(() => expect(screen.getByTestId('c4-lens')).toHaveAttribute('data-decorators', 'dep-1 obs-1'));
+                expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(1);
+
+                calmServiceMock.fetchDecoratorsForTarget.mockResolvedValue([deployment, { ...deployment, uniqueId: 'dep-2' }]);
+                await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+                expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(2);
+                expect(screen.getByTestId('c4-lens')).toHaveAttribute('data-decorators', 'dep-1 dep-2');
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('loads the decorators at once when the CALM lens opens from another lens', async () => {
+            const user = userEvent.setup();
+            renderArchitecture('/?lens=json');
             expect(calmServiceMock.fetchDecoratorsForTarget).not.toHaveBeenCalled();
 
-            await user.click(screen.getByRole('tab', { name: 'Diagram' }));
+            await chooseLens(user, 'CALM');
             await waitFor(() => expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 obs-1'));
             expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(1);
         });
@@ -689,15 +635,14 @@ describe('DiagramSection', () => {
             vi.useFakeTimers({ shouldAdvanceTime: true });
             const error = vi.spyOn(console, 'error').mockImplementation(() => {});
             try {
-                renderArchitecture('/?tab=decorators');
-                expect(await screen.findByRole('article', { name: 'deployment decorator dep-1' })).toBeInTheDocument();
+                renderArchitecture();
+                await waitFor(() => expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 obs-1'));
 
                 calmServiceMock.fetchDecoratorsForTarget.mockRejectedValue(new Error('boom'));
                 await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
 
                 expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledTimes(2);
-                expect(screen.getByRole('article', { name: 'deployment decorator dep-1' })).toBeInTheDocument();
-                expect(screen.queryByText(/^Could not load decorators\./)).not.toBeInTheDocument();
+                expect(screen.getByTestId('drawer-decorators')).toHaveTextContent('dep-1 obs-1');
             } finally {
                 error.mockRestore();
                 vi.useRealTimers();
@@ -712,7 +657,7 @@ describe('DiagramSection', () => {
                 </MemoryRouter>
             );
 
-            await waitFor(() => expect(onDecoratorsChange).toHaveBeenCalledWith([]));
+            await waitFor(() => expect(onDecoratorsChange).toHaveBeenCalledWith([], undefined));
             expect(calmServiceMock.fetchDecoratorsForTarget).not.toHaveBeenCalled();
         });
     });
@@ -753,18 +698,108 @@ describe('DiagramSection', () => {
             await waitFor(() => expect(screen.getByTestId('search').textContent).toBe('?type=deployment'));
         });
 
-        it('keeps a known tab that is hidden for now in the URL', () => {
+        it.each([
+            ['/?tab=extensions', '?extension='],
+            ['/?node=node-1&tab=extensions&extension=release-tracker', '?node=node-1&extension=release-tracker'],
+        ])('redirects an old link to the Extensions tab (%s) to the inspector, and keeps the diagram', async (entry, expected) => {
             function SearchProbe() {
                 return <div data-testid="search">{useLocation().search}</div>;
             }
             render(
-                <MemoryRouter initialEntries={['/?tab=decorators']}>
+                <MemoryRouter initialEntries={[entry]}>
+                    <ExtensionsContext.Provider value={[releaseTracker]}>
+                        <DiagramSection data={architectureData} />
+                        <SearchProbe />
+                    </ExtensionsContext.Provider>
+                </MemoryRouter>
+            );
+
+            expect(screen.getByTestId('drawer')).toBeInTheDocument();
+            await waitFor(() => expect(screen.getByTestId('search').textContent).toBe(expected));
+        });
+
+        it('keeps the inspector extension on a change of tab or lens', async () => {
+            function SearchProbe() {
+                return <div data-testid="search">{useLocation().search}</div>;
+            }
+            render(
+                <MemoryRouter initialEntries={['/?extension=release-tracker']}>
                     <DiagramSection data={patternData} />
                     <SearchProbe />
                 </MemoryRouter>
             );
 
-            expect(screen.getByTestId('search').textContent).toBe('?tab=decorators');
+            await userEvent.click(await screen.findByRole('tab', { name: 'Used by' }));
+            expect(screen.getByTestId('search').textContent).toBe('?tab=used-by&extension=release-tracker');
+
+            await userEvent.click(screen.getByRole('tab', { name: 'Diagram' }));
+            expect(screen.getByTestId('search').textContent).toBe('?extension=release-tracker');
+        });
+
+        it('shows no extension buttons or tabs in the toolbar', () => {
+            const many = Array.from({ length: 10 }, (_, i) => ({
+                ...releaseTracker,
+                id: `ext-${i}`,
+                name: `Extension ${i}`,
+                routes: [...releaseTracker.routes, { id: 'act', method: 'POST', path: '/act', scope: 'authenticated', readOnly: false }],
+                contributes: { ...releaseTracker.contributes, action: [{ id: 'act', title: `Act ${i}`, route: 'act' }] },
+            }));
+            render(
+                <MemoryRouter>
+                    <ExtensionsContext.Provider value={many}>
+                        <DiagramSection data={architectureData} />
+                    </ExtensionsContext.Provider>
+                </MemoryRouter>
+            );
+            expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Diagram']);
+            expect(screen.queryByRole('button', { name: /^Act / })).not.toBeInTheDocument();
+        });
+
+        it.each([
+            ['desktop', false],
+            ['mobile', true],
+        ])('shows the inspector handle on the %s canvas only when Hub gives an inspector, and hides it while it is open', async (_, mobile) => {
+            const restore = mobile ? mockMobileViewport() : () => {};
+            try {
+                const onToggle = vi.fn();
+                const page = (inspector?: { open: boolean; controls: string; onToggle: () => void }) => (
+                    <MemoryRouter>
+                        <DiagramSection data={architectureData} inspector={inspector} />
+                    </MemoryRouter>
+                );
+                const { rerender } = render(page());
+                expect(screen.queryByRole('button', { name: 'Details & extensions' })).not.toBeInTheDocument();
+
+                rerender(page({ open: false, controls: 'diagram-inspector', onToggle }));
+                const handle = screen.getByRole('button', { name: 'Details & extensions' });
+                expect(handle).toHaveAttribute('aria-expanded', 'false');
+                expect(handle).toHaveAttribute('aria-controls', 'diagram-inspector');
+                expect(handle.parentElement).toContainElement(screen.getByTestId('drawer'));
+                expect(screen.queryByRole('button', { name: 'Inspector' })).not.toBeInTheDocument();
+                await userEvent.click(handle);
+                expect(onToggle).toHaveBeenCalledTimes(1);
+
+                rerender(page({ open: true, controls: 'diagram-inspector', onToggle }));
+                expect(screen.queryByRole('button', { name: 'Details & extensions' })).not.toBeInTheDocument();
+                expect(handle).toBeInTheDocument();
+                expect(handle).toHaveAttribute('aria-expanded', 'true');
+            } finally {
+                restore();
+            }
+        });
+
+        it('keeps a known tab that is hidden for now in the URL', () => {
+            function SearchProbe() {
+                return <div data-testid="search">{useLocation().search}</div>;
+            }
+            render(
+                <MemoryRouter initialEntries={['/?tab=used-by']}>
+                    <DiagramSection data={patternData} />
+                    <SearchProbe />
+                </MemoryRouter>
+            );
+
+            expect(screen.getByTestId('search').textContent).toBe('?tab=used-by');
         });
     });
 
@@ -806,7 +841,7 @@ describe('DiagramSection', () => {
             await screen.findByTestId('drawer');
 
             await waitFor(() => expect(calmServiceMock.fetchDecoratorsForTarget).toHaveBeenCalledWith('arch-namespace', DECORATOR_TARGET));
-            expect(calmServiceMock.resolveArchitectureVersionTarget).toHaveBeenCalledWith('arch-namespace', 'test-arch', '1.0.0');
+            expect(calmServiceMock.resolveArchitectureTargets).toHaveBeenCalledWith('arch-namespace', 'test-arch', '1.0.0');
         });
 
     });
@@ -838,6 +873,252 @@ describe('DiagramSection', () => {
         });
     });
 
+    describe('diagram lenses', () => {
+        function LocationProbe() {
+            const location = useLocation();
+            return <div data-testid="location" data-key={location.key}>{location.search}</div>;
+        }
+
+        function renderAt(
+            entry: string,
+            data: Data & { calmType: 'Architectures' | 'Patterns' } = architectureData,
+            selectedElement?: string,
+            registry: { extensions?: ExtensionSummary[]; status?: ExtensionsStatus } = {},
+        ) {
+            return render(
+                <ExtensionsStatusContext.Provider value={registry.status ?? 'loaded'}>
+                    <ExtensionsContext.Provider value={registry.extensions ?? [C4_EXTENSION]}>
+                        <MemoryRouter initialEntries={[entry]}>
+                            <DiagramSection data={data} selectedElement={selectedElement} />
+                            <LocationProbe />
+                        </MemoryRouter>
+                    </ExtensionsContext.Provider>
+                </ExtensionsStatusContext.Provider>
+            );
+        }
+
+        const lens = (name: string) => within(screen.getByRole('group', { name: 'Lens' })).getByRole('button', { name: new RegExp(`^${name}`) });
+
+        it('shows the CALM lens first and selected, with the layout controls', async () => {
+            const user = userEvent.setup();
+            renderAt('/');
+
+            expect(screen.getByRole('tab', { name: 'Diagram' }).className).toContain('tab-active');
+            await openLensMenu(user);
+            expect(menuLensNames()).toEqual(['CALM', 'JSON']);
+            expect(menuLensNames('Extensions')).toEqual(['C4C4 model']);
+            expect(menuLens('CALM')).toHaveAttribute('aria-current', 'true');
+            expect(screen.getByTestId('drawer')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Reset to default layout' })).toBeInTheDocument();
+        });
+
+        it('lists no C4 lens when the operator turns off the c4 extension, and opens the CALM lens for a C4 link', async () => {
+            renderAt('/?lens=c4', architectureData, undefined, { extensions: [] });
+
+            expect(screen.queryByTestId('c4-lens')).not.toBeInTheDocument();
+            expect(screen.getByRole('tab', { name: 'Diagram' }).className).toContain('tab-active');
+            await openLensMenu(userEvent.setup());
+            expect(menuLensNames()).toEqual(['CALM', 'JSON']);
+            expect(screen.queryByRole('list', { name: 'Extensions' })).not.toBeInTheDocument();
+        });
+
+        it('keeps a link to an extension lens while the registry loads, and opens the CALM lens when it fails', () => {
+            const loading = renderAt('/?lens=c4&level=container', architectureData, undefined, { extensions: [], status: 'loading' });
+            expect(screen.getByText('Loading the lens…')).toBeInTheDocument();
+            expect(screen.queryByTestId('drawer')).not.toBeInTheDocument();
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?lens=c4&level=container$/);
+            loading.unmount();
+
+            renderAt('/?lens=c4', architectureData, undefined, { extensions: [], status: 'failed' });
+            expect(screen.queryByTestId('c4-lens')).not.toBeInTheDocument();
+            expect(screen.getByTestId('drawer')).toBeInTheDocument();
+        });
+
+        it('sends the lens its view parameters from the URL, and selects the CALM element that the lens names', async () => {
+            const onItemSelect = vi.fn();
+            const user = userEvent.setup();
+            render(
+                <ExtensionsContext.Provider value={[C4_EXTENSION]}>
+                    <MemoryRouter initialEntries={['/?lens=c4&level=component&scope=orders&type=x']}>
+                        <DiagramSection
+                            data={{ ...architectureData, data: { nodes: [{ 'unique-id': 'api', 'node-type': 'service', name: 'API', description: '' }], relationships: [] } as never }}
+                            onItemSelect={onItemSelect}
+                        />
+                    </MemoryRouter>
+                </ExtensionsContext.Provider>
+            );
+
+            expect(JSON.parse(screen.getByTestId('c4-lens').dataset.params!)).toEqual({ level: 'component', scope: 'orders' });
+            await user.click(screen.getByText('select-api'));
+            expect(onItemSelect).toHaveBeenCalledWith({ data: expect.objectContaining({ 'unique-id': 'api' }) });
+        });
+
+        it('lists no C4 lens for a pattern, and no lens while comparing', async () => {
+            const { unmount } = renderAt('/', patternData);
+            await openLensMenu(userEvent.setup());
+            expect(menuLensNames()).toEqual(['CALM', 'JSON']);
+            expect(screen.queryByRole('list', { name: 'Extensions' })).not.toBeInTheDocument();
+            unmount();
+
+            renderAt('/?lens=c4');
+            await userEvent.setup().click(screen.getByText('compare'));
+            expect(screen.queryByRole('button', { name: 'Choose a lens' })).not.toBeInTheDocument();
+            expect(screen.getByTestId('compare-view')).toBeInTheDocument();
+        });
+
+        it('opens the C4 lens in place of the CALM diagram, and keeps the selection and the node link', async () => {
+            const user = userEvent.setup();
+            renderAt('/?node=api', architectureData, 'api');
+
+            await chooseLens(user, 'C4');
+
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?node=api&lens=c4$/);
+            expect(screen.getByTestId('c4-lens')).toHaveAttribute('data-selected', 'api');
+            expect(screen.queryByTestId('drawer')).not.toBeInTheDocument();
+            expect(screen.queryByRole('list', { name: 'Lenses' })).not.toBeInTheDocument();
+            // The Diagram tab names the open lens.
+            expect(screen.getByRole('tab', { name: 'C4' }).className).toContain('tab-active');
+            expect(screen.queryByRole('button', { name: 'Reset to default layout' })).not.toBeInTheDocument();
+            // Hidden, not removed, so the header keeps its width and the Lens control does not move.
+            expect(screen.getByRole('button', { name: 'Reset to default layout', hidden: true })).toBeInTheDocument();
+        });
+
+        it('keeps the lens and the node link when the lens changes its own parameters', async () => {
+            const user = userEvent.setup();
+            renderAt('/?node=api&lens=c4&level=component&scope=orders');
+
+            await user.click(screen.getByText('open-container'));
+
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?node=api&lens=c4&level=container&scope=shop$/);
+        });
+
+        it('selects a node and opens its link in one navigation, so the link does not bring back the old node', async () => {
+            const user = userEvent.setup();
+            renderAt('/?lens=c4&node=api');
+
+            await user.click(screen.getByText('open-shop'));
+
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?node=shop&lens=c4&level=container&scope=shop$/);
+        });
+
+        it('does not navigate when the open lens is chosen again, and keeps its view parameters', async () => {
+            const user = userEvent.setup();
+            renderAt('/?lens=c4&level=component&scope=orders');
+            const key = screen.getByTestId('location').dataset.key;
+
+            await chooseLens(user, 'C4');
+
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?lens=c4&level=component&scope=orders$/);
+            expect(screen.getByTestId('location').dataset.key).toBe(key);
+        });
+
+        it('drops the lens and its parameters on a return to the CALM lens', async () => {
+            const user = userEvent.setup();
+            renderAt('/?node=api&lens=c4&level=container&scope=shop');
+
+            await chooseLens(user, 'CALM');
+
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?node=api$/);
+            expect(screen.getByTestId('drawer')).toBeInTheDocument();
+        });
+
+        it('redirects the old JSON tab to the JSON lens, and keeps the node link', async () => {
+            renderAt('/?tab=json&node=api', architectureData, 'api');
+
+            expect(screen.getByTestId('monaco-editor')).toBeInTheDocument();
+            expect(screen.getByRole('tab', { name: 'JSON' }).className).toContain('tab-active');
+            await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\?node=api&lens=json$/));
+        });
+
+        it('filters the lenses, and opens the first match on Enter', async () => {
+            const user = userEvent.setup();
+            renderAt('/');
+
+            await openLensMenu(user);
+            await user.type(screen.getByRole('searchbox', { name: 'Filter lenses' }), 'c4');
+            expect(screen.queryByRole('list', { name: 'Lenses' })).not.toBeInTheDocument();
+            expect(menuLensNames('Extensions')).toEqual(['C4C4 model']);
+            await user.type(screen.getByRole('searchbox', { name: 'Filter lenses' }), 'x');
+            expect(screen.getByText('No lens matches the filter.')).toBeInTheDocument();
+
+            await user.type(screen.getByRole('searchbox', { name: 'Filter lenses' }), '{Backspace}{Enter}');
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?lens=c4$/);
+        });
+
+        it('opens a lens from another tab without the parameters of that tab', async () => {
+            const user = userEvent.setup();
+            renderAt('/?tab=used-by', patternData);
+            await screen.findByRole('tab', { name: 'Used by' });
+
+            await chooseLens(user, 'JSON');
+
+            expect(screen.getByTestId('location')).toHaveTextContent(/^\?lens=json$/);
+            expect(screen.getByTestId('monaco-editor')).toBeInTheDocument();
+        });
+
+        it('falls back to the CALM lens for an unknown lens, and for C4 on a pattern', async () => {
+            const { unmount } = renderAt('/?lens=no-such-lens');
+            await openLensMenu(userEvent.setup());
+            expect(menuLens('CALM')).toHaveAttribute('aria-current', 'true');
+            expect(screen.getByTestId('drawer')).toBeInTheDocument();
+            unmount();
+
+            renderAt('/?lens=c4', patternData);
+            expect(screen.getByTestId('drawer')).toBeInTheDocument();
+            expect(screen.queryByTestId('c4-lens')).not.toBeInTheDocument();
+        });
+
+        it('keeps the lens and its parameters on navigation to another version', async () => {
+            const navigate = vi.fn();
+            vi.mocked(useNavigate).mockReturnValue(navigate);
+            const user = userEvent.setup();
+            renderAt('/?lens=c4&level=container&scope=shop&node=api&type=x');
+
+            await user.click(screen.getByText('nav-2.0.0'));
+
+            expect(navigate).toHaveBeenCalledWith(
+                '/arch-namespace/architectures/test-arch/2.0.0?lens=c4&level=container&scope=shop',
+                expect.anything()
+            );
+        });
+
+        it('keeps a lens that the registry does not list yet on navigation to another version, but not the node', async () => {
+            const navigate = vi.fn();
+            vi.mocked(useNavigate).mockReturnValue(navigate);
+            const user = userEvent.setup();
+            renderAt('/?lens=c4&scope=shop&node=api', architectureData, undefined, { extensions: [], status: 'loading' });
+
+            await user.click(screen.getByText('nav-2.0.0'));
+
+            expect(navigate).toHaveBeenCalledWith('/arch-namespace/architectures/test-arch/2.0.0?lens=c4&scope=shop', expect.anything());
+        });
+
+        it('lists the lenses in the mobile View sheet, and closes the sheet on a choice', async () => {
+            const restore = mockMobileViewport();
+            try {
+                const user = userEvent.setup();
+                renderAt('/');
+
+                await user.click(screen.getByRole('button', { name: /view options/i }));
+                await user.click(lens('C4'));
+
+                expect(screen.getByTestId('location')).toHaveTextContent(/^\?lens=c4$/);
+                expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+                expect(screen.getByTestId('c4-lens')).toBeInTheDocument();
+
+                await user.click(screen.getByRole('button', { name: /view options/i }));
+                expect(lens('C4')).toHaveAttribute('aria-pressed', 'true');
+                expect(screen.queryByText('Search components')).not.toBeInTheDocument();
+
+                await user.click(lens('JSON'));
+                expect(screen.getByTestId('location')).toHaveTextContent(/^\?lens=json$/);
+                expect(screen.getByTestId('monaco-editor')).toBeInTheDocument();
+            } finally {
+                restore();
+            }
+        });
+    });
+
     describe('tab behavior', () => {
         it('renders tabs with icons', () => {
             render(
@@ -847,8 +1128,8 @@ describe('DiagramSection', () => {
             );
 
             expect(screen.getByRole('tab', { name: /diagram/i })).toBeInTheDocument();
-            expect(screen.getByRole('tab', { name: /json/i })).toBeInTheDocument();
-            expect(screen.getByRole('tab', { name: 'Decorators' })).toBeInTheDocument();
+            expect(screen.queryByRole('tab', { name: /json/i })).not.toBeInTheDocument();
+            expect(screen.queryByRole('tab', { name: 'Decorators' })).not.toBeInTheDocument();
             expect(screen.queryByRole('tab', { name: /deployments/i })).not.toBeInTheDocument();
         });
 
@@ -878,7 +1159,7 @@ describe('DiagramSection', () => {
             expect(screen.queryByTestId('monaco-editor')).not.toBeInTheDocument();
         });
 
-        it('switches to JSON tab when clicked', async () => {
+        it('opens the JSON lens from the lens list', async () => {
             const user = userEvent.setup();
             render(
                 <MemoryRouter>
@@ -886,13 +1167,13 @@ describe('DiagramSection', () => {
                 </MemoryRouter>
             );
 
-            await user.click(screen.getByRole('tab', { name: /json/i }));
+            await chooseLens(user, 'JSON');
 
             expect(screen.getByTestId('monaco-editor')).toBeInTheDocument();
             expect(screen.queryByTestId('drawer')).not.toBeInTheDocument();
         });
 
-        it('switches back to diagram tab when clicked', async () => {
+        it('switches back to the CALM lens', async () => {
             const user = userEvent.setup();
             render(
                 <MemoryRouter>
@@ -900,10 +1181,10 @@ describe('DiagramSection', () => {
                 </MemoryRouter>
             );
 
-            await user.click(screen.getByRole('tab', { name: /json/i }));
+            await chooseLens(user, 'JSON');
             expect(screen.getByTestId('monaco-editor')).toBeInTheDocument();
 
-            await user.click(screen.getByRole('tab', { name: /diagram/i }));
+            await chooseLens(user, 'CALM');
             expect(screen.getByTestId('drawer')).toBeInTheDocument();
             expect(screen.queryByTestId('monaco-editor')).not.toBeInTheDocument();
         });
@@ -912,19 +1193,19 @@ describe('DiagramSection', () => {
             const user = userEvent.setup();
             render(
                 <MemoryRouter>
-                    <DiagramSection data={architectureData} />
+                    <DiagramSection data={patternData} />
                 </MemoryRouter>
             );
 
             const diagramTab = screen.getByRole('tab', { name: /diagram/i });
-            const jsonTab = screen.getByRole('tab', { name: /json/i });
+            const usedByTab = await screen.findByRole('tab', { name: 'Used by' });
 
             expect(diagramTab).toHaveClass('tab-active');
-            expect(jsonTab).not.toHaveClass('tab-active');
+            expect(usedByTab).not.toHaveClass('tab-active');
 
-            await user.click(jsonTab);
+            await user.click(usedByTab);
 
-            expect(jsonTab).toHaveClass('tab-active');
+            expect(usedByTab).toHaveClass('tab-active');
             expect(diagramTab).not.toHaveClass('tab-active');
         });
     });
@@ -966,12 +1247,12 @@ describe('DiagramSection', () => {
             const user = userEvent.setup();
             render(
                 <MemoryRouter>
-                    <DiagramSection data={architectureData} />
+                    <DiagramSection data={patternData} />
                 </MemoryRouter>
             );
 
             expect(screen.getByTestId('timeline-bar')).toBeInTheDocument();
-            await user.click(screen.getByRole('tab', { name: /json/i }));
+            await user.click(await screen.findByRole('tab', { name: 'Used by' }));
             expect(screen.getByTestId('timeline-bar')).toBeInTheDocument();
         });
     });
@@ -1018,6 +1299,51 @@ describe('DiagramSection', () => {
             expect(navigate).toHaveBeenCalledTimes(1);
         });
 
+        it.each([
+            ['/?tab=extensions', '?extension='],
+            ['/?extension=release-tracker', '?extension=release-tracker'],
+        ])('keeps the inspector extension when it redirects before the extension registry loads (%s)', async (entry, query) => {
+            const navigate = vi.fn();
+            vi.mocked(useNavigate).mockReturnValue(navigate);
+
+            render(
+                <MemoryRouter initialEntries={[entry]}>
+                    <ExtensionsStatusContext.Provider value="loading">
+                        <ExtensionsContext.Provider value={[]}>
+                            <DiagramSection data={latestArchitectureData} />
+                        </ExtensionsContext.Provider>
+                    </ExtensionsStatusContext.Provider>
+                </MemoryRouter>
+            );
+
+            await waitFor(() => {
+                expect(navigate).toHaveBeenCalledWith(`/arch-namespace/architectures/test-arch/1.0.0${query}`, {
+                    replace: true,
+                    state: null,
+                });
+            });
+        });
+
+        it('does not carry a tab that cannot show for the architecture', async () => {
+            const navigate = vi.fn();
+            vi.mocked(useNavigate).mockReturnValue(navigate);
+
+            render(
+                <MemoryRouter initialEntries={['/?tab=used-by']}>
+                    <ExtensionsContext.Provider value={[]}>
+                        <DiagramSection data={latestArchitectureData} />
+                    </ExtensionsContext.Provider>
+                </MemoryRouter>
+            );
+
+            await waitFor(() => {
+                expect(navigate).toHaveBeenCalledWith('/arch-namespace/architectures/test-arch/1.0.0', {
+                    replace: true,
+                    state: null,
+                });
+            });
+        });
+
         it('marks a timeline selection in navigation state and keeps the existing state', async () => {
             const navigate = vi.fn();
             vi.mocked(useNavigate).mockReturnValue(navigate);
@@ -1045,6 +1371,84 @@ describe('DiagramSection', () => {
             expect(navigate).not.toHaveBeenCalled();
         });
 
+        // A generated Hub link or a return names its version in the URL (`exact=1`), so a copied link, a new tab or a
+        // reload opens that version too. A plain URL of the latest version still opens the current moment.
+        describe('a link that names the exact version', () => {
+            const LATEST = '/arch-namespace/architectures/test-arch/2.0.0';
+            const hub = { namespace: 'arch-namespace', type: 'architectures', id: 'test-arch', version: '2.0.0', element: 'api' };
+            const timelineLoaded = () => waitFor(() => expect(screen.getByTestId('timeline-bar')).toHaveAttribute('data-moments', '2'));
+
+            function Resource() {
+                const location = useLocation();
+                return (
+                    <>
+                        <DiagramSection data={latestArchitectureData} />
+                        <div data-testid="location">{`${location.pathname}${location.search}`}</div>
+                    </>
+                );
+            }
+
+            const renderRoutes = (entry: InitialEntry) =>
+                render(
+                    <MemoryRouter initialEntries={[entry]}>
+                        <Routes>
+                            <Route path={LATEST} element={<Resource />} />
+                            <Route
+                                path="/extensions/reviews/list"
+                                element={
+                                    <ReturnPointProvider page={{ kind: 'screen', extension: 'reviews', screen: 'list' }} label="Reviews">
+                                        <DestinationLink destination={{ hub }}>Open test-arch 2.0.0</DestinationLink>
+                                        <ReturnLink />
+                                    </ReturnPointProvider>
+                                }
+                            />
+                        </Routes>
+                    </MemoryRouter>
+                );
+
+            let navigate = vi.fn();
+            beforeEach(() => {
+                navigate = vi.fn();
+                vi.mocked(useNavigate).mockReturnValue(navigate);
+            });
+
+            it('stays on the version that a generated link names, opened with no history state', async () => {
+                renderRoutes(destinationLocation({ hub })!);
+                await timelineLoaded();
+                expect(screen.getByTestId('location')).toHaveTextContent(`${LATEST}?node=api&exact=1`);
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it('stays on the version when the user follows the link', async () => {
+                renderRoutes('/extensions/reviews/list');
+                fireEvent.click(screen.getByRole('link', { name: 'Open test-arch 2.0.0' }));
+                await timelineLoaded();
+                expect(screen.getByTestId('location')).toHaveTextContent(`${LATEST}?node=api&exact=1`);
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it('stays on the version that a return names', async () => {
+                const returnTo = [{ page: { kind: 'resource', namespace: 'arch-namespace', type: 'architectures', id: 'test-arch', version: '2.0.0' }, search: '?node=api&lens=c4', label: 'test-arch 2.0.0' }];
+                renderRoutes({ pathname: '/extensions/reviews/list', state: { returnTo } });
+                fireEvent.click(screen.getByRole('link', { name: 'Back to test-arch 2.0.0' }));
+                await timelineLoaded();
+                expect(screen.getByTestId('location')).toHaveTextContent(`${LATEST}?node=api&lens=c4&exact=1`);
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it('keeps the exact version through a change of lens, so a copy of the URL still names it', async () => {
+                renderRoutes(`${LATEST}?node=api&exact=1`);
+                await timelineLoaded();
+                await chooseLens(userEvent.setup(), 'JSON');
+                expect(screen.getByTestId('location')).toHaveTextContent(`${LATEST}?node=api&exact=1&lens=json`);
+            });
+
+            it.each([LATEST, `${LATEST}?node=api`, `${LATEST}?exact=0`])('still opens the current moment for a plain URL (%s)', async (entry) => {
+                renderRoutes(entry);
+                await waitFor(() => expect(navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/arch-namespace\/architectures\/test-arch\/1\.0\.0/), expect.objectContaining({ replace: true })));
+            });
+        });
+
         it('does not carry the timeline flag into breadcrumb navigation', async () => {
             const navigate = vi.fn();
             vi.mocked(useNavigate).mockReturnValue(navigate);
@@ -1056,6 +1460,30 @@ describe('DiagramSection', () => {
             expect(navigate).toHaveBeenCalledWith('/finos/patterns/api-gateway-pattern/1.0.0', {
                 state: { breadcrumbs: [] },
             });
+        });
+    });
+
+    describe('archive state (#2856)', () => {
+        const renderPattern = () =>
+            render(
+                <MemoryRouter>
+                    <DiagramSection data={patternData} />
+                </MemoryRouter>
+            );
+
+        it('gives the section header the archive state of the pattern on desktop', async () => {
+            renderPattern();
+
+            expect(await screen.findByTestId('archive-scope')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            expect(screen.queryByTestId('archive-controls')).not.toBeInTheDocument();
+        });
+
+        it('shows the archive controls above the canvas on mobile, which has no section header', async () => {
+            const restore = mockMobileViewport();
+            renderPattern();
+
+            expect(await screen.findByTestId('archive-controls')).toHaveTextContent('patterns/test-pattern/2.0.0');
+            restore();
         });
     });
 
@@ -1122,7 +1550,6 @@ describe('DiagramSection', () => {
 
             // Desktop ships the inline view-mode tabs...
             expect(screen.getByRole('tab', { name: /diagram/i })).toBeInTheDocument();
-            expect(screen.getByRole('tab', { name: /json/i })).toBeInTheDocument();
             // ...and never the mobile "View options" pill (a button, distinct from
             // the role="tab" view-mode buttons).
             expect(screen.queryByRole('button', { name: /view options/i })).not.toBeInTheDocument();

@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { GlobalSearchBar } from './GlobalSearchBar.js';
 import { SearchService } from '../../service/search-service.js';
+import { CalmService } from '../../service/calm-service.js';
 import { GroupedSearchResults } from '../../model/search.js';
+import { RESOURCE_ROUTE } from '../../hub/routes.js';
+import { ReturnLink } from '../../navigation/ReturnLink.js';
+import { ReturnPointProvider } from '../../navigation/ReturnPointProvider.js';
 
 const emptyResults: GroupedSearchResults = {
     architectures: [],
@@ -17,10 +22,10 @@ const emptyResults: GroupedSearchResults = {
 
 const mockResults: GroupedSearchResults = {
     architectures: [
-        { namespace: 'finos', id: 1, name: 'Test Architecture', description: 'A test architecture' },
+        { namespace: 'finos', id: '1', name: 'Test Architecture', description: 'A test architecture' },
     ],
     patterns: [
-        { namespace: 'finos', id: 2, name: 'Test Pattern', description: 'A test pattern' },
+        { namespace: 'finos', id: '2', name: 'Test Pattern', description: 'A test pattern' },
     ],
     flows: [],
     standards: [],
@@ -33,8 +38,8 @@ const mockResults: GroupedSearchResults = {
 // ambiguous-duplicate case the namespace chip must disambiguate (problem #9).
 const duplicateNameResults: GroupedSearchResults = {
     architectures: [
-        { namespace: 'finos', id: 1, name: 'TraderX Architecture', description: 'in finos' },
-        { namespace: 'traderx', id: 2, name: 'TraderX Architecture', description: 'in traderx' },
+        { namespace: 'finos', id: '1', name: 'TraderX Architecture', description: 'in finos' },
+        { namespace: 'traderx', id: '2', name: 'TraderX Architecture', description: 'in traderx' },
     ],
     patterns: [],
     flows: [],
@@ -62,9 +67,10 @@ function LocationProbe() {
 }
 
 function renderWithLocation(searchService?: SearchService) {
+    const calmService = { fetchArchitectureVersions: vi.fn().mockResolvedValue(['1.0.0']) } as unknown as CalmService;
     return render(
         <MemoryRouter initialEntries={['/']}>
-            <GlobalSearchBar searchService={searchService} />
+            <GlobalSearchBar searchService={searchService} calmService={calmService} />
             <LocationProbe />
         </MemoryRouter>
     );
@@ -190,7 +196,8 @@ describe('GlobalSearchBar', () => {
             await vi.advanceTimersByTimeAsync(300);
         });
 
-        expect(screen.getByText('No results found')).toBeInTheDocument();
+        // The visible message and its copy in the screen-reader status region.
+        expect(screen.getAllByText('No results found')).toHaveLength(2);
     });
 
     it('navigates with keyboard ArrowDown and Enter', async () => {
@@ -431,8 +438,77 @@ describe('GlobalSearchBar', () => {
             await vi.runAllTimersAsync();
         });
 
-        expect(screen.getByText('Search failed, please try again')).toBeInTheDocument();
+        // The visible message and its copy in the screen-reader status region.
+        expect(screen.getAllByText('Search failed, please try again')).toHaveLength(2);
     });
+
+    // 1.10.0 is the latest version, so the result opens this same address. From 1.0.0 it opens 1.10.0, where a
+    // timeline can redirect back to 1.0.0, its current moment.
+    it.each(['1.10.0', '1.0.0'])(
+        'adds no return point for the resource on show at %s, and adds one for another resource',
+        async (version) => {
+            const platforms: GroupedSearchResults = {
+                ...emptyResults,
+                architectures: [
+                    { namespace: 'finos', id: '1', name: 'Payments platform', description: '' },
+                    { namespace: 'finos', id: '2', name: 'Trading platform', description: '' },
+                ],
+            };
+            const searchService = createMockSearchService(vi.fn().mockResolvedValue(platforms));
+            const calmService = { fetchArchitectureVersions: vi.fn().mockResolvedValue(['1.0.0', '1.10.0']) } as unknown as CalmService;
+            function ResourcePage() {
+                const { namespace, type, id, version } = useParams();
+                const location = useLocation();
+                return (
+                    <ReturnPointProvider
+                        page={{ kind: 'resource', namespace: namespace!, type: type!, id: id!, version: version! }}
+                        label={`Architecture ${id} ${version}`}
+                    >
+                        <GlobalSearchBar searchService={searchService} calmService={calmService} />
+                        <ReturnLink />
+                        <p data-testid="location" data-key={location.key}>
+                            {location.pathname}
+                        </p>
+                    </ReturnPointProvider>
+                );
+            }
+            render(
+                <MemoryRouter
+                    initialEntries={[
+                        {
+                            pathname: `/finos/architectures/1/${version}`,
+                            state: { returnTo: [{ page: { kind: 'search' }, search: '?q=payments', label: 'search results' }] },
+                        },
+                    ]}
+                >
+                    <Routes>
+                        <Route path={RESOURCE_ROUTE} element={<ResourcePage />} />
+                    </Routes>
+                </MemoryRouter>
+            );
+            const choose = async (name: string) => {
+                await act(async () => {
+                    fireEvent.change(screen.getByPlaceholderText('Search CALM Hub...'), { target: { value: 'platform' } });
+                });
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(300);
+                });
+                const before = screen.getByTestId('location').dataset.key;
+                await act(async () => {
+                    fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(name) }));
+                });
+                expect(screen.getByTestId('location').dataset.key).not.toBe(before);
+            };
+
+            await choose('Payments platform');
+            expect(screen.getByTestId('location')).toHaveTextContent('/finos/architectures/1/1.10.0');
+            expect(screen.getByRole('link', { name: 'Back to search results' })).toBeInTheDocument();
+
+            await choose('Trading platform');
+            expect(screen.getByTestId('location')).toHaveTextContent('/finos/architectures/2/1.10.0');
+            expect(screen.getByRole('link', { name: 'Back to Architecture 1 1.10.0' })).toBeInTheDocument();
+        }
+    );
 
     it('does not search when input is empty', async () => {
         const searchFn = vi.fn().mockResolvedValue(emptyResults);
@@ -450,5 +526,115 @@ describe('GlobalSearchBar', () => {
         });
 
         expect(searchFn).not.toHaveBeenCalled();
+    });
+
+    describe('combobox accessibility', () => {
+        async function search(searchFn: (q: string) => Promise<GroupedSearchResults>) {
+            renderSearchBar(createMockSearchService(searchFn));
+            const input = screen.getByPlaceholderText('Search CALM Hub...');
+            await act(async () => {
+                fireEvent.change(input, { target: { value: 'test' } });
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(300);
+            });
+            return input;
+        }
+
+        it('announces "No results found" in a status region outside the listbox', async () => {
+            await search(vi.fn().mockResolvedValue(emptyResults));
+
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('No results found');
+            expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        });
+
+        it('announces "Search failed" in a status region outside the listbox', async () => {
+            await search(vi.fn().mockRejectedValue(new Error('Network error')));
+
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('Search failed, please try again');
+            expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        });
+        it('renders the status region before any search, so its first message is announced', async () => {
+            renderSearchBar(createMockSearchService(vi.fn().mockResolvedValue(emptyResults)));
+            const status = screen.getByRole('status');
+            expect(status.textContent).toBe('');
+
+            const input = screen.getByPlaceholderText('Search CALM Hub...');
+            await act(async () => {
+                fireEvent.change(input, { target: { value: 'test' } });
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(300);
+            });
+
+            expect(screen.getByRole('status')).toBe(status);
+            expect(status).toHaveTextContent('No results found');
+        });
+
+        it('clears the status while a new search loads, so a repeated "No results found" is announced', async () => {
+            let resolveSecond!: (results: GroupedSearchResults) => void;
+            const searchFn = vi
+                .fn()
+                .mockResolvedValueOnce(emptyResults)
+                .mockImplementationOnce(
+                    () => new Promise<GroupedSearchResults>((resolve) => (resolveSecond = resolve))
+                );
+            const input = await search(searchFn);
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('No results found');
+
+            await act(async () => {
+                fireEvent.change(input, { target: { value: 'testx' } });
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(300);
+            });
+            expect(searchFn).toHaveBeenCalledTimes(2);
+            expect(status.textContent).toBe('');
+
+            await act(async () => {
+                resolveSecond(emptyResults);
+            });
+            expect(screen.getByRole('status')).toBe(status);
+            expect(status).toHaveTextContent('No results found');
+        });
+
+        it('keeps options out of the tab order so Tab leaves the combobox', async () => {
+            const input = await search(vi.fn().mockResolvedValue(mockResults));
+
+            const options = screen.getAllByRole('option');
+            expect(options.length).toBeGreaterThan(0);
+            options.forEach((option) => expect(option).toHaveAttribute('tabindex', '-1'));
+
+            // user-event hangs under fake timers; the search has already resolved.
+            vi.useRealTimers();
+            const user = userEvent.setup();
+            input.focus();
+            await user.tab();
+            expect(options).not.toContain(document.activeElement);
+        });
+
+        it('scrolls the highlighted option into view when arrowing', async () => {
+            const scrollIntoView = vi.fn();
+            Element.prototype.scrollIntoView = scrollIntoView;
+            try {
+                const input = await search(vi.fn().mockResolvedValue(mockResults));
+                expect(scrollIntoView).not.toHaveBeenCalled();
+
+                await act(async () => {
+                    fireEvent.keyDown(input, { key: 'ArrowDown' });
+                });
+
+                const active = screen.getAllByRole('option')[0];
+                expect(input).toHaveAttribute('aria-activedescendant', active.id);
+                expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
+                expect(scrollIntoView.mock.contexts.at(-1)).toBe(active);
+            } finally {
+                // jsdom does not implement scrollIntoView; restore that.
+                delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+            }
+        });
     });
 });

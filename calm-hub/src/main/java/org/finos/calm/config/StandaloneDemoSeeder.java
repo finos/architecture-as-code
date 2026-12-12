@@ -11,6 +11,7 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.LayoutStore;
 import org.finos.calm.store.NamespaceStore;
+import org.finos.calm.store.util.SystemWrites;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,7 +62,7 @@ public class StandaloneDemoSeeder {
         }
 
         LOG.info("Empty database detected — seeding demo data with layout");
-        seedDemoData();
+        SystemWrites.run(this::seedDemoData);
     }
 
     private void seedDemoData() {

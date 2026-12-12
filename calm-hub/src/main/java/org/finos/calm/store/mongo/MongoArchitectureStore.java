@@ -13,6 +13,8 @@ import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
+import org.finos.calm.store.util.WriteStamper;
 
 import java.util.List;
 
@@ -47,23 +49,24 @@ import static org.finos.calm.store.util.MongoVersionDocumentStore.INITIAL_VERSIO
 @Typed(MongoArchitectureStore.class)
 public class MongoArchitectureStore implements ArchitectureStore {
 
-    private static final String HEADER_COLLECTION = "architectures";
-    private static final String VERSION_COLLECTION = "architectureVersions";
-    private static final String ID_FIELD = "architectureId";
+    private static final String HEADER_COLLECTION = StampedFamily.ARCHITECTURE.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.ARCHITECTURE.versionCollection();
+    private static final String ID_FIELD = StampedFamily.ARCHITECTURE.idField();
     private static final String RESOURCE_LABEL = "Architecture";
 
     private final MongoCounterStore counterStore;
     private final MongoNamespaceStore namespaceStore;
     private final MongoVersionDocumentStore documentStore;
 
-    public MongoArchitectureStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoArchitectureStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
         this.documentStore = new MongoVersionDocumentStore(
                 database.getCollection(HEADER_COLLECTION),
                 database.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
-                RESOURCE_LABEL);
+                RESOURCE_LABEL,
+                stamper);
     }
 
     @Override

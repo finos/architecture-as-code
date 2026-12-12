@@ -62,13 +62,13 @@ jobs:
         steps:
             # Step 1: Checkout the full repository (calm/ schemas are outside calm-hub/)
             - name: Checkout
-              uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   ref: ${{ inputs.ref }}
 
             # Step 2: Set up JDK
             - name: Set up JDK
-              uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
               with:
                   distribution: 'temurin'
                   java-version: '21'
@@ -78,8 +78,11 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
               with:
                   path: ~/.m2
-                  key: ${{ runner.os }}-${{ matrix.arch }}-m2-${{ hashFiles('calm-hub/pom.xml') }}
+                  # The key names the Maven build. A cache that another build saved does not hold all that this
+                  # build needs, and an exact hit is not saved again.
+                  key: ${{ runner.os }}-${{ matrix.arch }}-m2-calm-hub-readonly-native-image-${{ hashFiles('pom.xml', 'calm-hub/pom.xml') }}
                   restore-keys: |
+                      ${{ runner.os }}-${{ matrix.arch }}-m2-calm-hub-readonly-native-image-
                       ${{ runner.os }}-${{ matrix.arch }}-m2-
 
             # Step 4: Build the JVM fast-jar + native binary and stage seed content.
@@ -94,11 +97,11 @@ jobs:
 
             # Step 5: Set up Docker Buildx
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
             # Step 6: Login to Docker Hub (required for the push-by-digest step)
             - name: Login to Docker Hub
-              uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
               with:
                   username: ${{ secrets.DOCKER_USERNAME }}
                   password: ${{ secrets.DOCKER_PASSWORD }}
@@ -118,7 +121,7 @@ jobs:
             # The image is self-contained (NitriteDB baked in, CALM_READONLY=true),
             # so no external services are needed for the smoke test.
             - name: Build image for smoke test
-              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: calm-hub
                   file: calm-hub/src/main/docker/Dockerfile.readonly-native
@@ -126,7 +129,7 @@ jobs:
                   load: true
                   tags: calm-hub:smoke
                   cache-from: type=gha,scope=readonly-native-${{ matrix.arch }}
-                  cache-to: type=gha,mode=max,scope=readonly-native-${{ matrix.arch }}
+                  cache-to: ${{ inputs.version == '' && format('type=gha,mode=max,scope=readonly-native-{0}', matrix.arch) || '' }}
 
             # Step 8: Smoke test — start the self-contained read-only native container
             # and assert the API contract: reads return 200, all mutating methods are
@@ -148,16 +151,18 @@ jobs:
             # Produce labels for the image (no tags; only the merge job applies tags)
             - name: Extract Docker labels
               id: meta-labels
-              uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
               with:
                   images: ${{ secrets.DOCKER_USERNAME }}/calm-hub
+                  labels: |
+                      org.opencontainers.image.revision=${{ inputs.ref || github.sha }}
 
             # Step 9: Push this architecture's image by digest (no tag).
             # Tags are applied in the merge job once both arch digests are available.
             # The GHA layer cache from the smoke build makes this a fast cache hit.
             - name: Build and push by digest
               id: push
-              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: calm-hub
                   file: calm-hub/src/main/docker/Dockerfile.readonly-native
@@ -167,7 +172,7 @@ jobs:
                   provenance: mode=max
                   labels: ${{ steps.meta-labels.outputs.labels }}
                   cache-from: type=gha,scope=readonly-native-${{ matrix.arch }}
-                  cache-to: type=gha,mode=max,scope=readonly-native-${{ matrix.arch }}
+                  cache-to: ${{ inputs.version == '' && format('type=gha,mode=max,scope=readonly-native-{0}', matrix.arch) || '' }}
 
             # Step 10: Export the pushed digest to a file for the merge job.
             - name: Export digest
@@ -192,36 +197,44 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   ref: ${{ inputs.ref }}
 
             - name: Download digests
-              uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
               with:
                   path: /tmp/digests
                   pattern: digests-readonly-native-*
                   merge-multiple: true
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
             - name: Login to Docker Hub
-              uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
               with:
                   username: ${{ secrets.DOCKER_USERNAME }}
                   password: ${{ secrets.DOCKER_PASSWORD }}
 
+            # The checkout can be a bare SHA, so the metadata action cannot read the commit from git.
+            - name: Resolve the commit
+              id: commit
+              env:
+                  SHA: ${{ inputs.ref || github.sha }}
+              run: echo "short=${SHA::7}" >> "$GITHUB_OUTPUT"
+
             - name: Extract Docker metadata
               id: meta
-              uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
               with:
-                  context: git
                   images: ${{ secrets.DOCKER_USERNAME }}/calm-hub
+                  labels: |
+                      org.opencontainers.image.revision=${{ inputs.ref || github.sha }}
                   flavor: latest=false
                   tags: |
                       type=raw,value=main-read-only-native,enable=${{ inputs.version == '' }}
-                      type=sha,format=short,suffix=-read-only-native,enable=${{ inputs.version == '' }}
+                      type=raw,value=sha-${{ steps.commit.outputs.short }}-read-only-native,enable=${{ inputs.version == '' }}
                       type=raw,value=${{ inputs.version }}-read-only-native,enable=${{ inputs.version != '' }}
                       type=raw,value=${{ needs.build.outputs.minor }}-read-only-native,enable=${{ inputs.version != '' }}
                       type=raw,value=latest-read-only-native,enable=${{ inputs.version != '' }}

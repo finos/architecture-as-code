@@ -8,6 +8,7 @@ import { Sparkline } from './Sparkline.js';
 import { TimelineHeader } from './TimelineHeader.js';
 import { VersionDetail } from './VersionDetail.js';
 import type { VersionChange } from './perVersionChanges.js';
+import type { WriteStamps } from '../../../../model/calm.js';
 
 /** A single point on the timeline, derived from a version or timeline moment. */
 export interface TimelineMoment {
@@ -51,6 +52,8 @@ interface TimelineBarProps {
     moments: TimelineMoment[];
     /** The version currently being viewed in the main area. */
     currentVersion: string;
+    /** Who created and updated each version, keyed by version (#3912). */
+    versionStamps?: Record<string, WriteStamps>;
     /** Resource display name — used in the expanded panel header sub-label. */
     displayName?: string;
     /**
@@ -104,6 +107,7 @@ interface TimelineBarProps {
 export function TimelineBar({
     moments,
     currentVersion,
+    versionStamps,
     displayName,
     timelineCurrentMomentId,
     timelineIsExplicit = false,
@@ -249,7 +253,8 @@ export function TimelineBar({
                     {comparing ? (
                         <InlineDiffSummary diffResult={diffResult} />
                     ) : currentMoment ? (
-                        <VersionDetail moment={currentMoment} loadChanges={loadChanges} />
+                        <VersionDetail moment={currentMoment} loadChanges={loadChanges}
+                            stamps={versionStamps?.[currentMoment.version]} />
                     ) : null}
                 </div>
             )}

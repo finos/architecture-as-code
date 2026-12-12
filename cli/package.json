@@ -1,6 +1,6 @@
 {
     "name": "@finos/calm-cli",
-    "version": "1.72.0",
+    "version": "1.74.4",
     "description": "A set of tools for interacting with the Common Architecture Language Model (CALM)",
     "homepage": "https://calm.finos.org",
     "repository": {
@@ -15,7 +15,7 @@
         "calm": "dist/index.js"
     },
     "engines": {
-        "node": "^22.13.0 || >=23.5.0"
+        "node": "^22.18.0 || >=23.6.0"
     },
     "scripts": {
         "build": "tsup && npm run copy-calm-schema && npm run copy-docify-templates && npm run copy-widgets && npm run copy-ai-tools && npm run copy-workspace-templates",
@@ -42,14 +42,13 @@
     "license": "Apache-2.0",
     "dependencies": {
         "@inquirer/prompts": "^8.7.4",
-        "@mermaid-js/layout-elk": "^0.2.1",
+        "@mermaid-js/layout-elk": "^1.0.2",
         "@stoplight/json": "^3.21.7",
         "commander": "^15.0.0",
-        "mermaid": "^11.16.1",
+        "mermaid": "^12.4.0",
         "mkdirp": "^3.0.1",
         "playwright-core": "^1.56.0",
-        "tree-dump": "^1.1.0",
-        "ts-node": "10.9.2"
+        "tree-dump": "^1.1.0"
     },
     "devDependencies": {
         "@semantic-release/changelog": "^6.0.3",
@@ -57,7 +56,7 @@
         "@semantic-release/git": "^10.0.1",
         "@semantic-release/github": "^12.0.0",
         "@types/xml2js": "^0.4.14",
-        "chokidar": "^4.0.3",
+        "chokidar": "^6.0.0",
         "execa": "^10.2.1",
         "native-copyfiles": "^2.0.0",
         "semantic-release": "^25.0.0",

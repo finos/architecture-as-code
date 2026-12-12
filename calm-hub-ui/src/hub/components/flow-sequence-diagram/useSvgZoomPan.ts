@@ -21,6 +21,12 @@ const FULL_VIEWPORT: ViewportFraction = { left: 0, top: 0, width: 1, height: 1 }
 export const MIN_SCALE = 0.4;
 export const MAX_SCALE = 3;
 
+/**
+ * A large diagram fits the pane at a very small scale, so MAX_SCALE times the fit is still too small to read
+ * (#3953). Zoom-in goes on to where the drawing shows at this multiple of its natural size.
+ */
+const NATURAL_SCALE_CAP = 2;
+
 /** Wheel deltas change with the device. Convert them to an exponential factor. */
 const WHEEL_SENSITIVITY = 0.0015;
 
@@ -112,6 +118,15 @@ export function useSvgZoomPan() {
         [measure]
     );
 
+    /** The largest scale: MAX_SCALE times the fit, or the natural size cap if that is larger. */
+    const maxScale = useCallback(() => {
+        const geometry = measure();
+        const [, , width, height] = (contentRef.current?.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number);
+        if (!geometry || !(width > 0) || !(height > 0)) return MAX_SCALE;
+        const fit = Math.min(geometry.baseW / width, geometry.baseH / height);
+        return Math.max(MAX_SCALE, NATURAL_SCALE_CAP / fit);
+    }, [measure]);
+
     /** Keeps the point under the cursor fixed while the scale changes. */
     const zoomAbout = useCallback(
         (clientX: number, clientY: number, factor: number) => {
@@ -122,7 +137,7 @@ export function useSvgZoomPan() {
             const py = clientY - rect.top;
 
             const current = transformRef.current;
-            const scale = clamp(current.scale * factor, MIN_SCALE, MAX_SCALE);
+            const scale = clamp(current.scale * factor, MIN_SCALE, maxScale());
             if (scale === current.scale) return;
             const ratio = scale / current.scale;
 
@@ -134,7 +149,7 @@ export function useSvgZoomPan() {
                 })
             );
         },
-        [clampTransform]
+        [clampTransform, maxScale]
     );
 
     // React's wheel listener is passive, so preventDefault() has no effect there and
@@ -197,6 +212,16 @@ export function useSvgZoomPan() {
         },
         [clampTransform]
     );
+
+    // Pointer capture does not stop the mousedown that follows from starting a text selection, so a pan
+    // would select the labels it passes over. Cancel only that mousedown: it still reaches the document,
+    // where menus listen for it to close. The cancel also stops the focus change, so blur as the press would.
+    const onMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+        if (!panOrigin.current) return;
+        e.preventDefault();
+        const active = document.activeElement;
+        if (active instanceof HTMLElement || active instanceof SVGElement) active.blur();
+    }, []);
 
     const endPan = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
         if (!panOrigin.current) return;
@@ -310,6 +335,7 @@ export function useSvgZoomPan() {
         viewport,
         panHandlers: {
             onPointerDown,
+            onMouseDown,
             onPointerMove,
             onPointerUp: endPan,
             onPointerCancel: endPan,

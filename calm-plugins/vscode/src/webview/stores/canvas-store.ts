@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Node, Edge } from 'reactflow';
+import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 
 export interface ValidationIssue {
     severity: 'error' | 'warning' | 'info';
@@ -32,6 +33,8 @@ export interface CanvasState {
     standardNodes: unknown[];
     loadedPatterns: unknown[];
     hubLoading: boolean;
+    /** Resolved control requirements, keyed by `requirement-url`. Not written to the document. */
+    resolvedRequirements: Record<string, ParsedRequirement>;
 
     // Actions
     setNodes: (nodes: Node[]) => void;
@@ -48,6 +51,7 @@ export interface CanvasState {
     setPanelWidth: (width: number) => void;
     setExpandControlKey: (key: string | null) => void;
     setHubLoading: (loading: boolean) => void;
+    setResolvedRequirement: (url: string, parsed: ParsedRequirement) => void;
 }
 
 export const useCanvasStore = create<CanvasState>((set) => ({
@@ -67,6 +71,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     standardNodes: [],
     loadedPatterns: [],
     hubLoading: false,
+    resolvedRequirements: {},
 
     setNodes: (nodes) => set({ nodes }),
     setEdges: (edges) => set({ edges }),
@@ -84,4 +89,6 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     setPanelWidth: (width) => set({ panelWidth: width }),
     setExpandControlKey: (key) => set({ expandControlKey: key }),
     setHubLoading: (loading) => set({ hubLoading: loading }),
+    setResolvedRequirement: (url, parsed) =>
+        set((s) => ({ resolvedRequirements: { ...s.resolvedRequirements, [url]: parsed } })),
 }));

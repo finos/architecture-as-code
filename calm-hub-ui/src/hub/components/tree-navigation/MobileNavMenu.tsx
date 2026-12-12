@@ -8,6 +8,7 @@ import { AdrService } from '../../../service/adr-service/adr-service.js';
 import { ResourceSummary } from '../../../model/calm.js';
 import { pickLatestVersion } from '../../../model/version.js';
 import { ControlDetail } from '../../../model/control.js';
+import { withResourceIdentity, type ResourceTags } from '../../../model/search.js';
 import { NamespaceCounts, DomainControlCount } from '../../../model/counts.js';
 import { colors } from '../../../theme/colors.js';
 import { redesignTokens } from '../../../theme/redesign-tokens.js';
@@ -22,6 +23,10 @@ import { ExplorerSearch } from '../../../components/navbar/ExplorerSearch.js';
 import { LoadingSpinner } from '../LoadingSpinner.js';
 import { useNamespaceTree } from '../explore-rail/useNamespaceTree.js';
 import { MobileNamespaceRow } from './MobileNamespaceRow.js';
+import { EditScopeMenuButton } from '../explore-rail/EditScopeMenuButton.js';
+import { EditScopeChip } from '../explore-rail/EditScopeChip.js';
+import { useEditScope } from '../explore-rail/useEditScope.js';
+import { useNavigationSettings } from '../../../components/navigation/navigation-settings.js';
 
 const RESOURCE_TYPES: TypeInUI[] = ['Architectures', 'Patterns', 'Flows', 'Standards', 'ADRs', 'Interfaces'];
 
@@ -65,6 +70,23 @@ type View =
 interface LeafItem {
     id: string;
     name: string;
+    tags?: ResourceTags;
+}
+
+interface EmptyMessageContext {
+    namespacesFailed?: boolean;
+    domainsFailed?: boolean;
+    editableOnly: boolean;
+    hasNamespaces: boolean;
+    hasDomains: boolean;
+}
+
+function emptyMessageFor(level: View['level'], ctx: EmptyMessageContext): string {
+    if (level === 'namespaces' && ctx.namespacesFailed) return "Couldn't load namespaces";
+    if (level === 'domains' && ctx.domainsFailed) return "Couldn't load control domains";
+    if (level === 'namespaces' && ctx.editableOnly && ctx.hasNamespaces) return 'You cannot edit any namespaces';
+    if (level === 'domains' && ctx.editableOnly && ctx.hasDomains) return 'You cannot edit any control domains';
+    return 'Nothing here';
 }
 
 /**
@@ -100,6 +122,7 @@ export function MobileNavMenu({
     const adrService = useMemo(() => new AdrService(), []);
 
     const [view, setView] = useState<View>({ level: 'root' });
+    const { showNamespaces, showControlDomains } = useNavigationSettings();
     const [leafItems, setLeafItems] = useState<LeafItem[]>([]);
     const [leafLoading, setLeafLoading] = useState(false);
     const [searching, setSearching] = useState(false);
@@ -107,11 +130,14 @@ export function MobileNavMenu({
     // Derive the namespace/domain lists from the counts Hub already fetched, rather than
     // re-fetching them here. Avoids two redundant requests and keeps the row labels in the
     // same snapshot as the count badges.
-    const domains = useMemo(() => domainCounts.map((c) => c.domain), [domainCounts]);
+    const { scope, setScope, showScopeControl, editableOnly, canEditNamespace, isContextOnly, filterDomains } = useEditScope(storage);
+    const allDomains = useMemo(() => domainCounts.map((c) => c.domain), [domainCounts]);
+    const domains = filterDomains(allDomains, (d) => d);
 
-    const { rows: namespaceRows, toggleCollapsed } = useNamespaceTree({
+    const { rows: namespaceRows, filtering, toggleCollapsed } = useNamespaceTree({
         namespaceCounts,
         needle: '',
+        canEdit: canEditNamespace,
         activeNamespace: params.ns ?? params.namespace,
         storage,
     });
@@ -148,7 +174,7 @@ export function MobileNavMenu({
             if (type === 'Interfaces') {
                 interfaceService
                     .fetchInterfacesForNamespace(namespace)
-                    .then((ifaces) => finish(ifaces.map((i) => ({ id: i.id.toString(), name: i.name }))))
+                    .then((ifaces) => finish(ifaces.map((i) => ({ id: i.id, name: i.name }))))
                     .catch(() => finish([]));
             } else if (type === 'ADRs') {
                 adrService
@@ -166,7 +192,7 @@ export function MobileNavMenu({
                             : calmService.fetchStandardSummaries.bind(calmService);
                 fetcher(namespace)
                     .then((sums: ResourceSummary[]) =>
-                        finish(sums.map((s) => ({ id: s.customId ?? s.id.toString(), name: s.name })))
+                        finish(sums.map((s) => ({ id: s.customId ?? s.id, name: s.name })))
                     )
                     .catch(() => finish([]));
             }
@@ -182,7 +208,7 @@ export function MobileNavMenu({
             controlService
                 .fetchControlsForDomain(domain)
                 .then((controls: ControlDetail[]) =>
-                    setLeafItems(controls.map((c) => ({ id: c.id.toString(), name: c.title ?? c.name })))
+                    setLeafItems(controls.map((c) => ({ id: c.id, name: c.title ?? c.name, tags: c.tags })))
                 )
                 .catch(() => setLeafItems([]))
                 .finally(() => setLeafLoading(false));
@@ -211,8 +237,8 @@ export function MobileNavMenu({
     );
 
     const selectControl = useCallback(
-        (id: string, domain: string) => {
-            navigate(`/${domain}/controls/${id}/detail`);
+        (id: string, domain: string, tags?: ResourceTags) => {
+            navigate(withResourceIdentity(`/${domain}/controls/${encodeURIComponent(id)}/detail`, tags));
             onClose();
         },
         [navigate, onClose]
@@ -264,8 +290,12 @@ export function MobileNavMenu({
         switch (view.level) {
             case 'root':
                 return [
-                    { key: 'namespaces', label: 'Namespaces', isLeaf: false, onClick: () => setView({ level: 'namespaces' }) },
-                    { key: 'domains', label: 'Control Domains', isLeaf: false, onClick: () => setView({ level: 'domains' }) },
+                    ...(showNamespaces
+                        ? [{ key: 'namespaces', label: 'Namespaces', isLeaf: false, onClick: () => setView({ level: 'namespaces' }) }]
+                        : []),
+                    ...(showControlDomains
+                        ? [{ key: 'domains', label: 'Control Domains', isLeaf: false, onClick: () => setView({ level: 'domains' }) }]
+                        : []),
                 ];
             // Namespaces render as a nested tree via `namespaceRows`, not a flat Row list.
             case 'namespaces':
@@ -300,10 +330,10 @@ export function MobileNavMenu({
                 }));
             case 'controls':
                 return leafItems.map((item) => ({
-                    key: item.id,
+                    key: `${item.id}|${item.tags?.path ?? ''}|${item.tags?.variant ?? ''}`,
                     label: item.name,
                     isLeaf: true,
-                    onClick: () => selectControl(item.id, view.domain),
+                    onClick: () => selectControl(item.id, view.domain, item.tags),
                 }));
             default:
                 return [];
@@ -326,12 +356,14 @@ export function MobileNavMenu({
     // failed counts fetch is unknown, not zero (mirrors Hub's own namespaceCountsFailed).
     // No retry action exists here (Hub fetches counts once on mount), so the copy
     // must not promise one — matches ExploreRail's equivalent desktop wording.
-    const emptyMessage =
-        view.level === 'namespaces' && namespacesFailed
-            ? "Couldn't load namespaces"
-            : view.level === 'domains' && domainsFailed
-              ? "Couldn't load control domains"
-              : 'Nothing here';
+    const scopeLevel = view.level === 'namespaces' || view.level === 'domains';
+    const emptyMessage = emptyMessageFor(view.level, {
+        namespacesFailed,
+        domainsFailed,
+        editableOnly,
+        hasNamespaces: namespaceCounts.length > 0,
+        hasDomains: allDomains.length > 0,
+    });
 
     return (
         <div className="h-full w-full flex flex-col">
@@ -341,15 +373,22 @@ export function MobileNavMenu({
                         <IoChevronBackOutline size={20} />
                     </button>
                 ) : (
-                    <IoCompassOutline className="text-accent ml-2" size={20} />
+                    <IoCompassOutline className="ml-2" size={20} style={{ color: colors.redesign.primaryText }} />
                 )}
                 <h2 className="text-lg font-semibold flex-1 min-w-0 truncate">{title}</h2>
+                {scopeLevel && showScopeControl && <EditScopeMenuButton scope={scope} onChange={setScope} size={32} />}
                 <button aria-label="Close navigation" className="btn btn-ghost btn-sm btn-circle" onClick={onClose}>
                     <IoCloseOutline size={22} />
                 </button>
             </div>
 
             <ExplorerSearch onSearchingChange={setSearching} />
+
+            {!searching && scopeLevel && editableOnly && (
+                <div className="flex px-3 py-2 border-b border-base-200">
+                    <EditScopeChip onClear={() => setScope('all')} />
+                </div>
+            )}
 
             {!searching && (
                 <ul className="flex-1 overflow-auto divide-y divide-base-200">
@@ -368,6 +407,8 @@ export function MobileNavMenu({
                                     row={nr}
                                     description={descriptions.get(nr.node.path)}
                                     active={nr.node.path === params.ns || nr.node.path === params.namespace}
+                                    filtering={filtering}
+                                    contextOnly={isContextOnly(nr.node.path)}
                                     onToggleCollapsed={toggleCollapsed}
                                     onOpen={(namespace) => setView({ level: 'types', namespace })}
                                 />

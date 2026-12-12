@@ -197,4 +197,69 @@ describe('ADR Renderer', () => {
         // DisplayChosenOption renders nothing when chosenOption is missing.
         expect(screen.queryByText('Decision Rational:')).not.toBeInTheDocument();
     });
+
+    it.each([undefined, null])('should render a minimal draft ADR when optional arrays are %s', (missing) => {
+        const minimalDraftAdr = {
+            namespace: 'finos',
+            id: 4,
+            revision: 1,
+            adr: {
+                ...adrDetails,
+                decisionDrivers: missing,
+                consideredOptions: missing,
+                decisionOutcome: undefined,
+                links: missing,
+            },
+        } as unknown as Adr;
+        render(<AdrRenderer adrDetails={minimalDraftAdr} />);
+
+        expect(screen.getByText('adr title')).toBeInTheDocument();
+        expect(screen.getByText('Context and Problem')).toBeInTheDocument();
+        expect(screen.getByText('Decision Drivers')).toBeInTheDocument();
+        expect(screen.getByText('Considered Options')).toBeInTheDocument();
+        expect(screen.getByText('Decision Outcome')).toBeInTheDocument();
+        expect(screen.getByText('Relevant Links')).toBeInTheDocument();
+    });
+
+    it.each([undefined, null])('should render safely when option consequences are %s', (missing) => {
+        const optionWithoutConsequences = {
+            name: 'Option without consequences',
+            description: 'Considered option description',
+            positiveConsequences: missing,
+            negativeConsequences: missing,
+        };
+        const chosenWithoutConsequences = {
+            name: 'Chosen without consequences',
+            description: 'Chosen option description',
+            positiveConsequences: missing,
+            negativeConsequences: missing,
+        };
+        const adrWithPartialOptions = {
+            namespace: 'finos',
+            id: 5,
+            revision: 1,
+            adr: {
+                ...adrDetails,
+                consideredOptions: [optionWithoutConsequences],
+                decisionOutcome: {
+                    chosenOption: chosenWithoutConsequences,
+                    rationale: 'Selected despite omitted consequences',
+                },
+            },
+        } as unknown as Adr;
+        render(<AdrRenderer adrDetails={adrWithPartialOptions} />);
+
+        expect(screen.getByText('Option without consequences')).toBeInTheDocument();
+        expect(screen.getByText('Chosen without consequences')).toBeInTheDocument();
+    });
+
+    it('should render nothing when adrDetails or adr is missing', () => {
+        const { container: emptyContainer } = render(<AdrRenderer />);
+        expect(emptyContainer).toBeEmptyDOMElement();
+
+        const { container: missingAdrContainer } = render(
+            <AdrRenderer adrDetails={{ namespace: 'finos', id: 6, revision: 1 } as Adr} />
+        );
+        expect(missingAdrContainer).toBeEmptyDOMElement();
+    });
 });

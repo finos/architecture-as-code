@@ -1,18 +1,21 @@
 import axios, { Axios } from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { CalmHubDocumentLoader } from './calmhub-document-loader';
 import { DocumentLoadError } from './document-loader';
 import { SchemaDirectory } from '../schema-directory';
 import { AuthPlugin } from '..';
+import { useMswServer } from '../test/mocks/msw-server';
 
 const calmHubBaseUrl = 'http://local-calmhub';
 
 const ax = axios.create({ baseURL: calmHubBaseUrl });
-const mock = new AxiosMockAdapter(ax);
+const { server } = useMswServer();
 
-mock.onGet('/schemas/2025-03/meta/core.json').reply(200, {
-    '$id': 'https://calm.finos.org/calm/schemas/2025-03/meta/core.json',
-    'value': 'test'
+beforeEach(() => {
+    server.use(http.get(`${calmHubBaseUrl}/schemas/2025-03/meta/core.json`, () => HttpResponse.json({
+        '$id': 'https://calm.finos.org/calm/schemas/2025-03/meta/core.json',
+        'value': 'test'
+    })));
 });
 
 describe('calmhub-document-loader', () => {
@@ -53,6 +56,7 @@ describe('calmhub-document-loader', () => {
 
     it('throws an error when the document is not found', async () => {
         const calmHubUrl = 'calm:/schemas/2025-03/meta/nonexistent.json';
+        server.use(http.get(`${calmHubBaseUrl}/schemas/2025-03/meta/nonexistent.json`, () => new HttpResponse(null, { status: 404 })));
 
         await expect(calmHubDocumentLoader.loadMissingDocument(calmHubUrl, 'schema')).rejects.toThrow();
     });
@@ -159,21 +163,21 @@ describe('calmhub-document-loader', () => {
     });
 
     it('throws when response is a string instead of an object', async () => {
-        mock.onGet('/schemas/2025-03/meta/string-response.json').reply(200, 'just a string');
+        server.use(http.get(`${calmHubBaseUrl}/schemas/2025-03/meta/string-response.json`, () => HttpResponse.text('just a string')));
         const promise = calmHubDocumentLoader.loadMissingDocument('calm:/schemas/2025-03/meta/string-response.json', 'schema');
         await expect(promise).rejects.toBeInstanceOf(DocumentLoadError);
         await expect(promise).rejects.toThrow('Expected a JSON object');
     });
 
     it('throws when response is null', async () => {
-        mock.onGet('/schemas/2025-03/meta/null-response.json').reply(200, null);
+        server.use(http.get(`${calmHubBaseUrl}/schemas/2025-03/meta/null-response.json`, () => HttpResponse.json(null)));
         const promise = calmHubDocumentLoader.loadMissingDocument('calm:/schemas/2025-03/meta/null-response.json', 'schema');
         await expect(promise).rejects.toBeInstanceOf(DocumentLoadError);
         await expect(promise).rejects.toThrow('Expected a JSON object');
     });
 
     it('throws when response is an array', async () => {
-        mock.onGet('/schemas/2025-03/meta/array-response.json').reply(200, [{ '$id': 'foo' }]);
+        server.use(http.get(`${calmHubBaseUrl}/schemas/2025-03/meta/array-response.json`, () => HttpResponse.json([{ '$id': 'foo' }])));
         const promise = calmHubDocumentLoader.loadMissingDocument('calm:/schemas/2025-03/meta/array-response.json', 'schema');
         await expect(promise).rejects.toBeInstanceOf(DocumentLoadError);
         await expect(promise).rejects.toThrow('Expected a JSON object');

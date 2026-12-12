@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { IoSearchOutline, IoCloseOutline } from 'react-icons/io5';
 import { SearchService } from '../../../service/search-service.js';
-import { SearchResult } from '../../../model/search.js';
+import { SearchResult, searchResultKey } from '../../../model/search.js';
 import { FlatResult, TYPE_LABELS, useSearchNavigation } from '../../../hooks/useSearchNavigation.js';
 import { useCatalogueSearch } from '../../../hooks/useCatalogueSearch.js';
 import { colors } from '../../../theme/colors.js';
+import { SearchChatEntry } from '../../../extensions/chat/SearchChatEntry.js';
 
 interface IntroSearchBarProps {
     /** Injected for tests; defaults to a fresh {@link SearchService}. */
@@ -37,8 +37,7 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
     const listboxId = useId();
     const optionId = (index: number) => `${listboxId}-option-${index}`;
     const activeDescendant = open && flatResults[selectedIndex] ? optionId(selectedIndex) : undefined;
-    const { navigateToResult: goToResult } = useSearchNavigation();
-    const navigate = useNavigate();
+    const { navigateToResult: goToResult, submitSearch } = useSearchNavigation();
 
     const handleClear = useCallback(() => {
         clear();
@@ -58,8 +57,8 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
         const trimmed = query.trim();
         if (!trimmed) return;
         clear();
-        navigate({ pathname: '/search', search: `?q=${encodeURIComponent(trimmed)}` });
-    }, [query, clear, navigate]);
+        submitSearch(trimmed);
+    }, [query, clear, submitSearch]);
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
@@ -96,19 +95,28 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [closeDropdown]);
 
+    const groups = results
+        ? Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0)
+        : [];
+    const statusMessage = error
+        ? 'Search failed, please try again'
+        : results && groups.length === 0
+          ? 'No results found'
+          : null;
+    const listboxVisible = open && groups.length > 0;
+    // Empty while a search is loading, so that every completed search changes the
+    // text of the always-present live region below and screen readers announce it.
+    const announcement = open && !loading && statusMessage ? statusMessage : '';
+
+    // Keep the keyboard-highlighted option visible inside the scrollable dropdown.
+    useEffect(() => {
+        if (!listboxVisible || selectedIndex < 0) return;
+        document
+            .getElementById(`${listboxId}-option-${selectedIndex}`)
+            ?.scrollIntoView?.({ block: 'nearest' });
+    }, [listboxVisible, listboxId, selectedIndex]);
+
     const renderGroupedResults = () => {
-        if (error) {
-            return <div className="p-4 text-sm text-error">Search failed, please try again</div>;
-        }
-
-        if (!results) return null;
-
-        const groups = Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0);
-
-        if (groups.length === 0) {
-            return <div className="p-4 text-sm text-base-content/60">No results found</div>;
-        }
-
         let globalIndex = 0;
 
         return groups.map(([type, items]) => (
@@ -124,13 +132,14 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                     const currentIndex = globalIndex++;
                     return (
                         <button
-                            key={`${type}-${item.namespace}-${item.id}`}
+                            key={searchResultKey(type, item)}
                             id={optionId(currentIndex)}
                             className={`w-full text-left px-4 py-2.5 text-sm hover:bg-base-200 cursor-pointer ${
                                 currentIndex === selectedIndex ? 'bg-base-200' : ''
                             }`}
                             onMouseDown={() => navigateToResult({ type, result: item })}
                             role="option"
+                            tabIndex={-1}
                             aria-selected={currentIndex === selectedIndex}
                         >
                             <div className="flex items-center gap-2">
@@ -174,9 +183,9 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                     onKeyDown={handleKeyDown}
                     aria-label="Search the architecture catalogue"
                     role="combobox"
-                    aria-expanded={open}
+                    aria-expanded={listboxVisible}
                     aria-haspopup="listbox"
-                    aria-controls={open ? listboxId : undefined}
+                    aria-controls={listboxVisible ? listboxId : undefined}
                     aria-activedescendant={activeDescendant}
                     autoFocus
                 />
@@ -199,15 +208,28 @@ export function IntroSearchBar({ searchService }: IntroSearchBarProps) {
                     Search
                 </button>
             </div>
+            <SearchChatEntry />
             {open && (
                 <div
-                    id={listboxId}
                     className="absolute left-0 right-0 top-full mt-2 max-h-96 overflow-y-auto bg-base-100 border border-base-300 rounded-xl shadow-lg z-50"
-                    role="listbox"
                 >
-                    {renderGroupedResults()}
+                    {listboxVisible && (
+                        <div id={listboxId} role="listbox">
+                            {renderGroupedResults()}
+                        </div>
+                    )}
+                    {statusMessage && (
+                        <div
+                            className={`p-4 text-sm ${error ? 'text-error' : 'text-base-content/60'}`}
+                        >
+                            {statusMessage}
+                        </div>
+                    )}
                 </div>
             )}
+            <div className="sr-only" role="status" aria-live="polite">
+                {announcement}
+            </div>
         </div>
     );
 }

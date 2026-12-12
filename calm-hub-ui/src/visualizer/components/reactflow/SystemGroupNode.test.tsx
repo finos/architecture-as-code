@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { NodeProps } from '@xyflow/react';
 import { SystemGroupNode } from './SystemGroupNode.js';
@@ -6,6 +6,8 @@ import { THEME } from './theme.js';
 import { EvaluationOverlayProvider } from '../../../test-support/evaluation-overlay.js';
 import { DecisionOverlayContext } from '../../context/DecisionOverlayContext.js';
 import type { ElementEvaluation } from '../../contracts/contracts.js';
+import { DecoratorOverlayContext } from '../../context/DecoratorOverlayContext.js';
+import { fakeElement, fakeView } from '../../../test-support/fake-overlays.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 import { createDiagramTextScaleStore, DIAGRAM_TEXT_SCALE_KEY } from '../../../theme/useDiagramTextScale.js';
 import { createPresentationModeStore } from '../../../theme/usePresentationMode.js';
@@ -87,6 +89,34 @@ describe('SystemGroupNode decision overlay', () => {
     });
 });
 
+describe('SystemGroupNode extension overlays', () => {
+    const renderWith = (hiddenViews: ReadonlySet<string>) => {
+        const overlays = ['ext-a', 'ext-b'].map((extension) => ({
+            view: fakeView(extension, 'risk'),
+            elements: new Map([['cluster', fakeElement('warn')]]),
+        }));
+        const props = { id: 'cluster', data: { label: 'Cluster', 'unique-id': 'cluster' } } as unknown as NodeProps;
+        render(
+            <DecoratorOverlayContext.Provider value={{ overlays, hiddenViews, toggleView: vi.fn() }}>
+                <SystemGroupNode {...props} />
+            </DecoratorOverlayContext.Provider>
+        );
+    };
+
+    it('draws one badge for each extension when two extensions use the same view id', () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        renderWith(new Set());
+        expect(screen.getAllByTestId('overlay-badge')).toHaveLength(2);
+        expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+        error.mockRestore();
+    });
+
+    it('hides only the extension whose view key the legend turned off', () => {
+        renderWith(new Set(['ext-b/risk']));
+        expect(screen.getAllByTestId('overlay-badge')).toHaveLength(1);
+    });
+});
+
 describe('SystemGroupNode diagram text size', () => {
     function renderSized(stored: string | undefined, presenting = false, evaluations = new Map<string, ElementEvaluation>()) {
         const storage = createMemoryStorage();
@@ -136,5 +166,42 @@ describe('SystemGroupNode diagram text size', () => {
         expect(label.style.whiteSpace).toBe('');
         expect(label).not.toHaveAttribute('title');
         expect(label.parentElement!.style.maxWidth).toBe('');
+    });
+});
+
+describe('SystemGroupNode folding', () => {
+    // The wrapper stands for React Flow's node, which selects the node on a click.
+    const renderFoldable = (data: Record<string, unknown>, onClick?: () => void) =>
+        render(
+            <div onClick={onClick}>
+                <SystemGroupNode {...({ id: 'cluster', data: { label: 'Cluster', 'unique-id': 'cluster', ...data } } as unknown as NodeProps)} />
+            </div>
+        );
+
+    it('offers to fold an open container, with the action in its tooltip, and does not select the container', () => {
+        const onToggleFold = vi.fn();
+        const onClick = vi.fn();
+        renderFoldable({ onToggleFold }, onClick);
+        const button = screen.getByRole('button', { name: 'Fold Cluster' });
+        expect(button).toHaveTextContent('Fold');
+        expect(button).toHaveAttribute('title', 'Fold Cluster');
+        expect(button).toHaveAttribute('aria-expanded', 'true');
+        fireEvent.click(button);
+        expect(onToggleFold).toHaveBeenCalledOnce();
+        expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('shows a folded container as one node, with what it holds and a button to open it', () => {
+        const onToggleFold = vi.fn();
+        const { container } = renderFoldable({ onToggleFold, folded: { hidden: 7 } });
+        expect(screen.getByText('7 nodes inside')).toBeInTheDocument();
+        expect((container.firstElementChild!.firstElementChild as HTMLElement).style.pointerEvents).toBe('auto');
+        fireEvent.click(screen.getByRole('button', { name: 'Open Cluster' }));
+        expect(onToggleFold).toHaveBeenCalledOnce();
+    });
+
+    it('shows no fold button where the diagram cannot fold, as on a pattern', () => {
+        renderFoldable({});
+        expect(screen.queryByRole('button')).toBeNull();
     });
 });

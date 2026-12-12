@@ -20,6 +20,10 @@ import org.finos.calm.domain.timeline.Timeline;
 import org.finos.calm.store.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.finos.calm.domain.metadata.ArchiveStatus;
+import org.finos.calm.domain.metadata.ItemMetadata;
+import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.domain.metadata.MetadataState;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,14 +33,22 @@ import org.finos.calm.security.CalmHubPermissionChecker;
 
 import java.util.Collections;
 import java.util.List;
+import org.finos.calm.domain.WriteStamps;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.WriteStampStore;
+import org.finos.calm.store.util.StampedFamily;
+import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.hamcrest.Matchers.containsString;
 
 /**
  * Unit tests for {@link MappingControllerResource}.
@@ -49,6 +61,8 @@ import static org.mockito.Mockito.*;
 public class TestMappingControllerResourceShould {
 
     @InjectMock ResourceMappingStore mockMappingStore;
+    @InjectMock WriteStampStore mockWriteStamps;
+    @InjectMock ResourceMetadataStore mockResourceMetadata;
     @InjectMock PatternStore mockPatternStore;
     @InjectMock ArchitectureStore mockArchitectureStore;
     @InjectMock FlowStore mockFlowStore;
@@ -64,6 +78,9 @@ public class TestMappingControllerResourceShould {
     void allowWritesByDefault() {
         when(mockPermissionChecker.canWrite(any(), any())).thenReturn(true);
         when(mockPermissionChecker.canWriteByDomain(any(), any())).thenReturn(true);
+        // A real reader gives no stamps rather than null.
+        when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
+        when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
     }
 
     /** Builds a document whose {@code $id} matches the versioned canonical URL for the resource, including a title. */
@@ -77,6 +94,17 @@ public class TestMappingControllerResourceShould {
     private static String flowDoc(String name, String version) {
         return "{\"$id\":\"http://localhost:8080/calm/namespaces/finos/flows/" + name + "/versions/" + version + "\","
                 + "\"unique-id\":\"" + name + "\",\"name\":\"My Flow\",\"description\":\"A flow\",\"transitions\":[]}";
+    }
+
+    @Test
+    void reject_create_names_that_are_not_custom_ids() {
+        given().contentType("application/json").body(versionedDoc("finos", "architectures", "42", "1.0.0"))
+                .post("/calm/namespaces/finos/architectures/42/versions/1.0.0")
+                .then().statusCode(400);
+        given().contentType("application/json").body(versionedDoc("finos", "architectures", "my_arch", "1.0.0"))
+                .post("/calm/namespaces/finos/architectures/my_arch/versions/1.0.0")
+                .then().statusCode(400);
+        verifyNoInteractions(mockArchitectureStore);
     }
 
     // --- POST create new ---
@@ -780,7 +808,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class))).thenReturn(List.of("1.0.0", "1.1.0"));
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0", "1.1.0"));
 
         given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions")
                 .then().statusCode(200)
@@ -797,7 +825,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("snapshot-sort-test")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "snapshot-sort-test")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class)))
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
                 .thenReturn(List.of("1.0.0", "1.0.0-SNAPSHOT"));
 
         given().when().get("/calm/namespaces/finos/patterns/snapshot-sort-test/versions")
@@ -813,7 +841,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("sorted-test")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "sorted-test")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class)))
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
                 .thenReturn(List.of("2.0.0", "1.0.0", "1.1.0", "1.0.1"));
 
         given().when().get("/calm/namespaces/finos/patterns/sorted-test/versions")
@@ -832,7 +860,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("sha-test")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "sha-test")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class)))
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
                 .thenReturn(List.of("2.0.0", "abc1234", "1.0.0"));
 
         given().when().get("/calm/namespaces/finos/patterns/sha-test/versions")
@@ -850,7 +878,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("digits-test")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "digits-test")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class)))
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
                 .thenReturn(List.of("1.0.0", "1234567"));
 
         given().when().get("/calm/namespaces/finos/patterns/digits-test/versions")
@@ -873,7 +901,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("missing-versions")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "missing-versions")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class))).thenThrow(new PatternNotFoundException());
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenThrow(new PatternNotFoundException());
 
         given().when().get("/calm/namespaces/finos/patterns/missing-versions/versions")
                 .then().statusCode(404).body(containsString("missing-versions"));
@@ -885,7 +913,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("err-list-versions")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "err-list-versions")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class))).thenThrow(new RuntimeException("boom"));
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenThrow(new RuntimeException("boom"));
 
         given().when().get("/calm/namespaces/finos/patterns/err-list-versions/versions")
                 .then().statusCode(500);
@@ -897,10 +925,10 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternVersions(any(Pattern.class))).thenReturn(List.of("1.0.0"));
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
 
         given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions").then().statusCode(200);
-        verify(mockPatternStore).getPatternVersions(any(Pattern.class));
+        verify(mockPatternStore).getPatternVersions(anyString(), any(ResourceId.class));
     }
 
     // --- GET specific version ---
@@ -911,7 +939,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenReturn("{\"version\": \"1.0.0\"}");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"version\": \"1.0.0\"}");
 
         given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions/1.0.0")
                 .then().statusCode(200).body(containsString("1.0.0"));
@@ -923,7 +951,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenReturn("{\"version\": \"abc1234\"}");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"version\": \"abc1234\"}");
 
         given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions/abc1234")
                 .then().statusCode(200).body(containsString("abc1234"));
@@ -944,7 +972,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-arch")
                 .setResourceType(ResourceType.ARCHITECTURE).setNumericId(2).build();
         when(mockMappingStore.getMapping("finos", ResourceType.ARCHITECTURE, "my-arch")).thenReturn(mapping);
-        when(mockArchitectureStore.getArchitectureForVersion(any(Architecture.class))).thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockArchitectureStore.getArchitectureForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"v\": \"1.0.0\"}");
 
         given().when().get("/calm/namespaces/finos/architectures/my-arch/versions/1.0.0")
                 .then().statusCode(200).body(containsString("1.0.0"));
@@ -956,7 +984,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-flow")
                 .setResourceType(ResourceType.FLOW).setNumericId(5).build();
         when(mockMappingStore.getMapping("finos", ResourceType.FLOW, "my-flow")).thenReturn(mapping);
-        when(mockFlowStore.getFlowForVersion(any(Flow.class))).thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockFlowStore.getFlowForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"v\": \"1.0.0\"}");
 
         given().when().get("/calm/namespaces/finos/flows/my-flow/versions/1.0.0")
                 .then().statusCode(200).body(containsString("1.0.0"));
@@ -968,7 +996,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-standard")
                 .setResourceType(ResourceType.STANDARD).setNumericId(3).build();
         when(mockMappingStore.getMapping("finos", ResourceType.STANDARD, "my-standard")).thenReturn(mapping);
-        when(mockStandardStore.getStandardForVersion("finos", 3, "1.0.0")).thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockStandardStore.getStandardForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"v\": \"1.0.0\"}");
 
         given().when().get("/calm/namespaces/finos/standards/my-standard/versions/1.0.0")
                 .then().statusCode(200).body(containsString("1.0.0"));
@@ -980,7 +1008,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-interface")
                 .setResourceType(ResourceType.INTERFACE).setNumericId(4).build();
         when(mockMappingStore.getMapping("finos", ResourceType.INTERFACE, "my-interface")).thenReturn(mapping);
-        when(mockInterfaceStore.getInterfaceForVersion("finos", 4, "1.0.0")).thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockInterfaceStore.getInterfaceForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"v\": \"1.0.0\"}");
 
         given().when().get("/calm/namespaces/finos/interfaces/my-interface/versions/1.0.0")
                 .then().statusCode(200).body(containsString("1.0.0"));
@@ -1000,7 +1028,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenThrow(new PatternVersionNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new PatternVersionNotFoundException());
 
         given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions/9.9.9")
                 .then().statusCode(404);
@@ -1012,7 +1040,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("missing-pattern")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "missing-pattern")).thenReturn(mapping);
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenThrow(new PatternNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new PatternNotFoundException());
 
         given().when().get("/calm/namespaces/finos/patterns/missing-pattern/versions/1.0.0")
                 .then().statusCode(404).body(containsString("missing-pattern"));
@@ -1024,7 +1052,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("badns").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("badns", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenThrow(new NamespaceNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new NamespaceNotFoundException());
 
         given().when().get("/calm/namespaces/badns/patterns/api-gateway/versions/1.0.0")
                 .then().statusCode(404);
@@ -1048,10 +1076,10 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("api-gateway")
                 .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
         when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
-        when(mockPatternStore.getPatternForVersion(any(Pattern.class))).thenReturn("{}");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{}");
 
         given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions/1.0.0").then().statusCode(200);
-        verify(mockPatternStore).getPatternForVersion(any(Pattern.class));
+        verify(mockPatternStore).getPatternForVersion(anyString(), any(ResourceId.class), anyString());
     }
 
     // --- GET list resources of type ---
@@ -1233,7 +1261,7 @@ public class TestMappingControllerResourceShould {
         ControlDetail control = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(control));
         // Empty list → resolveConfigId throws ControlConfigurationNotFoundException → new config path
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(Collections.emptyList());
         when(mockControlStore.createControlConfiguration(any(CreateControlConfiguration.class), eq("security"), eq(5)))
                 .thenReturn(99);
@@ -1251,7 +1279,7 @@ public class TestMappingControllerResourceShould {
     void return_201_when_adding_version_to_existing_config_via_versioned_path_post() throws Exception {
         ControlDetail control = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(control));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(99, "tls-config")));
 
         String body = "{\"$id\":\"http://localhost:8080/calm/domains/security/controls/access-control/configurations/tls-config/versions/2.0.0\"}";
@@ -1280,7 +1308,7 @@ public class TestMappingControllerResourceShould {
     void return_200_with_requirement_versions_resolved_by_control_name() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getRequirementVersions("security", 5)).thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockControlStore.getRequirementVersions("security", new NumericResourceId(5))).thenReturn(List.of("1.0.0", "2.0.0"));
 
         given().when().get("/calm/domains/security/controls/access-control/requirement/versions")
                 .then().statusCode(200)
@@ -1299,7 +1327,7 @@ public class TestMappingControllerResourceShould {
     void return_200_with_requirement_at_version_resolved_by_control_name() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getRequirementForVersion("security", 5, "1.0.0")).thenReturn("{\"type\":\"req\"}");
+        when(mockControlStore.getRequirementForVersion("security", new NumericResourceId(5), "1.0.0")).thenReturn("{\"type\":\"req\"}");
 
         given().when().get("/calm/domains/security/controls/access-control/requirement/versions/1.0.0")
                 .then().statusCode(200)
@@ -1310,7 +1338,7 @@ public class TestMappingControllerResourceShould {
     void return_200_with_configurations_resolved_by_control_name() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(
                         new ControlConfigDetail(10, "encryption-config"),
                         new ControlConfigDetail(20, "tls-config")));
@@ -1324,9 +1352,10 @@ public class TestMappingControllerResourceShould {
     void return_200_with_configuration_versions_resolved_by_config_name() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "encryption-config")));
-        when(mockControlStore.getConfigurationVersions("security", 5, 10)).thenReturn(List.of("1.0.0"));
+        when(mockControlStore.getConfigurationVersions("security", new NumericResourceId(5), new NumericResourceId(10)))
+                .thenReturn(List.of("1.0.0"));
 
         given().when().get("/calm/domains/security/controls/access-control/configurations/encryption-config/versions")
                 .then().statusCode(200)
@@ -1337,9 +1366,10 @@ public class TestMappingControllerResourceShould {
     void return_200_with_configuration_at_version_resolved_by_config_name() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "encryption-config")));
-        when(mockControlStore.getConfigurationForVersion("security", 5, 10, "1.0.0")).thenReturn("{\"key\":\"val\"}");
+        when(mockControlStore.getConfigurationForVersion("security", new NumericResourceId(5), new NumericResourceId(10), "1.0.0"))
+                .thenReturn("{\"key\":\"val\"}");
 
         given().when().get("/calm/domains/security/controls/access-control/configurations/encryption-config/versions/1.0.0")
                 .then().statusCode(200)
@@ -1350,7 +1380,7 @@ public class TestMappingControllerResourceShould {
     void return_404_when_configuration_name_not_found() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "encryption-config")));
 
         given().when().get("/calm/domains/security/controls/access-control/configurations/nonexistent/versions")
@@ -1562,7 +1592,7 @@ public class TestMappingControllerResourceShould {
     void return_404_when_requirement_version_not_found() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getRequirementForVersion("security", 5, "9.9.9"))
+        when(mockControlStore.getRequirementForVersion("security", new NumericResourceId(5), "9.9.9"))
                 .thenThrow(new ControlRequirementVersionNotFoundException());
         given().when().get("/calm/domains/security/controls/access-control/requirement/versions/9.9.9")
                 .then().statusCode(404);
@@ -1626,7 +1656,7 @@ public class TestMappingControllerResourceShould {
     void return_404_when_config_not_found_on_get_config_at_version() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(Collections.emptyList());
         given().when().get("/calm/domains/security/controls/access-control/configurations/nonexistent-cfg/versions/1.0.0")
                 .then().statusCode(404);
@@ -1636,9 +1666,9 @@ public class TestMappingControllerResourceShould {
     void return_404_when_config_version_not_found() throws Exception {
         ControlDetail detail = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(detail));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "tls-config")));
-        when(mockControlStore.getConfigurationForVersion("security", 5, 10, "9.9.9"))
+        when(mockControlStore.getConfigurationForVersion("security", new NumericResourceId(5), new NumericResourceId(10), "9.9.9"))
                 .thenThrow(new ControlConfigurationVersionNotFoundException());
         given().when().get("/calm/domains/security/controls/access-control/configurations/tls-config/versions/9.9.9")
                 .then().statusCode(404);
@@ -1731,7 +1761,7 @@ public class TestMappingControllerResourceShould {
     void return_400_when_config_path_post_first_version_is_not_1_0_0_for_new_config() throws Exception {
         ControlDetail control = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(control));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(Collections.emptyList());
         String body = "{\"$id\":\"http://localhost:8080/calm/domains/security/controls/access-control/configurations/new-cfg/versions/2.0.0\"}";
         given().header("Content-Type", "application/json")
@@ -1744,7 +1774,7 @@ public class TestMappingControllerResourceShould {
     void return_409_when_config_version_already_exists() throws Exception {
         ControlDetail control = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(control));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "tls-config")));
         doThrow(new ControlConfigurationVersionExistsException()).when(mockControlStore)
                 .createConfigurationForVersion(eq("security"), eq(5), eq(10), eq("2.0.0"), any(CreateControlConfiguration.class));
@@ -1759,7 +1789,7 @@ public class TestMappingControllerResourceShould {
     void return_404_when_config_not_found_adding_config_version() throws Exception {
         ControlDetail control = new ControlDetail(5, "access-control", "Desc");
         when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(control));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "tls-config")));
         doThrow(new ControlConfigurationNotFoundException()).when(mockControlStore)
                 .createConfigurationForVersion(eq("security"), eq(5), eq(10), eq("2.0.0"), any(CreateControlConfiguration.class));
@@ -2175,7 +2205,7 @@ public class TestMappingControllerResourceShould {
         // the configuration as already existing.
         when(mockControlStore.getControlsForDomain("security"))
                 .thenReturn(List.of(new ControlDetail(5, "my-ctrl", "Desc")));
-        when(mockControlStore.getConfigurationDetailsForControl("security", 5))
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
                 .thenReturn(List.of(new ControlConfigDetail(10, "my-cfg")));
 
         String body = "{\"$id\":\"http://localhost:8080/calm/domains/security/controls/my-ctrl/configurations/my-cfg/versions/1.0.0-SNAPSHOT\"}";
@@ -2261,7 +2291,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-timeline")
                 .setResourceType(ResourceType.TIMELINE).setNumericId(6).build();
         when(mockMappingStore.getMapping("finos", ResourceType.TIMELINE, "my-timeline")).thenReturn(mapping);
-        when(mockTimelineStore.getTimelineVersions(any(Timeline.class))).thenReturn(List.of("1.0.0", "1.1.0"));
+        when(mockTimelineStore.getTimelineVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0", "1.1.0"));
 
         given().when().get("/calm/namespaces/finos/timelines/my-timeline/versions")
                 .then().statusCode(200)
@@ -2276,7 +2306,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("missing-timeline")
                 .setResourceType(ResourceType.TIMELINE).setNumericId(6).build();
         when(mockMappingStore.getMapping("finos", ResourceType.TIMELINE, "missing-timeline")).thenReturn(mapping);
-        when(mockTimelineStore.getTimelineVersions(any(Timeline.class))).thenThrow(new TimelineNotFoundException());
+        when(mockTimelineStore.getTimelineVersions(anyString(), any(ResourceId.class))).thenThrow(new TimelineNotFoundException());
 
         given().when().get("/calm/namespaces/finos/timelines/missing-timeline/versions")
                 .then().statusCode(404).body(containsString("missing-timeline"));
@@ -2288,7 +2318,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-timeline")
                 .setResourceType(ResourceType.TIMELINE).setNumericId(6).build();
         when(mockMappingStore.getMapping("finos", ResourceType.TIMELINE, "my-timeline")).thenReturn(mapping);
-        when(mockTimelineStore.getTimelineForVersion(any(Timeline.class))).thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockTimelineStore.getTimelineForVersion(anyString(), any(ResourceId.class), anyString())).thenReturn("{\"v\": \"1.0.0\"}");
 
         given().when().get("/calm/namespaces/finos/timelines/my-timeline/versions/1.0.0")
                 .then().statusCode(200).body(containsString("1.0.0"));
@@ -2300,7 +2330,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("missing-timeline")
                 .setResourceType(ResourceType.TIMELINE).setNumericId(6).build();
         when(mockMappingStore.getMapping("finos", ResourceType.TIMELINE, "missing-timeline")).thenReturn(mapping);
-        when(mockTimelineStore.getTimelineForVersion(any(Timeline.class))).thenThrow(new TimelineNotFoundException());
+        when(mockTimelineStore.getTimelineForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new TimelineNotFoundException());
 
         given().when().get("/calm/namespaces/finos/timelines/missing-timeline/versions/1.0.0")
                 .then().statusCode(404).body(containsString("missing-timeline"));
@@ -2312,7 +2342,7 @@ public class TestMappingControllerResourceShould {
                 .setNamespace("finos").setCustomId("my-timeline")
                 .setResourceType(ResourceType.TIMELINE).setNumericId(6).build();
         when(mockMappingStore.getMapping("finos", ResourceType.TIMELINE, "my-timeline")).thenReturn(mapping);
-        when(mockTimelineStore.getTimelineForVersion(any(Timeline.class))).thenThrow(new TimelineVersionNotFoundException());
+        when(mockTimelineStore.getTimelineForVersion(anyString(), any(ResourceId.class), anyString())).thenThrow(new TimelineVersionNotFoundException());
 
         given().when().get("/calm/namespaces/finos/timelines/my-timeline/versions/9.9.9")
                 .then().statusCode(404);
@@ -2346,5 +2376,315 @@ public class TestMappingControllerResourceShould {
                 .body("values", hasSize(2))
                 .body("values[0].customId", equalTo("arch-timeline"))
                 .body("values[1].customId", equalTo("payments-timeline"));
+    }
+
+    // --- write stamps (#3912) ---
+
+    private static final WriteStamps STAMPS =
+            new WriteStamps("2026-11-30T10:15:30.123Z", "alice", "2026-11-30T11:15:30.000Z", "bob");
+
+    private void givenAStampedPattern() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("stamped").setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "stamped")).thenReturn(mapping);
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenReturn(versionedDoc("finos", "patterns", "stamped", "1.0.0"));
+        when(mockWriteStamps.getVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class)))
+                .thenReturn(Map.of("1.0.0", STAMPS));
+        when(mockWriteStamps.getVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class),
+                eq("1.0.0"))).thenReturn(STAMPS);
+        when(mockWriteStamps.getCachedVersionStamps(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(STAMPS);
+        when(mockResourceMetadata.getVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(ItemMetadata.ofDocument(MetadataState.EMPTY));
+        when(mockResourceMetadata.getDocumentMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class))).thenReturn(ItemMetadata.ofDocument(MetadataState.EMPTY));
+    }
+
+    private static final String MERGE_PATCH = "application/merge-patch+json";
+    private static final ItemMetadata ARCHIVED_ITEM = new ItemMetadata(ArchiveStatus.ARCHIVED, java.util.Map.of("owner", "team"),
+            "2026-12-01T10:00:00.000Z", "carol", ItemMetadata.VIA_VERSION);
+
+    @Test
+    void return_the_status_user_data_and_archive_fields_of_a_version_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+        when(mockResourceMetadata.getVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(ARCHIVED_ITEM);
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/1.0.0/metadata")
+                .then().statusCode(200)
+                .body("status", is("ARCHIVED"))
+                .body("user.owner", is("team"))
+                .body("calm.archivedBy", is("carol"))
+                .body("calm.archivedVia", is("version"))
+                .body("calm.createdBy", is("alice"));
+    }
+
+    @Test
+    void return_the_metadata_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/metadata")
+                .then().statusCode(200)
+                .body("status", is("ACTIVE"));
+    }
+
+    @Test
+    void patch_the_metadata_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+        when(mockResourceMetadata.patchDocumentMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), any(MetadataPatch.class))).thenReturn(true);
+
+        given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/metadata")
+                .then().statusCode(200);
+
+        ArgumentCaptor<MetadataPatch> patch = ArgumentCaptor.forClass(MetadataPatch.class);
+        verify(mockResourceMetadata).patchDocumentMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), patch.capture());
+        assertThat(patch.getValue().status(), is(ArchiveStatus.ARCHIVED));
+    }
+
+    @Test
+    void patch_the_metadata_of_a_version_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+        when(mockResourceMetadata.patchVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"), any(MetadataPatch.class))).thenReturn(true);
+        when(mockResourceMetadata.getVersionMetadata(eq(StampedFamily.PATTERN), isNull(), eq("finos"),
+                any(ResourceId.class), eq("1.0.0"))).thenReturn(ARCHIVED_ITEM);
+
+        given().contentType(MERGE_PATCH).body("{\"user\":{\"owner\":\"team\"}}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/versions/1.0.0/metadata")
+                .then().statusCode(200)
+                .body("status", is("ARCHIVED"));
+    }
+
+    @Test
+    void refuse_a_patch_of_a_named_resource_that_is_not_a_merge_patch_or_sets_a_key_hub_owns() throws Exception {
+        givenAStampedPattern();
+
+        given().contentType("application/json").body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/metadata").then().statusCode(415);
+        given().contentType(MERGE_PATCH).body("{\"calm\":{}}")
+                .when().patch("/calm/namespaces/finos/patterns/stamped/metadata").then().statusCode(400);
+        verify(mockResourceMetadata, never()).patchDocumentMetadata(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void answer_404_to_a_metadata_patch_of_a_named_resource_that_does_not_exist() throws Exception {
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "missing")).thenThrow(new MappingNotFoundException());
+
+        given().contentType(MERGE_PATCH).body("{\"status\":\"ARCHIVED\"}")
+                .when().patch("/calm/namespaces/finos/patterns/missing/metadata").then().statusCode(404);
+    }
+
+    @Test
+    void list_the_versions_of_a_named_resource_with_their_stamps_when_detail_is_set() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions?detail=true")
+                .then().statusCode(200)
+                .body("values[0].version", is("1.0.0"))
+                .body("values[0].createdBy", is("alice"))
+                .body("values[0].updatedBy", is("bob"));
+    }
+
+    @Test
+    void send_last_modified_with_a_version_of_a_named_resource() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/1.0.0")
+                .then().statusCode(200)
+                .header("Last-Modified", "Mon, 30 Nov 2026 11:15:30 GMT");
+    }
+
+    @Test
+    void return_the_stamps_of_a_version_of_a_named_resource_under_the_calm_key() throws Exception {
+        givenAStampedPattern();
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/1.0.0/metadata")
+                .then().statusCode(200)
+                .body("calm.createdBy", is("alice"))
+                .body("calm.updateDateTime", is("2026-11-30T11:15:30.000Z"));
+    }
+
+    @Test
+    void answer_a_metadata_request_for_a_missing_named_version_as_the_version_request() throws Exception {
+        givenAStampedPattern();
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new PatternVersionNotFoundException());
+
+        given().when().get("/calm/namespaces/finos/patterns/stamped/versions/2.0.0/metadata")
+                .then().statusCode(404)
+                .body(containsString("Invalid version provided"));
+    }
+
+    @Test
+    void answer_404_when_the_mapping_is_removed_between_the_version_read_and_the_metadata_read() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("removed").setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "removed"))
+                .thenReturn(mapping)
+                .thenThrow(new MappingNotFoundException());
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenReturn(versionedDoc("finos", "patterns", "removed", "1.0.0"));
+
+        given().when().get("/calm/namespaces/finos/patterns/removed/versions/1.0.0/metadata")
+                .then().statusCode(404)
+                .body(containsString("Resource not found: removed"));
+    }
+
+    private void givenAPatternNamed(String name) throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId(name).setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, name)).thenReturn(mapping);
+    }
+
+    @Test
+    void answer_400_when_the_store_refuses_the_resource_id_on_list_versions() throws Exception {
+        givenAPatternNamed("bad-id");
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
+                .thenThrow(new InvalidResourceIdException("Invalid resource id"));
+
+        given().when().get("/calm/namespaces/finos/patterns/bad-id/versions").then().statusCode(400);
+    }
+
+    @Test
+    void answer_404_when_the_resource_id_is_ambiguous_on_list_versions() throws Exception {
+        givenAPatternNamed("two-files");
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class)))
+                .thenThrow(new AmbiguousResourceIdException("Two files match"));
+
+        given().when().get("/calm/namespaces/finos/patterns/two-files/versions").then().statusCode(404);
+    }
+
+    @Test
+    void answer_400_when_the_store_refuses_the_resource_id_on_get_version() throws Exception {
+        givenAPatternNamed("bad-id");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new InvalidResourceIdException("Invalid resource id"));
+
+        given().when().get("/calm/namespaces/finos/patterns/bad-id/versions/1.0.0").then().statusCode(400);
+    }
+
+    @Test
+    void answer_404_when_the_resource_id_is_ambiguous_on_get_version() throws Exception {
+        givenAPatternNamed("two-files");
+        when(mockPatternStore.getPatternForVersion(anyString(), any(ResourceId.class), anyString()))
+                .thenThrow(new AmbiguousResourceIdException("Two files match"));
+
+        given().when().get("/calm/namespaces/finos/patterns/two-files/versions/1.0.0").then().statusCode(404);
+    }
+
+    // --- archived items on the name-based list routes ---
+
+    @Test
+    void leave_out_archived_named_resources_unless_asked() throws Exception {
+        ResourceMapping kept = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("api-gateway")
+                .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        ResourceMapping archived = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("event-bus")
+                .setResourceType(ResourceType.PATTERN).setNumericId(2).build();
+        when(mockMappingStore.listMappings("finos", ResourceType.PATTERN)).thenReturn(List.of(kept, archived));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.PATTERN, null, "finos")).thenReturn(java.util.Set.of("2"));
+
+        given().when().get("/calm/namespaces/finos/patterns").then().statusCode(200).body("values", hasSize(1));
+        given().when().get("/calm/namespaces/finos/patterns?includeArchived=true").then().statusCode(200)
+                .body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_versions_of_a_named_resource_unless_asked() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("api-gateway")
+                .setResourceType(ResourceType.PATTERN).setNumericId(1).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.PATTERN, "api-gateway")).thenReturn(mapping);
+        when(mockPatternStore.getPatternVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0", "1.1.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.PATTERN), isNull(), eq("finos"), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("1.1.0"));
+
+        given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0]", is("1.0.0"));
+        given().when().get("/calm/namespaces/finos/patterns/api-gateway/versions?includeArchived=true").then()
+                .statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_controls_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security")).thenReturn(List.of(
+                new ControlDetail(1, "access-control", "Ensure access control"),
+                new ControlDetail(2, "encryption", "Encrypt data")));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_REQUIREMENT, null, "security"))
+                .thenReturn(java.util.Set.of("2"));
+
+        given().when().get("/calm/domains/security/controls").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0].name", equalTo("access-control"));
+        given().when().get("/calm/domains/security/controls?includeArchived=true").then().statusCode(200)
+                .body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_requirement_versions_of_a_named_control_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security"))
+                .thenReturn(List.of(new ControlDetail(5, "access-control", "Desc")));
+        when(mockControlStore.getRequirementVersions("security", new NumericResourceId(5)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.CONTROL_REQUIREMENT), isNull(), eq("security"),
+                any(ResourceId.class))).thenReturn(java.util.Set.of("2.0.0"));
+
+        given().when().get("/calm/domains/security/controls/access-control/requirement/versions").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0]", is("1.0.0"));
+        given().when().get("/calm/domains/security/controls/access-control/requirement/versions?includeArchived=true")
+                .then().statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_configurations_of_a_named_control_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security"))
+                .thenReturn(List.of(new ControlDetail(5, "access-control", "Desc")));
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5))).thenReturn(List.of(
+                new ControlConfigDetail(10, "encryption-config"), new ControlConfigDetail(20, "tls-config")));
+        when(mockResourceMetadata.archivedDocumentIds(StampedFamily.CONTROL_CONFIGURATION, null, "security::5"))
+                .thenReturn(java.util.Set.of("20"));
+
+        given().when().get("/calm/domains/security/controls/access-control/configurations").then().statusCode(200)
+                .body("values", hasSize(1)).body("values[0].name", equalTo("encryption-config"));
+        given().when().get("/calm/domains/security/controls/access-control/configurations?includeArchived=true").then()
+                .statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void leave_out_archived_versions_of_a_named_configuration_unless_asked() throws Exception {
+        when(mockControlStore.getControlsForDomain("security"))
+                .thenReturn(List.of(new ControlDetail(5, "access-control", "Desc")));
+        when(mockControlStore.getConfigurationDetailsForControl("security", new NumericResourceId(5)))
+                .thenReturn(List.of(new ControlConfigDetail(10, "encryption-config")));
+        when(mockControlStore.getConfigurationVersions("security", new NumericResourceId(5), new NumericResourceId(10)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.CONTROL_CONFIGURATION), isNull(), eq("security::5"),
+                any(ResourceId.class))).thenReturn(java.util.Set.of("2.0.0"));
+
+        String path = "/calm/domains/security/controls/access-control/configurations/encryption-config/versions";
+        given().when().get(path).then().statusCode(200).body("values", hasSize(1)).body("values[0]", is("1.0.0"));
+        given().when().get(path + "?includeArchived=true").then().statusCode(200).body("values", hasSize(2));
+    }
+
+    @Test
+    void pass_over_an_archived_version_when_the_latest_of_a_named_resource_is_asked_for() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("my-arch")
+                .setResourceType(ResourceType.ARCHITECTURE).setNumericId(2).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.ARCHITECTURE, "my-arch")).thenReturn(mapping);
+        when(mockArchitectureStore.getArchitectureVersions(anyString(), any(ResourceId.class)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockArchitectureStore.getArchitectureForVersion(anyString(), any(ResourceId.class), eq("1.0.0")))
+                .thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.ARCHITECTURE), isNull(), eq("finos"), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        given().when().get("/calm/namespaces/finos/architectures/my-arch").then()
+                .statusCode(200).body("v", is("1.0.0"));
     }
 }

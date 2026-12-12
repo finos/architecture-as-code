@@ -1,6 +1,7 @@
 import type {
     CalmControlDetailSchema,
     CalmControlsSchema,
+    CalmFlowSchema,
     CalmNodeSchema,
     CalmRelationshipSchema,
 } from '../types/index.js';
@@ -13,6 +14,11 @@ export interface NodeChange {
 export interface RelationshipChange {
     original: CalmRelationshipSchema;
     updated: CalmRelationshipSchema;
+}
+
+export interface FlowChange {
+    original: CalmFlowSchema;
+    updated: CalmFlowSchema;
 }
 
 export interface RenameMapping {
@@ -36,6 +42,7 @@ export interface RelationshipRenameMapping {
 export interface InvalidDiffItems {
     nodes: unknown[];
     relationships: unknown[];
+    flows?: unknown[];
 }
 
 /**
@@ -50,6 +57,42 @@ export interface InvalidDiffItems {
 export interface UndiffableDiffItems {
     nodes: unknown[];
     relationships: unknown[];
+}
+
+/**
+ * What a pattern asks of an architecture for one item, strongest first:
+ * - `required`: a `prefixItems` entry that `minItems` counts. The architecture must have it.
+ * - `alternative`: one option of a `oneOf`/`anyOf` entry. The architecture can use another option.
+ * - `optional-beyond-minimum`: a `prefixItems` entry that `minItems` does not count.
+ *   The architecture can omit it, but only together with each entry after it.
+ * - `catalogue`: one option of `items`. The architecture can omit it.
+ */
+export type PatternObligation = 'required' | 'alternative' | 'optional-beyond-minimum' | 'catalogue';
+
+/** A pattern without `minItems` counts as 0. */
+export interface MinItemsChange {
+    from: number;
+    to: number;
+}
+
+export interface MinItemsChanged {
+    nodes?: MinItemsChange;
+    relationships?: MinItemsChange;
+}
+
+export interface ObligationChange<T> {
+    item: T;
+    from: PatternObligation;
+    to: PatternObligation;
+}
+
+/**
+ * Pattern items that both versions declare, at a different obligation. An item
+ * can also be in a `Modified` bucket when its content changed too.
+ */
+export interface ObligationChangedItems {
+    nodes: ObligationChange<CalmNodeSchema>[];
+    relationships: ObligationChange<CalmRelationshipSchema>[];
 }
 
 export type ChangeType = 'added' | 'removed' | 'unchanged';
@@ -94,6 +137,8 @@ export interface NodesAndRelationshipsDiffResult {
 
     invalidItems?: InvalidDiffItems;
     undiffableItems?: UndiffableDiffItems;
+    obligationChanged?: ObligationChangedItems;
+    minItemsChanged?: MinItemsChanged;
 }
 
 /**
@@ -114,6 +159,17 @@ export interface ControlDiffResult {
 }
 
 /**
+ * Represents the result of diffing two CALM flow arrays.
+ */
+export interface FlowDiffResult {
+    flowsAdded: CalmFlowSchema[];
+    flowsRemoved: CalmFlowSchema[];
+    flowsModified: FlowChange[];
+    flowsSame: CalmFlowSchema[];
+    invalidItems?: InvalidDiffItems;
+}
+
+/**
  * Represents the result of diffing two CALM Metadata Schema objects.
  */
 export interface MetadataDiffResult {
@@ -124,6 +180,6 @@ export interface MetadataDiffResult {
 }
 
 /**
- * Represents the result of diffing two CALM architecture instances: includes nodes, relationships, ADRs, controls and metadata. TODO: incorporate flows.
+ * Represents the result of diffing two CALM architecture instances: includes nodes, relationships, flows, ADRs, controls and metadata.
  */
-export type ArchitectureDiffResult = NodesAndRelationshipsDiffResult & AdrDiffResult & ControlDiffResult & MetadataDiffResult;
+export type ArchitectureDiffResult = NodesAndRelationshipsDiffResult & AdrDiffResult & ControlDiffResult & FlowDiffResult & MetadataDiffResult;

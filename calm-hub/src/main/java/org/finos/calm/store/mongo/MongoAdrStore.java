@@ -7,6 +7,7 @@ import com.mongodb.client.MongoDatabase;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import org.bson.Document;
+import org.finos.calm.domain.ResourceIds;
 import org.finos.calm.domain.adr.Adr;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
@@ -16,7 +17,9 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.PageRequest;
 import org.finos.calm.store.util.MongoVersionDocumentStore;
+import org.finos.calm.store.util.StampedFamily;
 import org.finos.calm.store.util.VersionScheme;
+import org.finos.calm.store.util.WriteStamper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,9 +67,9 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 @Typed(MongoAdrStore.class)
 public class MongoAdrStore implements AdrStore {
 
-    private static final String HEADER_COLLECTION = "adrs";
-    private static final String VERSION_COLLECTION = "adrVersions";
-    private static final String ID_FIELD = "adrId";
+    private static final String HEADER_COLLECTION = StampedFamily.ADR.headerCollection();
+    private static final String VERSION_COLLECTION = StampedFamily.ADR.versionCollection();
+    private static final String ID_FIELD = StampedFamily.ADR.idField();
     private static final String RESOURCE_LABEL = "ADR";
 
     private final MongoCounterStore counterStore;
@@ -75,7 +78,7 @@ public class MongoAdrStore implements AdrStore {
     private final ObjectMapper objectMapper;
     private final Logger log = LoggerFactory.getLogger(getClass());
 
-    public MongoAdrStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore) {
+    public MongoAdrStore(MongoDatabase database, MongoCounterStore counterStore, MongoNamespaceStore namespaceStore, WriteStamper stamper) {
         this.counterStore = counterStore;
         this.namespaceStore = namespaceStore;
         this.documentStore = new MongoVersionDocumentStore(
@@ -83,7 +86,8 @@ public class MongoAdrStore implements AdrStore {
                 database.getCollection(VERSION_COLLECTION),
                 ID_FIELD,
                 RESOURCE_LABEL,
-                VersionScheme.NUMERIC);
+                VersionScheme.NUMERIC,
+                stamper);
         this.objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
     }
@@ -94,7 +98,10 @@ public class MongoAdrStore implements AdrStore {
 
         List<NamespaceAdrSummary> summaries = new ArrayList<>();
         for (NamespaceResourceSummary header : documentStore.listSummariesPaged(namespace, PageRequest.UNPAGED)) {
-            summaries.add(toAdrSummary(namespace, header.getId()));
+            NamespaceAdrSummary summary =
+                    toAdrSummary(namespace, header.getId() == null ? null : ResourceIds.parseNumeric(header.getId()));
+            summary.setStamps(header.getStamps());
+            summaries.add(summary);
         }
         return summaries;
     }

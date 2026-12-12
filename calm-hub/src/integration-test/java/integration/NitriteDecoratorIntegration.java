@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class NitriteDecoratorIntegration {
 
+    private static final String NO_AUTH_PRINCIPAL = "no-auth";
+
     private static int reservedId;
     private static int successorId;
     private static int unreservedId;
@@ -124,11 +126,12 @@ public class NitriteDecoratorIntegration {
     @Test
     @Order(5)
     void end_to_end_update_decorator_by_id() {
-        given()
+        String updatedBefore = given()
                 .when().get("/api/calm/namespaces/finos/decorators/1")
                 .then()
                 .statusCode(200)
-                .body("data.status", equalTo("in-progress"));
+                .body("data.status", equalTo("in-progress"))
+                .extract().path("updateDateTime");
 
         given()
                 .contentType(ContentType.JSON)
@@ -141,7 +144,10 @@ public class NitriteDecoratorIntegration {
                 .when().get("/api/calm/namespaces/finos/decorators/1")
                 .then()
                 .statusCode(200)
-                .body("data.status", equalTo("completed"));
+                .body("data.status", equalTo("completed"))
+                .body("createdBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updatedBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updateDateTime", greaterThan(updatedBefore));
     }
 
     @Test
@@ -164,6 +170,12 @@ public class NitriteDecoratorIntegration {
                 .then()
                 .statusCode(201)
                 .extract().path("id");
+        String created = given()
+                .when().get("/api/calm/namespaces/finos/decorators/" + reservedId)
+                .then()
+                .statusCode(200)
+                .body("updateDateTime", notNullValue())
+                .extract().path("creationDateTime");
 
         successorId = given()
                 .contentType(ContentType.JSON)
@@ -178,12 +190,24 @@ public class NitriteDecoratorIntegration {
                 .when().get("/api/calm/namespaces/finos/decorators/" + reservedId)
                 .then()
                 .statusCode(200)
-                .body("data.status", equalTo("open"));
-        given()
+                .body("data.status", equalTo("open"))
+                .body("creationDateTime", equalTo(created))
+                .body("updateDateTime", equalTo(created))
+                .body("createdBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updatedBy", equalTo(NO_AUTH_PRINCIPAL));
+        String successorCreated = given()
                 .when().get("/api/calm/namespaces/finos/decorators/" + successorId)
                 .then()
                 .statusCode(200)
-                .body("data.status", equalTo("closed"));
+                .body("data.status", equalTo("closed"))
+                .body("creationDateTime", greaterThanOrEqualTo(created))
+                .body("createdBy", equalTo(NO_AUTH_PRINCIPAL))
+                .body("updatedBy", equalTo(NO_AUTH_PRINCIPAL))
+                .extract().path("creationDateTime");
+        given()
+                .when().get("/api/calm/namespaces/finos/decorators/" + successorId)
+                .then()
+                .body("updateDateTime", equalTo(successorCreated));
 
         given()
                 .when().get("/api/calm/namespaces/finos/decorators?type=integration-evaluation")
@@ -201,6 +225,7 @@ public class NitriteDecoratorIntegration {
                 .body("values[0].supersededBy", nullValue())
                 .body("values[1].id", equalTo(reservedId))
                 .body("values[1].supersededBy", equalTo(successorId))
+                .body("values[1].supersededDateTime", equalTo(successorCreated))
                 .body("values[1].decorator.data.status", equalTo("open"))
                 .body("values[0].decorator.schema", equalTo(BASE_DECORATOR));
     }
@@ -333,6 +358,50 @@ public class NitriteDecoratorIntegration {
                 .then()
                 .statusCode(400)
                 .body(equalTo(DecoratorKeyRefusedException.emptyKeyPart().getMessage()));
+    }
+
+    @Test
+    @Order(14)
+    void end_to_end_return_the_decorators_of_every_version_for_a_version_target() {
+        NitriteSetup.namespaceSetup("workshop", "Workshop namespace");
+        String architecture = "/api/calm/namespaces/finos/architectures/72";
+        String version = architecture + "/versions/1-0-0";
+        postDecorator("finos", "every-72-version", version);
+        postDecorator("finos", "every-72-all", architecture);
+        postDecorator("finos", "every-720-all", architecture + "0");
+        postDecorator("workshop", "every-72-workshop", architecture);
+
+        given()
+                .queryParam("target", version).queryParam("type", "every-version-it")
+                .when().get("/api/calm/namespaces/finos/decorators/values")
+                .then()
+                .statusCode(200)
+                .body("values.uniqueId", contains("every-72-version", "every-72-all"));
+
+        given()
+                .queryParam("target", version).queryParam("type", "every-version-it")
+                .when().get("/api/calm/namespaces/finos/decorators")
+                .then()
+                .statusCode(200)
+                .body("values", hasSize(2));
+
+        given()
+                .queryParam("target", architecture).queryParam("type", "every-version-it")
+                .when().get("/api/calm/namespaces/finos/decorators/values")
+                .then()
+                .statusCode(200)
+                .body("values.uniqueId", contains("every-72-all"));
+    }
+
+    private static void postDecorator(String namespace, String uniqueId, String target) {
+        given()
+                .contentType(ContentType.JSON)
+                .body("""
+                        {"unique-id": "%s", "type": "every-version-it", "target": ["%s"], "applies-to": ["example-node"], "data": {}}
+                        """.formatted(uniqueId, target))
+                .when().post("/api/calm/namespaces/" + namespace + "/decorators")
+                .then()
+                .statusCode(201);
     }
 
     private static String reservedDecorator(String status) {

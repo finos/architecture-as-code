@@ -50,7 +50,7 @@ import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-in
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
 import { deleteDrawings, unparentDrawing, withIssueCounts, pastedNode, originalsOf } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
-import { EdgeProperties } from './panels/EdgeProperties';
+import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { ControlsList } from './panels/ControlsList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -68,15 +68,23 @@ import {
     enrichControlWithRequirement,
     getRequirementUrl,
     needsEnrichment,
+    requirementCacheKey,
 } from './panels/control-metadata';
 import { isControlRef, isLocalControlPath, makeControlMapKey, parseControlCurie } from '../extension/services/control-curie';
+import {
+    findStandardNode,
+    persistedStandardIdentity,
+    STANDARD_IDENTITY_METADATA_KEY,
+} from '../extension/services/standard-identity';
 import type { ParsedRequirement } from '../extension/services/requirement-parser';
+import type { ControlIdentity, StandardIdentity } from '../extension/types/messages';
 import { ToolbarMenu } from './panels/ToolbarMenu';
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
 import { makeContainment, getAbsolutePosition, containerAt } from './utils/containment';
 import { validateArchitecture } from './utils/validation';
+import { isEmptyDocument } from './utils/empty-document';
 
 const SUPPRESS_ECHO_MS = 1200;
 const CORE_NODE_TYPES = new Set(['actor', 'ecosystem', 'system', 'service', 'database', 'network', 'ldap', 'webclient', 'data-asset']);
@@ -113,17 +121,17 @@ function CanvasApp() {
     const [panelWidth, setPanelWidth] = useState(280);
     const [panelCollapsed, setPanelCollapsed] = useState(false);
     const [showPatternPicker, setShowPatternPicker] = useState(false);
-    const [patternPickerMode, setPatternPickerMode] = useState<'new' | 'apply'>('new');
     const [showStandardNodeCreator, setShowStandardNodeCreator] = useState(false);
     const [showControlCreator, setShowControlCreator] = useState(false);
     const [showControlPicker, setShowControlPicker] = useState(false);
     const [controlPickerTarget, setControlPickerTarget] = useState<
         | { type: 'node'; nodeId: string }
         | { type: 'document' }
-        | { type: 'standard-node-draft'; onAttach: (ref: string, parsed: ParsedRequirement) => void; existingKeys?: Set<string> }
+        | { type: 'standard-node-draft'; onAttach: (ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => void; existingKeys?: Set<string> }
         | null
     >(null);
     const [expandControlKey, setExpandControlKey] = useState<string | null>(null);
+    const [showClearConfirm, setShowClearConfirm] = useState(false);
 
     // Undo/redo
     const undoStack = useRef<string[]>([]);
@@ -178,9 +186,9 @@ function CanvasApp() {
     }, [reactFlowInstance, store.readonlyMode]);
 
     // --- Control enrichment (webview-driven) ---
-    // Resolve each control's requirement to attach validation metadata and seed
-    // base identity constants. Local refs always re-resolve (the file may have
-    // changed); Hub refs only when not yet enriched. All updates are guarded by
+    // Resolve each control's requirement into canvas state and seed base identity
+    // constants. Local refs always re-resolve (the file may have changed); Hub refs
+    // only when not yet resolved. All updates are guarded by
     // the load generation so stale resolves from a prior document are discarded.
     const updateNodeControl = useCallback((nodeId: string, ckey: string, enrich: (c: ControlEntry) => ControlEntry) => {
         setNodes((nds) => updateInstances(nds, nodeId, (n) => {
@@ -208,7 +216,7 @@ function CanvasApp() {
             const ref = getRequirementUrl(ctrl);
             if (!ref || !isControlRef(ref)) continue;
             const local = isLocalControlPath(ref);
-            if (!needsEnrichment(ctrl) && !local) continue;
+            if (!needsEnrichment(ctrl, useCanvasStore.getState().resolvedRequirements) && !local) continue;
             requestControlResolve(ref, (result) => {
                 if (generation !== loadGeneration.current) {
                     console.warn(`[CALM] Control resolve for ${ref} discarded: generation ${generation} !== ${loadGeneration.current}`);
@@ -219,8 +227,9 @@ function CanvasApp() {
                     return;
                 }
                 console.log(`[CALM] Control resolved for ${ref}: ${Object.keys(result.parsed.properties).length} properties`);
+                useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, ctrl.hubIdentity), result.parsed);
                 apply(ckey, (c) => enrichControlWithRequirement(c, result.parsed));
-            });
+            }, ctrl.hubIdentity);
         }
     }, []);
 
@@ -260,7 +269,9 @@ function CanvasApp() {
         try {
             const arch = JSON.parse(json) as CalmArchitecture;
             if (!arch || !arch.nodes || arch.nodes.length === 0) {
-                setNodes([]); setEdges([]); setLastParsedArch(null);
+                // Keep the document, so that the first node added does not remove its other fields
+                setNodes([]); setEdges([]);
+                setLastParsedArch(arch);
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 lastEmittedJson.current = json;
                 return;
@@ -277,9 +288,15 @@ function CanvasApp() {
             // the result is applied to every drawing of it
             const originals = originalsOf(layoutedNodes);
             for (const node of originals) {
-                const defId = (node.data as Record<string, unknown>)?.['definition-id'] as string | undefined;
+                const data = node.data as Record<string, unknown>;
+                const defId = data['definition-id'] as string | undefined;
                 if (defId) {
-                    postMessage({ type: 'resolveDefinitionId', nodeId: node.id, curie: defId });
+                    postMessage({
+                        type: 'resolveDefinitionId',
+                        nodeId: node.id,
+                        curie: defId,
+                        ...(persistedStandardIdentity(data) ?? {}),
+                    });
                 }
             }
             // Enrich controls with resolved requirement metadata (covers initial
@@ -365,7 +382,8 @@ function CanvasApp() {
     // --- Undo/Redo ---
     useEffect(() => {
         const handleKeydown = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && !isInputDOMNode(e)) {
+                if (store.readonlyMode) return;
                 e.preventDefault();
                 if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const prev = undoStack.current.pop()!;
@@ -377,7 +395,8 @@ function CanvasApp() {
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
-            if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key === 'y'))) {
+            if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key === 'y')) && !isInputDOMNode(e)) {
+                if (store.readonlyMode) return;
                 e.preventDefault();
                 if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const next = redoStack.current.pop()!;
@@ -389,7 +408,8 @@ function CanvasApp() {
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
-            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'u') {
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u' && !isInputDOMNode(e)) {
+                if (store.readonlyMode) return;
                 e.preventDefault();
                 const live = resolveLiveSelectedNode(selectedNode, nodes, selectedPlace);
                 if (live?.parentId) unparentNode(live.id);
@@ -599,6 +619,11 @@ function CanvasApp() {
         if (store.readonlyMode) return;
 
         const standardNodeId = e.dataTransfer.getData('application/standard-node-id');
+        const rawIdentity = e.dataTransfer.getData('application/standard-node-identity');
+        let identity: StandardIdentity | undefined;
+        if (rawIdentity) {
+            try { identity = JSON.parse(rawIdentity) as StandardIdentity; } catch { /* ignore malformed drag data */ }
+        }
         const behaviour = e.dataTransfer.getData('application/standard-node-behaviour');
         const nodeType = e.dataTransfer.getData('application/calm-node-type');
         const nodeLabel = e.dataTransfer.getData('application/calm-node-label');
@@ -608,7 +633,7 @@ function CanvasApp() {
 
         if (standardNodeId && behaviour) {
             // Standard node / standard drop
-            const standardNode = (store.standardNodes as any[]).find((n: any) => n.id === standardNodeId);
+            const standardNode = findStandardNode(store.standardNodes as any[], standardNodeId, identity) as any;
             if (!standardNode) return;
             const isHubSourced = !!standardNode.namespace;
             const controlsCopy = JSON.parse(JSON.stringify(standardNode.controls ?? {})) as Record<string, unknown>;
@@ -659,13 +684,24 @@ function CanvasApp() {
                     description: standardNode.description ?? '',
                     interfaces: [],
                     controls: controlsCopy,
+                    ...(identity ? {
+                        metadata: {
+                            ...((standardNode.metadata as Record<string, unknown>) ?? {}),
+                            [STANDARD_IDENTITY_METADATA_KEY]: identity,
+                        },
+                    } : {}),
                     ...(isHubSourced && hasCustomId && standardNode.sha ? { 'definition-id': `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}` } : {}),
                 },
             };
             setNodes((nds) => [...nds, newNode]);
             // Request resolution for Hub-sourced blocks so the webview can render controls
             if (isHubSourced) {
-                postMessage({ type: 'resolveDefinitionId', nodeId: id, curie: newNode.data['definition-id'] as string });
+                postMessage({
+                    type: 'resolveDefinitionId',
+                    nodeId: id,
+                    curie: newNode.data['definition-id'] as string,
+                    ...(identity ?? {}),
+                });
             }
             setTimeout(() => emitChange(true), 0);
             setTimeout(() => enrichNodeControls(reactFlowInstance.getNodes(), loadGeneration.current), 0);
@@ -692,11 +728,12 @@ function CanvasApp() {
     // --- Validate ---
     const handleValidate = useCallback(() => {
         const arch = flowToCalm(nodes, edges, store.documentControls);
-        const issues = validateArchitecture(arch);
+        const issues = validateArchitecture(arch, store.resolvedRequirements);
         // Count controls actually present so the result makes it clear whether there was
         // anything to validate (a common confusion: plain node-type nodes have no controls).
+        const archNodes = arch.nodes ?? [];
         let controlCount = Object.keys((arch.controls as Record<string, unknown>) ?? {}).length;
-        for (const n of arch.nodes) {
+        for (const n of archNodes) {
             const c = n.controls as Record<string, unknown> | undefined;
             if (c) controlCount += Object.keys(c).length;
         }
@@ -704,8 +741,8 @@ function CanvasApp() {
             issues.push({
                 severity: 'info',
                 message: controlCount === 0
-                    ? `Valid — ${arch.nodes.length} node(s), but 0 controls found. Drop a standard node that defines controls (e.g. "Microservice") onto a node, then Validate.`
-                    : `Valid — checked ${arch.nodes.length} node(s) and ${controlCount} control(s); all requirements satisfied.`,
+                    ? `Valid — ${archNodes.length} node(s), but 0 controls found. Drop a standard node that defines controls (e.g. "Microservice") onto a node, then Validate.`
+                    : `Valid — checked ${archNodes.length} node(s) and ${controlCount} control(s); all requirements satisfied.`,
             });
         }
         store.setValidationIssues(issues);
@@ -855,20 +892,7 @@ function CanvasApp() {
     }, [setEdges, emitChange, store.readonlyMode]);
 
     // --- Pattern handlers ---
-    const handlePatterns = useCallback(() => { setPatternPickerMode('new'); setShowPatternPicker(true); }, []);
-    const handleApplyPattern = useCallback(() => { setPatternPickerMode('apply'); setShowPatternPicker(true); }, []);
-    const handleArchApply = useCallback((arch: any, patternId?: string) => {
-        if (patternId) {
-            const metadata = (arch.metadata ?? {}) as Record<string, unknown>;
-            const patterns = (metadata.patterns as string[]) ?? [];
-            if (!patterns.includes(patternId)) patterns.push(patternId);
-            metadata.patterns = patterns;
-            arch.metadata = metadata;
-        }
-        const json = JSON.stringify(arch, null, 2);
-        loadArchitecture(json);
-        notifyCanvasChanged(json);
-    }, [loadArchitecture]);
+    const handleApplyPattern = useCallback(() => { setShowPatternPicker(true); }, []);
 
     const handlePatternMerge = useCallback((arch: any, patternId: string) => {
         const current = flowToCalm(nodes, edges, store.documentControls) as Record<string, unknown>;
@@ -899,9 +923,10 @@ function CanvasApp() {
     // --- Control focused (standards panel) ---
 
     // --- Control picker attach ---
-    const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement) => {
-        const key = makeControlMapKey(ref);
-        const entry = buildControlEntry(ref, parsed);
+    const handleControlAttach = useCallback((ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => {
+        const key = makeControlMapKey(ref, identity);
+        const entry = buildControlEntry(ref, parsed, identity);
+        if (parsed.schema) useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, identity), parsed);
         const target = controlPickerTarget;
         setShowControlPicker(false);
         setControlPickerTarget(null);
@@ -930,7 +955,7 @@ function CanvasApp() {
                 enrichAllControls(reactFlowInstance.getNodes(), generation);
             }, 0);
         } else if (target.type === 'standard-node-draft') {
-            target.onAttach(ref, parsed);
+            target.onAttach(ref, parsed, identity);
         }
     }, [controlPickerTarget, setNodes, emitChange, reactFlowInstance, enrichNodeControls, enrichAllControls]);
 
@@ -951,7 +976,7 @@ function CanvasApp() {
             const reqs = (ctrl as Record<string, unknown>)?.requirements as Array<Record<string, unknown>> | undefined;
             const url = reqs?.[0]?.['requirement-url'];
             if (typeof url === 'string') {
-                keys.add(makeControlMapKey(url));
+                keys.add(makeControlMapKey(url, (ctrl as { hubIdentity?: ControlIdentity })?.hubIdentity));
                 const parsed = parseControlCurie(url);
                 if (parsed) keys.add(parsed.controlName);
             }
@@ -966,6 +991,30 @@ function CanvasApp() {
         const doc = flowToCalm(currentNodes, currentEdges, useCanvasStore.getState().documentControls);
         postMessage({ type: 'requestExportPattern', doc: JSON.stringify(doc) });
     }, [reactFlowInstance]);
+
+    // --- Clear canvas ---
+    const confirmClear = useCallback(() => {
+        setShowClearConfirm(false);
+        if (isEmptyDocument(lastEmittedJson.current)) return;
+        if (lastEmittedJson.current !== null) {
+            undoStack.current.push(lastEmittedJson.current);
+            if (undoStack.current.length > 50) undoStack.current.shift();
+            redoStack.current = [];
+        }
+        const emptyJson = '{}';
+        loadArchitecture(emptyJson);
+        notifyCanvasChanged(emptyJson);
+        suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+    }, [loadArchitecture]);
+
+    useEffect(() => {
+        if (!showClearConfirm) return;
+        const handleEscape = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setShowClearConfirm(false);
+        };
+        window.addEventListener('keydown', handleEscape);
+        return () => window.removeEventListener('keydown', handleEscape);
+    }, [showClearConfirm]);
 
     if (!initialized) {
         return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: 'var(--calm-fg-muted)' }}>Loading CALM architecture...</div>;
@@ -989,15 +1038,30 @@ function CanvasApp() {
                     )}
                     <button onClick={handleExportSvg} className="calm-toolbar-btn" title="Export the canvas as an SVG">Export SVG</button>
                     {!store.readonlyMode && (
-                        <button onClick={() => notifyRequestImportSvg()} className="calm-toolbar-btn" title="Import an SVG diagram as CALM architecture">Import SVG</button>
-                    )}
-                    {!store.readonlyMode && (
                         <ToolbarMenu items={[
-                            { label: 'New from Pattern', onClick: handlePatterns },
+                            { label: 'Import SVG', onClick: () => notifyRequestImportSvg() },
                             { label: 'Create Node', onClick: () => setShowStandardNodeCreator(true) },
                             { label: 'Create Control', onClick: () => setShowControlCreator(true) },
                             { label: 'Export as Pattern', onClick: handleExportAsPattern },
                         ]} />
+                    )}
+                    {!store.readonlyMode && (
+                        <>
+                            <span className="calm-toolbar-sep" />
+                            <button
+                                onClick={() => setShowClearConfirm(true)}
+                                className="calm-toolbar-btn calm-toolbar-btn--danger"
+                                title="Clear the whole document"
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="10" y1="3" x2="16" y2="17" fill="none" />
+                                    <path d="M12.5 17l-1 4h11l-1-4z" fill="none" />
+                                    <line x1="5" y1="1" x2="5" y2="7" fill="none" />
+                                    <line x1="2" y1="4" x2="8" y2="4" fill="none" />
+                                    <circle cx="1.5" cy="11" r="1" stroke="none" />
+                                </svg>
+                            </button>
+                        </>
                     )}
                 </div>
             </div>
@@ -1041,7 +1105,7 @@ function CanvasApp() {
                     >
                         <Background />
                         <Controls />
-                        <MiniMap nodeClassName={minimapNodeClassName} />
+                        <MiniMap nodeClassName={minimapNodeClassName} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom right' }} />
                     </ReactFlow>
 
                     {/* Validation Panel */}
@@ -1062,15 +1126,20 @@ function CanvasApp() {
                             </div>
                         </div>
                     )}
+                    {/* Collapsed properties tab */}
+                    {panelCollapsed && (
+                        <div onClick={() => setPanelCollapsed(false)} title="Show properties panel" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setPanelCollapsed(false); }} style={collapsedPanelStyle}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <line x1="15" y1="3" x2="15" y2="21" />
+                                <polyline points="10 8 7 12 10 16" />
+                            </svg>
+                        </div>
+                    )}
                 </div>
 
                 {/* Properties panel */}
-                {panelCollapsed ? (
-                    <button onClick={() => setPanelCollapsed(false)} title="Show properties panel" style={collapsedPanelStyle}>
-                        <span style={{ fontSize: '13px', color: 'var(--calm-fg)' }}>‹</span>
-                        <span style={collapsedLabelStyle}>PROPERTIES</span>
-                    </button>
-                ) : (
+                {!panelCollapsed && (
                     <div style={{ width: `${panelWidth}px`, minWidth: `${panelWidth}px`, display: 'flex', flexDirection: 'row', maxHeight: '100%', overflow: 'hidden' }}>
                         <div onMouseDown={handlePanelResizeStart} className="calm-resize-handle" title="Drag to resize" />
                         <div style={{ flex: 1, overflowY: 'auto', borderLeft: '1px solid var(--calm-border)', background: 'var(--calm-bg)' }}>
@@ -1079,7 +1148,7 @@ function CanvasApp() {
                                 <button onClick={() => setPanelCollapsed(true)} title="Collapse panel" style={collapseToggleStyle}>›</button>
                             </div>
                             {selectedEdge && !liveSelectedNode ? (
-                                <EdgeProperties edge={selectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
+                                <EdgeProperties edge={selectedEdge} hasReverseEdge={hasSeparateReverseEdge(selectedEdge, edges)} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
                             ) : liveSelectedNode && data ? (
                                 <>
                                     <div style={{ padding: '12px' }}>
@@ -1154,12 +1223,8 @@ function CanvasApp() {
             {/* Pattern Picker */}
             <PatternPicker
                 visible={showPatternPicker}
-                mode={patternPickerMode}
                 patterns={store.loadedPatterns as any[]}
-                onApply={(arch, patternId) => {
-                    if (patternPickerMode === 'apply') handlePatternMerge(arch, patternId);
-                    else handleArchApply(arch, patternId);
-                }}
+                onApply={handlePatternMerge}
                 onClose={() => setShowPatternPicker(false)}
             />
 
@@ -1187,6 +1252,24 @@ function CanvasApp() {
                 visible={showControlCreator}
                 onClose={() => setShowControlCreator(false)}
             />
+
+            {/* Clear confirmation dialog */}
+            {showClearConfirm && (
+                <div style={clearOverlayStyle} role="dialog" aria-label="Clear architecture">
+                    <div style={clearModalStyle}>
+                        <div style={{ padding: '20px 24px 12px' }}>
+                            <h3 style={{ margin: '0 0 8px', fontSize: '14px', fontWeight: 600, color: 'var(--calm-fg)' }}>Clear Architecture</h3>
+                            <p style={{ margin: 0, fontSize: '12px', color: 'var(--calm-fg-muted)', lineHeight: 1.5 }}>
+                                This clears the whole document, including the schema, name, description and metadata. You can undo with Ctrl+Z / Cmd+Z while the canvas is open.
+                            </p>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '12px 24px 16px' }}>
+                            <button onClick={() => setShowClearConfirm(false)} style={clearCancelBtnStyle}>Cancel</button>
+                            <button onClick={confirmClear} style={clearConfirmBtnStyle}>Clear</button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -1198,11 +1281,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const toolbarStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', padding: '6px 12px', background: 'var(--calm-bg-secondary)', borderBottom: '1px solid var(--calm-border)', flexShrink: 0 };
 const inputStyle: React.CSSProperties = { width: '100%', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none', fontFamily: 'inherit' };
 const validationPanelStyle: React.CSSProperties = { position: 'absolute', bottom: 0, left: 0, right: 0, maxHeight: '40%', display: 'flex', flexDirection: 'column', background: 'var(--calm-bg)', borderTop: '1px solid var(--calm-border-heavy)', zIndex: 100, boxShadow: '0 -2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36))' };
-const collapsedPanelStyle: React.CSSProperties = { width: '30px', minWidth: '30px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '10px 0', border: 'none', borderLeft: '1px solid var(--calm-border)', background: 'var(--calm-bg-secondary)', cursor: 'pointer' };
-const collapsedLabelStyle: React.CSSProperties = { fontSize: '10px', fontWeight: 700, color: 'var(--calm-fg-muted)', writingMode: 'vertical-rl', letterSpacing: '1px' };
-const collapseToggleStyle: React.CSSProperties = { border: 'none', background: 'transparent', color: 'var(--calm-fg)', cursor: 'pointer', fontSize: '14px', lineHeight: 1, padding: '0 4px' };
+const collapsedPanelStyle: React.CSSProperties = { position: 'absolute', top: '8px', right: '8px', padding: '6px', color: 'var(--calm-fg)', background: 'var(--calm-bg-secondary)', border: '1px solid var(--calm-border)', borderRadius: '6px', cursor: 'pointer', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' };
+const collapseToggleStyle: React.CSSProperties = { border: '1px solid var(--calm-border)', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', cursor: 'pointer', fontSize: '16px', lineHeight: 1, padding: '2px 8px', borderRadius: '4px', flexShrink: 0 };
 const crumbStyle: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-link)', fontSize: '11px', padding: '2px 4px' };
 const unparentBtnStyle: React.CSSProperties = { marginTop: '8px', padding: '4px 10px', fontSize: '11px', color: 'var(--calm-link)', background: 'none', border: '1px solid var(--calm-link)', borderRadius: '4px', cursor: 'pointer' };
+const clearOverlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 };
+const clearModalStyle: React.CSSProperties = { width: '380px', maxWidth: '90vw', background: 'var(--calm-bg)', border: '1px solid var(--calm-border-heavy)', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' };
+const clearCancelBtnStyle: React.CSSProperties = { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', border: '1px solid var(--calm-border)', borderRadius: '4px' };
+const clearConfirmBtnStyle: React.CSSProperties = { fontSize: '12px', fontWeight: 600, padding: '6px 14px', cursor: 'pointer', background: 'var(--vscode-editorError-foreground, #f14c4c)', color: 'var(--vscode-button-foreground, #fff)', border: 'none', borderRadius: '4px' };
 
 export function App() {
     return <ReactFlowProvider><CanvasApp /></ReactFlowProvider>;
