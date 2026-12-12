@@ -227,6 +227,13 @@ describe('Widgets E2E - Handlebars Integration', () => {
             const result = compiledTemplate(context);
             expectToBeSameIgnoringLineEndings(result, expected);
         });
+
+        it('renders participant names with & and \' without HTML-escaping them', () => {
+            const { context, template, expected } = fixtures.loadFixture('flow-sequence-widget', 'special-characters-flow');
+            const compiledTemplate = handlebars.compile(template);
+            const result = compiledTemplate(context);
+            expectToBeSameIgnoringLineEndings(result, expected);
+        });
     });
 
     describe('Related Nodes Widget', () => {
