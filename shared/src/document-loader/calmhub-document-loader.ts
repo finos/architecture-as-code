@@ -34,7 +34,7 @@ export class CalmHubDocumentLoader implements DocumentLoader {
             // Fail fast on a bad calmHubUrl, rather than silently rejecting every http(s) ref later.
             const reason = err instanceof Error ? `: ${err.message}` : '';
             throw new Error(
-                `Invalid CalmHub URL '${calmHubUrl}': must be an absolute URL, e.g. 'https://calmhub.example.com'${reason}.`
+                `Invalid CalmHub URL '${calmHubUrl}': must be an absolute URL, e.g. 'https://calmhub.example.com'${reason}.`, { cause: err }
             );
         }
 

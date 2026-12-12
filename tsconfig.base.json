@@ -1,6 +1,8 @@
 {
     "compilerOptions": {
         "target": "es2021",
+        // es2022.error types the Error `cause` option. The other entries are the es2021 defaults.
+        "lib": ["es2021", "es2022.error", "dom", "dom.iterable"],
         "module": "ESNext",
         "moduleResolution": "bundler",
         "declaration": true,

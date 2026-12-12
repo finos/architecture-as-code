@@ -92,7 +92,7 @@ export async function resolveC4Mapping(mapping?: unknown, load?: C4MappingLoader
         try {
             loaded = await load(parent);
         } catch (error) {
-            throw new Error(`${cannotLoad}: ${error instanceof Error ? error.message : String(error)}`);
+            throw new Error(`${cannotLoad}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
         }
         chain.push(checkC4Mapping(loaded, parent));
     }

@@ -23,7 +23,7 @@ export function loadChoicesFromInput(optionChoicesInput: string, pattern: object
         choiceMap = parsed;
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        throw new Error(`Failed to parse option choices: ${message}`);
+        throw new Error(`Failed to parse option choices: ${message}`, { cause: err });
     }
 
     const patternOptions: CalmOption[] = extractOptions(pattern);
