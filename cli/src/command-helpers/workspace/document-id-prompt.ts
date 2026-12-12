@@ -62,7 +62,7 @@ function assertConformant(id: string): void {
  * For CalmHub resource types, prompts for the resource scope (namespace resource, control
  * requirement, or control configuration) and then each `$id` segment, defaulting the version to
  * 1.0.0 and the base URL to the configured CalmHub URL. A document type that fixes the resource
- * type skips the questions it answers. A document type with no CalmHub `$id` form (`adr`) prompts
+ * type skips the questions it answers. A document type with no CalmHub `$id` form prompts
  * only for a plain document id so it cannot receive another resource type's `$id`.
  */
 export async function promptForDocumentId(opts: PromptForDocumentIdOptions = {}): Promise<BuiltDocumentId> {

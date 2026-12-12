@@ -46,6 +46,12 @@ describe('layout-check', () => {
                     'https://example.com/calm/namespaces/finos/timelines/roadmap/versions/1.0.0'
                 )
             ).toBe('timelines');
+
+            expect(
+                extractTypeSegmentFromDocumentId(
+                    'https://example.com/calm/namespaces/finos/adrs/use-oauth2/versions/1'
+                )
+            ).toBe('adrs');
         });
 
         it('returns controls for domain control requirement and configuration $id URLs', () => {
@@ -65,11 +71,6 @@ describe('layout-check', () => {
         it('returns undefined for non-conformant or non-CALM-Hub IDs', () => {
             expect(extractTypeSegmentFromDocumentId('my-architecture')).toBeUndefined();
             expect(extractTypeSegmentFromDocumentId('https://example.com/schemas/my-schema.json')).toBeUndefined();
-            expect(
-                extractTypeSegmentFromDocumentId(
-                    'https://example.com/calm/namespaces/finos/adrs/adr1/versions/1.0.0'
-                )
-            ).toBeUndefined();
             expect(
                 extractTypeSegmentFromDocumentId(
                     'https://example.com/calm/namespaces/finos/architectures/arch/versions/1.0.0/extra'
