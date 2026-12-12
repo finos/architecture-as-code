@@ -57,6 +57,7 @@
         "prepare": "husky"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.0",
         "@commitlint/cli": "^21.2.3",
         "@commitlint/config-conventional": "^21.2.3",
         "@commitlint/prompt-cli": "^21.2.3",
