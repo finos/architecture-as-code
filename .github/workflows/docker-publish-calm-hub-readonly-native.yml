@@ -151,7 +151,7 @@ jobs:
             # Produce labels for the image (no tags; only the merge job applies tags)
             - name: Extract Docker labels
               id: meta-labels
-              uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
               with:
                   images: ${{ secrets.DOCKER_USERNAME }}/calm-hub
                   labels: |
@@ -226,7 +226,7 @@ jobs:
 
             - name: Extract Docker metadata
               id: meta
-              uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+              uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
               with:
                   images: ${{ secrets.DOCKER_USERNAME }}/calm-hub
                   labels: |
