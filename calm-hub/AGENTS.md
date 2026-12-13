@@ -389,7 +389,7 @@ Tool providers are in `src/main/java/org/finos/calm/mcp/tools/`:
 `ArchitectureTools`, `PatternTools`, `ControlTools`, `DomainTools`, `InterfaceTools`,  
 `NamespaceTools`, `SearchTools`, `StandardTools`, `TimelineTools`, `AdrTools`, `ConventionTools`.  
 `ExtensionTools` registers one `ext_<id>_<command>` tool for each extension command at start-up, with `ToolManager`, only when MCP is on. The Javadoc and `docs/docs/calm-hub/mcp-and-api.md` have the detail. Rules for changes:
-- Command schemas must use the 2020-12 subset that `schemaError` accepts: one schema that the MCP TypeScript SDK cannot compile makes `listTools()` throw. Do not add support for schema identifiers (`$id`, anchors): each review found another case that the SDK refuses.
+- Command schemas must use the 2020-12 subset that `schemaError` accepts: one schema that the MCP TypeScript SDK cannot compile makes `listTools()` throw. Do not add support for schema identifiers (`$id`, anchors).
 - A command that Hub cannot check or register is skipped with a warning, also on a `StackOverflowError`, so a manifest never stops Hub. Rethrow other `VirtualMachineError`s.
 - Order at call time: argument size and depth, request mapping, scope (`ExtensionProxyService.checkAccess`), input schema. Keep the scope check before the input check, which can be slow.
 - vertx must never run java.util.regex on caller input. `InputSchema` moves input patterns into Hub formats that `LinearPatterns` matches with RE2J, within one `EcmaRegex.Budget` per call. Input formats are limited to `LINEAR_FORMATS`.
@@ -940,13 +940,9 @@ is the only record. `GitHubStartupInitializer` logs a warning about this at star
 - `src/main/resources/application-secure.properties` - Secure (OIDC/Keycloak) profile config
 - `src/main/resources/application-proxy-auth.properties` - Proxy-auth profile config (proxy-injected `Remote-User` header)
 
-**Do not add a second `application.properties` under `src/test/resources`.** One
-used to exist and, depending on the machine, either it or the main file won
-wholesale rather than merging per-property — so tests silently lost either the
-audit-disable settings (writing to whatever MongoDB the developer had running) or
-the auth and security-header settings (7 failures that passed in isolation). All
-test-only configuration lives in the `%test.` block of
-`src/main/resources/application.properties`; add new test settings there.
+**Do not add a second `application.properties` under `src/test/resources`.** It can replace the
+main file instead of merging with it. Put test settings in the `%test.` block of
+`src/main/resources/application.properties`.
 
 **When you add a `SchemaMigrationStep`, update `mongo/init-mongo.js` in the same change.**
 That script seeds a fresh database directly in the current storage shape and pins
