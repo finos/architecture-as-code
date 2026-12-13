@@ -440,19 +440,16 @@ describe('validate E2E', () => {
             expect(response.hasErrors).toBeFalsy();
         });
 
-        it.each(TEST_ALL_SCHEMA)('error in flow with non-unique sequence numbers', async (schemaVersion) => {
+        it.each(TEST_ALL_SCHEMA)('accepts parallel transitions that share a sequence number', async (schemaVersion) => {
             const inputArch = setCalmSchema(
-                JSON.parse(readFileSync(path.join(validationPath, 'flows/flows-spectral-sequence-non-unique.json'), 'utf-8')),
+                JSON.parse(readFileSync(path.join(validationPath, 'flows/flows-parallel-transitions.json'), 'utf-8')),
                 schemaVersion);
 
             const schema = await schemaDirectory.getSchema(inputArch['$schema']);
 
             const response = await validate(inputArch, schema, undefined, schemaDirectory, false);
 
-            expect(response.hasErrors).toBeTruthy();
-            expect(response.spectralSchemaValidationOutputs).toHaveLength(1);
-            expect(response.spectralSchemaValidationOutputs[0].message).toContain('sequence-number');
-            expect(response.spectralSchemaValidationOutputs[0].path).toBe('/flows/0/transitions');
+            expect(response.hasErrors).toBeFalsy();
         });
 
         it.each(TEST_ALL_SCHEMA)('error in flow with unknown relationship', async (schemaVersion) => {
