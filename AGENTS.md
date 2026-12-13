@@ -91,9 +91,7 @@ node --version   # MUST show v26.x.x
 nvm use          # if not — reads .nvmrc → 26.3.1
 ```
 
-Running on another major version breaks in ways that are slow to diagnose: native bindings
-(`@swc/core`, `@tailwindcss/oxide`) resolve for the wrong ABI, and Node 26's global Web Storage API
-shadows jsdom's `localStorage` in tests. `@types/node` is pinned to `^26` by the root `package.json`
+`@types/node` is pinned to `^26` by the root `package.json`
 (the `devDependencies` entry, and an override that refers to it) and by a Renovate
 `allowedVersions` rule, because transitive deps with loose constraints will otherwise hoist an
 older major to the root and mask API differences.
@@ -103,10 +101,8 @@ Packages that touch `localStorage` or `sessionStorage` document their own stubbi
 
 ### Lockfile Regeneration
 
-**CRITICAL**: npm has a known bug ([npm/cli#4828](https://github.com/npm/cli/issues/4828)) where
-running `npm install` with an existing `node_modules` directory prunes optional platform-specific
-dependencies (e.g. `@tailwindcss/oxide`, `@swc/core`, `@esbuild`) for platforms other than the
-current machine. This causes CI failures on Linux runners when the lockfile was regenerated on macOS.
+**CRITICAL**: `npm install` over an existing `node_modules` removes the packages for other platforms
+([npm/cli#4828](https://github.com/npm/cli/issues/4828)), and CI then fails.
 
 **Correct method** — always delete both `node_modules` and the lockfile:
 
@@ -140,15 +136,14 @@ Rules for `overrides` in the root `package.json`:
 included, because the npm command that Renovate runs for them fails. Lock file maintenance and
 `npm update` can still move their locked versions. Change the entries by hand:
 
-| Root `package.json` entry | Why the Renovate update fails | How to change it |
-|---|---|---|
-| `overrides` | npm refuses `npm install <package>@<version>` for an overridden package (`EOVERRIDE`) | Change the override, then use the `npm update` method above |
-| `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser` | `typescript-eslint` in the workspaces pins them to its own version (`ERESOLVE`) | `npm update` the two and `typescript-eslint` together |
-| `packageManager` | Renovate writes the lockfile with this npm, and CI runs `npm ci` with the npm that Node bundles | Renovate raises `.nvmrc` updates in their own PR. Set `packageManager` in that PR to the npm of the new Node version |
+| Root `package.json` entry | How to change it |
+|---|---|
+| `overrides` | Change the override, then use the `npm update` method above |
+| `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser` | `npm update` the two and `typescript-eslint` together |
+| `packageManager` | Renovate raises `.nvmrc` updates in their own PR. Set `packageManager` in that PR to the npm of the new Node version |
 
 To check a change to `renovate.json`, use the latest Renovate image, as the
-`Validate Renovate Configuration` workflow does. `npm install -g renovate` installs an old release
-and gives no error when the Node version is too old for the latest release:
+`Validate Renovate Configuration` workflow does:
 
 ```bash
 docker run --rm --pull=always --volume "$PWD:/usr/src/app:ro" ghcr.io/renovatebot/renovate:latest renovate-config-validator
