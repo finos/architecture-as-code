@@ -1,0 +1,64 @@
+# ADR 0022: A Hub sign-in page comes before any redirect
+
+**Status**: Proposed. Not built.
+
+## Context
+
+[#4087](https://github.com/finos/architecture-as-code/issues/4087). With a login provider
+([ADR 0021](0021-login-providers-are-extensions-that-issue-the-oidc-token.md)), a user
+can have more than one way to sign in, and must know which Hub asks.
+
+Facts in the code:
+
+- `ProtectedRoute` sends a user with no session to the provider at once. A sign-out and a
+  refused sign-in send the user there again.
+- `GET /api/calm/auth/plugin-login`, which VS Code opens, also redirects at once.
+- `GET /api/calm/ui/config` and the logo are `@Authenticated`. The config reply also holds
+  the caller's identity, the operator's values and links, and the navigation.
+- `logout()` in the UI calls the end-session endpoint of the provider. GitHub and Google
+  have none.
+- Each auth profile sets its own complete list of public paths.
+
+## Decision
+
+**Hub shows its own sign-in page first, when sign-in options exist.** The page shows the
+application name, the organisation name and logo, the brand colour, the environment label,
+and one button for each sign-in option. Nothing redirects until the user clicks. With no
+sign-in options, the UI redirects at once, as today.
+
+**A new public endpoint gives only what the page needs.**
+
+| Value | Public | Reason |
+|---|---|---|
+| Organisation name, application name, colours, logo | Yes | The user must see which Hub asks |
+| Environment label | Yes | The user must see which environment asks |
+| Sign-in options: id and label | Yes | The buttons |
+| The caller's identity | No | There is no caller yet |
+| The operator's values and links, and the navigation | No | They can describe internal systems |
+
+The endpoint and a public path for the logo exist only in the `login` profile. In the
+other profiles, `GET /api/calm/ui/config` and the logo stay behind sign-in.
+
+**A session also ends on this page.**
+
+| Event | What the user sees |
+|---|---|
+| Sign-out | The page, with a message that the user signed out. The session at the upstream provider stays |
+| The provider or Hub refuses the sign-in | The page, with the reason |
+| The session expires | The dialog that the UI has today |
+
+**VS Code and the CLI open the same page.** When sign-in options exist, `plugin-login`
+shows the page before it redirects, and the page says which client asked.
+
+## Consequences
+
+- A user needs one more click to sign in.
+- Each person who can reach a Hub in the `login` profile sees its organisation name, logo
+  and environment label with no sign-in. The operator guide must say this.
+- After a sign-out, the next click on the same button signs in with no prompt, because
+  the upstream session stays. The guide must say this for shared computers.
+- The second factor, passkey or single sign-on belongs to the upstream provider. Hub does
+  not see it and does not check it.
+- A new auth profile must list the public paths of this page, or the page gets a `401`.
+- A later change can offer the page to a Hub in the `oidc` profile, with one "Sign in"
+  button, behind a setting.
