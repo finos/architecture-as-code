@@ -1,6 +1,7 @@
 package org.finos.calm.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,11 +35,45 @@ class CalmRelationshipTest {
     }
 
     @Test
-    void relationship_hasProtocolEnum() {
+    void relationship_hasProtocol() {
         CalmRelationship rel = arch.getRelationships().stream()
             .filter(r -> r.uniqueId().equals("rel-connects"))
             .findFirst().orElseThrow();
-        assertThat(rel.protocol()).contains(CalmProtocol.JDBC);
+        assertThat(rel.protocol()).contains("JDBC");
+    }
+
+    @Test
+    void relationship_keepsProtocolThatIsNotInThePre14Enum() {
+        CalmRelationship rel = parseRelationshipWithProtocol("\"gRPC\"");
+        assertThat(rel.protocol()).contains("gRPC");
+    }
+
+    @Test
+    void relationship_keepsNonStringProtocolAsExtension() {
+        CalmRelationship rel = parseRelationshipWithProtocol("{\"name\": \"gRPC\"}");
+        assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", JsonNode.class))
+            .hasValueSatisfying(node -> assertThat(node.get("name").asText()).isEqualTo("gRPC"));
+    }
+
+    @Test
+    void protocolEnum_namesMatchTheParsedValues() {
+        ObjectMapper mapper = new ObjectMapper();
+        for (CalmProtocol value : CalmProtocol.values()) {
+            String name = mapper.convertValue(value, String.class);
+            assertThat(parseRelationshipWithProtocol("\"" + name + "\"").protocol()).contains(name);
+        }
+    }
+
+    private static CalmRelationship parseRelationshipWithProtocol(String protocolJson) {
+        String json = """
+            {"relationships": [{
+                "unique-id": "rel",
+                "relationship-type": {"connects": {"source": {"node": "a"}, "destination": {"node": "b"}}},
+                "protocol": %s
+            }]}
+            """.formatted(protocolJson);
+        return CalmArchitecture.parse(json, new ObjectMapper()).getRelationships().get(0);
     }
 
     @Test
