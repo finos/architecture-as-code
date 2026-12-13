@@ -70,31 +70,30 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         const arch = makeArch();
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
 
-        expect(vm).toEqual({
-            transitions: [
-                {
-                    relationshipId: 'rel-1',
-                    source: 'Actor A',
-                    target: 'Service X',
-                    description: 'Actor interacts with first service',
-                    direction: 'source-to-destination',
-                },
-                {
-                    relationshipId: 'rel-2',
-                    source: 'Service X',
-                    target: 'Service Y',
-                    description: 'First service connects to second service',
-                    direction: 'source-to-destination', // default applied by widget
-                },
-                {
-                    relationshipId: 'rel-3',
-                    source: 'System Z',
-                    target: 'Service Y',
-                    description: 'Second service is deployed in system',
-                    direction: 'destination-to-source',
-                },
-            ],
-        });
+        expect(vm.steps.every(step => !step.parallel && step.transitions.length === 1)).toBe(true);
+        expect(vm.steps.flatMap(step => step.transitions)).toEqual([
+            {
+                relationshipId: 'rel-1',
+                source: 'Actor A',
+                target: 'Service X',
+                description: 'Actor interacts with first service',
+                direction: 'source-to-destination',
+            },
+            {
+                relationshipId: 'rel-2',
+                source: 'Service X',
+                target: 'Service Y',
+                description: 'First service connects to second service',
+                direction: 'source-to-destination', // default applied by widget
+            },
+            {
+                relationshipId: 'rel-3',
+                source: 'System Z',
+                target: 'Service Y',
+                description: 'Second service is deployed in system',
+                direction: 'destination-to-source',
+            },
+        ]);
     });
 
     it('orders transitions by sequence-number, not by their position in the array', () => {
@@ -102,8 +101,19 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         arch.flows![0].transitions.reverse();
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
 
-        expect(vm.transitions.map(t => t.relationshipId)).toEqual(['rel-1', 'rel-2', 'rel-3']);
+        expect(vm.steps.flatMap(step => step.transitions).map(t => t.relationshipId)).toEqual(['rel-1', 'rel-2', 'rel-3']);
         expect(arch.flows![0].transitions.map(t => t['relationship-unique-id'])).toEqual(['rel-3', 'rel-2', 'rel-1']);
+    });
+
+    it('groups transitions that share a sequence-number into one parallel step', () => {
+        const arch = makeArch();
+        arch.flows![0].transitions[2]['sequence-number'] = 2;
+        const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
+
+        expect(vm.steps.map(step => ({ parallel: step.parallel, ids: step.transitions.map(t => t.relationshipId) }))).toEqual([
+            { parallel: false, ids: ['rel-1'] },
+            { parallel: true, ids: ['rel-2', 'rel-3'] },
+        ]);
     });
 
     it('reports clearly when flow-id is missing', () => {
@@ -129,7 +139,7 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         });
 
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
-        const composedTransition = vm.transitions.find((t) => t.relationshipId === 'rel-composed')!;
+        const composedTransition = vm.steps.flatMap(step => step.transitions).find((t) => t.relationshipId === 'rel-composed')!;
         expect(composedTransition.source).toBe('System Z');
         expect(composedTransition.target).toBe('Service X');
     });
@@ -143,7 +153,7 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         });
 
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
-        const dangling = vm.transitions.find((t) => t.relationshipId === 'rel-missing')!;
+        const dangling = vm.steps.flatMap(step => step.transitions).find((t) => t.relationshipId === 'rel-missing')!;
         expect(dangling.source).toBe('unknown');
         expect(dangling.target).toBe('unknown');
     });
@@ -160,7 +170,7 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         });
 
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
-        const noType = vm.transitions.find((t) => t.relationshipId === 'rel-no-type')!;
+        const noType = vm.steps.flatMap(step => step.transitions).find((t) => t.relationshipId === 'rel-no-type')!;
         expect(noType.source).toBe('unknown');
         expect(noType.target).toBe('unknown');
     });
@@ -180,7 +190,7 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         });
 
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
-        const optionsTransition = vm.transitions.find((t) => t.relationshipId === 'rel-options')!;
+        const optionsTransition = vm.steps.flatMap(step => step.transitions).find((t) => t.relationshipId === 'rel-options')!;
         expect(optionsTransition.source).toBe('unknown');
         expect(optionsTransition.target).toBe('unknown');
     });
@@ -200,7 +210,7 @@ describe('FlowSequenceWidget (actor → services → system)', () => {
         });
 
         const vm = FlowSequenceWidget.transformToViewModel!(arch, { 'flow-id': 'flow-demo' });
-        const ghost = vm.transitions.find((t) => t.relationshipId === 'rel-ghost')!;
+        const ghost = vm.steps.flatMap(step => step.transitions).find((t) => t.relationshipId === 'rel-ghost')!;
         expect(ghost.source).toBe('ghost-a');
         expect(ghost.target).toBe('ghost-b');
     });

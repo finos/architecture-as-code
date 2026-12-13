@@ -1,6 +1,13 @@
 ```mermaid
 sequenceDiagram
+{{#each steps}}
+{{#if parallel}}
+    par
+{{/if}}
 {{#each transitions}}
+{{#unless @first}}
+    and
+{{/unless}}
 {{#if direction}}
     {{#if (eq direction 'destination-to-source')}}
     {{{mermaidSequenceText target}}} -->> {{{mermaidSequenceText source}}}: {{{mermaidText description}}}
@@ -9,6 +16,10 @@ sequenceDiagram
     {{/if}}
 {{else}}
     {{{mermaidSequenceText source}}} ->> {{{mermaidSequenceText target}}}: {{{mermaidText description}}}
+{{/if}}
+{{/each}}
+{{#if parallel}}
+    end
 {{/if}}
 {{/each}}
 ```
