@@ -75,15 +75,21 @@ authentication and OIDC on and lists the full set of public paths. It combines w
 storage profile, as `oidc` does. The files of the `oidc`, `secure` and `proxy-auth`
 profiles do not change.
 
-**Hub checks the effective settings at start-up, not the profile name.** It refuses to
-start when a login provider is named and one of these is true:
+**Hub checks the effective settings at start-up, not the profile name.** The `login`
+profile sets `calm.auth.login.enabled`, which is `false` by default and turns the login
+provider mode on. That mode and a named login provider need each other. Hub makes these
+checks when the mode is on or a login provider is named. Otherwise the current
+authentication settings apply.
 
-- Authentication is off. The current check covers only an extension with routes.
-- `CALM_OIDC_ISSUER_URL` is also set. A login provider never replaces an issuer that is
-  in use.
-- The `proxy-auth` mechanism is on.
-- The named extension is not enabled, or has no `login-provider` entry.
-- The public URL is absent, or a sign-in option is not in the manifest.
+| Hub refuses to start when | Reason |
+|---|---|
+| The mode is on, and no login provider is named | Hub has no issuer |
+| A login provider is named, and the mode, authentication or OIDC is off | The current check covers only an extension with routes |
+| An issuer or a client ID also comes from another source, such as `CALM_OIDC_ISSUER_URL` or the `secure` profile | A login provider never replaces an issuer that is in use |
+| The `proxy-auth` mechanism is on | Hub has one source of identity |
+| The named extension is not enabled, or has no `login-provider` entry | Hub has no issuer |
+| The public URL is absent, no sign-in option is on, or an option that is on is not in the manifest | The sign-in page has no valid button |
+| The registration setting does not fit the storage mode ([ADR 0023](0023-user-records-and-registration.md)) | Hub cannot keep the user records |
 
 These checks read settings. They do not use `@IfBuildProfile`, which does not follow a
 runtime profile (#3078).
@@ -126,8 +132,10 @@ extension refuses to start without it.
 | Groups claim | `groups` |
 
 The `github` option keeps `useLoginAsID` off, so Dex makes `sub` from the numeric id of the
-GitHub user. Google gives groups only when the operator adds a service account for the
-directory. Without one, a Google user has no groups.
+GitHub user. It uses `orgs` and sets `teamNameField` to `slug`, so the group of a GitHub
+team is `org:team-slug`, with no spaces. The group of a Google group is its address. Google gives
+groups only when the operator adds a service account for the directory. Without one, a
+Google user has no groups.
 
 ## Consequences
 
@@ -148,7 +156,7 @@ directory. Without one, a Google user has no groups.
   the tenant, `/api/calm/auth/config` and `plugin-login`, in the JVM and native images.
 - The spike must also show that the UI, VS Code and CLI flows work with Dex, with one
   client for the three callbacks, and whether a browser can redeem a Google code with no
-  secret.
+  secret. It must show how Hub detects that the `proxy-auth` mechanism is on (#3078).
 - MCP clients must still supply a bearer token themselves.
   [#3077](https://github.com/finos/architecture-as-code/issues/3077), which asks for the
   access token as the bearer, stays possible: Dex issues both tokens as JWTs.

@@ -37,7 +37,8 @@ sign-in options, the UI redirects at once, as today.
 | The caller's identity | No | There is no caller yet |
 | The operator's values and links, and the navigation | No | They can describe internal systems |
 
-The endpoint and a public path for the logo exist only in the `login` profile. The reply
+The endpoint and a public path for the logo exist only when the login provider mode is on
+(ADR 0021). The reply
 of `GET /api/calm/ui/config` and the current logo route do not change, and they keep their
 authentication in each profile.
 
@@ -46,15 +47,17 @@ authentication in each profile.
 | Event | What the user sees |
 |---|---|
 | Sign-out | The page, with a message that the user signed out. The session at the upstream provider stays |
-| The provider or Hub refuses the sign-in | The page, with the reason |
+| The provider refuses the sign-in, or Hub refuses the user ([ADR 0023](0023-user-records-and-registration.md)) | The page, with the reason. Hub gives this `403` an error code of its own |
 | The session expires | The dialog that the UI has today |
 | Hub refuses a request for one resource (`403`) | The dialog that the UI has today |
 
-In the `login` profile, sign-out clears the Hub session in the browser and makes no
-redirect to the issuer. The other profiles keep the current sign-out.
+In the login provider mode, sign-out clears the Hub session in the browser and makes no
+redirect to the issuer. The other modes keep the current sign-out.
 
 **VS Code and the CLI open the same page.** When sign-in options exist, `plugin-login`
-shows the page before it redirects, and the page says which client asked.
+shows the page before it redirects. `plugin-login` accepts an optional `client` parameter.
+For `vscode` and `cli`, the page shows the name of that application. For another value, or
+no value, it shows "An application on this computer". The value is for display only.
 
 **A machine with no browser uses the device flow of the login provider.** The CLI prints
 a code and an address, and the user opens that address on another device. That page
@@ -66,7 +69,7 @@ asks.
 ## Consequences
 
 - A user needs one more click to sign in.
-- Each person who can reach a Hub in the `login` profile sees its organisation name, logo
+- Each person who can reach a Hub in the login provider mode sees its organisation name, logo
   and environment label with no sign-in. The operator guide must say this.
 - After a sign-out, the next click on the same button can sign in with no prompt, because
   the upstream session stays. The guide must say this for shared computers.

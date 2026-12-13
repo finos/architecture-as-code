@@ -46,7 +46,7 @@ the login provider.
 
 | Value | An unknown person with a valid token |
 |---|---|
-| `off` (default) | Access as today. Hub stores no user record, and the user name alone identifies a user |
+| `off` (default) | Access as today. Hub adds no user record and does not use the records to decide access. The user name alone identifies a user |
 | `open` | Hub adds a record. Access as today |
 | `invite` | Hub replies `403` to each request. An admin adds the user first, by user name |
 
@@ -83,22 +83,54 @@ that user name:
 A user name is unique. An identity belongs to one record, and a record has one identity at
 most for each sign-in option. A provider with no sign-in options counts as one option.
 
-Grant names must accept an email address, and `org:team` for a group.
+When Hub refuses a user for one of these reasons, the `403` has an error code of its own,
+so that the UI can show the sign-in page
+([ADR 0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md)).
+
+Grant names must accept an email address, also with `+`, and `org:team` for a group.
+
+**With a login provider, Hub compares user names in lower case**: the email of a token, the
+user name of a record and the user name of a grant. A Hub with no login provider compares
+names exactly, as today. Hub compares group names, issuers and `sub` values exactly in
+each case.
 
 **Hub links a new identity by verified email.** A person who signs in with GitHub and with
 Google, with the same address, is one user with no extra step. We rejected a separate link
 step, because Hub would have to refuse the first sign-in through the second option. We
 accept the risk that an organisation gives an address to another person.
 
-Hub reads the sign-in option of a token from a signed claim, never from the request. An
-invite that nobody uses expires.
+Hub reads the sign-in option of a token from a signed claim, never from the request.
 
-**A user name that has a grant counts as an invite.** A Hub that has grants and then
-turns registration on does not lock its users out.
+**An invite that an admin adds expires when nobody uses it.** An admin can add it again.
+In `invite` mode, an expired invite gives `403`.
 
-**A disabled user loses access at once**, through each sign-in option, and the grants
-stay. Hub reads the record on each request when registration is not `off`. Hub refuses to
-disable or remove the last active user with a `GLOBAL admin` grant.
+**When a Hub changes to `invite`, a user name that has a grant counts as invited.** Hub
+assumes that an admin invited each user who has a grant at that time, so those users keep
+their access. Hub keeps the registration mode of its last start-up in the store. At the
+first start-up with `invite` after `off` or `open`, it does this one time:
+
+| At the change | Result |
+|---|---|
+| A user with a record, `active` or `disabled` | No change |
+| A grant that names a user with no record | Hub adds an `invited` record, which does not expire |
+| A group grant or a `*` grant | Hub adds no record |
+
+After the change, a grant to an unknown name is not an invite, and a restart adds no
+record. An admin removes the users that the Hub must not keep.
+
+**A disabled user loses access**, through each sign-in option, and the grants stay. Hub
+reads the record on each request when registration is not `off`. A cache of the record can
+delay the loss of access.
+
+**With `off`, the status of a user has no effect.** If an operator sets registration back
+to `off`, Hub keeps the records but does not use them to decide access, so a disabled user
+has access again. The token checks and the grant checks still apply. Hub logs a warning at
+start-up when registration is `off` and the store has a disabled user.
+
+**A `GLOBAL admin` grant to a group counts as a global admin.** Hub refuses to disable or
+remove the last active user with a `GLOBAL admin` grant, unless a group has a
+`GLOBAL admin` grant. Hub does not list the members of a group, so it does not check that
+such a group has an active member.
 
 **In `invite` mode, a `*` grant means each Hub user**, because Hub refuses an unknown
 person before it reads the grants.
@@ -109,18 +141,27 @@ GitHub storage mode, with `calm.readonly=true`, with authentication off, and in 
 option needs `open` or `invite`. GitHub storage mode is the exception, because access
 there comes from groups, or from `calm.oidc.roles.allow-authenticated-read`.
 
-**The first global admins come from configuration.** A setting names them. Hub reads it
-only when no `GLOBAL admin` grant exists. With `off` it adds the grants only. With `open`
-or `invite` it also adds an invite for each name.
+**The first global admins come from configuration.** A setting names them.
+
+| The setting | A `GLOBAL admin` grant, for a user or a group | Result |
+|---|---|---|
+| Has no value | Exists or not | Hub writes nothing |
+| Has a value | Exists | Hub writes nothing |
+| Has a value | Does not exist | Hub adds a grant for each name. With `open` or `invite` it also adds an `invited` record, which does not expire, for each name with no record |
+
+Hub refuses to start, with a message, when it must add the grants and cannot write them: in
+GitHub storage mode, with `calm.readonly=true`, or when the write fails. A write that stops
+part of the way must not leave names out at the next start-up.
 
 ## Consequences
 
-- A Hub with `off` stores nothing new and refuses nobody who has a valid token. It also
-  has no protection when an address passes to another person, as today.
+- A Hub with `off` adds no user record, and its token checks and grant checks are those of
+  today. It has no protection when an address passes to another person, as today.
 - The feature does not need a login provider. A Hub in the `oidc` profile can use it with
   its own user-name claim.
-- Hub must set the principal name from the record. Code that reads the user-name claim of
-  the token direct must change.
+- When registration is not `off`, Hub must set the principal name from the record. Code
+  that reads the user-name claim of the token directly must change. The personal namespace
+  of a user comes from that name, so it does not change with the letter case of a token.
 - Hub now stores an email address and a display name for each user. With a login
   provider, the user name is an email address, so it is also in grants, the audit log,
   stored author names and the `sub` claim that Hub sends to an extension
@@ -141,15 +182,27 @@ or `invite` it also adds an invite for each name.
   mode.
 - To remove a person, the organisation must also remove them at the provider, or they can
   register again with another address.
-- An invite and a first-admin name are open until the first sign-in binds them. Whoever
+- An invite is open until the first sign-in binds it, or until it expires. A first-admin
+  name, and a user that Hub assumed invited, are open until the first sign-in. Whoever
   first proves that address, through an allowed option, gets the access. A later sign-in
   through another option links by the same rule.
+- If the grants of a removed user stay, a later change to `invite` invites that user again.
 - For GitHub Enterprise Server, Dex treats each address as verified. The `github` option
   is not safe there.
 - If the operator removes each `GLOBAL admin` grant in the store, the first-admins
   setting applies again. This is the recovery path.
-- The read on each request may need a short cache. A disabled user then keeps access for
-  the cache time.
+- Hub does not detect a group with a `GLOBAL admin` grant that has no active member. If no
+  user has the grant, such a Hub has no admin until a member of the group signs in or the
+  operator uses the recovery path.
+- The last-admin rule does not cover the removal of a grant. An admin can remove the last
+  `GLOBAL admin` grant, as today, and the first-admins setting then applies again.
+- A cache of the user record delays the effect of `disabled`. The operator guide must state
+  the maximum delay.
+- With a login provider, two addresses that differ only in letter case are one user. The
+  grant queries, the permission checker and the grant indexes compare exactly today, and
+  must change. Hub refuses to start with a login provider when the store has user names
+  that differ only in letter case. Hub still assumes that a user name and a group name are
+  not equal.
 - The store needs a migration step for the collection and its indexes.
 - A user gets a personal namespace ([ADR 0018](0018-personal-namespaces.md)) when the
   address has only letters, digits, `.`, `@`, `_` and `-`, and no other user has its
