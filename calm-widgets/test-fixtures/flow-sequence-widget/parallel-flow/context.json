@@ -1,0 +1,29 @@
+{
+  "nodes": [
+    { "unique-id": "payments", "name": "Payment Service", "node-type": "service" },
+    { "unique-id": "fraud", "name": "Fraud Service", "node-type": "service" },
+    { "unique-id": "ledger", "name": "Ledger Service", "node-type": "service" }
+  ],
+  "relationships": [
+    {
+      "unique-id": "payments-to-fraud",
+      "relationship-type": { "connects": { "source": { "node": "payments" }, "destination": { "node": "fraud" } } }
+    },
+    {
+      "unique-id": "payments-to-ledger",
+      "relationship-type": { "connects": { "source": { "node": "payments" }, "destination": { "node": "ledger" } } }
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "flow-parallel",
+      "name": "Take Payment",
+      "description": "Checks for fraud and records the payment at the same time.",
+      "transitions": [
+        { "relationship-unique-id": "payments-to-fraud", "sequence-number": 1, "description": "Request a fraud score" },
+        { "relationship-unique-id": "payments-to-ledger", "sequence-number": 1, "description": "Record the pending payment" },
+        { "relationship-unique-id": "payments-to-ledger", "sequence-number": 2, "description": "Mark the payment as complete" }
+      ]
+    }
+  ]
+}
