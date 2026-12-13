@@ -8,19 +8,22 @@
 sign-in, the provider gives no roles. Hub must know who its users are, for two cases: a
 person can register, or an admin must add each person first.
 
-Facts in the code and in Dex:
+Facts in the code, in Dex and at the providers:
 
 - Hub has no user record. It stores grants (`UserAccess`) in MongoDB and NitriteDB. A
   grant can name a user who has never signed in.
-- `NamespaceService.createNamespace` adds a `*` read grant, so each person with a valid
-  token can read the namespace.
+- `NamespaceService.createNamespace` adds a `*` read grant. With those default grants,
+  each person with a valid token can read.
 - A grant name must match `^(\*|[A-Za-z0-9._-]+)$`, which refuses `@` and `:`.
-- GitHub storage mode stores no grants, and Hub cannot write to that store.
+- Hub cannot write user records in GitHub storage mode or with `calm.readonly=true`.
 - Hub takes the principal from one token claim.
-- Dex gives a Google user `email` and no `preferred_username`. It gives a GitHub user the
-  login as `preferred_username`, and as `email` the public address or else the primary
-  verified address. Its `preferredEmailDomain` option prefers a verified address in one
-  domain.
+- Dex makes the `sub` claim from the upstream user id and the connector. It gives a Google
+  user `email` and no `preferred_username`. It gives a GitHub user the login as
+  `preferred_username`, and as `email` the public address or else the primary verified
+  address. Its `preferredEmailDomain` option prefers a verified address in one domain, but
+  does not refuse other addresses.
+- Google tells a relying party to identify a user by `sub`, not by email, because an
+  address can pass to another account.
 
 | Place for the list of users | Verdict |
 |---|---|
@@ -40,7 +43,7 @@ the login provider.
 
 | Value | An unknown person with a valid token |
 |---|---|
-| `off` (default) | Access as today. Hub stores no user record |
+| `off` (default) | Access as today. Hub stores no user record, and the user name alone identifies a user |
 | `open` | Hub adds a record. Access as today |
 | `invite` | Hub replies `403` to each request. An admin adds the user first, by user name |
 
@@ -49,54 +52,85 @@ the login provider.
 | Field | Purpose |
 |---|---|
 | User name | The principal name. It is the name in grants |
-| Stable ids | The `sub` claim of the first sign-in, one for each sign-in option that the person has used |
+| Identities | The issuer and the `sub` claim of each sign-in that is bound to the user, with its sign-in option |
 | Email and display name | For the admin screens |
 | Status | `invited`, `active` or `disabled` |
 | Dates, and the admin who added the user | For the admin screens and for audit |
 
-**A login provider names a user by email.** The `login` extension
-([ADR 0021](0021-login-providers-are-extensions-that-issue-the-oidc-token.md)) sets the
-user-name claim to `email` for each sign-in option. A person who signs in with GitHub and
-with Google is then one user, when both give the same address. The GitHub option sets
-`preferredEmailDomain`, so that Dex prefers the work address. Grant names must accept an
-email address, and `org:team` for a group.
+**The identity finds the user, not the address.** Hub looks for the issuer and `sub` of
+the token first. If a record has them, that record is the user, and its user name is the
+principal name. A new address at the provider changes only the email on the record.
 
-**The first sign-in through an option binds the user name to a stable id.** If a later
-token has the same user name and another id for that option, Hub refuses it. An address
-that passes to another person does not carry the access with it.
+**A login provider gives the email as the first user name.** The `login` extension
+([ADR 0021](0021-login-providers-are-extensions-that-issue-the-oidc-token.md)) sets the
+user-name claim to `email` for each sign-in option. Hub uses that claim only for a token
+whose identity no record has:
+
+| A record with that user name | Result |
+|---|---|
+| None, with `open` | Hub adds a record and binds the identity |
+| None, with `invite` | `403` |
+| `invited`, with no identity | Hub binds the identity. The user is `active` |
+| Has an identity | `403`. Hub does not link two identities because their addresses are equal |
+
+Grant names must accept an email address, and `org:team` for a group.
+
+**A person links a second sign-in option on purpose.** A signed-in user starts the link in
+Hub, signs in through the other option, and Hub binds that identity to the same record. An
+admin can remove a link. A person who uses GitHub and Google is then one user.
+
+**An invite can name its sign-in option**, and it must do so for a user with a
+`GLOBAL admin` grant when more than one option is on. Hub reads the option of a token
+from a signed claim, never from the request. An invite that nobody uses expires.
+
+**A user name that has a grant counts as an invite.** A Hub that has grants and then
+turns registration on does not lock its users out.
 
 **A disabled user loses access at once**, and the grants stay. Hub reads the record on
-each request when registration is not `off`.
+each request when registration is not `off`. Hub refuses to disable or remove the last
+active user with a `GLOBAL admin` grant.
 
 **In `invite` mode, a `*` grant means each Hub user**, because Hub refuses an unknown
 person before it reads the grants.
 
-**GitHub storage mode has no user records.** Hub refuses to start there with `open` or
-`invite`. The limit on who can sign in is the only list.
+**Hub refuses to start with `open` or `invite` when it cannot keep the records**: in
+GitHub storage mode, with `calm.readonly=true`, with authentication off, and in the
+`proxy-auth` profile, which has no `sub`. A login provider with more than one sign-in
+option needs `open` or `invite`. GitHub storage mode is the exception, because access
+there comes from groups only.
 
-**The first global admins come from configuration.** A setting names them. Hub uses it
-only when no `GLOBAL admin` grant exists, and adds a user record for each name.
+**The first global admins come from configuration.** A setting names them. Hub reads it
+only when no `GLOBAL admin` grant exists. With `off` it adds the grants only. With `open`
+or `invite` it also adds an invite for each name.
 
 ## Consequences
 
-- A Hub with `off` stores nothing new and refuses nobody who has a valid token.
+- A Hub with `off` stores nothing new and refuses nobody who has a valid token. It also
+  has no protection when an address passes to another person, as today.
 - The feature does not need a login provider. A Hub in the `oidc` profile can use it with
   its own user-name claim.
+- Hub must set the principal name from the record. Code that reads the user-name claim of
+  the token direct must change.
 - Hub now stores an email address and a display name for each user. This is personal
   data, and the operator guide must say so.
-- The same address at two providers is one user, so Hub trusts each provider for each
-  address. On github.com, Dex gives only an address that GitHub verified. GitHub
-  Enterprise Server cannot verify an address, so the `github` option is not safe there.
-- A person with no work address on their GitHub account is a separate user, under a
-  personal address.
-- If a person changes their address at the provider, Hub sees a new user. An admin moves
-  the grants.
-- Hub compares user names exactly, and Dex does not change the letter case of an address.
-  The spike in #4087 must show that the two providers agree.
+- An address that passes to another person does not carry the access with it. That person
+  gets a `403` until an admin renames or removes the old record.
+- A person who signs in through a second option before they link it gets a `403`, with a
+  message that says how to link. A person with no work address on their GitHub account
+  becomes a separate user in `open` mode.
+- To disable a user stops that identity only. To remove a person, the organisation must
+  also remove them at the provider, or they can register again with another account.
+- An invite and a first-admin name are open until the first sign-in binds them. Whoever
+  first proves that address, through an allowed option, gets the access.
+- GitHub Enterprise Server cannot verify an address, and Dex then treats each address as
+  verified. The `github` option is not safe there.
+- If the operator removes each `GLOBAL admin` grant in the store, the first-admins
+  setting applies again. This is the recovery path.
 - The read on each request may need a short cache. A disabled user then keeps access for
   the cache time.
 - The store needs a migration step for the collection and its indexes.
-- Personal namespaces ([ADR 0018](0018-personal-namespaces.md)) work with an email
-  address, because `.` and `@` become `-`.
+- Personal namespaces ([ADR 0018](0018-personal-namespaces.md)) work for an address with
+  only letters, digits, `.`, `@`, `_` and `-`. A user with another character, such as `+`,
+  gets no personal namespace.
 - A third value, `request`, can come later: the first sign-in adds a record that waits for
   an admin.

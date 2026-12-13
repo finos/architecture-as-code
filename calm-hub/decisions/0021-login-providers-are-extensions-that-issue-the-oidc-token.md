@@ -11,11 +11,13 @@ not change.
 Facts in the code and at the providers:
 
 - Hub is an OIDC resource server. In the `oidc` profile it checks the issuer and the
-  audience of a bearer JWT, and takes the principal from one claim. It never runs a login.
+  audience of a bearer JWT, and takes the principal from one claim. It redeems no
+  authorisation code and holds no client secret.
 - The UI (`oidc-client-ts`) and the VS Code flow (`PluginAuthResource`) redeem the
   authorisation code in the browser, as a public client with PKCE and no client secret.
 - The Google token endpoint needs a client secret. GitHub is OAuth2 only: it issues no ID
-  token, needs a client secret and sends no CORS headers.
+  token, needs a client secret, and its token endpoint does not support CORS preflight
+  requests.
 - An extension sits behind Hub authentication
   ([ADR 0009](0009-extensions-run-out-of-process-behind-a-hub-proxy.md)). The browser
   reaches it only through the proxy, with a valid token.
@@ -23,6 +25,8 @@ Facts in the code and at the providers:
   never picks one itself.
 - The `oidc` profile needs `CALM_OIDC_ISSUER_URL` and `CALM_OIDC_CLIENT_ID`. They have no
   default.
+- Group grants in MongoDB and NitriteDB take membership from `GroupMembershipResolver`,
+  which is `none` or `ldap`. They do not read the groups of the token.
 
 | Option | Hub holds a provider secret | Token check | Verdict |
 |---|---|---|---|
@@ -36,11 +40,11 @@ Facts in the code and at the providers:
 
 **A login provider is an extension that is an OIDC issuer.** It signs the user in at the
 upstream provider, holds the client secret, and issues an ID token. Hub checks that token
-as it checks any OIDC token. Hub never runs a login, never holds a provider secret and
-never calls a provider.
+as it checks any OIDC token. Hub redeems no authorisation code, holds no provider secret
+and calls no upstream provider.
 
 **The manifest declares one `login-provider` entry** under `contributes`. It refers to no
-route. This is an additive change, so `hubApi` does not change
+route, as `decorator-views` does. This is an additive change, so `hubApi` does not change
 ([ADR 0012](0012-extension-manifest-registry-and-versioning.md)).
 
 | Field | Purpose |
@@ -49,6 +53,7 @@ route. This is an additive change, so `hubApi` does not change
 | Scopes | The scopes that the clients ask for |
 | User-name claim, groups claim | The claims that Hub reads |
 | Option parameter | The name of the request parameter that carries the sign-in option |
+| Option claim | The signed claim that names the sign-in option of a token |
 | Sign-in options | An id and a button label for each upstream provider |
 
 **The operator selects one login provider**, with `calm.extensions.login-provider=<id>`.
@@ -62,15 +67,26 @@ Hub allows one at most.
 Hub takes its issuer, client ID, scopes and claims from the entry and these settings, and
 gives them to its clients through `/api/calm/auth/config`.
 
-**A login provider has its own profile**, `login`. The `oidc`, `secure` and `proxy-auth`
-profiles do not read the setting, and their files do not change. Hub refuses to start when:
+**A login provider has its own profile, `login`.** It is a properties file that turns
+authentication and OIDC on and lists the full set of public paths. It combines with a
+storage profile, as `oidc` does. The files of the `oidc`, `secure` and `proxy-auth`
+profiles do not change.
 
-- `calm.extensions.login-provider` is set in a profile other than `login`.
+**Hub checks the effective settings at start-up, not the profile name.** It refuses to
+start when a login provider is named and one of these is true:
+
+- Authentication is off. The check of today covers only an extension with routes.
+- `CALM_OIDC_ISSUER_URL` is also set. A login provider never replaces an issuer that is
+  in use.
+- The `proxy-auth` mechanism is on.
 - The named extension is not enabled, or has no `login-provider` entry.
 - The public URL is absent, or a sign-in option is not in the manifest.
 
+These checks read settings. They do not use `@IfBuildProfile`, which does not follow a
+runtime profile (#3078).
+
 **The browser calls the login provider direct**, not through the Hub proxy, because
-sign-in comes before Hub authentication. The rules of
+sign-in comes before Hub authentication. This is an exception to ADR 0009. The rules of
 [ADR 0011](0011-extension-proxy-request-handling.md) do not apply to those calls. The
 login provider needs a public address with HTTPS, and it must allow the Hub origin.
 
@@ -86,10 +102,15 @@ and Hub still rejects that assertion as a credential.
 one upstream provider. Hub adds the option id to the authorisation request, so the login
 provider shows no chooser of its own.
 
+**Token groups reach group grants through a new `claims` resolver.** With
+`calm.auth.groups.provider=claims`, Hub takes group membership from the groups claim of
+the token. The `login` profile sets it. The default stays `none`.
+
 **FINOS ships one login provider, `login`**, as the image `finos/calm-hub-login`. It holds
-a pinned [Dex](https://dexidp.io), a Dex configuration template and the manifest, with the
-options `github` and `google`. Each option that is on must have a limit on who can sign
-in: a GitHub org or a Google Workspace domain. The extension refuses to start without it.
+one [Dex](https://dexidp.io) release, which the image build pins, a Dex configuration
+template and the manifest, with the options `github` and `google`. Each option that is on
+must have a limit on who can sign in: a GitHub org or a Google Workspace domain. The
+extension refuses to start without it.
 
 ## Consequences
 
@@ -98,8 +119,10 @@ in: a GitHub org or a Google Workspace domain. The extension refuses to start wi
 - A Hub that keeps its own OIDC provider cannot add a login provider beside it.
 - The login provider is a public service that can grant any access to Hub. If it is
   compromised, Hub is compromised.
-- Neither GitHub nor Google has a logout endpoint, so sign-out ends the Hub session only
-  ([ADR 0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md)).
+- Sign-out ends the Hub session only
+  ([ADR 0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md)). The `login`
+  extension keeps the sessions feature of Dex off, because Dex marks it experimental, so
+  Dex publishes no end-session endpoint.
 - We publish an image with Dex inside. A Dex security fix means a new release of that
   image.
 - Hub must reach the login provider to read its keys. The spike in #4087 must show how

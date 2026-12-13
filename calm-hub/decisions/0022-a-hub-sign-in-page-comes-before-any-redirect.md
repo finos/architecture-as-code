@@ -10,14 +10,15 @@ can have more than one way to sign in, and must know which Hub asks.
 
 Facts in the code:
 
-- `ProtectedRoute` sends a user with no session to the provider at once. A sign-out and a
-  refused sign-in send the user there again.
+- `ProtectedRoute` sends a user with no session to the provider at once, also after a
+  sign-out.
 - `GET /api/calm/auth/plugin-login`, which VS Code opens, also redirects at once.
 - `GET /api/calm/ui/config` and the logo are `@Authenticated`. The config reply also holds
   the caller's identity, the operator's values and links, and the navigation.
-- `logout()` in the UI calls the end-session endpoint of the provider. GitHub and Google
-  have none.
-- Each auth profile sets its own complete list of public paths.
+- `logout()` in the UI calls the end-session endpoint of the issuer. The `login` extension
+  publishes none (ADR 0021), and GitHub and Google have none.
+- The `oidc` profile replaces the base list of public paths with its own complete list.
+  The `secure` and `proxy-auth` profiles use the base list.
 
 ## Decision
 
@@ -50,15 +51,23 @@ other profiles, `GET /api/calm/ui/config` and the logo stay behind sign-in.
 **VS Code and the CLI open the same page.** When sign-in options exist, `plugin-login`
 shows the page before it redirects, and the page says which client asked.
 
+**A machine with no browser uses the device flow of the login provider.** The CLI prints
+a code and an address, and the user opens that address on another device. That page
+belongs to the login provider, not to Hub, and it shows its own list of sign-in options.
+The CLI prints the Hub name and address beside the code, so that the user knows which Hub
+asks.
+
 ## Consequences
 
 - A user needs one more click to sign in.
 - Each person who can reach a Hub in the `login` profile sees its organisation name, logo
   and environment label with no sign-in. The operator guide must say this.
-- After a sign-out, the next click on the same button signs in with no prompt, because
+- After a sign-out, the next click on the same button can sign in with no prompt, because
   the upstream session stays. The guide must say this for shared computers.
+- The device flow is the one sign-in with no Hub page first.
 - The second factor, passkey or single sign-on belongs to the upstream provider. Hub does
   not see it and does not check it.
-- A new auth profile must list the public paths of this page, or the page gets a `401`.
+- The `login` profile must list the full set of public paths, as the `oidc` profile does,
+  or the page gets a `401`.
 - A later change can offer the page to a Hub in the `oidc` profile, with one "Sign in"
   button, behind a setting.
