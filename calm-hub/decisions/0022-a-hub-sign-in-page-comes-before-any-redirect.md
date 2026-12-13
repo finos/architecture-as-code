@@ -10,13 +10,13 @@ can have more than one way to sign in, and must know which Hub asks.
 
 Facts in the code:
 
-- `ProtectedRoute` sends a user with no session to the provider at once, also after a
-  sign-out.
+- With OIDC on, `ProtectedRoute` sends a user with no session to the provider at once, also
+  after a sign-out.
 - `GET /api/calm/auth/plugin-login`, which VS Code opens, also redirects at once.
 - `GET /api/calm/ui/config` and the logo are `@Authenticated`. The config reply also holds
   the caller's identity, the operator's values and links, and the navigation.
-- `logout()` in the UI calls the end-session endpoint of the issuer. The `login` extension
-  publishes none (ADR 0021), and GitHub and Google have none.
+- `logout()` in the UI calls `signoutRedirect()`, which needs the end-session endpoint of
+  the issuer. The `login` extension publishes none (ADR 0021).
 - The `oidc` profile replaces the base list of public paths with its own complete list.
   The `secure` and `proxy-auth` profiles use the base list.
 
@@ -37,8 +37,9 @@ sign-in options, the UI redirects at once, as today.
 | The caller's identity | No | There is no caller yet |
 | The operator's values and links, and the navigation | No | They can describe internal systems |
 
-The endpoint and a public path for the logo exist only in the `login` profile. In the
-other profiles, `GET /api/calm/ui/config` and the logo stay behind sign-in.
+The endpoint and a public path for the logo exist only in the `login` profile. The reply
+of `GET /api/calm/ui/config` and the current logo route do not change, and they keep their
+authentication in each profile.
 
 **A session also ends on this page.**
 
@@ -47,13 +48,18 @@ other profiles, `GET /api/calm/ui/config` and the logo stay behind sign-in.
 | Sign-out | The page, with a message that the user signed out. The session at the upstream provider stays |
 | The provider or Hub refuses the sign-in | The page, with the reason |
 | The session expires | The dialog that the UI has today |
+| Hub refuses a request for one resource (`403`) | The dialog that the UI has today |
+
+In the `login` profile, sign-out clears the Hub session in the browser and makes no
+redirect to the issuer. The other profiles keep the current sign-out.
 
 **VS Code and the CLI open the same page.** When sign-in options exist, `plugin-login`
 shows the page before it redirects, and the page says which client asked.
 
 **A machine with no browser uses the device flow of the login provider.** The CLI prints
 a code and an address, and the user opens that address on another device. That page
-belongs to the login provider, not to Hub, and it shows its own list of sign-in options.
+belongs to the login provider, not to Hub. When more than one sign-in option is on, it
+shows its own list of them.
 The CLI prints the Hub name and address beside the code, so that the user knows which Hub
 asks.
 

@@ -12,8 +12,8 @@ Facts in the code, in Dex and at the providers:
 
 - Hub has no user record. It stores grants (`UserAccess`) in MongoDB and NitriteDB. A
   grant can name a user who has never signed in.
-- `NamespaceService.createNamespace` adds a `*` read grant. With those default grants,
-  each person with a valid token can read.
+- `NamespaceService.createNamespace` adds a `*` read grant. When each parent namespace has
+  one too, each person with a valid token can read the namespace.
 - A grant name must match `^(\*|[A-Za-z0-9._-]+)$`, which refuses `@` and `:`.
 - Hub cannot write user records in GitHub storage mode or with `calm.readonly=true`.
 - Hub takes the principal from one token claim.
@@ -97,7 +97,7 @@ person before it reads the grants.
 GitHub storage mode, with `calm.readonly=true`, with authentication off, and in the
 `proxy-auth` profile, which has no `sub`. A login provider with more than one sign-in
 option needs `open` or `invite`. GitHub storage mode is the exception, because access
-there comes from groups only.
+there comes from groups, or from `calm.oidc.roles.allow-authenticated-read`.
 
 **The first global admins come from configuration.** A setting names them. Hub reads it
 only when no `GLOBAL admin` grant exists. With `off` it adds the grants only. With `open`
@@ -111,7 +111,10 @@ or `invite` it also adds an invite for each name.
   its own user-name claim.
 - Hub must set the principal name from the record. Code that reads the user-name claim of
   the token direct must change.
-- Hub now stores an email address and a display name for each user. This is personal
+- Hub now stores an email address and a display name for each user. With a login
+  provider, the user name is an email address, so it is also in grants, the audit log,
+  stored author names and the `sub` claim that Hub sends to an extension
+  ([ADR 0010](0010-extension-identity-is-a-hub-signed-assertion.md)). This is personal
   data, and the operator guide must say so.
 - An address that passes to another person does not carry the access with it. That person
   gets a `403` until an admin renames or removes the old record.
@@ -122,15 +125,15 @@ or `invite` it also adds an invite for each name.
   also remove them at the provider, or they can register again with another account.
 - An invite and a first-admin name are open until the first sign-in binds them. Whoever
   first proves that address, through an allowed option, gets the access.
-- GitHub Enterprise Server cannot verify an address, and Dex then treats each address as
-  verified. The `github` option is not safe there.
+- For GitHub Enterprise Server, Dex treats each address as verified. The `github` option
+  is not safe there.
 - If the operator removes each `GLOBAL admin` grant in the store, the first-admins
   setting applies again. This is the recovery path.
 - The read on each request may need a short cache. A disabled user then keeps access for
   the cache time.
 - The store needs a migration step for the collection and its indexes.
-- Personal namespaces ([ADR 0018](0018-personal-namespaces.md)) work for an address with
-  only letters, digits, `.`, `@`, `_` and `-`. A user with another character, such as `+`,
-  gets no personal namespace.
-- A third value, `request`, can come later: the first sign-in adds a record that waits for
-  an admin.
+- A user gets a personal namespace ([ADR 0018](0018-personal-namespaces.md)) when the
+  address has only letters, digits, `.`, `@`, `_` and `-`, and no other user has its
+  segment. An address with another character, such as `+`, gets none.
+- A `request` value can come later: the first sign-in adds a record that waits for an
+  admin.

@@ -1,6 +1,6 @@
 # ADR 0021: Login providers are extensions that issue the OIDC token
 
-**Status**: Proposed. Not built.
+**Status**: Proposed. Not built. The spike in #4087 must pass before this ADR is accepted.
 
 ## Context
 
@@ -15,14 +15,16 @@ Facts in the code and at the providers:
   authorisation code and holds no client secret.
 - The UI (`oidc-client-ts`) and the VS Code flow (`PluginAuthResource`) redeem the
   authorisation code in the browser, as a public client with PKCE and no client secret.
-- The Google token endpoint needs a client secret. GitHub is OAuth2 only: it issues no ID
-  token, needs a client secret, and its token endpoint does not support CORS preflight
-  requests.
+- GitHub is OAuth2 only. It issues no ID token, and its code exchange for a web
+  application needs a client secret.
+- Google documents its code exchange for a web application with a client secret, and its
+  reference marks the secret as optional. This ADR assumes that a browser cannot redeem a
+  Google code with PKCE alone.
 - An extension sits behind Hub authentication
   ([ADR 0009](0009-extensions-run-out-of-process-behind-a-hub-proxy.md)). The browser
-  reaches it only through the proxy, with a valid token.
-- `calm.extensions.chat-provider` names the one extension that supplies the chat. Hub
-  never picks one itself.
+  reaches it only through the proxy, under the authentication rules of Hub.
+- `calm.extensions.chat-provider` selects the one chat entry that the UI shows. Hub never
+  picks one itself.
 - The `oidc` profile needs `CALM_OIDC_ISSUER_URL` and `CALM_OIDC_CLIENT_ID`. They have no
   default.
 - Group grants in MongoDB and NitriteDB take membership from `GroupMembershipResolver`,
@@ -43,9 +45,10 @@ upstream provider, holds the client secret, and issues an ID token. Hub checks t
 as it checks any OIDC token. Hub redeems no authorisation code, holds no provider secret
 and calls no upstream provider.
 
-**The manifest declares one `login-provider` entry** under `contributes`. It refers to no
-route, as `decorator-views` does. This is an additive change, so `hubApi` does not change
-([ADR 0012](0012-extension-manifest-registry-and-versioning.md)).
+**The manifest declares one `login-provider` entry** under `contributes`. Like
+`decorator-views`, it needs no proxy route. This is an additive change, so `hubApi` does
+not change ([ADR 0012](0012-extension-manifest-registry-and-versioning.md)). A Hub release
+that does not know the entry refuses the manifest.
 
 | Field | Purpose |
 |---|---|
@@ -75,7 +78,7 @@ profiles do not change.
 **Hub checks the effective settings at start-up, not the profile name.** It refuses to
 start when a login provider is named and one of these is true:
 
-- Authentication is off. The check of today covers only an extension with routes.
+- Authentication is off. The current check covers only an extension with routes.
 - `CALM_OIDC_ISSUER_URL` is also set. A login provider never replaces an issuer that is
   in use.
 - The `proxy-auth` mechanism is on.
@@ -85,10 +88,12 @@ start when a login provider is named and one of these is true:
 These checks read settings. They do not use `@IfBuildProfile`, which does not follow a
 runtime profile (#3078).
 
-**The browser calls the login provider direct**, not through the Hub proxy, because
-sign-in comes before Hub authentication. This is an exception to ADR 0009. The rules of
-[ADR 0011](0011-extension-proxy-request-handling.md) do not apply to those calls. The
-login provider needs a public address with HTTPS, and it must allow the Hub origin.
+**The browser calls the login provider directly**, not through the Hub proxy, because
+sign-in comes before Hub authentication. This is an exception to ADR 0009, and to the rule
+of ADR 0012 that `routes` lists each call that an extension can receive. The exception
+covers the OIDC service only. Other routes of the same extension stay behind the proxy, and
+the rules of [ADR 0011](0011-extension-proxy-request-handling.md) apply to them. The login
+provider needs a public address with HTTPS, and it must allow the Hub origin.
 
 **Hub trusts the login provider for identity.** The user name and the groups come from
 its token, so a login provider can sign in as any user, also as a global admin. Only the
@@ -112,6 +117,18 @@ template and the manifest, with the options `github` and `google`. Each option t
 must have a limit on who can sign in: a GitHub org or a Google Workspace domain. The
 extension refuses to start without it.
 
+| Manifest field | Value in the `login` extension |
+|---|---|
+| Option parameter | `connector_id` |
+| Option claim | `federated_claims.connector_id`, which Dex adds for the `federated:id` scope |
+| Scopes | `openid profile email groups federated:id` |
+| User-name claim | `email` |
+| Groups claim | `groups` |
+
+The `github` option keeps `useLoginAsID` off, so Dex makes `sub` from the numeric id of the
+GitHub user. Google gives groups only when the operator adds a service account for the
+directory. Without one, a Google user has no groups.
+
 ## Consequences
 
 - A Hub in the `oidc`, `secure` or `proxy-auth` profile behaves as before.
@@ -125,11 +142,15 @@ extension refuses to start without it.
   Dex publishes no end-session endpoint.
 - We publish an image with Dex inside. A Dex security fix means a new release of that
   image.
-- Hub must reach the login provider to read its keys. The spike in #4087 must show how
-  Hub takes its OIDC settings from the extension at start-up, and that the UI and VS Code
-  flows work with Dex as they are.
-- MCP clients still need a pasted token.
+- Hub must reach the login provider to read its keys.
+- Quarkus sets up a static OIDC tenant at start-up, and `ExtensionRegistry` loads the
+  manifests in a start-up observer. The spike in #4087 must show one source of settings for
+  the tenant, `/api/calm/auth/config` and `plugin-login`, in the JVM and native images.
+- The spike must also show that the UI, VS Code and CLI flows work with Dex, with one
+  client for the three callbacks, and whether a browser can redeem a Google code with no
+  secret.
+- MCP clients must still supply a bearer token themselves.
   [#3077](https://github.com/finos/architecture-as-code/issues/3077), which asks for the
-  access token as the bearer, is not blocked: Dex issues both tokens as JWTs.
+  access token as the bearer, stays possible: Dex issues both tokens as JWTs.
 - The second option in the table can come later as another kind of login provider, behind
   the same setting.
