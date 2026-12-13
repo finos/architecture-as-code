@@ -4,6 +4,9 @@ title: "Build and Install a CALM Hub Extension"
 sidebar_position: 2
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Build and Install a CALM Hub Extension
 
 🔴 **Difficulty:** Advanced | ⏱️ **Time:** ~45 minutes
@@ -242,6 +245,11 @@ chmod 644 ../sandbox/keys/hub-private.pem ../sandbox/keys/hub-public.pem
 
 Do not do this in production: give the key to user `185`, for example with a secret mount.
 
+Depending on development host, use one of the following `docker run` commands to start CALM Hub with the extension.
+
+<Tabs>
+  <TabItem value="linux" label="Linux" default>
+
 Give the container the same environment variables, and mount the manifests and the keys. This
 example uses the host network (Linux only), so that the container and the backend reach each other
 on `localhost`:
@@ -265,6 +273,34 @@ show, and a direct `POST` to their routes gets `405`. If the backend
 is on another host, use `https`, or set `calm.extensions."<id>".allow-http=true` for a trusted
 internal network.
 
+  </TabItem>
+  <TabItem value="macos" label="MacOS">
+
+On macOS with Docker Desktop, use `--network bridge` with `-p 127.0.0.1:8080:8080` so you can reach CALM Hub at `http://localhost:8080`. Set environment variable `CALM_EXTENSIONS__RELEASE_TRACKER__BACKEND_URL=http://host.docker.internal:8092` so Hub can reach the release tracker running on your Mac, and set `CALM_EXTENSIONS__RELEASE_TRACKER__ALLOW_HTTP=true` to permit HTTP for local testing. If you use the calm-hub:read-only-static image, also set `CALM_HUB_BASE_URL=http://localhost:8080` so Hub’s signed identity assertions use the issuer the demo backend expects.
+
+```
+docker run --rm --network bridge \
+    -p 127.0.0.1:8080:8080 \
+    -v "$PWD/local-dev/demo-extensions:/extensions:ro" \
+    -v "$PWD/../sandbox/keys:/keys:ro" \
+    -e CALM_HUB_BASE_URL=http://localhost:8080 \
+    -e CALM_EXTENSIONS_DIR=/extensions \
+    -e CALM_EXTENSIONS__RELEASE_TRACKER__BACKEND_URL=http://host.docker.internal:8092 \
+    -e CALM_EXTENSIONS__RELEASE_TRACKER__ALLOW_HTTP=true \
+    -e CALM_EXTENSIONS_IDENTITY_PRIVATE_KEY_LOCATION=/keys/hub-private.pem \
+    -e CALM_EXTENSIONS_IDENTITY_PUBLIC_KEY_LOCATIONS=/keys/hub-public.pem \
+    -e CALM_EXTENSIONS_ALLOW_WITHOUT_AUTH=true \
+    calm-hub:read-only-static
+```
+
+  </TabItem>
+</Tabs>
+
+:::note[IMPORTANT]
+The docker container started is **read-only** and not suitable for later actions, such as those in [Step 6](#step-6-see-each-contribution-in-the-hub-ui), which require update operations.
+:::
+
+
 ## Step 5: Start the Backend and Test It
 
 In another shell, from `calm-hub/`:
@@ -284,6 +320,10 @@ curl -i http://localhost:8092/card
 ```
 
 ## Step 6: See Each Contribution in the Hub UI
+
+:::note[IMPORTANT]
+Use the standalone `quarkus:dev` server described in [Step 4](#step-4-configure-calm-hub) for these operations.
+:::
 
 The `server-only` profile does not build the UI. Start the UI dev server from the repository root:
 `npm start --workspace calm-hub-ui`. It opens on `http://localhost:5173` and sends API calls to
