@@ -41,8 +41,10 @@ services:
     volumes:
       - ../mongo/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
       - ../target/calm-schemas/release:/calm-schemas/release:ro
+      - ../mongo/controls:/controls:ro
     environment:
       - CALM_RELEASE_SCHEMA_PATH=/calm-schemas/release
+      - CALM_CONTROLS_BASE_PATH=/controls
     networks:
       - calm-net
 

@@ -493,7 +493,7 @@ function loadControlsFromDir(baseDir) {
     if (!fs.existsSync(baseDir)) {
         logFail(`Controls directory not found at ${baseDir}, skipping`);
         logFail(`Set CALM_CONTROLS_BASE_PATH environment variable to load controls from a different location`);
-        return;
+        return [];
     }
     const domains = fs.readdirSync(baseDir).filter(f =>
         fs.statSync(`${baseDir}/${f}`).isDirectory() && !f.startsWith('.')
