@@ -15,7 +15,7 @@ public class KeycloakTestResource implements QuarkusTestResourceLifecycleManager
     @Override
     public Map<String, String> start() {
         if (Objects.isNull(keycloakContainer)) {
-            keycloakContainer = new KeycloakContainer("quay.io/keycloak/keycloak:26.1")
+            keycloakContainer = new KeycloakContainer("quay.io/keycloak/keycloak:26.8")
                     .withBootstrapAdminDisabled()
                     .withAdminUsername("admin")
                     .withAdminPassword("admin")
