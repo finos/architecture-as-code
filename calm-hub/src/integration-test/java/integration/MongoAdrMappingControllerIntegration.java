@@ -12,6 +12,7 @@ import io.restassured.RestAssured;
 import jakarta.inject.Inject;
 import org.bson.Document;
 import org.finos.calm.migration.steps.MongoAdrSlugMigrationStep;
+import org.finos.calm.store.util.DecoratorTimestamps;
 import org.finos.calm.store.util.WriteStamp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -214,7 +215,8 @@ public class MongoAdrMappingControllerIntegration {
                     .append("content", new Document("title", "Legacy Decision").append("status", "accepted")
                             .append("contextAndProblemStatement", "Old")));
 
-            new MongoAdrSlugMigrationStep(database, () -> WriteStamp.SYSTEM).backfill();
+            new MongoAdrSlugMigrationStep(database,
+                    () -> new WriteStamp(DecoratorTimestamps.now(), WriteStamp.SYSTEM)).backfill();
         }
 
         given().when().get(BASE + "/legacy-decision")
