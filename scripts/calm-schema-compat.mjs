@@ -36,23 +36,33 @@ export const ISSUE_NUMBER_PLACEHOLDER = 'ISSUE_NUMBER';
 /**
  * The build and test commands of each tool. Each command is a copy of a step in the tool's
  * build workflow (checked by the tests), so that results match normal CI. Lint steps are left
- * out, because a schema change cannot change them.
+ * out, because a schema change cannot change them. `workspaces` lists the npm workspaces that
+ * the commands test. `extension` is the value of `matrix.extension` in the build workflow.
  */
 export const TOOLS = {
     cli: {
         workflow: 'build-cli.yml',
+        workspaces: ['cli'],
         commands: ['npm run test:scripts', 'npm run build:cli', 'npm run test --workspace=cli'],
     },
     shared: {
         workflow: 'build-shared.yml',
+        workspaces: ['shared'],
         commands: ['npm run build:shared', 'npm run test --workspace=shared'],
+    },
+    'calm-models': {
+        workflow: 'build-calm-models.yml',
+        workspaces: ['calm-models'],
+        commands: ['npm run build --workspace=calm-models', 'npm run test --workspace=calm-models'],
     },
     'calm-server': {
         workflow: 'build-calm-server.yml',
+        workspaces: ['calm-server'],
         commands: ['npm run build:calm-server', 'npm run test:calm-server'],
     },
     'calm-lab': {
         workflow: 'build-calm-lab.yml',
+        workspaces: ['calm-lab'],
         commands: [
             'npm run build:calm-lab',
             'npm run typecheck --workspace=calm-lab',
@@ -62,6 +72,7 @@ export const TOOLS = {
     // calm-diagram takes its CALM types from calm-models, and the Docusaurus plugin renders with it.
     'calm-diagram': {
         workflow: 'build-calm-diagram.yml',
+        workspaces: ['calm-diagram', 'calm-docusaurus-plugin'],
         commands: [
             'npm run build --workspace=calm-models',
             'npm run build --workspace=calm-diagram',
@@ -72,16 +83,45 @@ export const TOOLS = {
             'npm run test --workspace=calm-docusaurus-plugin',
         ],
     },
+    'calm-widgets': {
+        workflow: 'build-calm-widgets.yml',
+        workspaces: ['calm-widgets'],
+        commands: ['npm run build:calm-widgets', 'npm run test:calm-widgets'],
+    },
+    'calm-hub-ui': {
+        workflow: 'build-calm-hub-ui.yml',
+        workspaces: ['calm-hub-ui'],
+        commands: ['npm run build:calm-hub-ui', 'npm run test --workspace=calm-hub-ui'],
+    },
+    'calm-hub-c4': {
+        workflow: 'build-calm-hub-extensions.yml',
+        workspaces: ['calm-hub-extensions/c4'],
+        extension: 'c4',
+        commands: [
+            'npm run build --workspace calm-models',
+            'npm test --workspace calm-hub-extensions/c4 -- --coverage',
+            'npm run build --workspace calm-hub-extensions/c4',
+        ],
+    },
     vscode: {
         workflow: 'build-vscode-extension.yml',
+        workspaces: ['calm-plugins/vscode'],
         commands: ['npm run test:vscode'],
     },
     'calm-hub': {
         workflow: 'build-calm-hub.yml',
+        workspaces: [],
         directory: 'calm-hub',
         commands: ['mvn -P integration clean verify'],
         note: 'The integration profile needs Docker.',
     },
+};
+
+/** The npm workspaces that no tool tests, with the reason. */
+export const EXCLUDED_WORKSPACES = {
+    'calm-ai': 'has no tests',
+    'calm-hub-extensions/ea-layers': 'has no CALM dependencies',
+    docs: 'uses the schema only through calm-docusaurus-plugin, which calm-diagram tests',
 };
 
 // Untrusted values are JSON-quoted in messages, so that a newline cannot start a workflow command.
