@@ -245,13 +245,12 @@ chmod 644 ../sandbox/keys/hub-private.pem ../sandbox/keys/hub-public.pem
 
 Do not do this in production: give the key to user `185`, for example with a secret mount.
 
-Depending on development host, use one of the following `docker run` commands to start CALM Hub with the extension.
+Depending on development host, use one of the following `docker run` commands to start CALM Hub container with the extension. Give the container the same environment variables, and mount the manifests and the keys.
 
 <Tabs>
   <TabItem value="linux" label="Linux" default>
 
-Give the container the same environment variables, and mount the manifests and the keys. This
-example uses the host network (Linux only), so that the container and the backend reach each other
+ This example uses the host network (Linux only), so that the container and the backend reach each other
 on `localhost`:
 
 ```bash
@@ -266,11 +265,7 @@ docker run --rm --network host \
   calm-hub:read-only-static
 ```
 
-The read-only images sign `iss` with `https://hub.calm.finos.org`, so start the backend with
-`CALM_HUB_ISSUER=https://hub.calm.finos.org`. A read-only Hub leaves out the routes that change
-data and are not `readOnly`, so the **Request release review** action and the two forms do not
-show, and a direct `POST` to their routes gets `405`. If the backend
-is on another host, use `https`, or set `calm.extensions."<id>".allow-http=true` for a trusted
+If the backend is on another host, use `https`, or set `calm.extensions."<id>".allow-http=true` for a trusted
 internal network.
 
   </TabItem>
@@ -295,6 +290,11 @@ docker run --rm --network bridge \
 
   </TabItem>
 </Tabs>
+
+The read-only images sign `iss` with `https://hub.calm.finos.org`, so start the backend with
+`CALM_HUB_ISSUER=https://hub.calm.finos.org`. A read-only Hub leaves out the routes that change
+data and are not `readOnly`, so the **Request release review** action and the two forms do not
+show, and a direct `POST` to their routes gets `405`. 
 
 :::note[IMPORTANT]
 The docker container started is **read-only** and not suitable for later actions, such as those in [Step 6](#step-6-see-each-contribution-in-the-hub-ui), which require update operations.
@@ -323,6 +323,10 @@ curl -i http://localhost:8092/card
 
 :::note[IMPORTANT]
 Use the standalone `quarkus:dev` server described in [Step 4](#step-4-configure-calm-hub) for these operations.
+
+If you used Docker, stop the CALM Hub container first to free port 8080.
+
+If you set `CALM_HUB_ISSUER` for the release tracker backend, unset it and restart the backend so it accepts requests from the standalone Hub.  Otherwise calls fail with a `HTTP 502` error.
 :::
 
 The `server-only` profile does not build the UI. Start the UI dev server from the repository root:
