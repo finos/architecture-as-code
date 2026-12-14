@@ -1,10 +1,11 @@
 import type { Edge, Node } from 'reactflow';
 import type { CalmFlow } from '../../../core/types';
 import { flowToCalm } from '../../transforms/calm-editor-transformer';
+import type { ControlEntry } from '../../panels/control-metadata';
 import { validateArchitecture, type ResolvedRequirements } from '../../utils/validation';
 import type { ValidationIssue } from '../../stores/canvas-store';
 
-interface StandardNodeControls {
+export interface StandardNodeControls {
     id?: string;
     controls?: Record<string, unknown>;
 }
@@ -18,30 +19,27 @@ interface ValidateCanvasInput {
     resolvedRequirements?: ResolvedRequirements;
 }
 
-interface ValidateCanvasResult {
-    issues: ValidationIssue[];
-    nodes: Node[];
+/** The standard node's controls, for a node that names one and has no controls of its own. */
+function inheritedControls(node: Node, standardNodes: StandardNodeControls[]): Record<string, ControlEntry> | undefined {
+    const data = (node.data ?? {}) as Record<string, unknown>;
+    const sourceId = (data.metadata as Record<string, unknown> | undefined)?.['source-standard-node'];
+    if (!sourceId || Object.keys((data.controls as object | undefined) ?? {}).length > 0) return undefined;
+    return standardNodes.find((standard) => standard.id === sourceId)?.controls as Record<string, ControlEntry> | undefined;
 }
 
-export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements }: ValidateCanvasInput): ValidateCanvasResult {
-    const paletteControlsById = new Map<string, Record<string, unknown>>();
-    for (const standardNode of standardNodes) {
-        if (standardNode.id && standardNode.controls && Object.keys(standardNode.controls).length > 0) {
-            paletteControlsById.set(standardNode.id, standardNode.controls);
-        }
-    }
+/** Inherited controls are not in the document, so enrichment on load does not resolve their requirements. */
+export function inheritedControlsOf(nodes: Node[], standardNodes: StandardNodeControls[]): ControlEntry[] {
+    return nodes.flatMap((node) => Object.values(inheritedControls(node, standardNodes) ?? {}));
+}
 
-    const effectiveNodes = nodes.map((node) => {
-        const data = (node.data ?? {}) as Record<string, unknown>;
-        const metadata = data.metadata as Record<string, unknown> | undefined;
-        const sourceId = metadata?.['source-standard-node'] as string | undefined;
-        const paletteControls = sourceId ? paletteControlsById.get(sourceId) : undefined;
-        const currentControls = data.controls as Record<string, unknown> | undefined;
-        if (!paletteControls || (currentControls && Object.keys(currentControls).length > 0)) return node;
-        return { ...node, data: { ...data, controls: JSON.parse(JSON.stringify(paletteControls)) as Record<string, unknown> } };
+/** Read-only: inherited controls are used for the check and are never added to the canvas. */
+export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements }: ValidateCanvasInput): ValidationIssue[] {
+    const checkedNodes = nodes.map((node) => {
+        const controls = inheritedControls(node, standardNodes);
+        return controls ? { ...node, data: { ...(node.data as Record<string, unknown>), controls } } : node;
     });
 
-    const architecture = flowToCalm(effectiveNodes, edges, documentControls, flows);
+    const architecture = flowToCalm(checkedNodes, edges, documentControls, flows);
     const architectureNodes = architecture.nodes ?? [];
     const issues = validateArchitecture(architecture, resolvedRequirements);
     let controlCount = Object.keys((architecture.controls as Record<string, unknown>) ?? {}).length;
@@ -59,24 +57,5 @@ export function validateCanvas({ nodes, edges, documentControls, flows, standard
         });
     }
 
-    const counts: Record<string, { errors: number; warnings: number }> = {};
-    for (const issue of issues) {
-        if (!issue.nodeId) continue;
-        const count = counts[issue.nodeId] ?? { errors: 0, warnings: 0 };
-        if (issue.severity === 'error') count.errors++;
-        else if (issue.severity === 'warning') count.warnings++;
-        counts[issue.nodeId] = count;
-    }
-
-    return {
-        issues,
-        nodes: effectiveNodes.map((node) => ({
-            ...node,
-            data: {
-                ...(node.data as Record<string, unknown>),
-                validationErrors: counts[node.id]?.errors ?? 0,
-                validationWarnings: counts[node.id]?.warnings ?? 0,
-            },
-        })),
-    };
+    return issues;
 }
