@@ -52,6 +52,13 @@ public final class CalmRelationship {
     public String uniqueId() { return uniqueId; }
     public CalmRelationshipType relationshipType() { return relationshipType; }
     public Optional<String> description() { return description; }
+    /**
+     * Empty when the value is not in {@link CalmProtocol}.
+     *
+     * @deprecated schema 1.4 does not define {@code protocol}. Use
+     * {@code parseExtension("protocol", String.class)}, which works for 1.0+.
+     */
+    @Deprecated
     public Optional<CalmProtocol> protocol() { return protocol; }
     public Optional<CalmControls> controls() { return controls; }
 

@@ -5,8 +5,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Optional;
 
 /**
- * The protocol values that schema 1.0–1.3 allows. 1.4 accepts any value: read other values with
- * {@link CalmRelationship#parseExtension}.
+ * The protocol values that schema 1.0–1.3 allows. 1.4 accepts any value: read the value with
+ * {@link CalmRelationship#parseExtension}, which works for 1.0+.
  */
 public enum CalmProtocol {
     HTTP,
