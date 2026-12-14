@@ -97,6 +97,64 @@ describe('withRoutes', () => {
     });
 });
 
+describe('attach sides', () => {
+    const sideOf = (p: { x: number; y: number }, b: { x: number; y: number; width: number; height: number }) =>
+        p.y === b.y ? 'top' : p.y === b.y + b.height ? 'bottom' : p.x === b.x ? 'left' : 'right';
+    const at = (id: string, x: number, y: number): Node =>
+        ({ id, type: 'custom', position: { x, y }, data: {}, measured: { width: 260, height: 70 } });
+    const stale = (id: string, source: string, target: string) => routed(id, source, target, laidOut);
+
+    it('brings the edge into a card at the top and takes the edge out of it at the bottom, though both ends lie to the right', async () => {
+        // The gateway is above and to the right of the user service, and the database below and to the right.
+        const nodes = [at('gateway', 465, 236), at('users', 165, 411), at('orders', 810, 417), at('db', 465, 596)];
+        const edges = [stale('in', 'gateway', 'users'), stale('out', 'users', 'db'), stale('o', 'gateway', 'orders'), stale('od', 'orders', 'db')];
+        const job = rerouteJob(nodes, edges)!;
+        const routes = await routeJob(job).routes;
+        const users = job.shapes.find((s) => s.id === 'users')!;
+
+        expect(sideOf(routes.get('in')!.at(-1)!, users)).toBe('top');
+        expect(sideOf(routes.get('out')![0], users)).toBe('bottom');
+    });
+
+    it('keeps the edges in and out on different sides when both other ends are above the card', async () => {
+        // A feedback edge: c takes from a, above and to the left, and gives to b, above and to the right.
+        const nodes = [at('a', 0, 0), at('b', 600, 0), at('c', 300, 300)];
+        const edges = [stale('in', 'a', 'c'), stale('out', 'c', 'b')];
+        const job = rerouteJob(nodes, edges)!;
+        const routes = await routeJob(job).routes;
+        const c = job.shapes.find((s) => s.id === 'c')!;
+
+        expect(sideOf(routes.get('in')!.at(-1)!, c)).toBe('top');
+        expect(sideOf(routes.get('out')![0], c)).toBe('right');
+    });
+
+    it('counts an edge with its arrow at the source, as the backward edge of a two-way flow, as an edge into the source', () => {
+        const nodes = [at('a', 0, 0), at('c', 0, 300), at('d', 0, 600)];
+        const backward = { ...stale('back', 'c', 'd'), markerStart: 'arrow' };
+        const job = rerouteJob(nodes, [stale('in', 'a', 'c'), stale('out', 'c', 'd'), backward])!;
+        const sides = new Map(job.connectors.map((c) => [c.id, c]));
+
+        expect(sides.get('out')!.source.sides).toEqual(['bottom']);
+        expect(sides.get('back')!.source.sides).not.toEqual(['bottom']);
+        expect(sides.get('in')!.target.sides).toEqual(['top']);
+    });
+
+    it('keeps the moved edges off the side that an edge it does not route again uses the other way', () => {
+        // a → c keeps its route into the top of c. b and d moved, and both stand above c, as a does.
+        const nodes = [at('a', 0, 0), at('b', 600, 0), at('d', -600, 0), at('c', 0, 300)];
+        const kept = routed('in', 'a', 'c', { points: [{ x: 130, y: 70 }, { x: 130, y: 300 }], source: { x: 0, y: 0, width: 260, height: 70 }, target: { x: 0, y: 300, width: 260, height: 70 } });
+        const job = rerouteJob(nodes, [kept, stale('cb', 'c', 'b'), stale('cd', 'c', 'd')])!;
+
+        expect(job.connectors.map((c) => [c.id, c.source.sides])).toEqual([['cb', ['right']], ['cd', ['left']]]);
+    });
+
+    it('leaves every side free to a card with edges only one way', () => {
+        const nodes = [at('a', 0, 0), at('b', 600, 0), at('c', 300, 300)];
+        const job = rerouteJob(nodes, [stale('ac', 'a', 'c'), stale('bc', 'b', 'c')])!;
+        expect(job.connectors.every((c) => !c.source.sides && !c.target.sides)).toBe(true);
+    });
+});
+
 describe('keepRoutes', () => {
     it('keeps the route of an edge drawn again between the same nodes, and drops it when the edge joins other nodes', () => {
         const drawn = [routed('r', 'a', 'b', laidOut), routed('s', 'a', 'b', laidOut)];

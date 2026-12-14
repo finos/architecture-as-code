@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
-import { routeConnectors, spreadRoutes, type Connector, type Point, type RouterOptions, type Shape } from 'orthogonal-router';
+import { routeConnectors, spreadRoutes, type Connector, type Point, type RouterOptions, type Shape, type Side } from 'orthogonal-router';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 
 type Box = EdgeRoute['source'];
@@ -13,6 +13,102 @@ export interface RerouteJob {
 }
 
 export const ROUTER_OPTIONS: RouterOptions = { buffer: 12, spacing: 8 };
+
+const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+
+/**
+ * The sides of `from` that face `to`, best first. The layout flows down, so a box wholly above or below faces the top
+ * or bottom first, also when it stands to one side.
+ */
+function facing(from: Box, to: Box): Side[] {
+    const dx = to.x + to.width / 2 - (from.x + from.width / 2);
+    const dy = to.y + to.height / 2 - (from.y + from.height / 2);
+    const horizontal: Side = dx > 0 ? 'right' : 'left';
+    const vertical: Side = dy > 0 ? 'bottom' : 'top';
+    const apartVertically = to.y >= from.y + from.height || to.y + to.height <= from.y;
+    const apartHorizontally = to.x >= from.x + from.width || to.x + to.width <= from.x;
+    const first = apartVertically || (!apartHorizontally && Math.abs(dy) >= Math.abs(dx)) ? [vertical, horizontal] : [horizontal, vertical];
+    return [...first, OPPOSITE[first[1]], OPPOSITE[first[0]]];
+}
+
+type Link = Pick<Edge, 'id' | 'source' | 'target' | 'markerStart' | 'markerEnd'>;
+
+/** The side of the box that the point lies on. */
+function sideAt(point: Point, box: Box): Side {
+    const gaps: [Side, number][] = [
+        ['top', Math.abs(point.y - box.y)],
+        ['bottom', Math.abs(point.y - box.y - box.height)],
+        ['left', Math.abs(point.x - box.x)],
+        ['right', Math.abs(point.x - box.x - box.width)],
+    ];
+    return gaps.reduce((best, gap) => (gap[1] < best[1] ? gap : best))[0];
+}
+
+/**
+ * The connectors for the edges, with each end on one side, so that the arrows into a node and the lines out of it
+ * meet it on different sides. `links` are all the edges drawn with a route, and `kept` holds the routes that stay as
+ * they are: their ends hold their sides. Each other side of a node with edges both ways goes to the way that faces it
+ * with more edges; the edges in win a tie on the top and the left. Each end takes the first side that faces its other
+ * end and that its way owns. An edge with its arrow at the source, as the backward edge of a two-way flow, counts as
+ * an edge into its source. The ends at a node with edges only one way may use any side.
+ */
+export function connectorsFor(edges: Link[], links: Link[], boxes: ReadonlyMap<string, Box>, kept: ReadonlyMap<string, EdgeRoute>): Connector[] {
+    type End = { link: string; end: 'source' | 'target'; ranked: Side[]; held?: Side };
+    const ends = new Map<string, { in: End[]; out: End[] }>();
+    for (const link of links) {
+        const source = boxes.get(link.source);
+        const target = boxes.get(link.target);
+        if (!source || !target || link.source === link.target) continue;
+        const route = kept.get(link.id);
+        const backward = !!link.markerStart && !link.markerEnd;
+        const at = (id: string) => ends.get(id) ?? ends.set(id, { in: [], out: [] }).get(id)!;
+        at(link.source)[backward ? 'in' : 'out'].push({
+            link: link.id, end: 'source', ranked: facing(source, target), held: route && sideAt(route.points[0], route.source),
+        });
+        at(link.target)[backward ? 'out' : 'in'].push({
+            link: link.id, end: 'target', ranked: facing(target, source), held: route && sideAt(route.points[route.points.length - 1], route.target),
+        });
+    }
+
+    const sides = new Map<string, { source?: Side[]; target?: Side[] }>();
+    for (const { in: incoming, out: outgoing } of ends.values()) {
+        if (incoming.length === 0 || outgoing.length === 0) continue;
+        const owner = new Map<Side, 'in' | 'out'>();
+        for (const [group, way] of [[incoming, 'in'], [outgoing, 'out']] as const) {
+            for (const end of group) if (end.held && !owner.has(end.held)) owner.set(end.held, way);
+        }
+        const free = (group: End[]) => group.filter((end) => !end.held);
+        const count = (group: End[], side: Side) => free(group).filter((end) => end.ranked[0] === side).length;
+        for (const side of ['top', 'right', 'bottom', 'left'] as Side[]) {
+            const ins = count(incoming, side);
+            const outs = count(outgoing, side);
+            if (owner.has(side) || ins + outs === 0) continue;
+            owner.set(side, ins > outs || (ins === outs && (side === 'top' || side === 'left')) ? 'in' : 'out');
+        }
+        for (const [group, way] of [[incoming, 'in'], [outgoing, 'out']] as const) {
+            for (const end of free(group)) {
+                if (owner.get(end.ranked[0]) === way) continue;
+                const open = end.ranked.find((side) => owner.get(side) !== (way === 'in' ? 'out' : 'in'));
+                // All four sides face the other way's edges: share the best one rather than fail.
+                if (open) owner.set(open, way);
+            }
+        }
+        for (const [group, way] of [[incoming, 'in'], [outgoing, 'out']] as const) {
+            for (const end of free(group)) {
+                const side = end.ranked.find((s) => owner.get(s) === way) ?? end.ranked[0];
+                sides.set(end.link, { ...sides.get(end.link), [end.end]: [side] });
+            }
+        }
+    }
+    return edges.map((edge) => {
+        const { source, target } = sides.get(edge.id) ?? {};
+        return {
+            id: edge.id,
+            source: { shape: edge.source, ...(source && { sides: source }) },
+            target: { shape: edge.target, ...(target && { sides: target }) },
+        };
+    });
+}
 
 /** Each node's box in absolute coordinates, at its drawn size. A node not drawn yet has no box. */
 function absoluteBoxes(nodes: Node[]): Map<string, Box> {
@@ -71,18 +167,21 @@ export function rerouteJob(nodes: Node[], edges: Edge[]): RerouteJob | undefined
         return box ? [{ id: node.id, ...box, kind: node.type === 'group' ? 'cluster' as const : 'obstacle' as const }] : [];
     });
     const cards = shapes.filter((shape) => shape.kind === 'obstacle');
-    const stale = edges.filter((edge) => {
-        const route = (edge.data as { route?: EdgeRoute } | undefined)?.route;
+    const routed = edges.filter((edge) => (edge.data as { route?: EdgeRoute } | undefined)?.route);
+    const stale = routed.filter((edge) => {
+        const route = (edge.data as { route: EdgeRoute }).route;
         const source = boxes.get(edge.source);
         const target = boxes.get(edge.target);
-        if (!route || !source || !target) return false;
+        if (!source || !target) return false;
         return isStale(route, source, target)
             || cards.some((card) => card.id !== edge.source && card.id !== edge.target && crosses(route, source, card));
     });
     if (stale.length === 0) return undefined;
-    const connectors = stale.map((edge) => ({ id: edge.id, source: { shape: edge.source }, target: { shape: edge.target } }));
+    const moving = new Set(stale);
+    const kept = new Map(routed.filter((edge) => !moving.has(edge)).map((edge) => [edge.id, (edge.data as { route: EdgeRoute }).route]));
+    const connectors = connectorsFor(stale, routed, boxes, kept);
     const key = JSON.stringify([
-        connectors.map((c) => [c.id, c.source.shape, c.target.shape]),
+        connectors.map((c) => [c.id, c.source, c.target]),
         shapes.map(({ id, x, y, width, height, kind }) => [id, x, y, width, height, kind]),
     ]);
     return { key, shapes, connectors, options: ROUTER_OPTIONS };
