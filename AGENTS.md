@@ -257,12 +257,16 @@ release tools read each commit that it holds, so give those commits conventional
 
 ## Pre-Commit Checklist
 
-Before considering any code change ready:
+Before considering any code change ready, run the tests and the build for each package that you
+changed and each package that depends on it. A change to `shared` or to a root build file needs all
+of them. A change to only Markdown files outside `docs/` needs none.
 
-- [ ] **All tests pass with coverage**: `npm test -- --coverage` AND `cd calm-hub && ../mvnw verify`
+- [ ] **Tests pass with coverage**: `npm test --workspace <name> -- --coverage`, and for Java
+  `cd calm-hub && ../mvnw verify`
 - [ ] **All new code has tests** (unit and/or integration tests)
 - [ ] **Linting passes**: `npm run lint` (0 errors)
-- [ ] **Code builds successfully**: `npm run build` AND `./mvnw clean install`
+- [ ] **Code builds successfully**: `npm run build --workspace <name>`, and for Java
+  `./mvnw clean install`
 - [ ] **Docs match the change**: when a change alters behaviour, a command, a config option, an
   API or a workflow, update every doc that describes it in the same PR: the docs site
   (`docs/docs/`), the package README, and the AGENTS.md that covers it. Search the repo for the
