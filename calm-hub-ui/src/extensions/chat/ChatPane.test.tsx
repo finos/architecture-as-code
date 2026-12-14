@@ -520,7 +520,40 @@ describe('ChatPane with a companion', () => {
         expect(companion.style.maxHeight).toBe('35%');
     });
 
-    it('keeps room for the hide button in a short pane, and reports the share that shows', async () => {
+    it.each([
+        // 96 of 240 pixels, not the 35% that the companion may grow to.
+        { region: 240, shown: '40', down: '45%' },
+        // 96 of 720 pixels is 13.3%: the reported minimum rounds as the share does, so it is never above it.
+        { region: 720, shown: '13', down: '18%' },
+    ])('keeps room for the hide button in a $region px pane, and reports the share that shows', async ({ region, shown, down }) => {
+        const height = (element: HTMLElement) =>
+            element.dataset.testid === 'chat-companion' ? 96 : element.querySelector(':scope > [data-testid="chat-companion"]') ? region : 0;
+        const offset = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+            return height(this);
+        });
+        const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+            return height(this);
+        });
+        try {
+            renderPane(undefined, reviewer('review'));
+            await openChat();
+            const companion = screen.getByTestId('chat-companion');
+            expect(companion.style.minHeight).toBe('6rem');
+            const handle = screen.getByRole('separator', { name: 'Resize Review' });
+            expect(handle).toHaveAttribute('aria-valuenow', shown);
+            expect(handle).toHaveAttribute('aria-valuemin', shown);
+            fireEvent.keyDown(handle, { key: 'Home' });
+            expect(handle).toHaveAttribute('aria-valuenow', shown);
+            expect(handle).toHaveAttribute('aria-valuemin', shown);
+            fireEvent.keyDown(handle, { key: 'ArrowDown' });
+            expect(companion.style.height).toBe(down);
+        } finally {
+            offset.mockRestore();
+            client.mockRestore();
+        }
+    });
+
+    it('resizes with a drag and stops the drag when the companion hides', async () => {
         const height = (element: HTMLElement) =>
             element.dataset.testid === 'chat-companion' ? 96 : element.querySelector(':scope > [data-testid="chat-companion"]') ? 240 : 0;
         const offset = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
@@ -533,13 +566,18 @@ describe('ChatPane with a companion', () => {
             renderPane(undefined, reviewer('review'));
             await openChat();
             const companion = screen.getByTestId('chat-companion');
-            expect(companion.style.minHeight).toBe('96px');
+            fireEvent.pointerDown(screen.getByRole('separator', { name: 'Resize Review' }), { pointerId: 1, clientY: 100 });
+            fireEvent.pointerMove(screen.getByRole('separator', { name: 'Resize Review' }), { pointerId: 1, clientY: 148 });
+            // 96 + 48 of 240 pixels.
+            expect(companion.style.height).toBe('60%');
+
+            // Hide with the keyboard while the pointer is still down: the drag ends with it.
+            fireEvent.click(screen.getByRole('button', { name: 'Hide Review' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Show Review' }));
             const handle = screen.getByRole('separator', { name: 'Resize Review' });
-            // 96 of 240 pixels, not the 35% that the companion may grow to.
-            expect(handle).toHaveAttribute('aria-valuenow', '40');
-            expect(handle).toHaveAttribute('aria-valuemin', '40');
-            fireEvent.keyDown(handle, { key: 'ArrowDown' });
-            expect(companion.style.height).toBe('45%');
+            expect(handle).not.toHaveAttribute('data-dragging');
+            fireEvent.pointerMove(handle, { pointerId: 1, clientY: 200 });
+            expect(companion.style.height).toBe('60%');
         } finally {
             offset.mockRestore();
             client.mockRestore();

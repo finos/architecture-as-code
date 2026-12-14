@@ -840,8 +840,9 @@ selected element, so the user can read them while they chat. CALM Hub refuses a 
 
 - The companion has its own space above the conversation, at most 35% of the chat, with its own
   scroll bar. The conversation scrolls under it and is never covered. Drag the grip bar under the
-  companion, or use the arrow keys on it, to give it from 10% to 80% of the chat. Home and End go to
-  10% and 80%, and a double click goes back to the default. **Hide** gives the conversation all the space. The companion keeps its state, such as table filters and Hide, while the user looks at
+  companion, or use the arrow keys on it, to give it from 10% to 80% of the chat. The companion always
+  keeps room for **Hide** and the bar, so in a short chat its least share is more than 10%. Home and
+  End go to the least and the largest share, and a double click goes back to the default. **Hide** gives the conversation all the space. The companion keeps its state, such as table filters and Hide, while the user looks at
   another view.
 - When the designer tab needs a selected node, the companion asks for one, as the tab does. When the
   tab cannot show for the resource, the chat shows without it.
