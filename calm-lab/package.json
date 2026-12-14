@@ -29,7 +29,7 @@
         "@eslint/js": "^10.0.0",
         "@finos/calm-schema": "*",
         "@playwright/test": "^1.62.1",
-        "@testing-library/jest-dom": "^6.6.3",
+        "@testing-library/jest-dom": "^7.0.0",
         "@testing-library/react": "^16.2.0",
         "@testing-library/user-event": "^14.6.1",
         "@types/react": "^19.1.2",
