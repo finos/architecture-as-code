@@ -43,6 +43,16 @@ describe('bundle export and import', () => {
         expect(execute).toHaveBeenCalledWith(...opened(name));
     });
 
+    it('accepts the destination that the save dialog suggests', async () => {
+        fs.writeFileSync(path.join(source, 'shop.calm.json'), '{"nodes":[]}');
+        vi.spyOn(vscode.window, 'showSaveDialog').mockImplementation(async (options) => options?.defaultUri);
+
+        const result = await new ExportService(channel).exportBundle({ architecturePath: path.join(source, 'shop.calm.json') });
+
+        expect(result.archivePath).toBe(path.join(root, 'shop-export.zip'));
+        expect(fs.existsSync(result.archivePath)).toBe(true);
+    });
+
     it('asks which architecture to open when the bundle has several', async () => {
         const pick = vi.spyOn(vscode.window, 'showQuickPick').mockResolvedValue('b.architecture.json' as never);
 

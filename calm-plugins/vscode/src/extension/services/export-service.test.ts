@@ -67,7 +67,7 @@ describe('ExportService', () => {
         expect(new AdmZip(output).readAsText('index.md')).not.toBe('# Other');
     });
 
-    it('defaults the export path beside the architecture and strips compound suffixes', async () => {
+    it('defaults the export path outside the input folder and strips compound suffixes', async () => {
         const architecture = path.join(project, 'architecture.calm.json');
         await fs.writeFile(architecture, '{}');
         let defaultUri: vscode.Uri | undefined;
@@ -79,7 +79,7 @@ describe('ExportService', () => {
         await expect(service.exportBundle({ architecturePath: architecture }))
             .rejects.toBeInstanceOf(ExportCancelledError);
 
-        expect(defaultUri?.fsPath).toBe(path.join(project, 'architecture-export.zip'));
+        expect(defaultUri?.fsPath).toBe(path.join(path.dirname(project), 'architecture-export.zip'));
     });
 
     it('rejects saving the bundle within the input directory', async () => {
