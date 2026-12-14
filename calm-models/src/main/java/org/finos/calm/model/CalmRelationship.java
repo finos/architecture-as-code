@@ -13,14 +13,14 @@ public final class CalmRelationship {
     private final String uniqueId;
     private final CalmRelationshipType relationshipType;
     private final Optional<String> description;
-    private final Optional<String> protocol;
+    private final Optional<CalmProtocol> protocol;
     private final Optional<CalmControls> controls;
     private final Map<String, Object> metadata;
     private final Map<String, JsonNode> extensions;
     private final ObjectMapper mapper;
 
     CalmRelationship(String uniqueId, CalmRelationshipType relationshipType,
-                     Optional<String> description, Optional<String> protocol,
+                     Optional<String> description, Optional<CalmProtocol> protocol,
                      Optional<CalmControls> controls, Map<String, Object> metadata,
                      Map<String, JsonNode> extensions, ObjectMapper mapper) {
         this.uniqueId = uniqueId;
@@ -52,7 +52,7 @@ public final class CalmRelationship {
     public String uniqueId() { return uniqueId; }
     public CalmRelationshipType relationshipType() { return relationshipType; }
     public Optional<String> description() { return description; }
-    public Optional<String> protocol() { return protocol; }
+    public Optional<CalmProtocol> protocol() { return protocol; }
     public Optional<CalmControls> controls() { return controls; }
 
     public Optional<Object> getMetadata(String key) {

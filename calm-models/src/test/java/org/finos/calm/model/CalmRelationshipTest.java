@@ -35,21 +35,23 @@ class CalmRelationshipTest {
     }
 
     @Test
-    void relationship_hasProtocol() {
+    void relationship_hasProtocolAsEnumAndExtension() {
         CalmRelationship rel = arch.getRelationships().stream()
             .filter(r -> r.uniqueId().equals("rel-connects"))
             .findFirst().orElseThrow();
-        assertThat(rel.protocol()).contains("JDBC");
+        assertThat(rel.protocol()).contains(CalmProtocol.JDBC);
+        assertThat(rel.parseExtension("protocol", String.class)).contains("JDBC");
     }
 
     @Test
-    void relationship_keepsProtocolThatIsNotInThePre14Enum() {
+    void relationship_exposesProtocolOutsideTheEnumOnlyAsExtension() {
         CalmRelationship rel = parseRelationshipWithProtocol("\"gRPC\"");
-        assertThat(rel.protocol()).contains("gRPC");
+        assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", String.class)).contains("gRPC");
     }
 
     @Test
-    void relationship_keepsNonStringProtocolAsExtension() {
+    void relationship_exposesNonStringProtocolOnlyAsExtension() {
         CalmRelationship rel = parseRelationshipWithProtocol("{\"name\": \"gRPC\"}");
         assertThat(rel.protocol()).isEmpty();
         assertThat(rel.parseExtension("protocol", JsonNode.class))
@@ -57,11 +59,18 @@ class CalmRelationshipTest {
     }
 
     @Test
-    void protocolEnum_namesMatchTheParsedValues() {
+    void relationship_ignoresNullProtocol() {
+        CalmRelationship rel = parseRelationshipWithProtocol("null");
+        assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", String.class)).isEmpty();
+    }
+
+    @Test
+    void protocolEnum_resolvesEveryName() {
         ObjectMapper mapper = new ObjectMapper();
         for (CalmProtocol value : CalmProtocol.values()) {
             String name = mapper.convertValue(value, String.class);
-            assertThat(parseRelationshipWithProtocol("\"" + name + "\"").protocol()).contains(name);
+            assertThat(parseRelationshipWithProtocol("\"" + name + "\"").protocol()).contains(value);
         }
     }
 

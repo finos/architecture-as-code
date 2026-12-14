@@ -2,7 +2,7 @@
 
 ## 1.1.0
 
-- **Breaking (Java):** `CalmRelationship.protocol()` returns `Optional<String>`, and
-  `CalmRelationshipSchema.getProtocol()` returns `String`. CALM schema 1.4 accepts any value.
-  `CalmProtocol` still lists the 1.0–1.3 values.
+- **Java:** a relationship `protocol` outside `CalmProtocol` no longer fails the parse, because
+  CALM schema 1.4 accepts any value. `protocol()` is empty for such a value. Every value is also
+  available from `parseExtension("protocol", ...)`.
 - **TypeScript:** `CalmRelationshipSchema.protocol` accepts any string.
