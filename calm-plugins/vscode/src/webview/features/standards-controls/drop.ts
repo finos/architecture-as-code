@@ -1,5 +1,5 @@
-import { MarkerType, type Node } from 'reactflow';
-import { mergeControls } from '@finos/calm-shared/browser';
+import type { Node } from 'reactflow';
+import { applyStandardToNode } from '../../utils/standard-drop';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { resolveFlowNodeType } from '../../canvas/node-drop';
 import { findStandardNode, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
@@ -62,87 +62,11 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
         }
 
         if (targetId) {
-            // Hub assets resolve by definition ID; local assets carry their controls inline.
-            const curieType = standardNode.id?.startsWith?.('guidelines:') ? 'guidelines' : 'standards';
-            const requirementUrl = isHubSourced && standardNode.sha
-                ? `${standardNode.namespace}:${curieType}:${standardNode.id}@${standardNode.sha}`
-                : undefined;
-
-            context.setNodes((nodes) => {
-                const existingStandardNode = nodes.find(
-                    (node) => (node.data as any)?.metadata?.['source-standard-node'] === standardNodeId,
-                );
-                let updatedNodes = nodes.map((node) => {
-                    if (node.id !== targetId) return node;
-                    if (!isHubSourced && Object.keys(controlsCopy).length === 0) return node;
-                    const data = { ...(node.data as Record<string, unknown>) };
-                    if (!isHubSourced) {
-                        data.controls = mergeControls((data.controls as Record<string, unknown>) ?? {}, controlsCopy);
-                    }
-                    return { ...node, data };
-                });
-
-                const standardNodeIdForCanvas = existingStandardNode?.id ?? `standard-${Date.now()}`;
-                if (!existingStandardNode) {
-                    const standardData: Record<string, unknown> = {
-                        label: standardNode.name,
-                        calmId: standardNodeIdForCanvas,
-                        calmType: 'standard',
-                        description: standardNode.description ?? '',
-                        interfaces: [],
-                    };
-                    if (requirementUrl) {
-                        standardData['definition-id'] = requirementUrl;
-                    } else {
-                        standardData.controls = {};
-                        standardData.metadata = { 'source-standard-node': standardNodeId };
-                    }
-                    const standardCanvasNode: Node = {
-                        id: standardNodeIdForCanvas,
-                        type: resolveFlowNodeType('service'),
-                        position: { x: position.x + 200, y: position.y - 100 },
-                        data: standardData,
-                    };
-                    if (identity) {
-                        standardData.metadata = {
-                            ...(standardData.metadata as Record<string, unknown> | undefined),
-                            [STANDARD_IDENTITY_METADATA_KEY]: identity,
-                        };
-                    }
-                    updatedNodes = [...updatedNodes, standardCanvasNode];
-                }
-
-                context.setEdges((edges) => {
-                    const alreadyLinked = edges.some(
-                        (edge) => edge.source === targetId && edge.target === standardNodeIdForCanvas
-                            && (edge.data as any)?.lineStyle === 'dotted',
-                    );
-                    if (alreadyLinked) return edges;
-                    const relationshipId = `rel-${Date.now()}`;
-                    return [...edges, {
-                        id: relationshipId,
-                        source: targetId!,
-                        target: standardNodeIdForCanvas,
-                        type: 'tooltip',
-                        label: 'adheres to',
-                        markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
-                        style: { strokeWidth: 1.5 },
-                        data: {
-                            calmRelId: relationshipId,
-                            calmVariant: 'connects',
-                            protocol: '',
-                            description: 'adheres to',
-                            direction: 'source-to-target',
-                            lineStyle: 'dotted',
-                        },
-                    }];
-                });
-                return updatedNodes;
-            });
+            context.setNodes((nodes) => applyStandardToNode(nodes, targetId!, controlsCopy));
             setTimeout(() => context.emitChange(true), 0);
             setTimeout(context.enrichAllControls, 0);
-            return true;
         }
+        return true;
     }
 
     const id = `${nodeType}-${Date.now()}`;

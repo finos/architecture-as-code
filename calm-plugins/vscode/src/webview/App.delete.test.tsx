@@ -425,6 +425,23 @@ describe('App: edits on a canvas with copies', () => {
         expect(Object.keys(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual([key]);
     });
 
+    it('adds the controls to every drawing after one drop on a copy, and adds no node or relationship', () => {
+        open(sharedNamespace);
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
+        })));
+        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
+        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
+        const data: Record<string, string> = { 'application/standard-node-id': 'std', 'application/standard-node-behaviour': 'apply-controls-on-drop' };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
+        const saved = lastSave();
+        expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(sharedNamespace.nodes.map((n) => n['unique-id']));
+        expect(saved.relationships.map((r: { 'unique-id': string }) => r['unique-id'])).toEqual(sharedNamespace.relationships.map((r) => r['unique-id']));
+    });
+
     it('drops the exact same-stem Hub standard named by the drag payload', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {

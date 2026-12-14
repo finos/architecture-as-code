@@ -686,7 +686,7 @@ function CanvasApp() {
             setEdges,
             getCurrentNodes: () => nodesRef.current,
             enrichNodeControls: (nodeList) => enrichNodeControls(nodeList, loadGeneration.current),
-            enrichAllControls: () => enrichAllControls(reactFlowInstance.getNodes(), loadGeneration.current),
+            enrichAllControls: () => enrichAllControls(originalsOf(reactFlowInstance.getNodes()), loadGeneration.current),
             emitChange,
             postMessage: (message) => postMessage(message as any),
             clientX: e.clientX,
