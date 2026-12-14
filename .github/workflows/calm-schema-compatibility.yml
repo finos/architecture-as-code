@@ -2,6 +2,19 @@ name: CALM Schema Compatibility
 
 # Tests every tool against a @finos/calm-schema release, and opens an issue that names the
 # tools that fail. The helpers are in scripts/calm-schema-compat.mjs.
+#
+# Each tool runs the commands of its build-*.yml workflow. cli-hub-smoke.yml is not in the matrix:
+# it tests the CLI against a CALM Hub image, and the cli and calm-hub jobs already test the schema.
+#
+# Issues (label calm-schema-compatibility), one for each release:
+# - A failure opens an issue, or comments on the open one. The issue asks for `Closes #<issue>` in
+#   the PR that moves @finos/calm-schema to the release.
+# - A run on the default branch in which all tools pass closes it. A manual run on another branch
+#   only comments on the open issue.
+# - A closed issue is not reopened. A new failure gets a new issue.
+#
+# A scheduled run skips the pinned version, a version with any issue (open or closed) and a version
+# that passed. A manual run always runs: run it on a fix branch to test the fix.
 
 permissions:
     contents: read
