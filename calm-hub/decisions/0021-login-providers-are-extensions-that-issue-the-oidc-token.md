@@ -15,6 +15,9 @@ Facts in the code and at the providers:
   authorisation code and holds no client secret.
 - The UI (`oidc-client-ts`) and the VS Code flow (`PluginAuthResource`) redeem the
   authorisation code in the browser, as a public client with PKCE and no client secret.
+- The VS Code flow then sends the token from the browser to the extension, in the address
+  of a loopback request (`?token=`). So the token is on the return path today, on each Hub
+  with OIDC, and can stay in the browser history.
 - The `oidc` profile does not ask for the `offline_access` scope by default, so the UI
   cannot rely on a refresh token. The UI keeps its session in `sessionStorage`, which is
   for one browser tab.
@@ -178,8 +181,47 @@ refresh token. Hub refuses a manifest in which two of the three client IDs are e
 | The VS Code client has only the Hub sign-in callback as a redirect address. The CLI client has that callback and the device callback of the login provider. The UI client has only the Hub address | A client cannot send a code to an address of another application |
 
 `plugin-login` selects the client from its `client` parameter
-([ADR 0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md)), and redeems the code
-with the same client. A renewal keeps the scopes of the sign-in.
+([ADR 0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md)). A renewal keeps the
+scopes of the sign-in.
+
+**An application that sends a code challenge redeems its own code, so its tokens do not go
+through the browser.** Today a Hub page redeems the code in the browser and sends the ID
+token to the application in the address of a loopback request, where it can stay in the
+browser history. That is so for each Hub with OIDC today, and this ADR does not make it
+worse. A refresh token lasts much longer, so it must not go that way.
+
+With a login provider, the application makes a PKCE verifier and a `nonce` for each
+sign-in, and sends its `client` value, the `S256` challenge and the `nonce` to
+`plugin-login`. Hub sends the challenge and the `nonce` to the login provider and holds no
+verifier. After the sign-in, `plugin-callback` sends the browser to the application, at
+`http://127.0.0.1:<port>/callback`, with the code and the `nonce`, and with no token. The
+application redeems the code at the token endpoint of the login provider, with its client,
+its verifier and the redirect address of the request, which is the Hub sign-in callback.
+It renews there too. Hub gives the application its client, its scopes and that redirect
+address in `/api/calm/auth/config`.
+
+| Value | Where it is |
+|---|---|
+| Code verifier | In the application only |
+| Authorisation code | In the address of the loopback request. It has one use, and no use without the verifier |
+| ID token and refresh token | In the application only. It keeps the refresh token in the secret store of the computer |
+
+| Rule | Reason |
+|---|---|
+| Hub takes only an `S256` challenge of 43 characters, and always names `S256` to the login provider. It refuses another value with `400` | A login provider can take a request with no method as `plain` |
+| A request has a `client`, a challenge and a `nonce` of 22 characters or more, or it has no `client` and no challenge. Hub refuses another mix with `400` | Only a VS Code release before this change gets the flow of today, and that flow never shows the name of an application |
+| For a request with a challenge, Hub sends the code only to `http://127.0.0.1:<port>/callback`, with a port of 1024 or more | The application listens on that address. Another program can listen on `localhost` |
+| For both flows, Hub keeps the state with one use, its time limit and its cookie, and keeps the client and the flow of the sign-in with that state. On an `https` Hub the cookie has the `__Host-` prefix | The callback completes only the sign-in that the same browser started, and another host of the same domain cannot set the cookie |
+| The application takes only a code, and only with the `nonce` that it sent | A token or a code from another source is of no use |
+| The application checks the ID token as OIDC requires: issuer, audience, expiry and `nonce`. It takes a renewal only with a new ID token of the same issuer and `sub` | A token of another sign-in or another user is of no use |
+| The application shows the user name of the sign-in | The user sees a sign-in as another person |
+
+A request with no challenge gets the flow of today: a Hub page redeems the code and sends
+the application one token and no refresh token. Hub then also leaves `offline_access` out
+of the scopes, so the `login` extension gives that sign-in no refresh token. The VS Code
+releases before this change send no challenge. With no login provider, `plugin-login` does
+not read the challenge, and the scopes of that Hub do not change. In the device flow, the
+CLI gets the tokens from the token endpoint directly.
 
 **A service account is a client of the login provider.** The operator names each client
 and gives it a secret. The `login` extension gives that client a token through the
@@ -228,9 +270,27 @@ new token with its secret.
   limit ends it, or until Dex gives a new refresh token for the same upstream account,
   sign-in option and client.
 - A client for each application does not help a person who uses one application in two
-  places. A new sign-in through the same option in a second browser, or in VS Code on a
-  second computer, ends the renewal of the earlier one. That application asks the user to
-  sign in again when its ID token expires.
+  places. A new sign-in that gets a refresh token, through the same option in a second
+  browser or in VS Code on a second computer, ends the renewal of the earlier one. That
+  application asks the user to sign in again when its ID token expires.
+- A Hub with no login provider keeps the flow of today, so its token still goes to
+  VS Code in the address of a loopback request. The flow of this ADR can replace it there
+  in a later change.
+- While Hub takes a request with no challenge, a program that starts a sign-in can select
+  the flow of today, also at a Hub with a login provider. That flow gives it one ID token
+  and no refresh token.
+- A VS Code release before this change gets no refresh token. Its user signs in again each
+  time the ID token expires: after 1 hour with the default lifetime.
+- The computer of the user must reach the token endpoint of the login provider from VS Code
+  and the CLI, not only from the browser.
+- Hub cannot check which program starts a sign-in, as today. A program on the computer of
+  the user can get a refresh token if the user approves its request on the sign-in page.
+  So can a person who sends the user a link with their own challenge and can then read the
+  address of the loopback request. Before this ADR, the same request gave an ID token with
+  no sign-in page. Dex keeps a code that nobody redeemed valid for 30 minutes.
+- A person who can read the `plugin-login` address of another user, for example on a
+  shared computer, can make the application of that user sign in as the attacker, as today.
+  The application shows the user name of the sign-in for that reason.
 - A browser tab that stays open renews the session. The limit of 30 days counts from the
   last renewal, not from the last action of the user.
 - For a refresh token, Dex asks Google for consent at each sign-in, so a Google user sees

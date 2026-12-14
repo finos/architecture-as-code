@@ -65,9 +65,24 @@ parameter:
 | None | "An application on this computer" | The VS Code client, because the VS Code releases before this change send no value |
 | Another value | None: `400` | None |
 
-Hub reads the client from the manifest, and uses it for the request and for the code. The
-value is no proof of which application asks. With no login provider, `plugin-login` does
-not read the value.
+Hub reads the client from the manifest, and uses it for the request. The value is no proof
+of which application asks. With no login provider, `plugin-login` does not read the value.
+A request has a `client` and a code challenge, or neither
+([ADR 0021](0021-login-providers-are-extensions-that-issue-the-oidc-token.md)).
+
+**Only the sign-in page can send the browser to the login provider.** A link that names a
+sign-in option must not skip the page. So Hub makes a value for each pending sign-in and
+binds it to a cookie of the browser. The page sends that value back with the option that
+the user chose, and Hub redirects only when the value and the cookie agree, one time. A
+request that names an option without that value gets the sign-in page.
+
+The application also sends the `S256` challenge of a PKCE verifier that it made.
+`plugin-callback` then sends the browser to the application with the code and no token,
+and the application redeems the code. The browser tab then tells the user to go back to
+the application. The application shows a failure to redeem the code, and a refusal by Hub
+([ADR 0023](0023-user-records-and-registration.md)), because the browser cannot know of
+them. A request with no challenge gets the flow of today: a Hub page redeems the code with
+the client of the application and sends one token to the application.
 
 **A machine with no browser uses the device flow of the login provider.** The CLI prints
 a code and an address, and the user opens that address on another device. That page
