@@ -81,8 +81,20 @@ export function useGraphInteractions({
         [groupNodeTypes]
     );
 
+    const nodesRef = useRef(nodes);
+    useEffect(() => {
+        nodesRef.current = nodes;
+    }, [nodes]);
+
     const onNodesChange = useCallback(
-        (changes: NodeChange[]) => {
+        (incoming: NodeChange[]) => {
+            // At drag-end React Flow repeats the last position of the drag, relative to the parent as it was before
+            // the reflow of that frame moved it, so the node would jump. The node already stands at its last position.
+            const changes = incoming.map((change) => {
+                if (change.type !== 'position' || change.dragging !== false || !change.position) return change;
+                if (!nodesRef.current.find((node) => node.id === change.id)?.dragging) return change;
+                return { ...change, position: undefined };
+            });
             onNodesChangeBase(changes);
 
             // Reflow on every position change (during the drag, not just at the

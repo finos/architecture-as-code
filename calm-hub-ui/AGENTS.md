@@ -216,6 +216,9 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   snaps the absolute position during the drag; a child is saved relative to its container, so its saved position need not
   be a multiple of the grid. ELK positions are not snapped. The `Background` offset of 0.5 puts the 1 px dots on the
   grid points.
+- At drag-end React Flow repeats the last position of the drag, relative to the container as it was before that frame's
+  reflow moved it. `useGraphInteractions` drops that position for a node that is still dragging, so the node stays where
+  it was held. A position change that ends no drag, as from the arrow keys, still applies.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
   row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
