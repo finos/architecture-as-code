@@ -22,16 +22,17 @@ import { parseCALMDataWithDiff } from './utils/diffTransformer.js';
 import { parsePatternDataWithDiff } from './utils/patternDiffTransformer.js';
 import { useIsMobile } from '../../hooks/useMediaQuery.js';
 import type { DiffGraphProps } from '../model/diff-ui-types.js';
+import { withCompareLayout } from './utils/compareLayout.js';
 
 const edgeTypes = { custom: FloatingEdge };
 // `decisionGroup` is only emitted for patterns; registering it unconditionally is
 // harmless for architectures (their parser never produces decision-group nodes).
 const nodeTypes = { custom: CustomNode, group: SystemGroupNode, decisionGroup: DecisionGroupNode };
 
-function DiffGraphInner({ source, sourceType, diffResult, isFirst }: DiffGraphProps) {
+function DiffGraphInner({ source, sourceType, diffResult, isFirst, layout }: DiffGraphProps) {
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-    const { fitView } = useReactFlow();
+    const { fitView, fitBounds } = useReactFlow();
     const nodesInitialized = useNodesInitialized();
     const isMobile = useIsMobile();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -43,20 +44,22 @@ function DiffGraphInner({ source, sourceType, diffResult, isFirst }: DiffGraphPr
     // The frame is tracked so it can be cancelled if the graph unmounts first.
     const scheduleFit = useCallback(() => {
         if (fitFrameRef.current !== undefined) cancelAnimationFrame(fitFrameRef.current);
-        fitFrameRef.current = requestAnimationFrame(() => fitView({ padding: 0.2 }));
-    }, [fitView]);
+        // With a shared layout, both panes fit the same box, so a node in both versions shows in the same place.
+        fitFrameRef.current = requestAnimationFrame(() => (layout ? fitBounds(layout.bounds, { padding: 0.2 }) : fitView({ padding: 0.2 })));
+    }, [fitView, fitBounds, layout]);
 
     useEffect(() => () => {
         if (fitFrameRef.current !== undefined) cancelAnimationFrame(fitFrameRef.current);
     }, []);
 
     useEffect(() => {
-        const { nodes: parsedNodes, edges: parsedEdges } = sourceType === 'Patterns'
+        const parsed = sourceType === 'Patterns'
             ? parsePatternDataWithDiff(source as Record<string, unknown>, diffResult, isFirst)
             : parseCALMDataWithDiff(source as CalmArchitectureSchema, diffResult, isFirst);
+        const { nodes: parsedNodes, edges: parsedEdges } = layout ? withCompareLayout(parsed, layout) : parsed;
         setNodes(parsedNodes);
         setEdges(parsedEdges);
-    }, [source, sourceType, diffResult, isFirst, setNodes, setEdges]);
+    }, [source, sourceType, diffResult, isFirst, layout, setNodes, setEdges]);
 
     useEffect(() => {
         if (nodesInitialized) {
@@ -83,7 +86,7 @@ function DiffGraphInner({ source, sourceType, diffResult, isFirst }: DiffGraphPr
             onEdgesChange={onEdgesChange}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            fitView
+            fitView={!layout}
             fitViewOptions={{ padding: 0.2 }}
             minZoom={0.1}
             attributionPosition="bottom-left"

@@ -232,7 +232,13 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
 - The layout leaves no room for edge labels. A routed edge shows its label on hover, when selected, or from
   `ROUTED_LABEL_ZOOM`. An export shows all labels: `ExportButton` runs it in `withAllLabels()`, and `FloatingEdge`
   reads `useExporting()`.
-- The pattern view and the diff view still use dagre.
+- The pattern view still uses dagre.
+- The version comparison (`CompareView`, also in a proposal review) lays out the two architecture versions as one graph:
+  `useCompareLayout()` (`diff/components/`) runs `layoutWithElk()` on the union of their nodes and edges
+  (`unionGraph()`), and each `DiffGraph` draws its own nodes at the shared places (`withCompareLayout()`). Edge ids are
+  list positions, so the edges match across versions by `edgeKeys()`. A node in both versions gets the size of its
+  larger card, and both panes fit the bounds of the whole layout, so a node shows in the same place on each side. A
+  pattern comparison, or one where ELK fails, keeps the dagre layout of each version.
 
 ### Diagram lenses
 

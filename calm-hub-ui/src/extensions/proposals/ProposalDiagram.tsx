@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { diffArchitectures } from '@finos/calm-models/diff';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { DiffGraph } from '../../diff/components/DiffGraph.js';
+import { useCompareLayout } from '../../diff/components/useCompareLayout.js';
 import { CompareView } from '../../hub/components/diagram-section/compare/CompareView.js';
 import { fetchVersionData } from '../../hub/components/diagram-section/compare/compareData.js';
 import { InlineDiffSummary } from '../../hub/components/diagram-section/timeline/InlineDiffSummary.js';
@@ -43,6 +44,7 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
     }, [service, namespace, id, baseVersion]);
 
     const proposed = proposal.document as CalmArchitectureSchema;
+    const layout = useCompareLayout('Architectures', proposed);
     const diff = useMemo(() => (base.status === 'loaded' ? diffArchitectures(base.document, proposed) : null), [base, proposed]);
 
     if (base.status === 'loaded') {
@@ -66,7 +68,7 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
                 </p>
             )}
             <div className="h-[45vh] min-h-64 shrink-0 border border-base-300 rounded-lg overflow-hidden" data-testid="proposal-diagram">
-                <DiffGraph source={proposed} sourceType="Architectures" diffResult={null} isFirst={false} />
+                {layout !== undefined && <DiffGraph source={proposed} sourceType="Architectures" diffResult={null} isFirst={false} layout={layout} />}
             </div>
         </div>
     );
