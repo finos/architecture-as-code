@@ -144,7 +144,7 @@
                 "control-id": "fluxnova-data-classification",
                 "name": "Data Classification",
                 "description": "Processes personally identifiable information including identity documents, biometric data, and government IDs — classified as PII",
-                "reference-url": "https://calm.finos.org/core-concepts/data-classification"
+                "reference-url": "https://calm.finos.org/core-concepts/controls"
               }
             }
           ]
@@ -246,7 +246,7 @@
                 "control-id": "fluxnova-data-classification",
                 "name": "Data Classification",
                 "description": "Stores and manages personally identifiable documents including passports, driving licenses, and proof of address — classified as PII",
-                "reference-url": "https://calm.finos.org/core-concepts/data-classification"
+                "reference-url": "https://calm.finos.org/core-concepts/controls"
               }
             }
           ]
@@ -316,7 +316,7 @@
                 "control-id": "fluxnova-data-classification",
                 "name": "Data Classification",
                 "description": "Contains personally identifiable information including customer identity data, verification results, and compliance decisions — classified as PII",
-                "reference-url": "https://calm.finos.org/core-concepts/data-classification"
+                "reference-url": "https://calm.finos.org/core-concepts/controls"
               }
             }
           ]
