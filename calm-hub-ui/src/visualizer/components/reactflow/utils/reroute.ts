@@ -44,17 +44,47 @@ function sideAt(point: Point, box: Box): Side {
     return gaps.reduce((best, gap) => (gap[1] < best[1] ? gap : best))[0];
 }
 
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+type Way = 'in' | 'out';
+const WAYS: Way[] = ['in', 'out'];
+const other = (way: Way): Way => (way === 'in' ? 'out' : 'in');
+
+/**
+ * True when a card stands in front of the middle of the side, nearer than the router keeps lines from a card, so that
+ * a line cannot leave the side there.
+ */
+function blocked(id: string, box: Box, side: Side, obstacles: Shape[], buffer: number): boolean {
+    const x = side === 'left' ? box.x : side === 'right' ? box.x + box.width : box.x + box.width / 2;
+    const y = side === 'top' ? box.y : side === 'bottom' ? box.y + box.height : box.y + box.height / 2;
+    const [dx, dy] = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] }[side];
+    const [x1, x2] = [Math.min(x, x + dx * buffer), Math.max(x, x + dx * buffer)];
+    const [y1, y2] = [Math.min(y, y + dy * buffer), Math.max(y, y + dy * buffer)];
+    return obstacles.some((o) => o.id !== id
+        && x2 >= o.x - buffer && x1 <= o.x + o.width + buffer && y2 >= o.y - buffer && y1 <= o.y + o.height + buffer);
+}
+
 /**
  * The connectors for the edges, with each end on one side, so that the arrows into a node and the lines out of it
  * meet it on different sides. `links` are all the edges drawn with a route, and `kept` holds the routes that stay as
- * they are: their ends hold their sides. Each other side of a node with edges both ways goes to the way that faces it
- * with more edges; the edges in win a tie on the top and the left. Each end takes the first side that faces its other
- * end and that its way owns. An edge with its arrow at the source, as the backward edge of a two-way flow, counts as
- * an edge into its source. The ends at a node with edges only one way may use any side.
+ * they are: each of their ends holds its side for its way, and a side that kept routes use both ways is left to
+ * them. Each other side of a node with edges both ways goes to the way that faces it with more edges; the edges in win
+ * a tie on the top and the left. A way with no side then takes the side that suits its edges best, unless that leaves
+ * the other way with none. Each end takes the first side that faces its other end and that its way owns. A side with
+ * a card in front of it is not used. An end with no side left may use any side. An edge with its arrow at the source,
+ * as the backward edge of a two-way flow, counts as an edge into its source. The ends at a node with edges only one
+ * way may use any side.
  */
-export function connectorsFor(edges: Link[], links: Link[], boxes: ReadonlyMap<string, Box>, kept: ReadonlyMap<string, EdgeRoute>): Connector[] {
+export function connectorsFor(
+    edges: Link[],
+    links: Link[],
+    shapes: Shape[],
+    kept: ReadonlyMap<string, EdgeRoute>,
+    buffer = ROUTER_OPTIONS.buffer ?? 0,
+): Connector[] {
     type End = { link: string; end: 'source' | 'target'; ranked: Side[]; held?: Side };
-    const ends = new Map<string, { in: End[]; out: End[] }>();
+    const boxes = new Map(shapes.map((shape) => [shape.id, shape]));
+    const obstacles = shapes.filter((shape) => shape.kind !== 'cluster');
+    const ends = new Map<string, Record<Way, End[]>>();
     for (const link of links) {
         const source = boxes.get(link.source);
         const target = boxes.get(link.target);
@@ -71,32 +101,44 @@ export function connectorsFor(edges: Link[], links: Link[], boxes: ReadonlyMap<s
     }
 
     const sides = new Map<string, { source?: Side[]; target?: Side[] }>();
-    for (const { in: incoming, out: outgoing } of ends.values()) {
-        if (incoming.length === 0 || outgoing.length === 0) continue;
-        const owner = new Map<Side, 'in' | 'out'>();
-        for (const [group, way] of [[incoming, 'in'], [outgoing, 'out']] as const) {
-            for (const end of group) if (end.held && !owner.has(end.held)) owner.set(end.held, way);
+    for (const [id, group] of ends) {
+        if (group.in.length === 0 || group.out.length === 0) continue;
+        const box = boxes.get(id)!;
+        const clear = SIDES.filter((side) => !blocked(id, box, side, obstacles, buffer));
+        const held = new Map<Side, Set<Way>>();
+        for (const way of WAYS) {
+            for (const end of group[way]) if (end.held) (held.get(end.held) ?? held.set(end.held, new Set()).get(end.held)!).add(way);
         }
-        const free = (group: End[]) => group.filter((end) => !end.held);
-        const count = (group: End[], side: Side) => free(group).filter((end) => end.ranked[0] === side).length;
-        for (const side of ['top', 'right', 'bottom', 'left'] as Side[]) {
-            const ins = count(incoming, side);
-            const outs = count(outgoing, side);
-            if (owner.has(side) || ins + outs === 0) continue;
+        const owner = new Map<Side, Way>();
+        for (const [side, ways] of held) if (ways.size === 1) owner.set(side, [...ways][0]);
+        const free = (way: Way) => group[way].filter((end) => !end.held);
+        const owned = (way: Way) => clear.filter((side) => owner.get(side) === way);
+
+        for (const side of clear) {
+            if (held.has(side)) continue;
+            const ins = free('in').filter((end) => end.ranked[0] === side).length;
+            const outs = free('out').filter((end) => end.ranked[0] === side).length;
+            if (ins + outs === 0) continue;
             owner.set(side, ins > outs || (ins === outs && (side === 'top' || side === 'left')) ? 'in' : 'out');
         }
-        for (const [group, way] of [[incoming, 'in'], [outgoing, 'out']] as const) {
-            for (const end of free(group)) {
-                if (owner.get(end.ranked[0]) === way) continue;
-                const open = end.ranked.find((side) => owner.get(side) !== (way === 'in' ? 'out' : 'in'));
-                // All four sides face the other way's edges: share the best one rather than fail.
+        for (const way of WAYS) {
+            if (free(way).length === 0 || owned(way).length > 0) continue;
+            const fit = (side: Side) => free(way).reduce((sum, end) => sum + 4 - end.ranked.indexOf(side), 0);
+            const spare = (side: Side) => owner.get(side) !== other(way) || owned(other(way)).length > 1 || free(other(way)).length === 0;
+            const take = clear.filter((side) => !held.has(side) && spare(side)).sort((a, b) => fit(b) - fit(a))[0];
+            if (take) owner.set(take, way);
+        }
+        for (const way of WAYS) {
+            for (const end of free(way)) {
+                if (owner.get(end.ranked[0]) === way && clear.includes(end.ranked[0])) continue;
+                const open = end.ranked.find((side) => clear.includes(side) && !owner.has(side) && !held.has(side));
                 if (open) owner.set(open, way);
             }
         }
-        for (const [group, way] of [[incoming, 'in'], [outgoing, 'out']] as const) {
-            for (const end of free(group)) {
-                const side = end.ranked.find((s) => owner.get(s) === way) ?? end.ranked[0];
-                sides.set(end.link, { ...sides.get(end.link), [end.end]: [side] });
+        for (const way of WAYS) {
+            for (const end of free(way)) {
+                const side = end.ranked.find((s) => owner.get(s) === way && clear.includes(s));
+                if (side) sides.set(end.link, { ...sides.get(end.link), [end.end]: [side] });
             }
         }
     }
@@ -179,7 +221,7 @@ export function rerouteJob(nodes: Node[], edges: Edge[]): RerouteJob | undefined
     if (stale.length === 0) return undefined;
     const moving = new Set(stale);
     const kept = new Map(routed.filter((edge) => !moving.has(edge)).map((edge) => [edge.id, (edge.data as { route: EdgeRoute }).route]));
-    const connectors = connectorsFor(stale, routed, boxes, kept);
+    const connectors = connectorsFor(stale, routed, shapes, kept);
     const key = JSON.stringify([
         connectors.map((c) => [c.id, c.source, c.target]),
         shapes.map(({ id, x, y, width, height, kind }) => [id, x, y, width, height, kind]),

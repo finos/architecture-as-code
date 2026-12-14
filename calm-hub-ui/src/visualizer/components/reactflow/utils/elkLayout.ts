@@ -276,10 +276,11 @@ export async function layoutWithElk(
         // The routes inside the blocks stay, so the edges between the blocks keep off the sides they use.
         const kept = new Map(routable.filter((edge) => points.has(edge.id))
             .map((edge) => [edge.id, { points: points.get(edge.id)!, source: boxes.get(edge.source)!, target: boxes.get(edge.target)! }]));
+        const shapes = nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: node.type === 'group' ? 'cluster' as const : 'obstacle' as const }));
         const job: RerouteJob = {
             key: 'layout',
-            shapes: nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: node.type === 'group' ? 'cluster' as const : 'obstacle' as const })),
-            connectors: connectorsFor(between, routable, boxes, kept),
+            shapes,
+            connectors: connectorsFor(between, routable, shapes, kept),
             options: ROUTER_OPTIONS,
         };
         // An edge the router cannot route, or cannot route in time, stays a floating curve.

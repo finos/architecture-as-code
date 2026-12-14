@@ -148,6 +148,45 @@ describe('attach sides', () => {
         expect(job.connectors.map((c) => [c.id, c.source.sides])).toEqual([['cb', ['right']], ['cd', ['left']]]);
     });
 
+    it('gives the edges out a side of their own when the edges in face every side', () => {
+        // a → c keeps its route into the top of c. Edges come in from l, r and b, and the edge out goes to o, above
+        // and to the right, which faces the top too.
+        const nodes = [at('a', 0, 0), at('o', 600, 0), at('l', -600, 300), at('c', 0, 300), at('r', 600, 300), at('b', 0, 600)];
+        const kept = routed('in', 'a', 'c', { points: [{ x: 130, y: 70 }, { x: 130, y: 300 }], source: { x: 0, y: 0, width: 260, height: 70 }, target: { x: 0, y: 300, width: 260, height: 70 } });
+        const edges = [kept, stale('lc', 'l', 'c'), stale('rc', 'r', 'c'), stale('bc', 'b', 'c'), stale('co', 'c', 'o')];
+        const job = rerouteJob(nodes, edges)!;
+        const sides = new Map(job.connectors.map((c) => [c.id, c]));
+
+        const out = sides.get('co')!.source.sides!;
+        expect(out).toHaveLength(1);
+        expect(['top', ...['lc', 'rc', 'bc'].flatMap((id) => sides.get(id)!.target.sides!)]).not.toContain(out[0]);
+    });
+
+    describe.each([
+        { gap: 'over the top of c', y: 145 },
+        { gap: '1 px above c', y: 139 },
+    ])('with a card dropped $gap', ({ y }) => {
+        it('routes the edge into c to a side the card leaves clear', async () => {
+            const card: Node = { id: 'x', type: 'custom', position: { x: 0, y }, data: {}, measured: { width: 220, height: 60 } };
+            const boxOf = (top: number) => ({ x: 0, y: top, width: 260, height: 70 });
+            const nodes = [at('a', 0, 0), at('c', 0, 200), at('d', 0, 400), card];
+            const edges = [
+                routed('ac', 'a', 'c', { points: [{ x: 130, y: 70 }, { x: 130, y: 200 }], source: boxOf(0), target: boxOf(200) }),
+                routed('cd', 'c', 'd', { points: [{ x: 130, y: 270 }, { x: 130, y: 400 }], source: boxOf(200), target: boxOf(400) }),
+            ];
+            const job = rerouteJob(nodes, edges)!;
+            const route = (await routeJob(job).routes).get('ac');
+
+            expect(route).toBeDefined();
+            expect(sideOf(route!.at(-1)!, boxOf(200))).not.toBe('top');
+            expect(sideOf(route!.at(-1)!, boxOf(200))).not.toBe('bottom');
+            for (const [p, q] of route!.slice(1).map((q, i) => [route![i], q])) {
+                const intoCard = Math.max(p.x, q.x) > 0 && Math.min(p.x, q.x) < 220 && Math.max(p.y, q.y) > y && Math.min(p.y, q.y) < y + 60;
+                expect(intoCard).toBe(false);
+            }
+        });
+    });
+
     it('leaves every side free to a card with edges only one way', () => {
         const nodes = [at('a', 0, 0), at('b', 600, 0), at('c', 300, 300)];
         const job = rerouteJob(nodes, [stale('ac', 'a', 'c'), stale('bc', 'b', 'c')])!;
