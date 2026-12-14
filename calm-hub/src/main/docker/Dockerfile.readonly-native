@@ -87,7 +87,7 @@ RUN DATA_DIR=/data \
 # The Mandrel native binary dynamically links libz.so.1, which is NOT included
 # in distroless/cc-debian12 (it ships only glibc/libgcc/libstdc++).  Stage libz
 # from debian so it can be copied into the final image.
-FROM debian:12-slim AS libz
+FROM debian:13-slim AS libz
 RUN mkdir -p /libz-out && cp -a /usr/lib/*-linux-gnu/libz.so.1* /libz-out/
 
 # distroless/cc: no shell or package manager; ships glibc, libgcc, and libstdc++
