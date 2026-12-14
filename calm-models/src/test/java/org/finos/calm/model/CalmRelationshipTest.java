@@ -59,10 +59,20 @@ class CalmRelationshipTest {
     }
 
     @Test
-    void relationship_ignoresNullProtocol() {
+    void relationship_keepsExplicitNullProtocolAsExtension() {
         CalmRelationship rel = parseRelationshipWithProtocol("null");
         assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", JsonNode.class))
+            .hasValueSatisfying(node -> assertThat(node.isNull()).isTrue());
         assertThat(rel.parseExtension("protocol", String.class)).isEmpty();
+    }
+
+    @Test
+    void relationship_withoutProtocol_hasNoProtocolExtension() {
+        CalmRelationship rel = arch.getRelationships().stream()
+            .filter(r -> r.uniqueId().equals("rel-deployed-in"))
+            .findFirst().orElseThrow();
+        assertThat(rel.parseExtension("protocol", JsonNode.class)).isEmpty();
     }
 
     @Test

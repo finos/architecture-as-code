@@ -22,7 +22,6 @@ public class CalmRelationshipSchema {
     // Every value is also an extension, because the enum does not hold all that 1.4 allows.
     @JsonProperty("protocol")
     void setProtocol(JsonNode value) {
-        if (value.isNull()) return;
         protocol = CalmProtocol.fromName(value.asText()).orElse(null);
         extensions.put("protocol", value);
     }

@@ -80,7 +80,7 @@ public final class CalmRelationship {
         JsonNode node = extensions.get(name);
         if (node == null) return Optional.empty();
         try {
-            return Optional.of(mapper.treeToValue(node, type));
+            return Optional.ofNullable(mapper.treeToValue(node, type));
         } catch (JsonProcessingException e) {
             throw new CalmExtensionParseException(
                 "Failed to parse extension '" + name + "' as " + type.getSimpleName(), e);
