@@ -66,15 +66,15 @@ Creates a ZIP containing:
 - Referenced standard nodes and patterns
 - A manifest with SHA-256 checksums for integrity
 
-The extension exports the selected document's directory. If the directory has an `index.md`, the bundle contains that index and the files it references. If not, the extension adds a generated OKF `index.md` to the ZIP only (the source directory is not changed) and bundles all regular files in the directory. The open document is saved before export; save any other edited files first. The ZIP must be saved outside the source directory.
+The extension exports the selected document's directory. If the directory has an `index.md`, the bundle contains that index and the files it references. If not, the extension adds a generated OKF `index.md` to the ZIP only (the source directory is not changed) and bundles all regular files in the directory. The open document is saved before export; save any other edited files first. The ZIP must be saved outside the source directory, so the save dialog suggests the parent folder.
 
 **Import CALM Bundle:**
 - **Command Palette**: Run **CALM: Import CALM Bundle**
 - **CALM Canvas**: Click the **Import Bundle** button in the toolbar
 
-The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. These checks detect corruption, not the identity of the bundle's publisher.
+The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher.
 
-Both features run inside the extension. You do not need to install the CALM CLI. They use the same shared code as the CLI `calm export` and `calm import` commands, so bundles work with both.
+Both features run inside the extension. You do not need to install the CALM CLI.
 
 ## Adding node icons and mapping them
 
@@ -85,7 +85,7 @@ The canvas uses a two-step pattern for icons:
 
 ### 1) Add the SVG icon
 
-Built-in CALM node types live in `src/packs/icons/core.ts`.
+The node packs are in the `calm-diagram` package, not in this extension. Built-in CALM node types live in `calm-diagram/src/packs/icons/core.ts`.
 
 ```ts
 export const coreIcons: Record<string, string> = {
@@ -95,7 +95,7 @@ export const coreIcons: Record<string, string> = {
 };
 ```
 
-For a custom pack, add the icon in the relevant pack file, such as `src/packs/icons/aws.ts` or another pack's icon registry.
+For a custom pack, add the icon in the relevant pack file, such as `calm-diagram/src/packs/icons/aws.ts` or another pack's icon registry.
 
 ### 2) Register the node type
 
@@ -114,7 +114,7 @@ This is the same flow used for `corePack`, AWS, Azure, GCP, and other packs.
 
 ### 3) Map the visual card style
 
-The shared detail-card renderer uses `src/webview/canvas/nodes/nodeVisuals.ts`.
+The shared detail-card renderer of the extension uses `src/webview/canvas/nodes/nodeVisuals.ts`.
 
 ```ts
 export const DETAIL_NODE_VISUALS: Record<string, DetailNodeVisual> = {

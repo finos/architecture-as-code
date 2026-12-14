@@ -24,8 +24,7 @@ src/
 │   ├── stores/                      # Canvas state and message bridge
 │   ├── transforms/                  # CALM parsing and serialization
 │   └── utils/                       # Canvas-specific helpers and validation
-├── core/                            # CALM types, helpers, and schema validation
-└── packs/                           # Declarative palette packs
+└── core/                            # CALM types, helpers, and schema validation
 ```
 
 The core canvas is always available. Optional feature definitions in

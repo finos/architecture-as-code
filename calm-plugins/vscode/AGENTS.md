@@ -29,7 +29,6 @@ src/
 │   ├── panels/                   # Palette, properties, assets, controls
 │   └── utils/                    # Webview validation and helpers
 ├── core/                         # CALM types, helpers, bundled schemas
-├── packs/                        # Palette pack definitions and registry
 └── test/__mocks__/vscode.ts       # VS Code API mock for unit tests
 ```
 
