@@ -58,7 +58,8 @@ that does not know the entry refuses the manifest.
 
 | Field | Purpose |
 |---|---|
-| Client ID | The public client that the UI, the VS Code flow and the CLI use. Also the audience that Hub checks |
+| Client ID | The public client of the UI. Also the audience that Hub checks |
+| Application clients | A public client for VS Code and one for the CLI, each with its scopes. Both are required |
 | Scopes | The scopes that the clients ask for |
 | User-name claim, groups claim | The claims that Hub reads |
 | Option parameter | The name of the request parameter that carries the sign-in option |
@@ -73,8 +74,9 @@ Hub allows one at most.
 | `calm.extensions."<id>".public-url` | The address that browsers use. It is also the token issuer |
 | `calm.extensions."<id>".sign-in` | The sign-in options that are on |
 
-Hub takes its issuer, client ID, scopes and claims from the entry and these settings, and
-gives them to its clients through `/api/calm/auth/config`.
+Hub takes its issuer, client IDs, scopes and claims from the entry and these settings, and
+gives them to its clients through `/api/calm/auth/config`, with the client ID and the
+scopes of each application.
 
 **A login provider has its own profile, `login`.** It is a properties file that turns
 authentication and OIDC on and lists the full set of public paths. It combines with a
@@ -131,6 +133,8 @@ extension refuses to start without it.
 
 | Manifest field | Value in the `login` extension |
 |---|---|
+| Client ID | `calm-hub` |
+| Application clients | `calm-hub-vscode` and `calm-hub-cli`. Their scopes are those of the UI and `audience:server:client_id:calm-hub` |
 | Option parameter | `connector_id` |
 | Option claim | `federated_claims.connector_id`, which Dex adds for the `federated:id` scope |
 | Scopes | `openid profile email groups federated:id`, and `offline_access` when the Dex release in the image can renew (see the consequences) |
@@ -162,12 +166,27 @@ session in `localStorage`, so the session stays when the user closes the tab or 
 browser. VS Code and the CLI keep the refresh token in the secret store of the computer. A
 Hub with no login provider keeps its scopes and its session storage.
 
+**Each application has its own client.** Dex keeps one refresh token for each user,
+sign-in option and client. With one client for all, a sign-in in VS Code or the CLI ends
+the renewal of the browser session. With a client for each application, each keeps its own
+refresh token. Hub refuses a manifest in which two of the three client IDs are equal.
+
+| Rule for an application client | Reason |
+|---|---|
+| Its token names the Hub client as an audience. The Hub client trusts the application client for that | Hub checks one audience |
+| Its token has the same `sub` as a token of the UI client, for the same upstream account and sign-in option | A user has one identity for each option (ADR 0023) |
+| The VS Code client has only the Hub sign-in callback as a redirect address. The CLI client has that callback and the device callback of the login provider. The UI client has only the Hub address | A client cannot send a code to an address of another application |
+
+`plugin-login` selects the client from its `client` parameter
+([ADR 0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md)), and redeems the code
+with the same client. A renewal keeps the scopes of the sign-in.
+
 **A service account is a client of the login provider.** The operator names each client
 and gives it a secret. The `login` extension gives that client a token through the
-client-credentials grant, which stays off when the operator names no client. The extension
-lets each such client ask for the Hub client as an audience. The program asks for the
-scope `openid`, for that audience and, when it needs groups, for `groups`, and sends the ID
-token to Hub. Hub replies `401` to a token with no such audience. Dex refuses
+client-credentials grant, which stays off when the operator names no client. The Hub client
+trusts each such client, so the token of a service can name the Hub client as an audience.
+The program asks for the scope `openid`, for that audience and, when it needs groups, for
+`groups`, and sends the ID token to Hub. Hub replies `401` to a token with no such audience. Dex refuses
 `offline_access` and `federated:id` for this grant.
 
 | Claim of the token | Value |
@@ -206,11 +225,12 @@ new token with its secret.
   They do not prevent it. The second option in the table keeps tokens out of the page.
 - Dex publishes no revocation endpoint. A sign-out removes the refresh token from the
   browser and does not revoke it at the login provider. The token stays valid until a time
-  limit ends it, or until the next sign-in of that user through the same option.
-- Dex keeps one refresh token for each user, sign-in option and client. A new sign-in
-  through the same option, in another browser, in VS Code or in the CLI, ends the renewal
-  of the earlier one. That application asks the user to sign in again when its ID token
-  expires.
+  limit ends it, or until Dex gives a new refresh token for the same upstream account,
+  sign-in option and client.
+- A client for each application does not help a person who uses one application in two
+  places. A new sign-in through the same option in a second browser, or in VS Code on a
+  second computer, ends the renewal of the earlier one. That application asks the user to
+  sign in again when its ID token expires.
 - A browser tab that stays open renews the session. The limit of 30 days counts from the
   last renewal, not from the last action of the user.
 - For a refresh token, Dex asks Google for consent at each sign-in, so a Google user sees
@@ -224,8 +244,8 @@ new token with its secret.
 - Quarkus sets up a static OIDC tenant at start-up, and `ExtensionRegistry` loads the
   manifests in a start-up observer. The spike in #4087 must show one source of settings for
   the tenant, `/api/calm/auth/config` and `plugin-login`, in the JVM and native images.
-- The spike must also show that the UI, VS Code and CLI flows work with Dex, with one
-  client for the three callbacks, and whether a browser can redeem a Google code with no
+- The spike must also show that the UI, VS Code and CLI flows work with Dex, with a
+  client for each application, and whether a browser can redeem a Google code with no
   secret. It must show how Hub detects that the `proxy-auth` mechanism is on (#3078).
 - MCP clients must still supply a bearer token themselves.
   [#3077](https://github.com/finos/architecture-as-code/issues/3077), which asks for the

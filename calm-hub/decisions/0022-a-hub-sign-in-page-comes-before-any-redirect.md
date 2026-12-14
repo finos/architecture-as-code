@@ -55,16 +55,26 @@ In the login provider mode, sign-out clears the Hub session in the browser and m
 redirect to the issuer. The other modes keep the current sign-out.
 
 **VS Code and the CLI open the same page.** When sign-in options exist, `plugin-login`
-shows the page before it redirects. `plugin-login` accepts an optional `client` parameter.
-For `vscode` and `cli`, the page shows the name of that application. For another value, or
-no value, it shows "An application on this computer". The value is for display only.
+shows the page before it redirects. With a login provider, `plugin-login` reads a `client`
+parameter:
+
+| Value | Name on the page | Client (ADR 0021) |
+|---|---|---|
+| `vscode` | Visual Studio Code | The VS Code client |
+| `cli` | The CALM CLI | The CLI client |
+| None | "An application on this computer" | The VS Code client, because the VS Code releases before this change send no value |
+| Another value | None: `400` | None |
+
+Hub reads the client from the manifest, and uses it for the request and for the code. The
+value is no proof of which application asks. With no login provider, `plugin-login` does
+not read the value.
 
 **A machine with no browser uses the device flow of the login provider.** The CLI prints
 a code and an address, and the user opens that address on another device. That page
 belongs to the login provider, not to Hub. When more than one sign-in option is on, it
 shows its own list of them.
 The CLI prints the Hub name and address beside the code, so that the user knows which Hub
-asks.
+asks. The CLI reads its client and its scopes from `/api/calm/auth/config`.
 
 ## Consequences
 
@@ -74,8 +84,8 @@ asks.
 - After a sign-out, the next click on the same button can sign in with no prompt, because
   the upstream session stays. The guide must say this for shared computers.
 - With a refresh token and no sign-out, the Hub session stays in the browser, also after
-  the browser closes, for 30 days after the last renewal by default (ADR 0021). The guide
-  must tell the users of a shared computer to sign out.
+  the browser closes, for up to 30 days after the last renewal by default (ADR 0021). The
+  guide must tell the users of a shared computer to sign out.
 - The device flow is the one sign-in with no Hub page first.
 - The second factor, passkey or single sign-on belongs to the upstream provider. Hub does
   not see it and does not check it.
