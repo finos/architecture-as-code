@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LensReply, Notation } from '../../model/lens.js';
 import core from '../../../../calm-hub/src/main/resources/META-INF/calm-extensions/notations/core.json' with { type: 'json' };
-import { sharedElk } from './elk.js';
+import { sharedElk } from '../../utils/elk.js';
 import { GROUP_PADDING, layoutLens, type Layout } from './layout.js';
 
 const notation = { own: {}, core: core as Notation };

@@ -2,6 +2,7 @@ import { startTransition, useCallback, useLayoutEffect, useRef, useState } from 
 import { NavigationType, useLocation, useNavigationType, type Location } from 'react-router-dom';
 
 const KEY = 'calm-hub-entry-selection';
+const INSPECTOR_KEY = 'calm-hub-entry-inspector';
 const MAX_ENTRIES = 50;
 /** The field of history state that holds the id of an entry that the router did not create. */
 const ENTRY_FIELD = 'calmHubEntry';
@@ -33,9 +34,9 @@ function entryId(location: EntryLocation, history: EntryHistory | undefined, ass
     return `entry:${next}`;
 }
 
-function read(storage: Storage | undefined): [string, string][] {
+function read(storage: Storage | undefined, key = KEY): [string, string][] {
     try {
-        const parsed: unknown = JSON.parse(storage?.getItem(KEY) ?? '[]');
+        const parsed: unknown = JSON.parse(storage?.getItem(key) ?? '[]');
         if (!Array.isArray(parsed)) return [];
         return parsed.filter(
             (entry): entry is [string, string] =>
@@ -86,10 +87,28 @@ export function useBrowserEntry() {
     return { entry, hasMoved };
 }
 
+function readEntry(storage: Storage | undefined, key: string, location: EntryLocation, history: EntryHistory | undefined) {
+    const id = entryId(location, history, false);
+    return id === undefined ? undefined : read(storage, key).find(([entry]) => entry === id)?.[1];
+}
+
+function writeEntry(storage: Storage | undefined, key: string, location: EntryLocation, value: string | undefined, history: EntryHistory | undefined) {
+    const id = entryId(location, history, value !== undefined);
+    if (id === undefined) return;
+    const entries = read(storage, key);
+    if (entries.find(([entry]) => entry === id)?.[1] === value) return;
+    const others = entries.filter(([entry]) => entry !== id);
+    const next = value === undefined ? others : [...others, [id, value]].slice(-MAX_ENTRIES);
+    try {
+        storage?.setItem(key, JSON.stringify(next));
+    } catch {
+        // A full or blocked storage only loses what the entry kept for Back, Forward and a reload.
+    }
+}
+
 /** The element that the user selected on this history entry, so that Back and Forward open it again. */
 export function readEntrySelection(storage: Storage | undefined, location: EntryLocation, history = browserHistory()): string | undefined {
-    const id = entryId(location, history, false);
-    return id === undefined ? undefined : read(storage).find(([entry]) => entry === id)?.[1];
+    return readEntry(storage, KEY, location, history);
 }
 
 /** Keeps the selection of this history entry, or forgets it. Only the last 50 entries keep one. */
@@ -99,17 +118,40 @@ export function writeEntrySelection(
     uniqueId: string | undefined,
     history = browserHistory()
 ): void {
-    const id = entryId(location, history, uniqueId !== undefined);
-    if (id === undefined) return;
-    const entries = read(storage);
-    if (entries.find(([entry]) => entry === id)?.[1] === uniqueId) return;
-    const others = entries.filter(([entry]) => entry !== id);
-    const next = uniqueId === undefined ? others : [...others, [id, uniqueId]].slice(-MAX_ENTRIES);
+    writeEntry(storage, KEY, location, uniqueId, history);
+}
+
+/** The inspector that was open on a history entry: its tab, and the view chosen for each extension. */
+export interface EntryInspector {
+    tab: 'details' | 'chat' | 'extensions';
+    views: [string, string][];
+}
+
+const isEntryInspector = (value: unknown): value is EntryInspector =>
+    typeof value === 'object' &&
+    value !== null &&
+    ['details', 'chat', 'extensions'].includes((value as EntryInspector).tab) &&
+    Array.isArray((value as EntryInspector).views) &&
+    (value as EntryInspector).views.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((part) => typeof part === 'string'));
+
+/** The inspector that was open on this history entry, so that a reload opens it again on the same tab and view. */
+export function readEntryInspector(storage: Storage | undefined, location: EntryLocation, history = browserHistory()): EntryInspector | undefined {
     try {
-        storage?.setItem(KEY, JSON.stringify(next));
+        const value: unknown = JSON.parse(readEntry(storage, INSPECTOR_KEY, location, history) ?? 'null');
+        return isEntryInspector(value) ? value : undefined;
     } catch {
-        // A full or blocked storage only loses the selection for Back and Forward.
+        return undefined;
     }
+}
+
+/** Keeps the open inspector of this history entry, or forgets it when it is closed. */
+export function writeEntryInspector(
+    storage: Storage | undefined,
+    location: EntryLocation,
+    inspector: EntryInspector | undefined,
+    history = browserHistory()
+): void {
+    writeEntry(storage, INSPECTOR_KEY, location, inspector && JSON.stringify(inspector), history);
 }
 
 /**

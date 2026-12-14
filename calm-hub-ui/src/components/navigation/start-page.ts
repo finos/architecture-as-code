@@ -8,7 +8,8 @@ interface StartPageState {
     configStatus: UiConfigStatus;
     extensions: readonly ExtensionSummary[];
     extensionsStatus: ExtensionsStatus;
-    chatAvailable: boolean;
+    /** `pending` while the menu route reply that decides a caller chat loads. */
+    chatAvailable: boolean | 'pending';
 }
 
 /**
@@ -23,7 +24,7 @@ export function startPageTarget(startPage: string | undefined, state: StartPageS
     if (!screen && startPage !== '/chat') return startPage;
     if (state.extensionsStatus === 'loading') return 'pending';
     if (state.extensionsStatus !== 'loaded') return undefined;
-    if (!screen) return state.chatAvailable ? startPage : undefined;
+    if (!screen) return state.chatAvailable === 'pending' ? 'pending' : state.chatAvailable ? startPage : undefined;
     const [, extensionId, screenId] = screen;
     const extension = state.extensions.find((entry) => entry.id === extensionId);
     return extension?.contributes.screen?.some((contribution) => contribution.id === screenId) ? startPage : undefined;

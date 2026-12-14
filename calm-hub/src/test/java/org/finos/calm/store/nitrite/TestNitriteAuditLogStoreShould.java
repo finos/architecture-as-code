@@ -61,7 +61,7 @@ public class TestNitriteAuditLogStoreShould {
     }
 
     @Test
-    void store_and_read_back_the_route_jti_and_shared_resource_of_an_extension_entry() {
+    void store_and_read_back_the_route_jti_shared_resource_and_files_of_an_extension_entry() {
         AuditLogEntry entry = new AuditLogEntry.AuditLogEntryBuilder()
                 .setTimestamp(LocalDateTime.of(2026, 1, 1, 10, 30))
                 .setActor("alice")
@@ -69,6 +69,7 @@ public class TestNitriteAuditLogStoreShould {
                 .setJti("jti-1")
                 .setResourceType("architectures")
                 .setResourceId("7")
+                .setFiles("evidence:application/pdf:48213")
                 .build();
 
         store.record(entry);
@@ -79,6 +80,7 @@ public class TestNitriteAuditLogStoreShould {
         assertThat(captor.getValue().get("jti", String.class), is("jti-1"));
         assertThat(captor.getValue().get("resourceType", String.class), is("architectures"));
         assertThat(captor.getValue().get("resourceId", String.class), is("7"));
+        assertThat(captor.getValue().get("files", String.class), is("evidence:application/pdf:48213"));
 
         DocumentCursor cursor = mock(DocumentCursor.class);
         when(cursor.iterator()).thenReturn(List.of(captor.getValue()).iterator());

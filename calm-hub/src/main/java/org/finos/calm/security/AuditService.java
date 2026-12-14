@@ -111,6 +111,9 @@ public class AuditService {
             return "";
         }
         String fields = " route=[" + sanitize(entry.getRoute()) + "] jti=[" + sanitize(entry.getJti()) + "]";
+        if (entry.getFiles() != null) {
+            fields += " files=[" + sanitize(entry.getFiles()) + "]";
+        }
         if (entry.getResourceType() == null && entry.getResourceId() == null) {
             return fields;
         }

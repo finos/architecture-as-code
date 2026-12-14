@@ -87,6 +87,13 @@ module.exports = class MyTransformer {
 - `getTransformedModel` receives the parsed architecture and returns the data for the `from` paths.
 - `registerTemplateHelpers` returns Handlebars helpers to add to the templates.
 
+A transformer can also be a `.ts` file. Node.js loads it without a compiler, so these rules apply:
+
+- It needs Node.js 22.18 or later.
+- It can use only erasable TypeScript syntax: no `enum`, `namespace` or constructor parameter properties.
+- It must use `import type` for an import that has only types, such as `import type { CalmTemplateTransformer } from '@finos/calm-shared'`.
+- Node.js does not load a `.ts` file under `node_modules`. A bundle that you install as an npm package must use a `.js` transformer.
+
 ## Example
 
 ```shell

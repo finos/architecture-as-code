@@ -53,24 +53,24 @@ describe('OverlayLegend', () => {
         expect(state.toggleView).toHaveBeenCalledWith('deployment/deployment');
     });
 
-    it('offers View all only where the decorators can be listed', () => {
+    it('selects a view from its row where a details panel can list its decorators', () => {
         const onOpenView = vi.fn();
         renderLegend({ onOpenView });
-        fireEvent.click(screen.getByRole('button', { name: 'View all Deployments · Built-in' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show the decorators of Deployments · Built-in' }));
         expect(onOpenView).toHaveBeenCalledWith(deploymentView);
     });
 
-    it('names each View all button after its view, so no two have the same name', () => {
+    it('names each button after its view, so no two have the same name', () => {
         renderLegend({ onOpenView: vi.fn() });
-        expect(screen.getAllByRole('button', { name: /^View all/ }).map((button) => button.getAttribute('aria-label'))).toEqual([
-            'View all Control evaluations · Built-in',
-            'View all Deployments · Built-in',
+        expect(screen.getAllByRole('button', { name: /^Show the decorators/ }).map((button) => button.getAttribute('aria-label'))).toEqual([
+            'Show the decorators of Control evaluations · Built-in',
+            'Show the decorators of Deployments · Built-in',
         ]);
     });
 
-    it('has no View all without a list to open', () => {
+    it('has no button without a details panel', () => {
         renderLegend({});
-        expect(screen.queryByRole('button', { name: /^View all/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Show the decorators/ })).not.toBeInTheDocument();
     });
 });
 

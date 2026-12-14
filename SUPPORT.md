@@ -24,7 +24,7 @@ The project ships several independently released components. For every component
 | CALM Hub | Docker Hub `finos/calm-hub` (and the read-only and native variants), tagged `<version>` and `latest` | Latest release. The `main` and `sha-` tags are builds of `main`, not releases. |
 | CALM VS Code extension | Visual Studio Marketplace | Latest published version. |
 | CALM Lab | Web app at https://lab.calm.finos.org | The deployed version. There are no versioned releases: a change to the lab, or to a package it is built from, is deployed when it merges to `main`. |
-| CALMGuard, `experimental/` | Various | Experimental. No support commitment and no security-update commitment until they are promoted out of experimental status. |
+| `experimental/` | Various | Experimental. No support commitment and no security-update commitment until they are promoted out of experimental status. |
 
 ## When a release stops receiving security updates
 

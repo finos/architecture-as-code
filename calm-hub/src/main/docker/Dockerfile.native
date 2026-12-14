@@ -33,7 +33,7 @@
 # The Mandrel native binary dynamically links libz.so.1, which is NOT included
 # in distroless/cc-debian12 (it ships only glibc/libgcc/libstdc++).  Stage libz
 # from debian so it can be copied into the final image.
-FROM debian:12-slim AS libz
+FROM debian:13-slim AS libz
 RUN mkdir -p /libz-out && cp -a /usr/lib/*-linux-gnu/libz.so.1* /libz-out/
 
 # distroless/cc: no shell or package manager; ships glibc, libgcc, and libstdc++
@@ -51,5 +51,9 @@ COPY --chmod=0755 --chown=1001:root target/*-runner /deployments/calm-hub-runner
 
 EXPOSE 8080
 USER 1001
+
+# GitHub storage mode: uid 1001 has no home directory here, so the ${user.home} default
+# is not writable. /tmp is not shared with another user inside the container.
+ENV CALM_GITHUB_CLONE_DIRECTORY=/tmp/calm-hub-clones
 
 ENTRYPOINT ["/deployments/calm-hub-runner", "-Dquarkus.http.host=0.0.0.0"]

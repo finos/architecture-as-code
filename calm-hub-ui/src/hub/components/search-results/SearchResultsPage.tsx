@@ -8,6 +8,9 @@ import { useExtensions } from '../../../extensions/ExtensionsContext.js';
 import { searchProviders } from '../../../extensions/contributions.js';
 import { ProviderResults } from './ProviderResults.js';
 import { SearchAnswer } from '../../../extensions/chat/SearchAnswer.js';
+import { ArchivedBadge } from '../../../components/archive/ArchivedBadge.js';
+import { ShowArchivedToggle } from '../../../components/archive/ShowArchivedToggle.js';
+import { useShowArchived } from '../../hooks/useShowArchived.js';
 
 interface SearchResultsPageProps {
     /** Injected for tests. */
@@ -22,15 +25,18 @@ interface SearchResultsPageProps {
 export function SearchResultsPage({ searchService }: SearchResultsPageProps) {
     const [searchParams] = useSearchParams();
     const query = searchParams.get('q')?.trim() ?? '';
+    const [showArchived, setShowArchived] = useShowArchived();
 
     // Kept with its query, so a new query shows "Searching…" at once rather than the
     // previous results or a flash of "No results found".
     const [response, setResponse] = useState<{
         query: string;
+        includeArchived: boolean;
         results: GroupedSearchResults | null;
         error: boolean;
     } | null>(null);
-    const current = query !== '' && response?.query === query ? response : null;
+    const current =
+        query !== '' && response?.query === query && response.includeArchived === showArchived ? response : null;
     const loading = query !== '' && current === null;
     const results = current?.results ?? null;
     const error = current?.error ?? false;
@@ -44,17 +50,17 @@ export function SearchResultsPage({ searchService }: SearchResultsPageProps) {
         if (!query) return;
         let cancelled = false;
         service
-            .search(query)
+            .search(query, showArchived)
             .then((data) => {
-                if (!cancelled) setResponse({ query, results: data, error: false });
+                if (!cancelled) setResponse({ query, includeArchived: showArchived, results: data, error: false });
             })
             .catch(() => {
-                if (!cancelled) setResponse({ query, results: null, error: true });
+                if (!cancelled) setResponse({ query, includeArchived: showArchived, results: null, error: true });
             });
         return () => {
             cancelled = true;
         };
-    }, [query, service]);
+    }, [query, showArchived, service]);
 
     const groups = results
         ? Object.entries(results).filter(([, items]) => (items as SearchResult[]).length > 0)
@@ -81,6 +87,8 @@ export function SearchResultsPage({ searchService }: SearchResultsPageProps) {
                         </p>
                     )}
                 </header>
+
+                {query && <ShowArchivedToggle checked={showArchived} onChange={setShowArchived} />}
 
                 <SearchAnswer query={query} />
 
@@ -125,7 +133,7 @@ export function SearchResultsPage({ searchService }: SearchResultsPageProps) {
                                     {(items as SearchResult[]).map((item) => (
                                         <button
                                             key={searchResultKey(type, item)}
-                                            className="w-full text-left rounded-xl px-4 py-3 hover:bg-base-200 transition-colors cursor-pointer"
+                                            className={`w-full text-left rounded-xl px-4 py-3 hover:bg-base-200 transition-colors cursor-pointer${item.archived ? ' opacity-60' : ''}`}
                                             style={{ border: `1px solid ${colors.redesign.border}` }}
                                             onClick={() => navigateToResult({ type, result: item })}
                                         >
@@ -136,6 +144,7 @@ export function SearchResultsPage({ searchService }: SearchResultsPageProps) {
                                                 >
                                                     {item.name}
                                                 </span>
+                                                {item.archived && <ArchivedBadge />}
                                                 <span
                                                     data-testid="result-namespace-chip"
                                                     className="ml-auto min-w-0 max-w-full wrap-anywhere font-mono-jb text-[10px] rounded-[6px] px-1.5 py-0.5"

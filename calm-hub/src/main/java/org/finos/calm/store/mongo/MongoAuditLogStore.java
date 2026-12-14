@@ -106,6 +106,7 @@ public class MongoAuditLogStore implements AuditLogStore {
         appendIfPresent(document, "jti", entry.getJti());
         appendIfPresent(document, "resourceType", entry.getResourceType());
         appendIfPresent(document, "resourceId", entry.getResourceId());
+        appendIfPresent(document, "files", entry.getFiles());
         return document;
     }
 
@@ -135,6 +136,7 @@ public class MongoAuditLogStore implements AuditLogStore {
         entry.setJti(doc.getString("jti"));
         entry.setResourceType(doc.getString("resourceType"));
         entry.setResourceId(doc.getString("resourceId"));
+        entry.setFiles(doc.getString("files"));
         return entry;
     }
 

@@ -1,7 +1,8 @@
-import { createContext, ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChatProviderRef, ExtensionContribution, ExtensionSummary } from '../model/extensions.js';
 import { ExtensionRegistryError, ExtensionService } from '../service/extension-service.js';
 import { ActionRuns, ActionRunsContext } from './actionRuns.js';
+import { ProposalSaves, ProposalSavesContext } from './proposals/proposalSaves.js';
 import { ExtensionRefresh, ExtensionRefreshContext } from './extensionRefresh.js';
 import { FormDrafts, FormDraftsContext, useUnsentWarning } from './forms/formDrafts.js';
 
@@ -33,6 +34,7 @@ export function ExtensionsProvider({ children, service }: { children: ReactNode;
     // The failures in a row for one service. A success or a new service starts the backoff again.
     const failures = useRef({ service: svc, count: 0 });
     const [runs] = useState(() => new ActionRuns());
+    const [proposalSaves] = useState(() => new ProposalSaves());
     const [refresh] = useState(() => new ExtensionRefresh());
     const [drafts] = useState(() => new FormDrafts());
     useUnsentWarning(drafts);
@@ -70,15 +72,17 @@ export function ExtensionsProvider({ children, service }: { children: ReactNode;
     return (
         <ExtensionServiceContext.Provider value={svc}>
             <ActionRunsContext.Provider value={runs}>
-                <ExtensionRefreshContext.Provider value={refresh}>
-                    <FormDraftsContext.Provider value={drafts}>
-                        <ExtensionsStatusContext.Provider value={current.status}>
-                            <ExtensionsContext.Provider value={current.extensions}>
-                                <ChatProviderContext.Provider value={current.chat}>{children}</ChatProviderContext.Provider>
-                            </ExtensionsContext.Provider>
-                        </ExtensionsStatusContext.Provider>
-                    </FormDraftsContext.Provider>
-                </ExtensionRefreshContext.Provider>
+                <ProposalSavesContext.Provider value={proposalSaves}>
+                    <ExtensionRefreshContext.Provider value={refresh}>
+                        <FormDraftsContext.Provider value={drafts}>
+                            <ExtensionsStatusContext.Provider value={current.status}>
+                                <ExtensionsContext.Provider value={current.extensions}>
+                                    <ChatProviderContext.Provider value={current.chat}>{children}</ChatProviderContext.Provider>
+                                </ExtensionsContext.Provider>
+                            </ExtensionsStatusContext.Provider>
+                        </FormDraftsContext.Provider>
+                    </ExtensionRefreshContext.Provider>
+                </ProposalSavesContext.Provider>
             </ActionRunsContext.Provider>
         </ExtensionServiceContext.Provider>
     );
@@ -88,19 +92,53 @@ export function useExtensions() {
     return useContext(ExtensionsContext);
 }
 
+export interface ChatChoice {
+    chat: { extension: string; contribution: ExtensionContribution };
+    /**
+     * `shown`, or for a chat with `availability: 'caller'`: `loading` while the menu route reply loads, `failed` when it
+     * failed, and `hidden` when the reply does not list the chat for the user.
+     */
+    availability: 'shown' | 'loading' | 'failed' | 'hidden';
+}
+
 /**
- * The chat entry that the operator chose, when its extension is in the registry. Undefined when the operator chose none:
- * Hub never picks a chat provider itself.
+ * The chat entry that the operator chose, when its extension is in the registry, and whether it shows for the user.
+ * Undefined when the operator chose none: Hub never picks a chat provider itself.
  */
-export function useChatProvider(): { extension: string; contribution: ExtensionContribution } | undefined {
-    const chat = useContext(ChatProviderContext);
+export function useChatChoice(): ChatChoice | undefined {
+    const ref = useContext(ChatProviderContext);
     const extensions = useExtensions();
-    return useMemo(() => {
+    const service = useExtensionService();
+    const chat = useMemo(() => {
         const contribution = extensions
-            .find((extension) => extension.id === chat?.extension)
-            ?.contributes.chat?.find((entry) => entry.id === chat?.contribution);
-        return chat && contribution ? { extension: chat.extension, contribution } : undefined;
-    }, [chat, extensions]);
+            .find((extension) => extension.id === ref?.extension)
+            ?.contributes.chat?.find((entry) => entry.id === ref?.contribution);
+        return ref && contribution ? { extension: ref.extension, contribution } : undefined;
+    }, [ref, extensions]);
+    const byCaller = chat?.contribution.availability === 'caller';
+    const subscribe = (listener: () => void) => service.subscribeCallerMenus(listener);
+    const menus = useSyncExternalStore(subscribe, () => service.callerMenus());
+    const failures = useSyncExternalStore(subscribe, () => service.callerMenuFailures());
+    useEffect(() => {
+        if (byCaller) service.requestCallerMenus(extensions);
+    }, [byCaller, service, extensions]);
+    return useMemo<ChatChoice | undefined>(() => {
+        if (!chat) return undefined;
+        if (!byCaller) return { chat, availability: 'shown' };
+        const menu = menus.get(chat.extension);
+        const availability = menu ? (menu.chats.has(chat.contribution.id) ? 'shown' : 'hidden') : failures.has(chat.extension) ? 'failed' : 'loading';
+        return { chat, availability };
+    }, [chat, byCaller, menus, failures]);
+}
+
+/**
+ * The chat entry that the operator chose, when it shows for the user. Undefined when the operator chose none, and for a
+ * chat with `availability: 'caller'` until the menu route reply lists it. This only hides the chat: the route scope
+ * still controls access.
+ */
+export function useChatProvider(): ChatChoice['chat'] | undefined {
+    const choice = useChatChoice();
+    return choice?.availability === 'shown' ? choice.chat : undefined;
 }
 
 export function useExtensionsStatus() {

@@ -447,6 +447,50 @@ public class MongoDecoratorIntegration {
         }
     }
 
+    @Test
+    @Order(16)
+    void end_to_end_return_the_decorators_of_every_version_for_a_version_target() throws Exception {
+        try (MongoClient mongoClient = MongoClients.create(mongoTestConnection.connectionString())) {
+            MongoDatabase database = mongoClient.getDatabase(mongoTestConnection.database());
+            if (database.getCollection("namespaces").countDocuments(new Document("name", "workshop")) == 0) {
+                database.getCollection("namespaces").insertOne(new Document("name", "workshop"));
+            }
+        }
+        String architecture = "/api/calm/namespaces/finos/architectures/71";
+        String version = architecture + "/versions/1-0-0";
+        asSystem(() -> decoratorStore.createDecorator("finos", targetedDecorator("every-71-version", "every-version-it", version)));
+        asSystem(() -> decoratorStore.createDecorator("finos", targetedDecorator("every-71-all", "every-version-it", architecture)));
+        asSystem(() -> decoratorStore.createDecorator("finos", targetedDecorator("every-710-all", "every-version-it", architecture + "0")));
+        asSystem(() -> decoratorStore.createDecorator("workshop", targetedDecorator("every-71-workshop", "every-version-it", architecture)));
+
+        given()
+                .queryParam("target", version).queryParam("type", "every-version-it")
+                .when().get("/api/calm/namespaces/finos/decorators/values")
+                .then()
+                .statusCode(200)
+                .body("values.uniqueId", contains("every-71-version", "every-71-all"));
+
+        given()
+                .queryParam("target", architecture + "/versions/2-0-0").queryParam("type", "every-version-it")
+                .when().get("/api/calm/namespaces/finos/decorators/values")
+                .then()
+                .statusCode(200)
+                .body("values.uniqueId", contains("every-71-all"));
+
+        given()
+                .queryParam("target", architecture).queryParam("type", "every-version-it")
+                .when().get("/api/calm/namespaces/finos/decorators/values")
+                .then()
+                .statusCode(200)
+                .body("values.uniqueId", contains("every-71-all"));
+    }
+
+    private static String targetedDecorator(String uniqueId, String type, String target) {
+        return """
+                {"unique-id": "%s", "type": "%s", "target": ["%s"], "applies-to": ["example-node"], "data": {}}
+                """.formatted(uniqueId, type, target);
+    }
+
     private static String largeDecorator(String blob, int revision) {
         return """
                 {"unique-id": "large-history", "type": "integration-evaluation", "data": {"revision": %d, "blob": "%s"}}

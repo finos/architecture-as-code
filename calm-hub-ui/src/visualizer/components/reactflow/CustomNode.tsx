@@ -30,6 +30,8 @@ import { OverlayBadge } from './overlay/OverlayBadge.js';
 import { overlayOutline } from './overlay/overlayStyle.js';
 import { viewKey, worstStatus } from '../../overlay/overlayEngine.js';
 import { useDecisionOverlay } from '../../context/DecisionOverlayContext.js';
+import { useDecorators } from '../../context/DecoratorsContext.js';
+import { appliesToEveryVersion } from '../../../decorator-renderer/index.js';
 import { decisionSummary } from './utils/decisionSummary.js';
 import { DecisionCallout } from './DecisionCallout.js';
 
@@ -90,7 +92,7 @@ interface CustomNodeProps extends NodeProps {
   textScaleStore?: DiagramTextScaleStore;
 }
 
-function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: CustomNodeProps) {
+function CustomNodeComponent({ id, data, selected, presentationStore, textScaleStore }: CustomNodeProps) {
   const [isHovered, setIsHovered] = useState(false);
   const { onNavigateToDetailedArch } = useDiagramActions();
 
@@ -151,6 +153,7 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
     const overlays = useElementOverlays(data['unique-id']);
     const outline = overlayOutline(worstStatus(overlays.map(({ overlay }) => overlay.status)));
     const evaluation = useElementEvaluation(data['unique-id']);
+    const { architectureTarget } = useDecorators();
     const { showDecisions, subjectLabels } = useDecisionOverlay();
     const summary = showDecisions && evaluation
         ? decisionSummary(evaluation, { elementId: data['unique-id'], subjectLabel: (id) => subjectLabels.get(id) })
@@ -201,6 +204,8 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
   };
 
   const borderColor = getBorderColor();
+  // The AIGF risk colour outranks the block style so a risky node stays flagged
+  const lineColor = outline ?? (riskLevel ? borderColor : (blockBackground ?? borderColor));
 
   return (
     <div
@@ -217,17 +222,15 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
       <div
         style={{
           background: blockBackground ?? THEME.colors.card,
-          // The AIGF risk colour outranks the block style so a risky node stays flagged
-          border: outline
-            ? `3px solid ${outline}`
-            : `2px solid ${riskLevel ? borderColor : (blockBackground ?? borderColor)}`,
+          border: `${outline ? 3 : 2}px solid ${lineColor}`,
           borderRadius: '12px',
           padding: size.padding,
           width: '100%',
           color: blockText ?? THEME.colors.foreground,
           fontSize: size.text,
           fontWeight: 500,
-          boxShadow: isHovered ? THEME.shadows.lg : THEME.shadows.sm,
+          // A ring, not a thicker border, so that selecting a card does not change its size and the layout.
+          boxShadow: [selected && `0 0 0 3px ${lineColor}`, isHovered ? THEME.shadows.lg : THEME.shadows.sm].filter(Boolean).join(', '),
           transition: 'box-shadow 0.3s ease-in-out',
         }}
       >
@@ -427,6 +430,9 @@ function CustomNodeComponent({ id, data, presentationStore, textScaleStore }: Cu
                       <span style={controlId ? { color: THEME.colors.muted } : { fontWeight: 600, color: THEME.colors.foreground }}>
                         {d.data.control['unique-id']}
                       </span>
+                      {appliesToEveryVersion(d, architectureTarget) && (
+                        <span style={{ color: THEME.colors.muted }}> · All versions</span>
+                      )}
                     </div>
                     {finding && (
                       <div data-testid="evaluation-finding" style={{ color: THEME.colors.foreground, marginLeft: '14px' }}>

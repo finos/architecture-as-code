@@ -1,4 +1,4 @@
-import { CalmTemplateTransformer } from "@finos/calm-shared";
+import type { CalmTemplateTransformer } from "@finos/calm-shared";
 
 export class ControlSpecificationTransformer implements CalmTemplateTransformer {
     getTransformedModel(calmJson: string): any {

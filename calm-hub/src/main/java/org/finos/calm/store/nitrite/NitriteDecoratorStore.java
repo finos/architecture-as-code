@@ -19,6 +19,7 @@ import org.finos.calm.domain.exception.DecoratorNotFoundException;
 import org.finos.calm.domain.exception.DecoratorSupersededException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
 import org.finos.calm.store.DecoratorStore;
+import org.finos.calm.store.DecoratorTargets;
 import org.finos.calm.store.util.DecoratorHistoryChain;
 import org.finos.calm.store.util.DecoratorJson;
 import org.finos.calm.store.util.WriteStamp;
@@ -264,7 +265,8 @@ public class NitriteDecoratorStore implements DecoratorStore {
         if (target == null || target.isBlank()) {
             return true;
         }
-        return doc.get(TARGET_FIELD) instanceof List<?> targets && targets.contains(target);
+        return doc.get(TARGET_FIELD) instanceof List<?> targets
+                && DecoratorTargets.matching(target).stream().anyMatch(targets::contains);
     }
 
     private List<DecoratorHistoryEntry> historyEntries(String namespace) {

@@ -213,6 +213,13 @@ describe('Widgets E2E - Handlebars Integration', () => {
             expectToBeSameIgnoringLineEndings(result, expected);
         });
 
+        it('renders transitions that share a sequence-number as a parallel block', () => {
+            const { context, template, expected } = fixtures.loadFixture('flow-sequence-widget', 'parallel-flow');
+            const compiledTemplate = handlebars.compile(template);
+            const result = compiledTemplate(context);
+            expectToBeSameIgnoringLineEndings(result, expected);
+        });
+
         it('renders a flow with interacts and connects', () => {
             const { context, template, expected } = fixtures.loadFixture('flow-sequence-widget', 'interacts-and-connects-flow');
             const compiledTemplate = handlebars.compile(template);
@@ -223,6 +230,13 @@ describe('Widgets E2E - Handlebars Integration', () => {
         it('renders a flow from a nested architecture in node details', () => {
             const { context, template, expected } = fixtures.loadFixture('flow-sequence-widget', 'nested-details-flow');
 
+            const compiledTemplate = handlebars.compile(template);
+            const result = compiledTemplate(context);
+            expectToBeSameIgnoringLineEndings(result, expected);
+        });
+
+        it('renders participant names with & and \' without HTML-escaping them', () => {
+            const { context, template, expected } = fixtures.loadFixture('flow-sequence-widget', 'special-characters-flow');
             const compiledTemplate = handlebars.compile(template);
             const result = compiledTemplate(context);
             expectToBeSameIgnoringLineEndings(result, expected);

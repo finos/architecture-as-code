@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
+import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 
 export interface ValidationIssue {
     severity: 'error' | 'warning' | 'info';
@@ -34,6 +35,8 @@ export interface CanvasState {
     loadedPatterns: unknown[];
     hubLoading: boolean;
     flows: CalmFlow[];
+    /** Resolved control requirements, keyed by `requirement-url`. Not written to the document. */
+    resolvedRequirements: Record<string, ParsedRequirement>;
 
     // Actions
     setNodes: (nodes: Node[]) => void;
@@ -51,6 +54,7 @@ export interface CanvasState {
     setExpandControlKey: (key: string | null) => void;
     setHubLoading: (loading: boolean) => void;
     setFlows: (flows: CalmFlow[]) => void;
+    setResolvedRequirement: (url: string, parsed: ParsedRequirement) => void;
 }
 
 export const useCanvasStore = create<CanvasState>((set) => ({
@@ -71,6 +75,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     loadedPatterns: [],
     hubLoading: false,
     flows: [],
+    resolvedRequirements: {},
 
     setNodes: (nodes) => set({ nodes }),
     setEdges: (edges) => set({ edges }),
@@ -89,4 +94,6 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     setExpandControlKey: (key) => set({ expandControlKey: key }),
     setHubLoading: (loading) => set({ hubLoading: loading }),
     setFlows: (flows) => set({ flows }),
+    setResolvedRequirement: (url, parsed) =>
+        set((s) => ({ resolvedRequirements: { ...s.resolvedRequirements, [url]: parsed } })),
 }));

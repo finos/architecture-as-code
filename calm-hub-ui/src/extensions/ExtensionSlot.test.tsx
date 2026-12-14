@@ -1,11 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import axios from 'axios';
+import { http, HttpResponse } from 'msw';
 import { ExtensionSlot } from './ExtensionSlot.js';
 import { ExtensionService } from '../service/extension-service.js';
 import { ExtensionSummary } from '../model/extensions.js';
 import { ExtensionsProvider } from './ExtensionsContext.js';
 import { SlotActiveContext } from './slotActivity.js';
 import { ExtensionRefresh, ExtensionRefreshContext } from './extensionRefresh.js';
+import { startMswServer } from '../test-support/msw-server.js';
+
+const { server, requests } = startMswServer();
 const contribution = { id: 'summary', title: 'Summary', route: 'summary' };
 const extension: ExtensionSummary = {
     id: 'test',
@@ -43,6 +48,44 @@ describe('ExtensionSlot', () => {
         );
         expect(screen.getByRole('alert')).toHaveTextContent('must use GET');
         expect(spy).not.toHaveBeenCalled();
+    });
+    it('does not call a read-only POST route without hubData to load blocks', async () => {
+        const spy = vi.spyOn(ExtensionService.prototype, 'call');
+        render(
+            <ExtensionSlot
+                extension={{ ...extension, routes: [{ ...extension.routes[0], method: 'POST', readOnly: true }] }}
+                contribution={contribution}
+            />
+        );
+        expect(screen.getByRole('alert')).toHaveTextContent('must use GET');
+        expect(spy).not.toHaveBeenCalled();
+    });
+    it('loads blocks from a route that takes its data from CALM Hub', async () => {
+        const spy = vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [{ type: 'markdown', text: 'from hub data' }] });
+        const route = { id: 'summary', path: '/views/{namespace}/{resourceType}/{resourceId}', method: 'POST', scope: 'read', readOnly: true, hubData: ['document'] };
+        const context = { namespace: 'finos', resourceType: 'architectures', resourceId: '1', version: '1.0.0', selectedElement: 'api' };
+        render(<ExtensionSlot extension={{ ...extension, routes: [route] }} contribution={contribution} context={context} />);
+        expect(await screen.findByText('from hub data')).toBeInTheDocument();
+        expect(spy.mock.calls[0][1]).toBe(route);
+        expect(spy.mock.calls[0][2]).toMatchObject(context);
+    });
+    it('posts the context of a hubData route to the extension proxy', async () => {
+        server.use(
+            http.get('/api/calm/extensions', () => HttpResponse.json([])),
+            http.post('/api/calm/extensions/test/api/views/finos/architectures/1', () =>
+                HttpResponse.json({ hubApi: 0, blocks: [{ type: 'markdown', text: 'posted' }] })),
+        );
+        const route = { id: 'summary', path: '/views/{namespace}/{resourceType}/{resourceId}', method: 'POST', scope: 'read', readOnly: true, hubData: ['document'] };
+        const context = { namespace: 'finos', resourceType: 'architectures', resourceId: '1', version: '1.0.0', selectedElement: 'api' };
+        render(
+            <ExtensionsProvider service={new ExtensionService(axios.create())}>
+                <ExtensionSlot extension={{ ...extension, routes: [route] }} contribution={contribution} context={context} />
+            </ExtensionsProvider>
+        );
+        expect(await screen.findByText('posted')).toBeInTheDocument();
+        const request = requests.find((r) => r.method === 'POST')!;
+        expect(Object.fromEntries(new URL(request.url).searchParams)).toMatchObject({ version: '1.0.0', selectedElement: 'api' });
+        expect(await request.json()).toMatchObject(context);
     });
     it('confirms a non-read-only action in a dialog before calling it', async () => {
         const spy = vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue(undefined);
@@ -574,4 +617,160 @@ it('makes the slot a size container, so its blocks follow the slot width', async
     vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [] });
     render(<ExtensionSlot extension={extension} contribution={contribution} />);
     expect(await screen.findByRole('region', { name: 'Summary' })).toHaveClass('@container');
+});
+
+describe('ExtensionSlot sections', () => {
+    const blocks = [
+        { type: 'stats', items: [{ label: 'Open', value: 1, filter: { table: 'risks', id: 'open', column: 'Status', value: 'Open' } }] },
+        {
+            type: 'section',
+            id: 'risks',
+            title: 'Risks',
+            open: false,
+            blocks: [
+                { type: 'table', id: 'risks', columns: ['Risk', 'Status'], rows: [['Outage', 'Open'], ['Fraud', 'Closed']] },
+                { type: 'section', id: 'notes', title: 'Notes', open: false, blocks: [{ type: 'markdown', text: 'A note' }] },
+            ],
+        },
+    ];
+
+    it('opens and closes a section, and keeps its state when the slot loads again', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks });
+        const refresh = new ExtensionRefresh();
+        render(
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} />
+            </ExtensionRefreshContext.Provider>
+        );
+        const toggle = await screen.findByRole('button', { name: 'Risks' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(toggle.closest('h3')).not.toBeNull();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('table')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Notes' }).closest('h4')).not.toBeNull();
+
+        await act(async () => refresh.refresh(extension.id));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('keeps the first open state of a section that the user did not change when a new reply changes open', async () => {
+        const opened = blocks.map((block) => (block.type === 'section' ? { ...block, open: true } : block));
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValueOnce({ hubApi: 0, blocks }).mockResolvedValue({ hubApi: 0, blocks: opened });
+        const refresh = new ExtensionRefresh();
+        render(
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} />
+            </ExtensionRefreshContext.Provider>
+        );
+        expect(await screen.findByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
+
+        await act(async () => refresh.refresh(extension.id));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('starts the sections of another view from the open state of its own reply', async () => {
+        const record = (risks: boolean, notes: boolean) =>
+            blocks.map((block) =>
+                block.type === 'section'
+                    ? { ...block, open: risks, blocks: block.blocks!.map((inner) => (inner.type === 'section' ? { ...inner, open: notes } : inner)) }
+                    : block
+            );
+        // A refresh of record B closes Risks in the reply: the first open state of the view stays.
+        let replies = 0;
+        vi.spyOn(ExtensionService.prototype, 'call').mockImplementation(async (_id, _route, params) => ({
+            hubApi: 0,
+            blocks: params.record === 'a' ? record(true, false) : record(++replies === 1, true),
+        }));
+        const refresh = new ExtensionRefresh();
+        const slot = (id: string) => (
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} query={{ record: id }} />
+            </ExtensionRefreshContext.Provider>
+        );
+        const view = render(slot('a'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Risks', expanded: true }));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'false');
+
+        view.rerender(slot('b'));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(2));
+        expect(await screen.findByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-expanded', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Notes' }));
+        await act(async () => refresh.refresh(extension.id));
+        await waitFor(() => expect(ExtensionService.prototype.call).toHaveBeenCalledTimes(3));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('lets a stat tile filter a table in a section', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks });
+        render(<ExtensionSlot extension={extension} contribution={contribution} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Risks' }));
+        fireEvent.click(screen.getByRole('button', { name: /Open/ }));
+        expect(screen.getByText('Outage')).toBeInTheDocument();
+        expect(screen.queryByText('Fraud')).not.toBeInTheDocument();
+    });
+
+    it('shows a contents list that opens a section and the section that holds it', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, contents: true, blocks });
+        render(<ExtensionSlot extension={extension} contribution={contribution} />);
+        const contents = await screen.findByRole('navigation', { name: 'Contents' });
+        expect(within(contents).getAllByRole('link').map((link) => link.textContent)).toEqual(['Risks', 'Notes']);
+        fireEvent.click(within(contents).getByRole('link', { name: 'Notes' }));
+        expect(screen.getByRole('button', { name: 'Risks' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByText('A note')).toBeVisible();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Notes' })).toHaveFocus());
+    });
+
+    it('shows no contents list unless the reply asks for one', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks });
+        render(<ExtensionSlot extension={extension} contribution={contribution} />);
+        await screen.findByRole('button', { name: 'Risks' });
+        expect(screen.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
+    });
+
+    it('does not show a section of a third level', async () => {
+        const deep = [{ type: 'section', id: 'a', title: 'A', blocks: [{ type: 'section', id: 'b', title: 'B', blocks: [{ type: 'section', id: 'c', title: 'C', blocks: [] }] }] }];
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, contents: true, blocks: deep });
+        render(<ExtensionSlot extension={extension} contribution={contribution} />);
+        expect(await screen.findByText('This screen has a section that this CALM Hub cannot show.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'C' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('link')).toHaveLength(2);
+    });
+
+    it('takes its heading from the reply only on a screen', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, heading: 'Review r-42', title: 'Opened today', blocks: [] });
+        const view = render(<ExtensionSlot extension={extension} contribution={contribution} headingLevel={3} />);
+        expect(await screen.findByText('Opened today')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Summary');
+        view.unmount();
+        render(<ExtensionSlot extension={extension} contribution={contribution} headingLevel={1} point="screen" />);
+        expect(await screen.findByRole('heading', { level: 1, name: 'Review r-42' })).toBeInTheDocument();
+    });
+
+    it('names a screen by its contribution title again when a refresh fails', async () => {
+        vi.spyOn(ExtensionService.prototype, 'call')
+            .mockResolvedValueOnce({ hubApi: 0, heading: 'Review r-42', blocks: [] })
+            .mockRejectedValue(new Error('down'));
+        const refresh = new ExtensionRefresh();
+        const onHeading = vi.fn();
+        render(
+            <ExtensionRefreshContext.Provider value={refresh}>
+                <ExtensionSlot extension={extension} contribution={contribution} headingLevel={1} point="screen" onHeading={onHeading} />
+            </ExtensionRefreshContext.Provider>
+        );
+        expect(await screen.findByRole('heading', { level: 1, name: 'Review r-42' })).toBeInTheDocument();
+
+        await act(async () => refresh.refresh(extension.id));
+
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Summary'));
+        expect(onHeading).toHaveBeenLastCalledWith(undefined);
+    });
 });

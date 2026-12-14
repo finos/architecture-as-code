@@ -28,8 +28,16 @@ signed-in user. CALM Hub does not check a reply against it: the UI checks only `
 | Field | Required | Rule |
 |---|---|---|
 | `hubApi` | Yes | Must equal the `hubApi` of the manifest, now `0` |
-| `title` | No | Shows under the heading. The heading stays the contribution `title` |
+| `heading` | No | On a `screen` only: the page heading and the browser tab title, in place of the contribution `title`. One line, at most 200 characters. The contribution `title` stays while the reply loads or fails. A `designer-tab` or `detail-panel` ignores it |
+| `title` | No | Shows under the heading |
+| `contents` | No | `true` shows a contents list of the [sections](#section) above the blocks. A click opens the section and moves to it |
 | `blocks` | Yes | A list of blocks, drawn in order |
+
+A record screen, such as one review, uses `heading` for the name of the record:
+
+```json
+{ "hubApi": 0, "heading": "Review r-42: Payments gateway", "title": "Opened 3 Dec by A. Patel", "blocks": [] }
+```
 
 ## Block types
 
@@ -43,6 +51,7 @@ GitHub-flavoured Markdown. Hub ignores raw HTML, shows an image as its alt text,
 that is not `http` or `https` as plain text. Links open in a new tab. A Markdown heading goes
 one level below the slot heading, so `#` in the inspector is not a page title. HTML has
 no level below `h6`, so a Markdown heading that goes below `h6` is an `h6`. The text size still follows the Markdown level for `#`, `##` and `###`; `####` to `######` have the size of `###`.
+A Markdown table has the borders, spacing, header style and horizontal scroll of a [table](#table) block.
 
 ### keyValue
 
@@ -86,7 +95,7 @@ Each cell has one of these forms:
 | Badge | `{ "badge": "released", "tone": "positive" }` | A coloured badge. `tone` is optional; the default is `neutral` |
 | External link | `{ "label": "Runbook", "href": "https://example.org" }` | A link that opens in a new tab, marked `↗` |
 | Hub link | `{ "label": "Architecture", "hub": { "namespace": "demo", "type": "architectures", "id": "1", "version": "1.0.0", "element": "web-app" } }` | A link to a version of a Hub resource. `element` is optional and selects a node or relationship |
-| Screen link | `{ "label": "Releases", "screen": { "extension": "release-tracker", "screen": "releases", "params": { "releases.filter": "released" } } }` | A link to an extension screen, with an optional resource context and view parameters |
+| Screen link | `{ "label": "Releases", "screen": { "extension": "release-tracker", "screen": "releases", "params": { "releases.filter": "released" } } }` | A link to an extension screen, with an optional context (a resource, or a namespace alone) and view parameters |
 
 A link has a `label` and exactly one of `href`, `hub` or `screen`: a
 [destination](extension-navigation.md#destinations). An `href` must start with `http://` or
@@ -186,7 +195,8 @@ On a `screen`, Hub keeps the filters of each table in the page address:
 architecture, a reload and a shared link show the same rows. A filter change replaces the address,
 so it adds no history entry.
 
-The address holds at most 12 table keys for all the tables of a screen, and a page from 2 to
+The address holds at most 12 table keys for all the tables of a screen, with the
+[wizard step keys](#open-a-step-from-a-link), and a page from 2 to
 10000. A change that needs more keys, or a page above 10000, keeps the filters of that table in the
 page only, and the table shows "These filters are not kept in the page address." A link or Back
 shows the filters of its address, not those in the page.
@@ -244,12 +254,100 @@ the form `id`, so a reply cannot change the fields or the target. A form shows i
 
 - In a `designer-tab` or `detail-panel`, the target is the open resource or the selected node.
 - On a `screen`, a form with a `resource` or `element` target shows a target chooser: namespace,
-  type, resource, version and, for `element`, node. A screen link with a context fills it.
+  type, resource, version and, for `element`, node. A screen link with a resource context fills it.
+  A namespace-only context fills nothing: the user still chooses the target.
 - The input stays when the slot reloads, its section closes, or the user goes to another page in
   Hub. The browser asks before it leaves or reloads Hub with unsent input, or with a submission
   that may have been saved.
 - A form that the manifest does not have, for example a write form on a read-only Hub, shows
   "This form is not available on this CALM Hub."
+
+A reply can fill the form with the values that are saved now, so that a form over saved data does
+not open blank, and can fix the target on a screen:
+
+```json
+{ "type": "form", "form": "set-owner", "fixedTarget": true,
+  "values": { "team": { "value": "payments", "label": "Payments" }, "note": "Agreed in Q3" } }
+```
+
+- `values` gives a field its value when the form opens, in place of the field `default`. A value for
+  a [choice from a route](extension-points.md#options-from-a-route) is `{ value, label }`, so the UI
+  can show the label before it calls the route. Input that the user has not sent stays when the
+  slot reloads, and the other fields show the new `values`. The values belong to the target of the
+  slot context: a target that the user chooses on a screen opens with the field defaults. A value
+  that the field refuses shows with its error, and the form does not send it until the user
+  corrects it. A `file` field ignores its value: the user always picks the file.
+- `fixedTarget: true` on a `screen` sends the form to the target of the screen context and shows
+  that target as text, with no target chooser, so the user cannot point the form at another
+  resource. A screen with no context, or a context without what the target needs, such as a
+  namespace alone, shows "This form needs a target." and no button. A `designer-tab` and a `detail-panel` already send to the open
+  resource.
+
+### section
+
+```json
+{ "type": "section", "id": "risks", "title": "Risks", "open": false, "blocks": [{ "type": "table", "columns": ["Risk"], "rows": [["Outage"]] }] }
+```
+
+Blocks under a heading that the user can open and close.
+
+- `open` sets the first state. The default is open.
+- `id` is unique in the reply. The open state of each section stays when the slot reloads, by `id`.
+- A section can hold sections, to 2 levels. Hub does not show a section of a third level.
+- The heading goes one level below the slot heading, or below the section that holds it. Markdown
+  headings in the section go below the section heading.
+- A stat tile can filter a table in any section of the reply.
+- A closed section keeps its blocks, so a table search or form input stays.
+
+### wizard
+
+```json
+{ "type": "wizard", "wizard": "onboard-service" }
+```
+
+A wizard that the extension declares in `contributes.wizard` (see
+[wizard](extension-points.md#wizard)). Hub draws its steps with their progress, reads the saved
+values from the state route and saves each step. The reply gives only the wizard `id`, so a reply
+cannot change the steps or the target. A wizard shows where a form shows, not in a `landing-card`.
+
+- The target is the open resource or node. On a `screen`, it is the target of the screen context,
+  with no chooser, so each step and the state read use one target.
+- The input of each step stays as a form draft does, kept apart for each target. A wizard that the manifest does not have, for
+  example one with a write save route on a read-only Hub, shows "This wizard is not available on
+  this CALM Hub."
+
+#### Open a step from a link
+
+On a `screen`, the page address names the open step of a wizard: `<wizard id>.step=<step id>`, for
+example `?onboard-service.step=owner`. A screen link opens a step with the key in `params`:
+
+```json
+{ "label": "Add the owner", "screen": { "extension": "release-tracker", "screen": "onboarding", "params": { "onboard-service.step": "owner" } } }
+```
+
+- The link opens the step also when the steps before it are not done, as a click in the step list
+  does.
+- A link to a blocked step, or to a step that the wizard does not have, opens the usual step and
+  shows a notice.
+- When the user opens a step, or a save moves the wizard on, Hub replaces the key in the address. A
+  reload, Back and a copied link open the same step. When a save makes all steps done, the wizard
+  shows as complete and Hub removes the key. A link to a step of a complete wizard opens that step.
+- A save that ends after a link or Back to the same screen does not move the wizard. It stays on
+  the step of that address, and loads the progress again.
+- The key stays in the browser: Hub does not send it to the screen route, and a change does not
+  load the screen again. It counts with the table keys in the limit of 12.
+- A `designer-tab` or a `detail-panel` ignores the key.
+
+### proposal
+
+A CALM document for the user to review and save. See [Proposals](extension-points.md#proposals).
+
+```json
+{ "type": "proposal", "proposal": { "label": "Scaffolded service", "resourceType": "architectures", "target": { "namespace": "demo" }, "document": { "$schema": "https://calm.finos.org/release/1.2/meta/calm.json", "nodes": [], "relationships": [] } } }
+```
+
+The block shows a **Review** button. It shows only in a screen, a designer tab or a detail panel,
+not in a landing card. A proposal that is not valid shows "This place cannot show a proposal".
 
 ## Tones
 

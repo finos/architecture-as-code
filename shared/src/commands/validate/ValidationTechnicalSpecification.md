@@ -148,7 +148,7 @@ class).
 - **Spectral-backed**: `SpectralValidationRule` adapts a Spectral `RulesetDefinition` (raw-JSON /
   JSONPath rules). Three are registered: `spectral-pattern`, `spectral-architecture`,
   `spectral-timeline`. Custom checks such as `idsAreUnique`, `nodeIdExists`,
-  `interfaceIdExistsOnNode`, `sequenceNumbersAreUnique` are Spectral custom functions over JSONPath.
+  `interfaceIdExistsOnNode` are Spectral custom functions over JSONPath.
 - **Model/schema-backed**: reason over the parsed `CalmCore` model or an AJV schema:
   `JsonSchemaValidationRule` (STRUCTURAL, AJV), `ControlsValidationRule` (SEMANTIC, via
   `iterateControls`), `InterfacesValidationRule` (SEMANTIC, node interfaces) and
@@ -267,7 +267,7 @@ flowchart TD
 
 - **LINT: Spectral (`SpectralValidationRule`).** Runs the `rules-pattern`, `rules-architecture`
   and `rules-timeline` rulesets. Custom checks such as `idsAreUnique`, `nodeIdExists`,
-  `interfaceIdExistsOnNode`, `sequenceNumbersAreUnique` are Spectral custom functions over JSONPath.
+  `interfaceIdExistsOnNode` are Spectral custom functions over JSONPath.
 - **STRUCTURAL: JSON Schema (`JsonSchemaValidationRule`).** Compiles the pattern/core schema with
   AJV (async schema loading via `SchemaDirectory`) and validates the architecture.
 - **SEMANTIC: Controls (`ControlsValidationRule`).** Enumerates controls via `iterateControls`,

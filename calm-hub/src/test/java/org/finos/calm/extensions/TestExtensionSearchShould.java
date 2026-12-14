@@ -47,7 +47,7 @@ class TestExtensionSearchShould {
             new Route("screen", "GET", "/screen", "authenticated", true),
             new Route("search", "POST", "/search", "authenticated", true)),
             null, new ExtensionManifest.Contributions(null, null, null, null, null,
-            List.of(new ExtensionManifest.RouteContribution("services", "Services", "search")), null, null, null, null));
+            List.of(new ExtensionManifest.RouteContribution("services", "Services", "search")), null, null, null, null, null));
     private static final String FINOS = "{\"id\":\"finos-1\",\"title\":\"Settlement\",\"namespace\":\"finos\"}";
 
     @TempDir

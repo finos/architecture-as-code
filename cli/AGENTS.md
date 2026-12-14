@@ -155,6 +155,11 @@ npm run build:cli
 npm run test:smoke --workspace cli
 ```
 
+The image script packages calm-hub without its tests, because Build Calm Hub runs them. It uses
+`../mvnw` by default; `MVN=mvn` selects the installed Maven, as CI does, because the wrapper does
+not retry its own download of Maven. `installPackedCli` gives npm short request timeouts and retry
+waits, so a stalled registry request fails over inside the test hook timeouts.
+
 The suite starts one shared hub via `cli/smoke/global-setup.ts`; each flow uses
 its own namespace (`smoke-crud`, `smoke-genval`, `smoke-workspace`, `smoke-workspace-base-url`, `smoke-workspace-documents`, `smoke-flows`).
 `generate-validate.smoke.spec.ts` also serves control documents from a second origin,

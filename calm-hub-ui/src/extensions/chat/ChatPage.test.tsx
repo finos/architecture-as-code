@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import axios from 'axios';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionsProvider } from '../ExtensionsContext.js';
+import { startMswServer } from '../../test-support/msw-server.js';
 import { ExtensionService } from '../../service/extension-service.js';
 import { authStore } from '../../service/utils/auth-store.js';
 import { getAuthHeaders } from '../../authService.js';
@@ -82,10 +83,18 @@ const review = {
     contributes: { chat: [{ id: 'review', title: 'Ask Review', route: 'ask' }] },
 };
 
+const { server } = startMswServer();
+
+// A table of cases builds its services before any test runs, so each service reads its own origin.
+const registries = new Map<string, object>();
+beforeEach(() => {
+    server.use(http.get('*/api/calm/extensions', ({ request }) => HttpResponse.json(registries.get(new URL(request.url).origin))));
+});
+
 function service(chat: object | null = { extension: 'knowledge', contribution: 'atlas' }, values: object[] = [atlas]) {
-    const ax = axios.create();
-    new AxiosMockAdapter(ax as never).onGet('/api/calm/extensions').reply(200, { values, ...(chat ? { chat } : {}) });
-    return new ExtensionService(ax, fetchFn as unknown as typeof fetch);
+    const origin = `http://registry-${registries.size}.test`;
+    registries.set(origin, { values, ...(chat ? { chat } : {}) });
+    return new ExtensionService(axios.create({ baseURL: origin }), fetchFn as unknown as typeof fetch);
 }
 
 function ArchitecturePage() {
@@ -178,6 +187,7 @@ function renderChat(initial: string | string[] = '/chat', svc = service()) {
                             <Route path="/chat" element={<ChatPage />} />
                             <Route path="/finos/architectures/7/1.0.0" element={<ArchitecturePage />} />
                             <Route path="/extensions/assurance/reviews" element={<ReviewScreen />} />
+                            <Route path="/namespace/finos" element={<ChatEntryLink context={{ namespace: 'finos' }} />} />
                             <Route path="/" element={<ChatEntryLink />} />
                         </Routes>
                     </MemoryRouter>
@@ -221,7 +231,8 @@ describe('ChatPage', () => {
         expect(calls).toHaveLength(0);
         expect(screen.queryByText('Continue in chat')).not.toBeInTheDocument();
         await user.type(screen.getByRole('combobox'), 'Why is the gateway failing?');
-        await screen.findByText('Search failed, please try again');
+        // The visible message and its copy in the search's live region.
+        expect(await screen.findAllByText('Search failed, please try again')).toHaveLength(2);
         expect(calls).toHaveLength(0);
         await user.keyboard('{Enter}');
         await waitFor(() => expect(calls).toHaveLength(1));
@@ -229,7 +240,7 @@ describe('ChatPage', () => {
         expect(lastCall().body).not.toHaveProperty('context');
         expect(await screen.findByText('Available catalogue result')).toBeInTheDocument();
         expect(await screen.findByLabelText('Message to Ask Atlas')).toHaveValue('');
-        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /^Share / })).not.toBeInTheDocument();
     });
 
     it('names the recipient before an immediate navbar submission, without waiting for catalogue results', async () => {
@@ -264,7 +275,8 @@ describe('ChatPage', () => {
         expect(input).toHaveAttribute('aria-expanded', 'false');
         fireEvent.change(input, { target: { value: 'ledger' } });
         expect(screen.getByText(/Search also asks/)).toBeVisible();
-        await screen.findByText('Search failed, please try again');
+        // The visible message and its copy in the search's live region.
+        expect(await screen.findAllByText('Search failed, please try again')).toHaveLength(2);
         dismiss();
         expect(screen.queryByText(/Search also asks/)).not.toBeInTheDocument();
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -386,6 +398,28 @@ describe('ChatPage', () => {
         expect(calls).toHaveLength(sent ? 1 : 0);
     });
 
+    it('sends a file with a search follow-up when the chat entry takes attachments', async () => {
+        const attaches = { ...atlas, contributes: { chat: [{ ...atlas.contributes.chat[0], attachments: { accept: ['image/png'] } }] } };
+        renderChat('/search?q=payments', service(undefined, [attaches]));
+        await waitFor(() => expect(calls).toHaveLength(1));
+        act(() => {
+            lastCall().send('delta', { text: 'Payments answer.' });
+            lastCall().send('done', {});
+        });
+        const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'diagram.png');
+        fireEvent.change(await screen.findByLabelText('Attach'), { target: { files: [png] } });
+        await screen.findByRole('list', { name: 'Attached files' });
+        fireEvent.change(screen.getByLabelText('Message to Ask Atlas'), { target: { value: 'Compare it' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+        await waitFor(() => expect(calls).toHaveLength(2));
+        expect((lastCall().body.messages as unknown[]).at(-1)).toEqual({
+            role: 'user',
+            content: 'Compare it',
+            attachments: [{ name: 'diagram.png', type: 'image/png', size: 8, content: 'iVBORw0KGgo=' }],
+        });
+    });
+
     it('does not ask again on Back or Forward between searches, but allows an explicit fresh answer', async () => {
         renderChat('/search?q=payments');
         const user = userEvent.setup();
@@ -449,11 +483,76 @@ describe('ChatPage', () => {
         expect(calls).toHaveLength(1);
     });
 
+    describe('with a chat that has availability caller', () => {
+        const callerAtlas = {
+            ...atlas,
+            menuRoute: 'menu',
+            routes: [...atlas.routes, { id: 'menu', method: 'GET', path: '/menu', scope: 'authenticated', readOnly: true }],
+            contributes: { chat: [{ ...atlas.contributes.chat[0], availability: 'caller' }] },
+        };
+        const listed = () => HttpResponse.json({ chats: ['atlas'] });
+        const notListed = () => HttpResponse.json({ chats: [], screens: ['atlas'] });
+        const failed = () => new HttpResponse(null, { status: 503 });
+
+        /** The menu route answers with `reply`, or without one stays open, so the chat stays loading. */
+        async function renderCaller(path: string, reply?: () => Response) {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            let asked = false;
+            server.use(
+                http.get('*/api/calm/extensions/knowledge/api/menu', () => {
+                    asked = true;
+                    return reply ? reply() : new Promise<Response>(() => {});
+                })
+            );
+            const svc = service(undefined, [callerAtlas]);
+            renderChat(path, svc);
+            await waitFor(() => expect(asked).toBe(true));
+            const settled = () => svc.callerMenus().has('knowledge') || svc.callerMenuFailures().has('knowledge');
+            await waitFor(() => expect(settled()).toBe(reply !== undefined));
+        }
+
+        it.each([
+            ['lists it', listed, { level: 1, name: 'Ask Atlas' }],
+            ['does not list it', notListed, 'The chat is not available to you.'],
+            ['fails', failed, 'The chat could not be loaded. Reload the page to try again.'],
+        ])('shows /chat only when the menu route reply %s', async (_case, reply, shown) => {
+            await renderCaller('/chat', reply);
+            if (typeof shown === 'string') expect(await screen.findByText(shown)).toBeInTheDocument();
+            else expect(await screen.findByRole('heading', shown)).toBeInTheDocument();
+            expect(screen.queryByLabelText('Message to Ask Atlas') !== null).toBe(typeof shown !== 'string');
+        });
+
+        it('shows no chat on /chat while the menu route reply loads', async () => {
+            await renderCaller('/chat');
+            expect(screen.getByRole('heading', { level: 1, name: 'Chat' })).toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Loading chat…');
+            expect(screen.queryByLabelText('Message to Ask Atlas')).not.toBeInTheDocument();
+        });
+
+        it('answers a search when the menu route reply lists the chat', async () => {
+            await renderCaller('/search?q=payments', listed);
+            expect(await screen.findByRole('heading', { name: 'Assistant answer' })).toBeInTheDocument();
+            await waitFor(() => expect(calls).toHaveLength(1));
+        });
+
+        it.each([
+            ['does not list it', notListed],
+            ['fails', failed],
+            ['still loads', undefined],
+        ])('does not answer a search when the menu route reply %s', async (_case, reply) => {
+            await renderCaller('/search?q=payments', reply);
+            expect(await screen.findByText('Available catalogue result')).toBeInTheDocument();
+            expect(screen.queryByRole('heading', { name: 'Assistant answer' })).not.toBeInTheDocument();
+            expect(calls).toHaveLength(0);
+        });
+    });
+
     it('keeps search without a chat action when no provider is chosen', async () => {
         renderChat('/search-entry', service(null));
         const user = userEvent.setup();
         await user.type(screen.getByRole('combobox'), 'gateway');
-        await screen.findByText('Search failed, please try again');
+        // The visible message and its copy in the search's live region.
+        expect(await screen.findAllByText('Search failed, please try again')).toHaveLength(2);
         expect(screen.queryByRole('link', { name: 'Ask Atlas' })).not.toBeInTheDocument();
     });
 
@@ -609,6 +708,66 @@ describe('ChatPage', () => {
         expect(live()).toBeEmptyDOMElement();
     });
 
+    it('shows and announces the latest status until the reply has text or ends, and never sends it as history', async () => {
+        renderChat();
+        const user = await ask('First');
+        const live = () => screen.getByRole('status');
+        const reply = () => screen.getAllByTestId('chat-reply').at(-1)!;
+        act(() => lastCall().send('status', { text: 'Reading the payments pattern' }));
+        expect(await within(reply()).findByText('Reading the payments pattern')).toBeInTheDocument();
+        expect(within(reply()).queryByText('Replying…')).not.toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Reading the payments pattern$/);
+
+        act(() => lastCall().send('status', { text: 'Checking the controls' }));
+        expect(await within(reply()).findByText('Checking the controls')).toBeInTheDocument();
+        expect(within(reply()).queryByText('Reading the payments pattern')).not.toBeInTheDocument();
+        act(() => {
+            lastCall().send('status', { text: 'bad\u0007' });
+            lastCall().send('status', { text: 'x'.repeat(201) });
+            lastCall().send('status', { text: ' ' });
+            lastCall().send('citation', { label: 'Runbook', href: 'https://runbooks.example.com/payments' });
+        });
+        await within(reply()).findByRole('link', { name: /Runbook/ });
+        expect(within(reply()).getByText('Checking the controls')).toBeInTheDocument();
+        // An empty delta is not an answer, so a later status still shows.
+        act(() => {
+            lastCall().send('delta', { text: '' });
+            lastCall().send('status', { text: 'Still checking' });
+        });
+        expect(await within(reply()).findByText('Still checking')).toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Still checking$/);
+        act(() => lastCall().send('delta', { text: 'Payments platform' }));
+        await within(reply()).findByText('Payments platform');
+        expect(within(reply()).queryByText('Checking the controls')).not.toBeInTheDocument();
+        expect(within(reply()).getByText('Replying…')).toBeInTheDocument();
+        act(() => lastCall().send('status', { text: 'Too late' }));
+        await act(async () => {});
+        expect(within(reply()).getByText('Replying…')).toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Knowledge is replying$/);
+        act(() => lastCall().send('done', {}));
+        await waitFor(() => expect(live()).toHaveTextContent(/^Reply complete$/));
+        expect(reply()).not.toHaveTextContent(/Checking the controls|Still checking|Too late/);
+
+        await user.type(screen.getByLabelText('Message to Ask Atlas'), 'Second{Enter}');
+        expect(lastCall().body.messages).toEqual([
+            { role: 'user', content: 'First' },
+            { role: 'assistant', content: 'Payments platform' },
+            { role: 'user', content: 'Second' },
+        ]);
+        act(() => lastCall().send('status', { text: 'Searching the catalogue' }));
+        expect(await within(reply()).findByText('Searching the catalogue')).toBeInTheDocument();
+        expect(live()).toHaveTextContent(/^Searching the catalogue$/);
+        act(() => lastCall().send('error', { message: 'The extension stopped replying' }));
+        await screen.findByRole('alert');
+        expect(screen.queryByText('Searching the catalogue')).not.toBeInTheDocument();
+        expect(live()).toBeEmptyDOMElement();
+
+        // A retry starts with no status from the failed attempt.
+        await user.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(await within(reply()).findByText('Replying…')).toBeInTheDocument();
+        expect(screen.queryByText('Searching the catalogue')).not.toBeInTheDocument();
+    });
+
     it('shows an error event, a refusal and an interrupted stream as failures that can be retried', async () => {
         renderChat();
         const user = await ask('First');
@@ -666,6 +825,34 @@ describe('ChatPage', () => {
         expect(new Set(calls.map((call) => call.body.conversationId)).size).toBe(1);
     });
 
+    it('asks an entry that opens conversations for the opening once the user shares the offered architecture', async () => {
+        const opener = { ...atlas, contributes: { chat: [{ ...atlas.contributes.chat[0], opening: 'Ask me anything.', opensConversation: true }] } };
+        renderChat(['/', '/finos/architectures/7/1.0.0'], service(undefined, [opener]));
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('link', { name: 'Ask Atlas' }));
+        const share = await screen.findByRole('checkbox', { name: /Share finos \/ architectures\/7 1.0.0 with Knowledge/ });
+        expect(screen.getByTestId('chat-opening')).toHaveTextContent('Ask me anything.');
+        expect(calls).toHaveLength(0);
+
+        await user.click(share);
+        await waitFor(() => expect(calls).toHaveLength(1));
+        expect(lastCall().body.messages).toEqual([]);
+        expect(lastCall().body.context).toEqual(payments);
+        act(() => {
+            lastCall().send('delta', { text: 'Payments has 7 nodes.' });
+            lastCall().send('done', {});
+        });
+        await screen.findByText('Payments has 7 nodes.');
+        expect(screen.queryByTestId('chat-opening')).not.toBeInTheDocument();
+
+        await ask('Which ones?');
+        expect(lastCall().body.messages).toEqual([
+            { role: 'assistant', content: 'Payments has 7 nodes.' },
+            { role: 'user', content: 'Which ones?' },
+        ]);
+        expect(calls).toHaveLength(2);
+    });
+
     it('shares the offered architecture only when the user chooses to, and asks again for a new one', async () => {
         renderChat(['/', '/finos/architectures/7/1.0.0']);
         const user = userEvent.setup();
@@ -690,10 +877,28 @@ describe('ChatPage', () => {
         expect(await screen.findByText('Payments architecture')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Browser back' }));
         await user.click(await screen.findByRole('link', { name: 'Ask Atlas' }));
-        expect(await screen.findByText(/No architecture is shared/)).toBeInTheDocument();
+        expect(await screen.findByText(/Nothing is shared/)).toBeInTheDocument();
+        expect(screen.getByText(/only the architecture or namespace that you choose to share\. The conversation/)).toBeInTheDocument();
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         await user.type(screen.getByLabelText('Message to Ask Atlas'), 'After{Enter}');
         expect(lastCall().body).not.toHaveProperty('context');
+    });
+
+    it('shares a namespace from the namespace page when the user chooses to, and names the data that Hub adds', async () => {
+        const withData = { ...atlas, routes: [{ ...atlas.routes[0], hubData: ['patterns', 'detailed-architectures'] }] };
+        renderChat(['/namespace/finos'], service(undefined, [withData]));
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('link', { name: 'Ask Atlas' }));
+        expect(
+            await screen.findByText(/architecture or namespace that you choose to share, with the patterns and detailed architectures of its namespace and of the parent namespaces that you can read\./)
+        ).toBeInTheDocument();
+        const share = await screen.findByRole('checkbox', { name: /Share namespace finos with Knowledge/ });
+        expect(share).not.toBeChecked();
+
+        await user.click(share);
+        await ask('Which pattern fits?');
+        expect(lastCall().body.context).toEqual({ namespace: 'finos' });
+        expect(screen.getAllByTestId('chat-question')[0]).toHaveTextContent('Shared: namespace finos');
     });
 
     it('keeps the conversation while the user opens a cited architecture and goes back', async () => {
@@ -858,6 +1063,49 @@ describe('ChatPage', () => {
         expect(replies()[1]).toHaveAttribute('data-status', 'streaming');
         act(() => second.send('done', {}));
         await waitFor(() => expect(replies()[1]).toHaveAttribute('data-status', 'done'));
+    });
+
+    it('opens with the entry opening and suggestions, sends a suggestion, and shows the valid suggestions of the reply', async () => {
+        const opening = {
+            ...atlas,
+            contributes: {
+                chat: [
+                    {
+                        ...atlas.contributes.chat[0],
+                        opening: 'I can explain this architecture.',
+                        suggestions: ['What does this architecture do?', 'Which nodes have no owner?'],
+                    },
+                ],
+            },
+        };
+        renderChat('/chat', service(undefined, [opening]));
+        const user = userEvent.setup();
+        expect(await screen.findByTestId('chat-opening')).toHaveTextContent('I can explain this architecture.');
+        await user.click(within(screen.getByRole('list', { name: 'Suggested replies' })).getByRole('button', { name: 'Which nodes have no owner?' }));
+        await waitFor(() => expect(calls).toHaveLength(1));
+        // The opening is not history: only the question goes to the provider.
+        expect(lastCall().body.messages).toEqual([{ role: 'user', content: 'Which nodes have no owner?' }]);
+        expect(screen.getByTestId('chat-opening')).toBeInTheDocument();
+        expect(screen.queryByRole('list', { name: 'Suggested replies' })).not.toBeInTheDocument();
+
+        act(() => {
+            lastCall().send('delta', { text: 'The ledger has no owner.' });
+            lastCall().send('suggestions', { suggestions: ['Who should own it?'] });
+            lastCall().send('suggestions', { suggestions: ['1', '2', '3', '4', '5'] });
+            lastCall().send('suggestions', { suggestions: ['x'.repeat(201)] });
+            lastCall().send('done', {});
+        });
+        await waitFor(() => expect(replies()[0]).toHaveAttribute('data-status', 'done'));
+        const suggested = within(within(replies()[0]).getByRole('list', { name: 'Suggested replies' }));
+        expect(suggested.getAllByRole('button').map((button) => button.textContent)).toEqual(['Who should own it?']);
+        await user.click(suggested.getByRole('button', { name: 'Who should own it?' }));
+        await waitFor(() => expect(calls).toHaveLength(2));
+        expect(lastCall().body.messages).toEqual([
+            { role: 'user', content: 'Which nodes have no owner?' },
+            { role: 'assistant', content: 'The ledger has no owner.' },
+            { role: 'user', content: 'Who should own it?' },
+        ]);
+        expect(screen.queryByRole('list', { name: 'Suggested replies' })).not.toBeInTheDocument();
     });
 
     it('says so when the operator chose no chat provider', async () => {

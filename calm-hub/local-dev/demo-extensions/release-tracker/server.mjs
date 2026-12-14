@@ -8,6 +8,8 @@ const PORT = Number(process.env.PORT ?? 8092);
 const HUB_URL = process.env.CALM_HUB_URL ?? 'http://localhost:8080';
 // Hub signs `iss` with calm.hub.base-url, whatever address the JWKS comes from.
 const ISSUER = process.env.CALM_HUB_ISSUER ?? 'http://localhost:8080';
+// The callers (`sub`) who get the Release admin screen. Hub's no-auth mode sends `no-auth`.
+const ADMINS = new Set((process.env.RELEASE_ADMINS ?? 'no-auth').split(',').map((sub) => sub.trim()).filter(Boolean));
 
 const verifyAssertion = createVerifier({
     issuer: ISSUER,
@@ -48,7 +50,7 @@ createServer(async (req, res) => {
     if (submitted && !submitted.repeat && JSON.stringify(body.input ?? {}).includes('#slow')) {
         await new Promise((resolve) => setTimeout(resolve, 15_000));
     }
-    const reply = route(req.method, url, body);
+    const reply = route(req.method, url, body, { admin: ADMINS.has(claims.sub) });
     const status = submitted?.status ?? (reply ? 200 : 404);
     console.log(`${req.method} ${url.pathname}${url.search} for ${claims.sub}: ${status}`);
     res.writeHead(status, { 'Content-Type': 'application/json' });

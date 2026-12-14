@@ -30,6 +30,8 @@ export interface WriteStamps {
 }
 
 export interface ResourceSummary extends WriteStamps {
+    /** `true` for an archived item in a list that asked for archived items. Absent otherwise (#2856). */
+    archived?: boolean;
     id: string;
     name: string;
     description: string;
@@ -66,6 +68,7 @@ export function isSlug(id: string): boolean {
  * Summary returned from the API for ADR resources (title + status instead of name + description).
  */
 export interface AdrSummary extends WriteStamps {
+    archived?: boolean;
     id: number;
     title: string;
     status: string;

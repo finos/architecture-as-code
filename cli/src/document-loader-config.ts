@@ -54,7 +54,7 @@ export async function parseDocumentLoaderConfig(
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             logger.error('Direct URL authentication setup failed: ' + message);
-            throw new Error('Direct URL authentication setup failed: ' + message);
+            throw new Error('Direct URL authentication setup failed: ' + message, { cause: err });
         }
         const directUrlAuthConfigPath = directUrlAuthConfig.configPath !== undefined
             ? directUrlAuthConfig.configPath

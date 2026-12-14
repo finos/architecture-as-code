@@ -25,7 +25,6 @@
 - [ ] CALM Models (`calm-models/`)
 - [ ] CALM Server (`calm-server/`)
 - [ ] CALM Widgets (`calm-widgets/`)
-- [ ] CALMGuard (`calm-guard/`)
 - [ ] Documentation (`docs/`)
 - [ ] Shared (`shared/`)
 - [ ] VS Code Extension (`calm-plugins/vscode/`)

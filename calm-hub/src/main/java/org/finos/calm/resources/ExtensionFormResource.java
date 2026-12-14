@@ -23,6 +23,7 @@ import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /**
  * Submits the input of an extension form (ADR 0013). Each reply says in {@value #DISPATCH} whether Hub sent the call to
@@ -57,10 +58,18 @@ public class ExtensionFormResource {
                     + "sent or unknown. A 422 reply has a message for each field in fields.")
     public Response submit(@PathParam("id") String id, @PathParam("form") String form, @Context HttpHeaders headers,
                            InputStream body) {
+        return dispatch(() -> service.submit(identity, id, form, headers.getHeaderString(HttpHeaders.CONTENT_TYPE),
+                headers.getHeaderString(HttpHeaders.ACCEPT_LANGUAGE), sourceIp(headers), body));
+    }
+
+    private String sourceIp(HttpHeaders headers) {
+        return captureSourceIp ? headers.getHeaderString("X-Forwarded-For") : null;
+    }
+
+    /** The reply of a dedicated call, or Hub's refusal, with {@value #DISPATCH}. The wizard endpoints use it too. */
+    static Response dispatch(Supplier<ExtensionProxyResponse> call) {
         try {
-            ExtensionProxyResponse reply = service.submit(identity, id, form, headers.getHeaderString(HttpHeaders.CONTENT_TYPE),
-                    headers.getHeaderString(HttpHeaders.ACCEPT_LANGUAGE),
-                    captureSourceIp ? headers.getHeaderString("X-Forwarded-For") : null, body);
+            ExtensionProxyResponse reply = call.get();
             Response.ResponseBuilder builder = Response.status(reply.status())
                     .entity(reply.body().length == 0 ? null : reply.body());
             reply.headers().forEach(builder::header);

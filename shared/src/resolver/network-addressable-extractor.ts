@@ -13,7 +13,7 @@ export function extractNetworkAddressables(jsonString: string): AddressableEntry
     try {
         data = JSON.parse(jsonString);
     } catch (err) {
-        throw new Error(`Invalid JSON string provided: ${getErrorMessage(err)}`);
+        throw new Error(`Invalid JSON string provided: ${getErrorMessage(err)}`, { cause: err });
     }
     const results: AddressableEntry[] = [];
     traverse(data, 'root', results);

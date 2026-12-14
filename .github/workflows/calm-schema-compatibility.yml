@@ -2,6 +2,19 @@ name: CALM Schema Compatibility
 
 # Tests every tool against a @finos/calm-schema release, and opens an issue that names the
 # tools that fail. The helpers are in scripts/calm-schema-compat.mjs.
+#
+# Each tool runs the commands of its build-*.yml workflow. cli-hub-smoke.yml is not in the matrix:
+# it tests the CLI against a CALM Hub image, and the cli and calm-hub jobs already test the schema.
+#
+# Issues (label calm-schema-compatibility), one for each release:
+# - A failure opens an issue, or comments on the open one. The issue asks for `Closes #<issue>` in
+#   the PR that moves @finos/calm-schema to the release.
+# - A run on the default branch in which all tools pass closes it. A manual run on another branch
+#   only comments on the open issue.
+# - A closed issue is not reopened. A new failure gets a new issue.
+#
+# A scheduled run skips the pinned version, a version with any issue (open or closed) and a version
+# that passed. A manual run always runs: run it on a fix branch to test the fix.
 
 permissions:
     contents: read
@@ -52,7 +65,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Setup Node.js
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: '.nvmrc'
 
@@ -103,14 +116,14 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                tool: [cli, shared, calm-server, calm-lab, calm-diagram, vscode, calm-hub]
+                tool: [cli, shared, calm-models, calm-server, calm-lab, calm-diagram, calm-widgets, calm-hub-ui, calm-hub-c4, vscode, calm-hub]
 
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Setup Node.js
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: '.nvmrc'
 
@@ -136,7 +149,7 @@ jobs:
             # Testcontainers needs Docker.
             - name: Set up Docker
               if: matrix.tool == 'calm-hub'
-              uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
             # Changes package.json and package-lock.json in the runner only, then runs npm ci, so
             # that the calm-hub build's own npm install keeps the version.
@@ -168,7 +181,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             - name: Setup Node.js
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: '.nvmrc'
 
@@ -188,7 +201,7 @@ jobs:
                   # Empty on schedule. The script reads it only for a manual run.
                   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
               # filter=all lists the jobs of every attempt; the script takes the latest attempt of
-              # each tool. One page of 100 holds about ten attempts of this matrix; --paginate gets more.
+              # each tool. One page of 100 holds about seven attempts of this matrix; --paginate gets more.
               run: |
                   gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" > "$JOBS_FILE"
                   gh issue list --repo "$REPO" --label "$LABEL" --state open --limit 100 --json number,title > "$ISSUES_FILE"

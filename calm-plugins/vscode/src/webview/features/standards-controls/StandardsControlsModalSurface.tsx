@@ -4,7 +4,7 @@ import { ControlPicker } from '../../panels/ControlPicker';
 import { StandardNodeCreator } from '../../panels/StandardNodeCreator';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { notifySaveStandardNode } from '../../stores/sync-bridge';
-import { buildControlEntry, getRequirementUrl, type ControlEntry } from '../../panels/control-metadata';
+import { buildControlEntry, getRequirementUrl, requirementCacheKey, type ControlEntry } from '../../panels/control-metadata';
 import { makeControlMapKey, parseControlCurie } from '../../../extension/services/control-curie';
 import type { ParsedRequirement } from '../../../extension/services/requirement-parser';
 import type { ControlIdentity } from '../../../extension/types/messages';
@@ -48,6 +48,7 @@ export function StandardsControlsModalSurface({ runtime }: { runtime: CanvasFeat
     const handleControlAttach = (ref: string, parsed: ParsedRequirement, identity?: ControlIdentity) => {
         const key = makeControlMapKey(ref, identity);
         const entry = buildControlEntry(ref, parsed, identity);
+        if (parsed.schema) useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, identity), parsed);
         closeControlPicker();
         if (!target) return;
 

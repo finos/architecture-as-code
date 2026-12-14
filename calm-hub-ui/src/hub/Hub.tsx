@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavigationType, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router-dom';
 import { IoCompassOutline } from 'react-icons/io5';
@@ -12,7 +12,7 @@ import { IntroScreen } from './components/intro-screen/IntroScreen.js';
 import { SearchResultsPage } from './components/search-results/SearchResultsPage.js';
 import { useResourceFromRoute } from './hooks/useResourceFromRoute.js';
 import { useResourceNavigationKey } from './hooks/useResourceNavigationKey.js';
-import { readEntrySelection, sessionStore, useBrowserEntry, useLinkKey, writeEntrySelection } from './hooks/entrySelection.js';
+import { readEntryInspector, readEntrySelection, sessionStore, useBrowserEntry, useLinkKey, writeEntryInspector, writeEntrySelection } from './hooks/entrySelection.js';
 import { PersonalNamespaceControl, usePersonalNamespace } from './hooks/usePersonalNamespace.js';
 import { useIsMobile } from '../hooks/useMediaQuery.js';
 import { BreadcrumbItem, Data, Adr } from '../model/calm.js';
@@ -38,12 +38,13 @@ import { containersOfContainment } from '../visualizer/overlay/overlayEngine.js'
 import { ResourceNotFound } from './components/resource-not-found/ResourceNotFound.js';
 import { extensionContext } from './components/diagram-section/tabs/diagramTabs.js';
 import { parseCALMHubPath } from '../visualizer/components/reactflow/utils/calmHelpers.js';
-import type { Decorator, SelectedItem } from '../visualizer/contracts/contracts.js';
+import { ChatPanesContext } from '../extensions/chat/chatPanes.js';
+import type { Decorator, DecoratorView, SelectedItem } from '../visualizer/contracts/contracts.js';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import { findPatternElement, type SchemaObject } from '../visualizer/components/reactflow/utils/patternTransformer.js';
 import { authStore } from '../service/utils/auth-store.js';
 import { diagramLenses } from './components/diagram-section/tabs/diagramLenses.js';
-import { useExtensions, useExtensionsStatus } from '../extensions/ExtensionsContext.js';
+import { useChatProvider, useExtensions, useExtensionsStatus } from '../extensions/ExtensionsContext.js';
 import { ExtensionResourceContext } from '../extensions/ExtensionResourceContext.js';
 import { EXTENSION_PARAM, EXTENSIONS_TAB_ID, inspectorExtension, withoutLens } from './components/diagram-section/tabs/diagramTabRegistry.js';
 import { resourceExtensions } from '../extensions/contributions.js';
@@ -140,6 +141,8 @@ export default function Hub({ storage }: HubProps) {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     const [isMobileNavOpen, setIsMobileNavOpen] = useState(true);
     const [selectedItem, setSelectedItem] = useState<SelectedItem>(null);
+    // A decorator view chosen in the overlay legend, with the resource it was chosen on. It clears as `selectedItem` does, and when a dropped file shows or goes.
+    const [viewSelection, setViewSelection] = useState<{ view: DecoratorView; data: Data } | null>(null);
     // Counts the selections that the user makes, so a click on the item that is already selected opens the inspector.
     const [selections, setSelections] = useState(0);
     const [showsDroppedFile, setShowsDroppedFile] = useState(false);
@@ -148,11 +151,16 @@ export default function Hub({ storage }: HubProps) {
     const showsDroppedFileRef = useRef(false);
     const handleDroppedFileChange = useCallback((dropped: boolean) => {
         if (showsDroppedFileRef.current && !dropped) setSelectedItem(null);
+        if (showsDroppedFileRef.current !== dropped) setViewSelection(null);
         showsDroppedFileRef.current = dropped;
         setShowsDroppedFile(dropped);
     }, []);
     // Reported by DiagramSection, which fetches them, for the details drawer.
-    const [decorators, setDecorators] = useState<Decorator[]>([]);
+    const [reportedDecorators, setReportedDecorators] = useState<{ decorators: Decorator[]; architectureTarget?: string }>({ decorators: [] });
+    const handleDecoratorsChange = useCallback(
+        (decorators: Decorator[], architectureTarget?: string) => setReportedDecorators({ decorators, architectureTarget }),
+        []
+    );
     // A detail-route load rejected (missing resource, dangling reference). Cleared
     // on every navigation; renders ResourceNotFound instead of an empty pane.
     const [resourceLoadFailed, setResourceLoadFailed] = useState(false);
@@ -303,7 +311,10 @@ export default function Hub({ storage }: HubProps) {
             viewFreeQuery(selectionLocation.search) === viewFreeQuery(location.search);
         setSelectionLocation({ key: location.key, search: location.search, entry: browserEntry.entry });
         setNodeRemovedFromUrl(null);
-        if (!viewChangeOnly && nodeRemovedFromUrl !== location.search) setSelectedItem(null);
+        if (!viewChangeOnly && nodeRemovedFromUrl !== location.search) {
+            setSelectedItem(null);
+            setViewSelection(null);
+        }
     }
 
     // A link can name a node to open: `#/ns/architectures/1/1.0.0?node=client-ledger`. This comes after
@@ -471,25 +482,68 @@ export default function Hub({ storage }: HubProps) {
     const placeInspector = useCallback((place: HTMLDivElement | null) => {
         if (place && inspectorNode.parentNode !== place) place.appendChild(inspectorNode);
     }, [inspectorNode]);
-    const [detailsOpen, setDetailsOpen] = useState(false);
+    // Details or the chat, which are in memory only. Null when neither is open.
+    // A reload opens the inspector that was open on this history entry, on the same tab and views. `?extension=` names
+    // an extension tab itself.
+    const [restoredInspector] = useState(() => readEntryInspector(selectionStorage, location));
+    const [memoryTab, setMemoryTab] = useState<Exclude<InspectorTab, 'extensions'> | null>(() =>
+        restoredInspector && restoredInspector.tab !== 'extensions' && inspectorExtension(new URLSearchParams(location.search)) === null
+            ? restoredInspector.tab
+            : null
+    );
+    const [inspectorViewIds, setInspectorViewIds] = useState<ReadonlyMap<string, string>>(() => new Map(restoredInspector?.views ?? []));
+    // Back and Forward open the inspector that was open on the entry they go to, or close it. A link keeps the inspector
+    // open on the same tab, and a link to another resource starts again with the first view of each extension. A replace
+    // that Hub makes, such as one that closes the inspector, is no link and keeps it.
+    const linkKey = useLinkKey(browserEntry.entry);
+    const [inspectorEntry, setInspectorEntry] = useState({ linkKey, entry: browserEntry.entry, pathname: location.pathname });
+    let shownMemoryTab = memoryTab;
+    if (inspectorEntry.linkKey !== linkKey) {
+        setInspectorEntry({ linkKey, entry: browserEntry.entry, pathname: location.pathname });
+        const stored = readEntryInspector(selectionStorage, location);
+        if (stored || inspectorEntry.entry !== browserEntry.entry || navigationType === NavigationType.Pop) {
+            shownMemoryTab = stored && stored.tab !== 'extensions' ? stored.tab : null;
+            setMemoryTab(shownMemoryTab);
+            setInspectorViewIds(new Map(stored?.views ?? []));
+        } else if (inspectorEntry.pathname !== location.pathname) {
+            setInspectorViewIds(new Map());
+        }
+    }
     const [focusInspector, setFocusInspector] = useState(false);
     const clearFocusInspector = useCallback(() => setFocusInspector(false), []);
-    const inspectorOpen = !!isDiagramView && (linkedExtension !== null || detailsOpen);
-    const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : 'details';
+    const inspectorOpen = !!isDiagramView && (linkedExtension !== null || shownMemoryTab !== null);
+    const inspectorTab: InspectorTab = linkedExtension !== null ? 'extensions' : (shownMemoryTab ?? 'details');
+    const chatPanes = useContext(ChatPanesContext);
+    const chatProvider = useChatProvider();
     // The tab and the extension shown last, by a link or by the user, so the inspector opens again on them.
     const [lastInspector, setLastInspector] = useState<{ tab: InspectorTab; extension: string }>({ tab: 'details', extension: '' });
     if (inspectorOpen && (lastInspector.tab !== inspectorTab || (linkedExtension !== null && linkedExtension !== lastInspector.extension))) {
         setLastInspector({ tab: inspectorTab, extension: linkedExtension ?? lastInspector.extension });
     }
+    // The extension that the inspector shows, chosen as DiagramInspector chooses it: an empty id is the first extension.
+    const inspectorExtensionId = linkedExtension ?? (lastInspector.extension || undefined);
+    const inspectorEntries = inspectorContext ? resourceExtensions(extensions, inspectorContext) : [];
+    const activeExtension = (
+        inspectorEntries.find(({ extension }) => extension.id === inspectorExtensionId) ?? (inspectorExtensionId ? undefined : inspectorEntries[0])
+    )?.extension;
+    // The extension on show keeps its own inspector width, and opens at the width it asks for: an extension view, or the
+    // chat of the provider's extension.
+    const shownExtension =
+        inspectorTab === 'extensions'
+            ? activeExtension
+            : inspectorTab === 'chat'
+              ? extensions.find((entry) => entry.id === chatProvider?.extension)
+              : undefined;
+    const inspectorPreferred = shownExtension ? { key: shownExtension.id, width: shownExtension.inspectorWidth } : undefined;
     // On a wide screen a selection opens the inspector, as the node details did, also a click on the item that is
     // already selected after the inspector closed, and a link or a browser move whose URL names it, also to the URL that
     // shows. A replace that changes the URL, such as closing the inspector, is not a link. A narrow screen shows the sheet.
-    const linkKey = useLinkKey(browserEntry.entry);
     const [openedFor, setOpenedFor] = useState({ id: selectedId, selections, linkKey });
     if (openedFor.id !== selectedId || openedFor.selections !== selections || openedFor.linkKey !== linkKey) {
         const opens = openedFor.id !== selectedId || openedFor.selections !== selections || selectedId === linkedNodeId;
         setOpenedFor({ id: selectedId, selections, linkKey });
-        if (opens && selectedId !== undefined && !isMobile) setDetailsOpen(true);
+        // An open chat stays open: the selection goes with its next message.
+        if (opens && selectedId !== undefined && !isMobile) setMemoryTab(shownMemoryTab ?? 'details');
     }
 
     const foreignNavigations = inspectorTrack.foreign;
@@ -521,6 +575,7 @@ export default function Hub({ storage }: HubProps) {
     // latest choice, and it takes the place and the id of a write that the router has not shown yet.
     const handleItemSelect = useCallback((item: SelectedItem) => {
         setSelectedItem(item);
+        setViewSelection(null);
         if (item) setSelections((count) => count + 1);
         const { pathname, search } = locationRef.current;
         const params = new URLSearchParams(search);
@@ -535,9 +590,10 @@ export default function Hub({ storage }: HubProps) {
     }, []);
 
     const closeSidebar = useCallback(() => handleItemSelect(null), [handleItemSelect]);
+    const selectedView = viewSelection && !selectedItem && viewSelection.data === data ? viewSelection.view : undefined;
     const selectInspectorTab = useCallback(
         (tab: InspectorTab, extension = '') => {
-            setDetailsOpen(tab === 'details');
+            setMemoryTab(tab === 'extensions' ? null : tab);
             setInspectorExtension(tab === 'extensions' ? extension : null);
         },
         [setInspectorExtension]
@@ -551,24 +607,33 @@ export default function Hub({ storage }: HubProps) {
         const opener = inspectorOpener.current?.isConnected ? inspectorOpener.current : null;
         (opener ?? document.querySelector<HTMLElement>(`[aria-controls="${INSPECTOR_ID}"]`))?.focus();
     }, [inspectorOpen]);
+    // A view chosen in the overlay legend opens the details, and focus goes back to the legend when they close.
+    const handleViewSelect = useCallback((view: DecoratorView) => {
+        handleItemSelect(null);
+        if (data) setViewSelection({ view, data });
+        inspectorOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setFocusInspector(true);
+        selectInspectorTab('details');
+    }, [handleItemSelect, data, selectInspectorTab]);
     const openInspector = () => {
         inspectorOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setFocusInspector(true);
+        if (lastInspector.tab === 'chat') chatPanes?.chooseChat();
         selectInspectorTab(lastInspector.tab, lastInspector.extension);
     };
     const closeInspector = () => {
         returnFocus.current = true;
-        setDetailsOpen(false);
+        setMemoryTab(null);
         setInspectorExtension(null);
     };
     const toggleInspector = () => (inspectorOpen ? closeInspector() : openInspector());
 
     const decoratorsState = useMemo(
         (): DecoratorsState => ({
-            decorators,
+            ...reportedDecorators,
             drawnAs: containersOfContainment((data?.data as { relationships?: unknown } | undefined)?.relationships),
         }),
-        [data, decorators]
+        [data, reportedDecorators]
     );
 
     // Mobile node bottom-sheet prev/next steppers (Frame G). The ordered node list
@@ -660,6 +725,10 @@ export default function Hub({ storage }: HubProps) {
         if (!data || !isDiagramView || hasMoved()) return;
         writeEntrySelection(selectionStorage, location, resourceSelection === linkedNodeId ? undefined : resourceSelection);
     }, [selectionStorage, location, hasMoved, data, isDiagramView, resourceSelection, linkedNodeId]);
+    useEffect(() => {
+        if (!data || !isDiagramView || hasMoved()) return;
+        writeEntryInspector(selectionStorage, location, inspectorOpen ? { tab: inspectorTab, views: [...inspectorViewIds] } : undefined);
+    }, [selectionStorage, location, hasMoved, data, isDiagramView, inspectorOpen, inspectorTab, inspectorViewIds]);
     const returnSearch = returnQuery.toString() ? `?${returnQuery.toString()}` : '';
     const returnLabel = detailMatch
         ? `${displayName || detailMatch.params.id} ${detailMatch.params.version}`
@@ -725,15 +794,18 @@ export default function Hub({ storage }: HubProps) {
             data={data}
             displayName={displayName}
             selected={selectedItem?.data}
+            selectedView={selectedView}
             context={inspectorContext}
             open={inspectorOpen}
             tab={inspectorTab}
-            extensionId={linkedExtension ?? (lastInspector.extension || undefined)}
+            extensionId={inspectorExtensionId}
             focusOnOpen={focusInspector}
             onFocused={clearFocusInspector}
             onSelectTab={selectInspectorTab}
             onClose={isMobile ? undefined : closeInspector}
             onClearSelection={closeSidebar}
+            viewIds={inspectorViewIds}
+            onViewIdsChange={setInspectorViewIds}
         />
     );
 
@@ -753,12 +825,13 @@ export default function Hub({ storage }: HubProps) {
             key={`${data.calmType}:${data.name}:${data.id}`}
             data={data}
             onItemSelect={handleItemSelect}
-            hasDetailsPanel={isMobile ? !!selectedItem : inspectorOpen}
+            hasDetailsPanel={inspectorOpen || (isMobile && !!selectedItem)}
             selectedElement={selectedId}
             inspector={{ open: inspectorOpen, controls: INSPECTOR_ID, onToggle: toggleInspector }}
             breadcrumbs={breadcrumbs}
             onDisplayNameChange={handleDisplayNameChange}
-            onDecoratorsChange={setDecorators}
+            onDecoratorsChange={handleDecoratorsChange}
+            onSelectDecoratorView={handleViewSelect}
             onDroppedFileChange={handleDroppedFileChange}
         />
     ) : (
@@ -895,7 +968,7 @@ export default function Hub({ storage }: HubProps) {
                             </MobileInspector>
                         </>
                     ) : (
-                        <Sidebar id={INSPECTOR_ID} label="Inspector" hidden={!inspectorOpen}>
+                        <Sidebar id={INSPECTOR_ID} label="Inspector" hidden={!inspectorOpen} preferred={inspectorPreferred}>
                             <div ref={placeInspector} className="contents" />
                         </Sidebar>
                     ))}

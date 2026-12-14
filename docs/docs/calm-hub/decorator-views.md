@@ -50,7 +50,9 @@ A view without `overlay` is valid, but the UI draws nothing for it yet.
 ## How Hub draws a view
 
 - Each decorator counts for the elements in its `applies-to`, on the architecture version in its
-  `target`.
+  `target`. A `target` that names the architecture with no version counts on every version (see
+  [Decorator targets](mcp-and-api.md#decorator-targets)). The decorator card, the badge details and the control evaluation
+  lists mark it **All versions**.
 - Hub skips a decorator that it cannot draw: the status is not a string, the value is not mapped
   and there is no `default`, or the `key` or `time` is missing or not valid. Thus a bad decorator
   never hides an older good result.
@@ -67,8 +69,8 @@ A view without `overlay` is valid, but the UI draws nothing for it yet.
   256 characters each. It does not move the badge
   to another element, and the view keeps its row in the legend, so you can turn it on there. Badges wrap to
   the width of their element. An edge shows the badge of a view only when one of its results is `error` or `warn`, as on the CALM diagram. The badge details also list its other results.
-- While the diagram, a lens, the **Decorators** tab or the details drawer is open, Hub reads the decorators again every 5 seconds. The other tabs do not. The overlays, the **Decorators** tab and the details drawer show the same list. The details drawer lists all the decorators of the element under **All decorators**, also the older ones that a badge does not count.
-- If the browser cannot load the extension registry, Hub draws only the built-in views. Only the registry tells the browser that an operator turned a built-in view off, so Hub then draws both, also one set to `enabled=false`. The **Decorators** tab still shows the stored data. Hub tries the registry again, and draws the extension views when it loads.
+- While the diagram, a lens or the details drawer is open, Hub reads the decorators again every 5 seconds. The other tabs do not. The overlays and the details drawer show the same list. **Show decorators** on a legend row lists all the decorators of that view in the details drawer. The details drawer lists all the decorators of the element under **All decorators**, also the older ones that a badge does not count.
+- If the browser cannot load the extension registry, Hub draws only the built-in views. Only the registry tells the browser that an operator turned a built-in view off, so Hub then draws both, also one set to `enabled=false`. The details drawer still shows the stored data. Hub tries the registry again, and draws the extension views when it loads.
 
 ## Built-in views
 

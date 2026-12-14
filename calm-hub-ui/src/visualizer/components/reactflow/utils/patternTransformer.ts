@@ -628,9 +628,10 @@ function applyPatternLayout(regularNodes: Node[], groupNodes: Node[], edges: Edg
             );
             const { nodes: layoutedChildren } = getLayoutedElements(childNodes, groupEdges);
             const bounds = calculateChildBounds(layoutedChildren);
-            const padding = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
-            const width = bounds.maxX - bounds.minX + padding * 2;
-            const height = bounds.maxY - bounds.minY + padding * 2;
+            const top = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+            const side = GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING;
+            const width = bounds.maxX - bounds.minX + side * 2;
+            const height = bounds.maxY - bounds.minY + top + side;
 
             groupNode.width = width;
             groupNode.height = height;
@@ -640,8 +641,8 @@ function applyPatternLayout(regularNodes: Node[], groupNodes: Node[], edges: Edg
                 const original = nodesWithParents.find((n) => n.id === child.id);
                 if (original) {
                     original.position = {
-                        x: child.position.x - bounds.minX + padding,
-                        y: child.position.y - bounds.minY + padding,
+                        x: child.position.x - bounds.minX + side,
+                        y: child.position.y - bounds.minY + top,
                     };
                 }
             });

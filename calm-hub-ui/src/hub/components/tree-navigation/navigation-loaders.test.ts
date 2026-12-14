@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { loadResource, loadResourceForId, resolveResourceDetailPath } from './navigation-loaders.js';
 import { CalmService } from '../../../service/calm-service.js';
 import { AdrService } from '../../../service/adr-service/adr-service.js';
+import type { ArchiveService } from '../../../service/archive-service.js';
 
 describe('resolveResourceDetailPath', () => {
     it('returns the /detail pseudo-version path for interfaces without touching version APIs', async () => {
@@ -45,8 +46,9 @@ describe('resolveResourceDetailPath', () => {
             fetchArchitectureVersions: vi.fn().mockResolvedValue([]),
         } as unknown as CalmService;
         const adrService = {} as AdrService;
+        const archiveService = { fetchAllVersions: vi.fn().mockResolvedValue([]) } as unknown as ArchiveService;
 
-        const path = await resolveResourceDetailPath('1', 'Architectures', 'traderx', calmService, adrService);
+        const path = await resolveResourceDetailPath('1', 'Architectures', 'traderx', calmService, adrService, archiveService);
 
         expect(path).toBeNull();
     });

@@ -78,7 +78,7 @@ public class TestMongoAuditLogStoreShould {
     }
 
     @Test
-    void store_and_read_back_the_route_jti_and_shared_resource_of_an_extension_entry() {
+    void store_and_read_back_the_route_jti_shared_resource_and_files_of_an_extension_entry() {
         LocalDateTime timestamp = LocalDateTime.of(2026, 1, 1, 10, 30);
         AuditLogEntry entry = new AuditLogEntry.AuditLogEntryBuilder()
                 .setTimestamp(timestamp)
@@ -92,6 +92,7 @@ public class TestMongoAuditLogStoreShould {
                 .setJti("jti-1")
                 .setResourceType("architectures")
                 .setResourceId("7")
+                .setFiles("evidence:application/pdf:48213")
                 .build();
 
         store.record(entry);
@@ -102,6 +103,7 @@ public class TestMongoAuditLogStoreShould {
         assertThat(captor.getValue().getString("jti"), is("jti-1"));
         assertThat(captor.getValue().getString("resourceType"), is("architectures"));
         assertThat(captor.getValue().getString("resourceId"), is("7"));
+        assertThat(captor.getValue().getString("files"), is("evidence:application/pdf:48213"));
 
         DocumentFindIterable findIterable = Mockito.mock(DocumentFindIterable.class);
         DocumentMongoCursor cursor = Mockito.mock(DocumentMongoCursor.class);

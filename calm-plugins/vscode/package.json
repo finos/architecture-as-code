@@ -2,7 +2,7 @@
   "name": "calm-vscode-plugin",
   "displayName": "CALM Canvas",
   "description": "Visual architecture editor for CALM models using ReactFlow",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "publisher": "FINOS",
   "license": "Apache-2.0",
   "repository": {
@@ -171,6 +171,7 @@
     "changelog": "node ../../scripts/vscode-changelog.mjs"
   },
   "dependencies": {
+    "@finos/calm-diagram": "*",
     "@finos/calm-models": "file:../../calm-models",
     "@finos/calm-shared": "file:../../shared",
     "adm-zip": "^0.6.1",
@@ -197,7 +198,7 @@
     "@types/vscode": "^1.88.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "typescript": "^5.8.0",
+    "typescript": "^6.0.0",
     "vitest": "^5.0.5",
     "@vscode/vsce": "^4.0.0",
     "@types/xml2js": "^0.4.14"

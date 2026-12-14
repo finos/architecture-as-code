@@ -444,6 +444,55 @@ class TestMongoVersionDocumentStoreShould {
     }
 
     @Test
+    void record_the_proposal_of_a_new_version_in_its_metadata() {
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
+
+        ProposalWrites.run(new ProposalWrites.Proposal("importer", true),
+                () -> store.createVersion(NAMESPACE, RESOURCE_ID, "1.0.0", new Document()));
+
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(versionCollection).insertOne(captor.capture());
+        assertThat(captor.getValue().get("metadata", Document.class), is(new Document("calm",
+                new Document("proposal", new Document("extension", "importer").append("targetChanged", true)))));
+    }
+
+    @Test
+    void set_only_the_proposal_key_when_a_proposal_overwrites_a_snapshot() {
+        when(versionCollection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class)))
+                .thenReturn(acknowledged(1, null));
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
+
+        ProposalWrites.run(new ProposalWrites.Proposal("importer", false), () -> {
+            store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0-SNAPSHOT", new Document());
+            return null;
+        });
+
+        ArgumentCaptor<Bson> updateCaptor = ArgumentCaptor.forClass(Bson.class);
+        verify(versionCollection).updateOne(any(Bson.class), updateCaptor.capture(), any(UpdateOptions.class));
+        Document update = Document.parse(asJson(updateCaptor.getValue()));
+        assertThat(update.get("$set", Document.class).get("metadata.calm.proposal", Document.class),
+                is(new Document("extension", "importer").append("targetChanged", false)));
+        verify(versionCollection, never()).updateOne(any(Bson.class), any(Bson.class));
+    }
+
+    @Test
+    void remove_an_earlier_proposal_when_another_write_overwrites_a_version() {
+        when(versionCollection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class)))
+                .thenReturn(acknowledged(1, null));
+        when(headerCollection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(acknowledged(1, null));
+
+        store.upsertVersion(NAMESPACE, RESOURCE_ID, "1.0.0-SNAPSHOT", new Document());
+
+        // In the same update as the content, so another write cannot come between them.
+        ArgumentCaptor<Bson> updateCaptor = ArgumentCaptor.forClass(Bson.class);
+        verify(versionCollection).updateOne(any(Bson.class), updateCaptor.capture(), any(UpdateOptions.class));
+        Document set = Document.parse(asJson(updateCaptor.getValue())).get("$set", Document.class);
+        assertThat(set.containsKey("metadata.calm.proposal"), is(true));
+        assertThat(set.get("metadata.calm.proposal"), is((Object) null));
+        verify(versionCollection, never()).updateOne(any(Bson.class), any(Bson.class));
+    }
+
+    @Test
     void address_the_canonical_document_when_upserting_a_dash_spelled_version() {
         when(versionCollection.updateOne(any(Bson.class), any(Bson.class), any(UpdateOptions.class)))
                 .thenReturn(acknowledged(1, null));

@@ -7,7 +7,6 @@ import { interfaceIdExists } from './functions/architecture/interface-id-exists'
 import { nodeHasRelationship } from './functions/architecture/node-has-relationship';
 import { interfaceIdExistsOnNode } from './functions/architecture/interface-id-exists-on-node';
 import { relationshipIdExists } from './functions/architecture/relationship-id-exists';
-import { sequenceNumbersAreUnique } from './functions/architecture/sequence-numbers-are-unique';
 
 const architectureRules: RulesetDefinition = {
     rules: {
@@ -161,16 +160,6 @@ const architectureRules: RulesetDefinition = {
             then: {
                 field: 'relationship-unique-id',
                 function: relationshipIdExists
-            }
-        },
-
-        'flow-transitions-have-unique-sequence-numbers': {
-            description: 'Flows must have unique sequence numbers',
-            severity: 'error',
-            message: '{{error}}',
-            given: '$.flows[*].transitions',
-            then: {
-                function: sequenceNumbersAreUnique
             }
         }
     }

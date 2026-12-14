@@ -96,6 +96,7 @@ Context requirements:
 - The context passed to the widget must be a valid CALM core canonical model (or a nested details object containing `nodes`, `relationships`, and `flows`).
 - `flows` must include a flow object with the specified `unique-id` and a `transitions` array.
 - Each transition must reference an existing relationship by `relationship-unique-id` and include a `sequence-number` (order) and optional `description`.
+- Transitions that share a `sequence-number` render as a parallel (`par`) block.
 
 
 

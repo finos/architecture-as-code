@@ -1,7 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { register } from 'ts-node';
-import 'source-map-support/register';
 import { TemplateEngine } from './template-engine.js';
 import { CalmTemplateTransformer, IndexFile } from './types.js';
 import {
@@ -149,7 +147,7 @@ export class TemplateProcessor {
         } catch (error) {
             const message = getErrorMessage(error);
             logger.error(`❌ Error generating template: ${message}`);
-            throw new Error(`❌ Error generating template: ${message}`);
+            throw new Error(`❌ Error generating template: ${message}`, { cause: error });
         }
     }
 
@@ -320,22 +318,10 @@ export class TemplateProcessor {
 
         const transformerFileTs = path.join(bundlePath, `${transformerName}.ts`);
         const transformerFileJs = path.join(bundlePath, `${transformerName}.js`);
-        let transformerFilePath: string | null = null;
+        let transformerFilePath: string;
 
         if (fs.existsSync(transformerFileTs)) {
             logger.info(`🔍 Loading transformer as TypeScript: ${transformerFileTs}`);
-            register({
-                transpileOnly: true,
-                compilerOptions: {
-                    target: 'es2021',
-                    module: 'esnext',
-                    moduleResolution: 'node',
-                    esModuleInterop: true,
-                    sourceMap: true,
-                    inlineSourceMap: true,
-                    inlineSources: true,
-                },
-            });
             transformerFilePath = transformerFileTs;
         } else if (fs.existsSync(transformerFileJs)) {
             logger.info(`🔍 Loading transformer as JavaScript: ${transformerFileJs}`);
@@ -356,7 +342,7 @@ export class TemplateProcessor {
         } catch (error) {
             const message = getErrorMessage(error);
             logger.error(`❌ Error loading transformer: ${message}`);
-            throw new Error(`❌ Error loading transformer: ${message}`);
+            throw new Error(`❌ Error loading transformer: ${message}`, { cause: error });
         }
     }
 }

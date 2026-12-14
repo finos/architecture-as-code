@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { CalmService } from '../../../service/calm-service.js';
 import { AdrService } from '../../../service/adr-service/adr-service.js';
 import { NamespaceCounts } from '../../../model/counts.js';
+import { ShowArchivedToggle } from '../../../components/archive/ShowArchivedToggle.js';
+import { useShowArchived } from '../../hooks/useShowArchived.js';
 import { resolveResourceDetailPath } from '../tree-navigation/navigation-loaders.js';
 import { NamespacePageHeader } from './NamespacePageHeader.js';
 import { SegmentedTypeTabs } from './SegmentedTypeTabs.js';
@@ -37,7 +39,8 @@ interface NamespacePageProps {
  * {@link useNamespaceItems}.
  */
 export function NamespacePage({ namespace, counts }: NamespacePageProps) {
-    const { groups, loading } = useNamespaceItems(namespace);
+    const [showArchived, setShowArchived] = useShowArchived();
+    const { groups, loading } = useNamespaceItems(namespace, showArchived);
     const { active, select, tabs } = useActiveType(counts);
     const countsLoading = counts === undefined;
 
@@ -73,8 +76,9 @@ export function NamespacePage({ namespace, counts }: NamespacePageProps) {
         <div className="h-full overflow-auto bg-base-100" style={{ padding: '32px 40px' }}>
             <NamespacePageHeader namespace={namespace} total={counts?.total} description={counts?.description} />
 
-            <div className="mt-6">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
                 <SegmentedTypeTabs types={tabs} active={active} onSelect={select} />
+                <ShowArchivedToggle checked={showArchived} onChange={setShowArchived} />
             </div>
 
             <div className="mt-6" role="tabpanel" id={TYPE_PANEL_ID} aria-labelledby={tabId(active)}>
@@ -100,6 +104,7 @@ export function NamespacePage({ namespace, counts }: NamespacePageProps) {
                                 customId={item.customId}
                                 versionCount={item.versionCount}
                                 stamps={item.stamps}
+                                archived={item.archived}
                                 onActivate={() => openItem(active, item.id)}
                             />
                         ))}

@@ -43,7 +43,6 @@ src/
   `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`.
 
 The editor title, context menus, keybinding, and CodeLens open the same canvas.
-Do not add guidance for removed preview tabs or settings such as `calm.urlMapping`.
 
 ## Data flow
 
@@ -143,7 +142,4 @@ version of that package. Do not write a release number into these URLs.
 - Keep each feature definition ID aligned with its folder name and the
   `package.json` setting enum.
 - Feature enablement controls UI and actions only; it must not discard CALM data.
-- Update the current canvas modules rather than adding code to the removed
-  `src/features/preview/` or Tree View structure.
-- Use the current build and test configuration files; this package does not use
-  the old tsup build or `*.spec.ts` test layout.
+- Use the current build and test configuration files.

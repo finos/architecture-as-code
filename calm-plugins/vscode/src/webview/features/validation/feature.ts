@@ -19,6 +19,7 @@ export const validationFeature: CanvasFeatureDefinition = {
                     edges: runtime.edges,
                     documentControls: store.documentControls,
                     flows: store.flows,
+                    resolvedRequirements: store.resolvedRequirements,
                     standardNodes: store.standardNodes as Array<{ id?: string; controls?: Record<string, unknown> }>,
                 });
                 store.setValidationIssues(issues);

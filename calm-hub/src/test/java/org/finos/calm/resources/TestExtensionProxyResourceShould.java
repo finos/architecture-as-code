@@ -33,6 +33,7 @@ import java.util.function.BooleanSupplier;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -476,7 +477,8 @@ class TestExtensionProxyResourceShould {
         CountDownLatch gate = new CountDownLatch(1);
         backend.stream(new FixtureBackend.Stream(200, "text/event-stream", List.of(
                 "id: 7\nevent: delta\ndata: {\"text\":\"Hel\"}\n\n",
-                "event: delta\ndata: {\"text\":\"lo\"}\n\nevent: done\ndata: {}\n\n"), gate));
+                "event: delta\ndata: {\"text\":\"lo\"}\n\nevent: suggestions\ndata: {\"suggestions\":[\"Next?\"]}\n\n"
+                        + "event: suggestions\ndata: {\"suggestions\":[]}\n\nevent: done\ndata: {}\n\n"), gate));
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + RestAssured.port + CHAT))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(QUESTION))
@@ -498,7 +500,9 @@ class TestExtensionProxyResourceShould {
             gate.countDown();
             StringBuilder rest = new StringBuilder();
             lines.forEachRemaining(line -> rest.append(line).append('\n'));
-            assertThat(rest.toString(), is("\nevent: delta\ndata: {\"text\":\"lo\"}\n\nevent: done\ndata: {}\n\n"));
+            // Hub drops the suggestions event that breaks the limits.
+            assertThat(rest.toString(), is("\nevent: delta\ndata: {\"text\":\"lo\"}\n\n"
+                    + "event: suggestions\ndata: {\"suggestions\":[\"Next?\"]}\n\nevent: done\ndata: {}\n\n"));
         } finally {
             gate.countDown();
             client.shutdownNow();
@@ -535,7 +539,9 @@ class TestExtensionProxyResourceShould {
                 .then().statusCode(200)
                 .body("chat.extension", equalTo("proxy-test"))
                 .body("chat.contribution", equalTo("assistant"))
-                .body("values.find { it.id == 'proxy-test' }.contributes.chat[0].title", equalTo("Ask Atlas"));
+                .body("values.find { it.id == 'proxy-test' }.contributes.chat[0].title", equalTo("Ask Atlas"))
+                .body("values.find { it.id == 'proxy-test' }.contributes.chat[0].opening", equalTo("I can explain this architecture."))
+                .body("values.find { it.id == 'proxy-test' }.contributes.chat[0].suggestions", contains("What does it do?"));
     }
 
     @Test

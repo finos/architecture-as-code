@@ -130,6 +130,9 @@ public class NitriteAuditLogStore implements AuditLogStore {
         if (entry.getResourceId() != null) {
             document.put("resourceId", entry.getResourceId());
         }
+        if (entry.getFiles() != null) {
+            document.put("files", entry.getFiles());
+        }
         return document;
     }
 
@@ -154,6 +157,7 @@ public class NitriteAuditLogStore implements AuditLogStore {
         entry.setJti(doc.get("jti", String.class));
         entry.setResourceType(doc.get("resourceType", String.class));
         entry.setResourceId(doc.get("resourceId", String.class));
+        entry.setFiles(doc.get("files", String.class));
         return entry;
     }
 

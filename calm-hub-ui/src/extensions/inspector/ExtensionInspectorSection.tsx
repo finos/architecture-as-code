@@ -5,7 +5,7 @@ import { ExtensionSlot, SlotFrame } from '../ExtensionSlot.js';
 import type { HeadingLevel } from '../Heading.js';
 import type { FormPoint } from '../forms/FormBlock.js';
 import { SlotActiveContext, useSlotActive } from '../slotActivity.js';
-import { inspectorViews } from './inspectorViews.js';
+import { designerTabHint, inspectorViews } from './inspectorViews.js';
 
 /** The ActionRuns placement of the inspector's action buttons. */
 export const INSPECTOR_PLACEMENT = 'inspector';
@@ -21,7 +21,7 @@ interface ExtensionInspectorSectionProps {
     headingLevel: HeadingLevel;
 }
 
-function Hint({ title, level, text }: { title: string; level: HeadingLevel; text: string }) {
+export function Hint({ title, level, text }: { title: string; level: HeadingLevel; text: string }) {
     return (
         <SlotFrame title={title} level={level}>
             <p className="text-xs text-base-content/60">{text}</p>
@@ -31,7 +31,7 @@ function Hint({ title, level, text }: { title: string; level: HeadingLevel; text
 
 /** Extension actions and one view. Visited views stay mounted but send no requests while hidden. */
 export function ExtensionInspectorSection({ entry, viewId, context, selectedNode, headingLevel }: ExtensionInspectorSectionProps) {
-    const { extension, actions, needsSelection, tabsNeedSelection } = entry;
+    const { extension, actions, needsSelection } = entry;
     const shown = useSlotActive();
     const views = inspectorViews(entry);
     const selectedView = views.find((view) => view.id === viewId) ?? views[0];
@@ -99,10 +99,7 @@ export function ExtensionInspectorSection({ entry, viewId, context, selectedNode
                               (selectedNode === undefined
                                   ? 'Select a node on the diagram to see this view.'
                                   : 'This view cannot show for the selected node.')
-                            : tabsNeedSelection.includes(contribution) &&
-                              (selection === undefined
-                                  ? 'Select a node on the diagram to see this view.'
-                                  : 'This view cannot show for the selected element.');
+                            : designerTabHint(entry, contribution, selection);
                     return (
                         <div key={id} hidden={!on}>
                             <SlotActiveContext.Provider value={on}>

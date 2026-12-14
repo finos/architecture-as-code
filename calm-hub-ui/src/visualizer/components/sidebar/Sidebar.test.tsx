@@ -55,6 +55,38 @@ describe('Sidebar Component', () => {
             expect(panelWidth(container)).toBe('320px');
         });
 
+        it('opens at the width an extension prefers, keeps a resize for that extension only, and resets to it', () => {
+            const storage = createMemoryStorage();
+            const sized = (preferred?: { key: string; width?: number }) => (
+                <Sidebar id="inspector" label="Inspector" storage={storage} preferred={preferred}>
+                    <input aria-label="Draft" />
+                </Sidebar>
+            );
+            const reviews = { key: 'reviews', width: 560 };
+            const { container, rerender } = render(sized(reviews));
+            expect(panelWidth(container)).toBe('560px');
+            const handle = () => screen.getByRole('separator', { name: 'Resize Inspector' });
+            fireEvent.keyDown(handle(), { key: 'ArrowRight' });
+            expect(panelWidth(container)).toBe('528px');
+
+            rerender(sized());
+            expect(panelWidth(container)).toBe('384px');
+            rerender(sized({ key: 'other', width: 2000 }));
+            // Kept within 60% of the window, which jsdom makes 1024 pixels wide.
+            expect(panelWidth(container)).toBe('614px');
+            // An extension that asks for no width opens at the default width, and keeps its own resize too.
+            rerender(sized({ key: 'plain' }));
+            expect(panelWidth(container)).toBe('384px');
+            fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+            expect(panelWidth(container)).toBe('416px');
+            rerender(sized());
+            expect(panelWidth(container)).toBe('384px');
+            rerender(sized(reviews));
+            expect(panelWidth(container)).toBe('528px');
+            fireEvent.doubleClick(handle());
+            expect(panelWidth(container)).toBe('560px');
+        });
+
         it('resizes with the arrow keys', () => {
             const { container } = render(panel());
             const handle = screen.getByRole('separator', { name: 'Resize Inspector' });

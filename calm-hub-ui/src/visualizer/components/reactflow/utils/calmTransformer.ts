@@ -143,10 +143,11 @@ function layoutSystemWithChildren(
 
     const { nodes: layoutedChildren } = getLayoutedElements(childNodes, systemEdges);
     const bounds = calculateChildBounds(layoutedChildren);
-    const padding = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+    const top = GRAPH_LAYOUT.SYSTEM_NODE_PADDING;
+    const side = GRAPH_LAYOUT.SYSTEM_NODE_SIDE_PADDING;
 
-    const width = bounds.maxX - bounds.minX + padding * 2;
-    const height = bounds.maxY - bounds.minY + padding * 2;
+    const width = bounds.maxX - bounds.minX + side * 2;
+    const height = bounds.maxY - bounds.minY + top + side;
 
     systemNode.width = width;
     systemNode.height = height;
@@ -156,8 +157,8 @@ function layoutSystemWithChildren(
         const originalChild = nodesWithParents.find((n) => n.id === child.id);
         if (originalChild) {
             originalChild.position = {
-                x: child.position.x - bounds.minX + padding,
-                y: child.position.y - bounds.minY + padding,
+                x: child.position.x - bounds.minX + side,
+                y: child.position.y - bounds.minY + top,
             };
         }
     });

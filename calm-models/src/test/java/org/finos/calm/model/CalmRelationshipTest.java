@@ -1,6 +1,7 @@
 package org.finos.calm.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,11 +35,64 @@ class CalmRelationshipTest {
     }
 
     @Test
-    void relationship_hasProtocolEnum() {
+    void relationship_hasProtocolAsEnumAndExtension() {
         CalmRelationship rel = arch.getRelationships().stream()
             .filter(r -> r.uniqueId().equals("rel-connects"))
             .findFirst().orElseThrow();
         assertThat(rel.protocol()).contains(CalmProtocol.JDBC);
+        assertThat(rel.parseExtension("protocol", String.class)).contains("JDBC");
+    }
+
+    @Test
+    void relationship_exposesProtocolOutsideTheEnumOnlyAsExtension() {
+        CalmRelationship rel = parseRelationshipWithProtocol("\"gRPC\"");
+        assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", String.class)).contains("gRPC");
+    }
+
+    @Test
+    void relationship_exposesNonStringProtocolOnlyAsExtension() {
+        CalmRelationship rel = parseRelationshipWithProtocol("{\"name\": \"gRPC\"}");
+        assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", JsonNode.class))
+            .hasValueSatisfying(node -> assertThat(node.get("name").asText()).isEqualTo("gRPC"));
+    }
+
+    @Test
+    void relationship_keepsExplicitNullProtocolAsExtension() {
+        CalmRelationship rel = parseRelationshipWithProtocol("null");
+        assertThat(rel.protocol()).isEmpty();
+        assertThat(rel.parseExtension("protocol", JsonNode.class))
+            .hasValueSatisfying(node -> assertThat(node.isNull()).isTrue());
+        assertThat(rel.parseExtension("protocol", String.class)).isEmpty();
+    }
+
+    @Test
+    void relationship_withoutProtocol_hasNoProtocolExtension() {
+        CalmRelationship rel = arch.getRelationships().stream()
+            .filter(r -> r.uniqueId().equals("rel-deployed-in"))
+            .findFirst().orElseThrow();
+        assertThat(rel.parseExtension("protocol", JsonNode.class)).isEmpty();
+    }
+
+    @Test
+    void protocolEnum_resolvesEveryName() {
+        ObjectMapper mapper = new ObjectMapper();
+        for (CalmProtocol value : CalmProtocol.values()) {
+            String name = mapper.convertValue(value, String.class);
+            assertThat(parseRelationshipWithProtocol("\"" + name + "\"").protocol()).contains(value);
+        }
+    }
+
+    private static CalmRelationship parseRelationshipWithProtocol(String protocolJson) {
+        String json = """
+            {"relationships": [{
+                "unique-id": "rel",
+                "relationship-type": {"connects": {"source": {"node": "a"}, "destination": {"node": "b"}}},
+                "protocol": %s
+            }]}
+            """.formatted(protocolJson);
+        return CalmArchitecture.parse(json, new ObjectMapper()).getRelationships().get(0);
     }
 
     @Test

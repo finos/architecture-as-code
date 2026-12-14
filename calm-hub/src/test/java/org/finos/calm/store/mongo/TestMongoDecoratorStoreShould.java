@@ -238,7 +238,7 @@ class TestMongoDecoratorStoreShould {
         assertThat(ids, contains(1));
         assertThat(bson(filter.getValue()), is(bson(Filters.and(List.of(
                 Filters.eq("namespace", NAMESPACE),
-                Filters.eq("target", TARGET),
+                Filters.in("target", List.of(TARGET, "/calm/namespaces/finos/architectures/1")),
                 Filters.eq("type", "deployment"),
                 NOT_SUPERSEDED)))));
     }

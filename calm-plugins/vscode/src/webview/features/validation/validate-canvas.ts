@@ -1,7 +1,7 @@
 import type { Edge, Node } from 'reactflow';
 import type { CalmFlow } from '../../../core/types';
 import { flowToCalm } from '../../transforms/calm-editor-transformer';
-import { validateArchitecture } from '../../utils/validation';
+import { validateArchitecture, type ResolvedRequirements } from '../../utils/validation';
 import type { ValidationIssue } from '../../stores/canvas-store';
 
 interface StandardNodeControls {
@@ -15,6 +15,7 @@ interface ValidateCanvasInput {
     documentControls: Record<string, unknown>;
     flows: CalmFlow[];
     standardNodes: StandardNodeControls[];
+    resolvedRequirements?: ResolvedRequirements;
 }
 
 interface ValidateCanvasResult {
@@ -22,7 +23,7 @@ interface ValidateCanvasResult {
     nodes: Node[];
 }
 
-export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes }: ValidateCanvasInput): ValidateCanvasResult {
+export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements }: ValidateCanvasInput): ValidateCanvasResult {
     const paletteControlsById = new Map<string, Record<string, unknown>>();
     for (const standardNode of standardNodes) {
         if (standardNode.id && standardNode.controls && Object.keys(standardNode.controls).length > 0) {
@@ -42,7 +43,7 @@ export function validateCanvas({ nodes, edges, documentControls, flows, standard
 
     const architecture = flowToCalm(effectiveNodes, edges, documentControls, flows);
     const architectureNodes = architecture.nodes ?? [];
-    const issues = validateArchitecture(architecture);
+    const issues = validateArchitecture(architecture, resolvedRequirements);
     let controlCount = Object.keys((architecture.controls as Record<string, unknown>) ?? {}).length;
     for (const node of architectureNodes) {
         const controls = node.controls as Record<string, unknown> | undefined;

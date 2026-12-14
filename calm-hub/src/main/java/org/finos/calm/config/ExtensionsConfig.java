@@ -31,6 +31,12 @@ public interface ExtensionsConfig {
     Optional<String> chatProvider();
 
     /**
+     * The media types that the {@code file} fields of extension forms can accept. The default is every type that Hub
+     * detects from the bytes. A type that Hub cannot detect stops start-up.
+     */
+    Optional<List<String>> fileTypes();
+
+    /**
      * The settings of each extension, {@code calm.extensions."<id>".*}. This map only declares the
      * keys, so that SmallRye does not reject them as unknown. {@code ExtensionRegistry} reads them by
      * full name, because SmallRye cannot map an environment variable to a map key with a dash.

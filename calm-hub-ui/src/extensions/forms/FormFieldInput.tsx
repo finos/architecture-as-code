@@ -1,5 +1,7 @@
-import { ExtensionFormField } from '../../model/extensions.js';
+import { ExtensionContext, ExtensionFormField, ExtensionSummary } from '../../model/extensions.js';
+import { FileFieldInput } from './FileFieldInput.js';
 import { FieldValue, maxLength } from './formRules.js';
+import { RouteOptionsInput } from './RouteOptionsInput.js';
 
 interface FormFieldInputProps {
     field: ExtensionFormField;
@@ -7,11 +9,16 @@ interface FormFieldInputProps {
     id: string;
     value: FieldValue;
     error?: string;
-    onChange: (value: FieldValue) => void;
+    onChange: (value: FieldValue, label?: string) => void;
+    /** For a choice with `optionsFrom`: the extension whose route gives the options, the target and the value's label. */
+    extension?: ExtensionSummary;
+    target?: ExtensionContext;
+    label?: string;
+    disabled?: boolean;
 }
 
 /** One field of a form block. Each control has a visible label, and its help and error are in its description. */
-export function FormFieldInput({ field, id, value, error, onChange }: FormFieldInputProps) {
+export function FormFieldInput({ field, id, value, error, onChange, extension, target, label, disabled = false }: FormFieldInputProps) {
     const helpId = `${id}-help`;
     const errorId = `${id}-error`;
     const text = typeof value === 'string' ? value : '';
@@ -65,7 +72,21 @@ export function FormFieldInput({ field, id, value, error, onChange }: FormFieldI
                 {field.label}
                 {field.required && <span className="font-normal text-base-content/60"> (required)</span>}
             </label>
-            {field.type === 'multiline' ? (
+            {field.type === 'file' ? (
+                <FileFieldInput field={field} value={value} aria={aria} invalid={!!error} disabled={disabled} onChange={onChange} />
+            ) : field.type === 'choice' && field.optionsFrom && extension ? (
+                <RouteOptionsInput
+                    extension={extension}
+                    field={field}
+                    id={id}
+                    value={text}
+                    label={label}
+                    target={target}
+                    aria={aria}
+                    invalid={!!error}
+                    onChange={onChange}
+                />
+            ) : field.type === 'multiline' ? (
                 <textarea
                     {...aria}
                     className={`textarea w-full min-h-24${error ? ' textarea-error' : ''}`}
