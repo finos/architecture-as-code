@@ -54,6 +54,8 @@ describe('CanvasPanel current integration', () => {
         const harness = {
             currentDocument: { uri: vscode.Uri.file('model.calm.json'), getText: () => '{}', positionAt: () => ({ line: 0, character: 0 }), save },
             syncCoordinator: { canvasChanged: () => true },
+            pendingCanvasEdits: [],
+            applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
         };
         Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, [json]);
         expect(applyEdit).toHaveBeenCalledOnce();

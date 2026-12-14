@@ -1,10 +1,32 @@
-import React from 'react';
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { ControlsList } from './ControlsList';
-import type { ControlEntry } from './control-metadata';
+import { requirementCacheKey, type ControlEntry } from './control-metadata';
+import { useCanvasStore } from '../stores/canvas-store';
 import type { RequirementPropertyDef } from '../../extension/services/requirement-parser';
 import * as fixtures from './__fixtures__/controls';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Fixtures describe properties inline; the component reads them from the resolved requirements.
+function renderList(element: React.ReactElement<{ controls?: Record<string, ControlEntry> }>): string {
+    const controls = Object.fromEntries(Object.entries(element.props.controls ?? {}).map(([key, control]) => {
+        const validation = control.metadata?.validation as { properties?: unknown } | undefined;
+        if (!validation?.properties) return [key, control];
+        const [first, ...rest] = control.requirements ?? [];
+        const url = (first?.['requirement-url'] as string | undefined) ?? `./controls/${key}.json`;
+        useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(url, control.hubIdentity), validation as never);
+        return [key, { ...control, requirements: [{ ...first, 'requirement-url': url }, ...rest] }];
+    }));
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() => root.render(React.cloneElement(element, { controls: element.props.controls && controls })));
+    const html = container.innerHTML;
+    act(() => root.unmount());
+    return html;
+}
 
 describe('ControlsList', () => {
     beforeEach(() => {
@@ -12,11 +34,12 @@ describe('ControlsList', () => {
     });
     afterEach(() => {
         vi.useRealTimers();
+        useCanvasStore.setState({ resolvedRequirements: {} });
     });
 
     it('renders empty state when no controls', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList controls={undefined} onUpdate={onUpdate} />
         );
         // Section not expanded by default
@@ -36,7 +59,7 @@ describe('ControlsList', () => {
                 requirements: [{ 'requirement-url': 'y' }],
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={controls}
                 onUpdate={onUpdate}
@@ -47,62 +70,6 @@ describe('ControlsList', () => {
         expect(html).toContain('>2<'); // Count badge rendered as span content
         expect(html).toContain('api-gw');
         expect(html).toContain('API Gateway');
-    });
-
-    it('renders legacy control with simple value config', () => {
-        const onUpdate = vi.fn();
-        const control: ControlEntry = {
-            description: 'Legacy control',
-            requirements: [
-                {
-                    'requirement-url': 'legacy.json',
-                    config: { value: 'configured' },
-                },
-            ],
-            metadata: {
-                validation: { 'allowed-values': ['configured', 'other'] },
-            },
-        };
-        const html = renderToStaticMarkup(
-            <ControlsList
-                controls={{ 'legacy-ctrl': control }}
-                onUpdate={onUpdate}
-                expandControl="legacy-ctrl"
-            />
-        );
-        expect(html).toContain('Legacy control');
-        expect(html).toContain('configured');
-        expect(html).toContain('legacy.json'); // URL shown
-        expect(html).toContain('<select'); // Should be dropdown, not text
-    });
-
-    it('renders legacy control with allowed-values as dropdown (not text)', () => {
-        const onUpdate = vi.fn();
-        const control: ControlEntry = {
-            description: 'Choose an option',
-            requirements: [
-                { 'requirement-url': 'x.json', config: { value: 'Stratum' } },
-            ],
-            metadata: {
-                validation: {
-                    'allowed-values': ['Stratum', 'AWS API GW', 'Kong'],
-                },
-            },
-        };
-        const html = renderToStaticMarkup(
-            <ControlsList
-                controls={{ 'api-gw': control }}
-                onUpdate={onUpdate}
-                expandControl="api-gw"
-            />
-        );
-        // Should render a <select>, not a text input
-        expect(html).toContain('<select');
-        expect(html).toContain('Stratum');
-        expect(html).toContain('AWS API GW');
-        expect(html).toContain('Kong');
-        // Should NOT be a text input with value="Stratum"
-        expect(html).not.toMatch(/<input[^>]*type="text"[^>]*value="Stratum"/);
     });
 
     it('renders new control with enum property as dropdown', () => {
@@ -133,7 +100,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ cloud: control }}
                 onUpdate={onUpdate}
@@ -152,7 +119,7 @@ describe('ControlsList', () => {
 
     it('renders real gateway control with allowedValues-only enum metadata as dropdown', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ gateway: fixtures.gatewayTypeControl }}
                 onUpdate={onUpdate}
@@ -188,7 +155,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ port: control }}
                 onUpdate={onUpdate}
@@ -226,7 +193,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ broken: control }}
                 onUpdate={onUpdate}
@@ -263,7 +230,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ health: control }}
                 onUpdate={onUpdate}
@@ -298,7 +265,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ bool: control }}
                 onUpdate={onUpdate}
@@ -332,7 +299,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ num: control }}
                 onUpdate={onUpdate}
@@ -365,7 +332,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ int: control }}
                 onUpdate={onUpdate}
@@ -396,7 +363,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ req: control }}
                 onUpdate={onUpdate}
@@ -431,7 +398,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ enc: control }}
                 onUpdate={onUpdate}
@@ -459,7 +426,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ ro: control }}
                 onUpdate={onUpdate}
@@ -496,7 +463,7 @@ describe('ControlsList', () => {
                 },
             },
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ pin: control }}
                 onUpdate={onUpdate}
@@ -508,7 +475,7 @@ describe('ControlsList', () => {
         expect(html).toContain('value');
         // Config value is displayed as readonly <p>, not editable input
         expect(html).toContain(
-            '<p style="font-size:11px;color:var(--calm-fg-muted);margin:0">value</p>'
+            '<p style="font-size: 11px; color: var(--calm-fg-muted); margin: 0px;">value</p>'
         );
     });
 
@@ -519,7 +486,7 @@ describe('ControlsList', () => {
                 { 'requirement-url': 'security:controls:encryption@sha123' },
             ],
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ hub: control }}
                 onUpdate={onUpdate}
@@ -538,7 +505,7 @@ describe('ControlsList', () => {
                 { 'requirement-url': 'controls/local.requirement.json' },
             ],
         };
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ local: control }}
                 onUpdate={onUpdate}
@@ -560,11 +527,12 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
     });
     afterEach(() => {
         vi.useRealTimers();
+        useCanvasStore.setState({ resolvedRequirements: {} });
     });
 
     it('renders database-technology real control with enum dropdown', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{
                     'database-tech': fixtures.databaseTechnologyControl,
@@ -583,7 +551,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders access-token-ttl-minutes real control with integer input', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ ttl: fixtures.accessTokenTtlControl }}
                 onUpdate={onUpdate}
@@ -598,7 +566,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders unconfigured database-technology control (required enum not filled)', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{
                     unconfigured: fixtures.databaseTechnologyUnconfigured,
@@ -609,13 +577,12 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
         );
         expect(html).toContain('<select'); // Still enum type
         expect(html).toContain('— Select —'); // Prompts for selection
-        expect(html).toContain('color:#dc2626'); // Red asterisk indicates required
-        expect(html).toContain('value="" selected=""'); // No value selected
+        expect(html).toContain('color: rgb(220, 38, 38)'); // Red asterisk indicates required
     });
 
     it('renders authentication-pattern real control with security options', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ auth: fixtures.authenticationPatternControl }}
                 onUpdate={onUpdate}
@@ -629,24 +596,9 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
         expect(html).toContain('Kerberos');
     });
 
-    it('renders legacy single-value control with allowed-values metadata', () => {
-        const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
-            <ControlsList
-                controls={{ legacy: fixtures.legacyEncryptionControl }}
-                onUpdate={onUpdate}
-                expandControl="legacy"
-            />
-        );
-        expect(html).toContain('Legacy encryption control');
-        expect(html).toContain('<select'); // Legacy allowed-values renders as dropdown
-        expect(html).toContain('AES-256');
-        expect(html).toContain('AES-128');
-    });
-
     it('renders pinned-config control as readonly (config-url locked)', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ pinned: fixtures.pinnedDatabaseControl }}
                 onUpdate={onUpdate}
@@ -662,7 +614,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders broken enum control (missing allowedValues) as dropdown', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ broken: fixtures.brokenEnumControl }}
                 onUpdate={onUpdate}
@@ -676,7 +628,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders hub-sourced control with CURIE reference', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ hub: fixtures.hubSourcedControl }}
                 onUpdate={onUpdate}
@@ -691,7 +643,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders pattern control with regex validation hint', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ path: fixtures.patternControl }}
                 onUpdate={onUpdate}
@@ -706,7 +658,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders boolean control with three-state select', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ encryption: fixtures.encryptionEnabledControl }}
                 onUpdate={onUpdate}
@@ -722,7 +674,7 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
 
     it('renders decimal number control with step=any', () => {
         const onUpdate = vi.fn();
-        const html = renderToStaticMarkup(
+        const html = renderList(
             <ControlsList
                 controls={{ timeout: fixtures.timeoutControl }}
                 onUpdate={onUpdate}

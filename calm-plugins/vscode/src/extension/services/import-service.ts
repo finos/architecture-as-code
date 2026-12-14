@@ -197,7 +197,7 @@ export class ImportService {
             if (err instanceof Error && err.message.includes('manifest.json')) {
                 throw err;
             }
-            throw new Error(`Failed to read CALM bundle: ${err instanceof Error ? err.message : String(err)}`);
+            throw new Error(`Failed to read CALM bundle: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
         }
 
         // Validate manifest structure
