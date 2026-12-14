@@ -505,6 +505,15 @@ describe('ChatPane with a companion', () => {
         expect(handle).toHaveAttribute('aria-valuenow', '45');
         for (let i = 0; i < 20; i++) fireEvent.keyDown(handle, { key: 'ArrowUp' });
         expect(companion.style.height).toBe('10%');
+        fireEvent.keyDown(handle, { key: 'End' });
+        expect(companion.style.height).toBe('80%');
+        fireEvent.keyDown(handle, { key: 'Home' });
+        expect(companion.style.height).toBe('10%');
+
+        fireEvent.pointerDown(handle, { pointerId: 1, clientY: 100 });
+        expect(handle).toHaveAttribute('data-dragging', 'true');
+        fireEvent.pointerUp(handle, { pointerId: 1 });
+        expect(handle).not.toHaveAttribute('data-dragging');
 
         fireEvent.doubleClick(handle);
         expect(companion.style.height).toBe('');
@@ -513,7 +522,7 @@ describe('ChatPane with a companion', () => {
 
     it('keeps room for the hide button in a short pane, and reports the share that shows', async () => {
         const height = (element: HTMLElement) =>
-            element.dataset.testid === 'chat-companion' ? 72 : element.querySelector(':scope > [data-testid="chat-companion"]') ? 240 : 0;
+            element.dataset.testid === 'chat-companion' ? 96 : element.querySelector(':scope > [data-testid="chat-companion"]') ? 240 : 0;
         const offset = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
             return height(this);
         });
@@ -524,13 +533,13 @@ describe('ChatPane with a companion', () => {
             renderPane(undefined, reviewer('review'));
             await openChat();
             const companion = screen.getByTestId('chat-companion');
-            expect(companion.style.minHeight).toBe('72px');
+            expect(companion.style.minHeight).toBe('96px');
             const handle = screen.getByRole('separator', { name: 'Resize Review' });
-            // 72 of 240 pixels, not the 35% that the companion may grow to.
-            expect(handle).toHaveAttribute('aria-valuenow', '30');
-            expect(handle).toHaveAttribute('aria-valuemin', '30');
+            // 96 of 240 pixels, not the 35% that the companion may grow to.
+            expect(handle).toHaveAttribute('aria-valuenow', '40');
+            expect(handle).toHaveAttribute('aria-valuemin', '40');
             fireEvent.keyDown(handle, { key: 'ArrowDown' });
-            expect(companion.style.height).toBe('35%');
+            expect(companion.style.height).toBe('45%');
         } finally {
             offset.mockRestore();
             client.mockRestore();

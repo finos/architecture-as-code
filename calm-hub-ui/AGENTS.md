@@ -426,8 +426,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   streams. The first `delta` with text clears it, and a later `status` is ignored; an empty `delta` does neither. It
   never goes to the provider as history.
   An entry with `companion` shows that designer tab above the conversation (`ChatCompanion`, in `DiagramInspector`), at
-  most 35% of the chat region, with its own scroll bar, which the user can hide. Its separator (drag, arrow keys, double
-  click to reset) sets a share from 10% to 80%, kept in session storage for each extension. The conversation scrolls in its own box under it, so
+  most 35% of the chat region, with its own scroll bar, which the user can hide. Its separator, a full-width grip bar (drag, arrow keys,
+  Home and End, double click to reset), sets a share from 10% to 80%, kept in session storage for each extension. The conversation scrolls in its own box under it, so
   `useFollowConversation` never moves the companion and the companion never covers the conversation. The companion
   shows the hint of `designerTabHint()` while it needs a selection, and nothing when it cannot show for the resource.
   The chat region stays mounted, hidden, once it has shown, so the companion keeps its Hide choice and slot state while
