@@ -116,6 +116,9 @@ updates in their own PR. That PR must also pin the alias of that release to the 
 `.github/workflows/calm-schema-compatibility.yml` tests each tool against a new release. Read its
 header comment before you change it or `scripts/calm-schema-compat.mjs`.
 
+A test in `scripts/calm-schema-compat.test.mjs` fails when an npm workspace is not in the
+`workspaces` of a tool and not in `EXCLUDED_WORKSPACES`. Add a new workspace to one of them.
+
 calm-hub fails for each new `major.minor` release until its schema index files list the release
 (see [calm-hub/AGENTS.md](calm-hub/AGENTS.md)).
 
