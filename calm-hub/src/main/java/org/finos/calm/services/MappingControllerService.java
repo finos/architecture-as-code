@@ -141,6 +141,11 @@ public class MappingControllerService {
     public Response addArchitectureVersion(String namespace, int numericId, String requestBody,
                                            CalmDocumentParser.VersionSpec versionSpec, Details details)
             throws URISyntaxException {
+        // GitHub mode has no numeric ids, and it writes nothing.
+        if (resourceIdResolver.isGitHub()) {
+            throw new GitHubWriteNotSupportedException("This CALM Hub reads its architectures from GitHub, so it cannot "
+                    + "add a version");
+        }
         ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder().setNamespace(namespace)
                 .setResourceType(ResourceType.ARCHITECTURE).setNumericId(numericId).build();
         return addNewVersion(namespace, String.valueOf(numericId), mapping, requestBody, versionSpec, details);
@@ -715,9 +720,11 @@ public class MappingControllerService {
             }
 
             // The store folds the requested spelling to canonical form, so a Location built from
-            // newVersion would not match the version GET .../versions lists.
-            URI location = new URI(CalmDocumentParser.namedResourcePath(
-                    namespace, mapping.getResourceType(), name, CanonicalVersion.of(newVersion)));
+            // newVersion would not match the version GET .../versions lists. A resource with no name
+            // is only on the numeric API: the name-based path would read a number as a name.
+            String path = CalmDocumentParser.namedResourcePath(
+                    namespace, mapping.getResourceType(), name, CanonicalVersion.of(newVersion));
+            URI location = new URI(mapping.getCustomId() == null ? "/api" + path : path);
             return Response.created(location).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when updating resource",

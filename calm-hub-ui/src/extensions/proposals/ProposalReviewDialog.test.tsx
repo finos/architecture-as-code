@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserAccessContext } from '../../admin/context/UserAccessContext.js';
 import type { CurrentUserAccessState } from '../../admin/hooks/useCurrentUserAccess.js';
+import { ArchiveService } from '../../service/archive-service.js';
 import { CalmService } from '../../service/calm-service.js';
 import { ExtensionService, ProposalSave } from '../../service/extension-service.js';
 import { PersonalNamespaceService } from '../../service/personal-namespace-service.js';
@@ -43,6 +44,7 @@ beforeEach(() => {
     });
     vi.spyOn(PersonalNamespaceService.prototype, 'fetchPersonalNamespace').mockResolvedValue({ status: 'owned', name: 'users.alice' });
     vi.spyOn(CalmService.prototype, 'fetchArchitectureSummaries').mockResolvedValue([]);
+    vi.spyOn(ArchiveService.prototype, 'fetchAllVersions').mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -163,8 +165,7 @@ describe('ProposalReviewDialog', () => {
         vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockResolvedValue([
             { id: '7', customId: 'payments', name: 'Payments platform', description: 'Takes card payments' },
         ] as never);
-        const fetchVersions = id === 'payments' ? 'fetchVersionsByCustomId' : 'fetchArchitectureVersions';
-        vi.spyOn(CalmService.prototype, fetchVersions).mockResolvedValue(['1.2.0', '1.3.0-SNAPSHOT']);
+        vi.mocked(ArchiveService.prototype.fetchAllVersions).mockResolvedValue(['1.2.0', '1.3.0-SNAPSHOT']);
         const fetchBase = id === 'payments' ? 'fetchResourceByCustomId' : 'fetchArchitecture';
         vi.spyOn(CalmService.prototype, fetchBase).mockResolvedValue({
             id: 'payments', version: '1.2.0', name: 'finos', calmType: 'Architectures', data: { nodes: [], relationships: [] },
@@ -172,6 +173,7 @@ describe('ProposalReviewDialog', () => {
         open({ ...VERSION, target: { namespace: 'finos', id, baseVersion: '1.2.0' }, label: 'Imported changes' }, ['finos']);
 
         await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Payments platform'));
+        expect(ArchiveService.prototype.fetchAllVersions).toHaveBeenCalledWith('finos', 'architectures', id);
         expect(screen.getByLabelText('Description (optional)')).toHaveValue('Takes card payments');
         expect(screen.getByLabelText('Version')).toHaveValue('1.3.0-SNAPSHOT');
         expect(screen.getByTestId('proposal-replaces')).toHaveTextContent('already has version 1.3.0-SNAPSHOT');
@@ -185,25 +187,55 @@ describe('ProposalReviewDialog', () => {
         expect(saves[0]).toMatchObject({ name: id, title: 'Payments platform', description: 'Takes card payments' });
     });
 
-    it('finds an architecture that has only a numeric id, and saves a version to it', async () => {
+    it('finds an architecture that has only a numeric id, also an archived one, and saves a version to it', async () => {
         vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockResolvedValue([
             { id: '11', customId: '1', name: 'Named one', description: '' },
-            { id: '1', name: 'Demo', description: 'The demo architecture' },
+            { id: '1', name: 'Demo', description: 'The demo architecture', archived: true },
         ] as never);
-        vi.spyOn(CalmService.prototype, 'fetchArchitectureVersions').mockResolvedValue(['1.0.0', '1.1.0-SNAPSHOT']);
-        vi.spyOn(CalmService.prototype, 'fetchVersionsByCustomId').mockResolvedValue([]);
+        vi.mocked(ArchiveService.prototype.fetchAllVersions).mockResolvedValue(['1.0.0', '1.1.0-SNAPSHOT']);
+        vi.spyOn(CalmService.prototype, 'fetchArchitecture').mockResolvedValue({
+            id: '1', version: '1.0.0', name: 'demo', calmType: 'Architectures', data: { nodes: [], relationships: [] },
+        } as never);
         open({ ...VERSION, label: 'Add the services', target: { namespace: 'demo', id: '1', baseVersion: '1.0.0' } }, ['demo']);
 
         await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Demo'));
         expect(screen.getByLabelText('Description (optional)')).toHaveValue('The demo architecture');
-        expect(screen.getByTestId('proposal-replaces')).toHaveTextContent('demo / 1 already has version 1.1.0-SNAPSHOT');
-        expect(CalmService.prototype.fetchArchitectureVersions).toHaveBeenCalledWith('demo', '1');
-        expect(CalmService.prototype.fetchVersionsByCustomId).not.toHaveBeenCalled();
+        expect(CalmService.prototype.fetchArchitectureSummaries).toHaveBeenCalledWith('demo', undefined, undefined, true);
+        expect(ArchiveService.prototype.fetchAllVersions).toHaveBeenCalledWith('demo', 'architectures', '1');
+        expect(CalmService.prototype.fetchArchitecture).toHaveBeenCalledWith('demo', '1', '1.0.0');
+        fireEvent.change(screen.getByLabelText('Version'), { target: { value: '1-1-0-SNAPSHOT' } });
+        expect(screen.getByTestId('proposal-replaces')).toHaveTextContent('demo / 1 already has version 1-1-0-SNAPSHOT');
         await screen.findByText('The document matches the CALM schema.');
         fireEvent.click(screen.getByRole('button', { name: 'Save to demo' }));
 
         await screen.findByTestId('proposal-saved');
-        expect(saves[0]).toMatchObject({ namespace: 'demo', name: '1', version: '1.1.0-SNAPSHOT', title: 'Demo' });
+        expect(saves[0]).toMatchObject({ namespace: 'demo', name: '1', version: '1-1-0-SNAPSHOT', title: 'Demo' });
+    });
+
+    it('does not save a version to an architecture that it cannot find or read, or over a release', async () => {
+        vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockResolvedValue([{ id: '1', name: 'Demo', description: '' }] as never);
+        vi.mocked(ArchiveService.prototype.fetchAllVersions).mockResolvedValue(['1.0.0', '1.1.0']);
+        vi.spyOn(CalmService.prototype, 'fetchArchitecture').mockResolvedValue({
+            id: '1', version: '1.0.0', name: 'demo', calmType: 'Architectures', data: { nodes: [], relationships: [] },
+        } as never);
+        const view = open({ ...VERSION, target: { namespace: 'demo', id: '1', baseVersion: '1.0.0' } }, ['demo']);
+        await screen.findByText('The document matches the CALM schema.');
+        fireEvent.change(screen.getByLabelText('Version'), { target: { value: '1.1.0' } });
+
+        expect(await screen.findByTestId('proposal-problems')).toHaveTextContent('already has release 1.1.0');
+        expect(screen.getByRole('button', { name: 'Save to demo' })).toHaveAttribute('aria-disabled', 'true');
+        view.unmount();
+
+        vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockResolvedValue([]);
+        const missing = open({ ...VERSION, target: { namespace: 'demo', id: '7', baseVersion: '1.0.0' } }, ['demo']);
+        expect(await screen.findByTestId('proposal-problems')).toHaveTextContent('demo has no architecture 7');
+        missing.unmount();
+
+        vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockRejectedValue(new Error('down'));
+        open({ ...VERSION, target: { namespace: 'demo', id: '1', baseVersion: '1.0.0' } }, ['demo']);
+        expect(await screen.findByTestId('proposal-problems')).toHaveTextContent('could not read demo / 1');
+        fireEvent.click(screen.getByRole('button', { name: 'Save to demo' }));
+        expect(saves).toHaveLength(0);
     });
 
     it('does not submit the extension form that showed the proposal', async () => {

@@ -4,6 +4,7 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.core.Response;
 import org.finos.calm.domain.Architecture;
 import org.finos.calm.domain.exception.ArchitectureNotFoundException;
+import org.finos.calm.domain.exception.GitHubWriteNotSupportedException;
 import org.finos.calm.resources.CalmDocumentParser;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
@@ -26,6 +27,7 @@ import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -77,7 +79,7 @@ class TestMappingControllerServiceArchitectureVersionShould {
         Response response = service.addArchitectureVersion("demo", 1, JSON, version("1.1.0-SNAPSHOT"), DETAILS);
 
         assertThat(response.getStatus(), equalTo(201));
-        assertThat(response.getLocation().getPath(), equalTo("/calm/namespaces/demo/architectures/1/versions/1.1.0-SNAPSHOT"));
+        assertThat(response.getLocation().getPath(), equalTo("/api/calm/namespaces/demo/architectures/1/versions/1.1.0-SNAPSHOT"));
         ArgumentCaptor<Architecture> saved = ArgumentCaptor.forClass(Architecture.class);
         verify(architectureStore).createArchitectureForVersion(saved.capture());
         assertThat(saved.getValue().getId(), equalTo(1));
@@ -107,6 +109,18 @@ class TestMappingControllerServiceArchitectureVersionShould {
 
         assertThat(response.getStatus(), equalTo(409));
         verify(architectureStore, never()).createArchitectureForVersion(any());
+    }
+
+    @Test
+    void refuse_a_version_in_github_mode() {
+        ResourceIdResolver github = new ResourceIdResolver();
+        github.databaseMode = "github";
+        MappingControllerService githubService = new MappingControllerService(mappingStore, patternStore,
+                architectureStore, flowStore, standardStore, interfaceStore, timelineStore, domainStore,
+                controlStore, documentParser, cloneManagers, github);
+
+        assertThrows(GitHubWriteNotSupportedException.class,
+                () -> githubService.addArchitectureVersion("demo", 1, JSON, version("1.1.0-SNAPSHOT"), DETAILS));
     }
 
     @Test
