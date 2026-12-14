@@ -10,6 +10,7 @@ import type { ParsedRequirement } from '../../../extension/services/requirement-
 import type { ControlIdentity } from '../../../extension/types/messages';
 import type { CanvasFeatureRuntime } from '../types';
 import { useStandardsControlsUi } from './state';
+import { updateInstances } from '../../transforms/node-instances';
 
 export function StandardsControlsModalSurface({ runtime }: { runtime: CanvasFeatureRuntime }) {
     const showStandardNodeCreator = useStandardsControlsUi((state) => state.showStandardNodeCreator);
@@ -53,8 +54,7 @@ export function StandardsControlsModalSurface({ runtime }: { runtime: CanvasFeat
         if (!target) return;
 
         if (target.type === 'node') {
-            runtime.setNodes((nodes) => nodes.map((node) => {
-                if (node.id !== target.nodeId) return node;
+            runtime.setNodes((nodes) => updateInstances(nodes, target.nodeId, (node) => {
                 const data = node.data as Record<string, unknown>;
                 const existing = (data.controls as Record<string, ControlEntry>) ?? {};
                 const previous = existing[key];

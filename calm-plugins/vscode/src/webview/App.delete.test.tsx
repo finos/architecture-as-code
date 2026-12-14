@@ -39,11 +39,19 @@ vi.mock('reactflow', async () => {
     };
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
+let attachControl: (ref: string, parsed: unknown) => void;
+vi.mock('./panels/ControlPicker', () => ({
+    ControlPicker: (props: { onAttach: typeof attachControl }) => {
+        attachControl = props.onAttach;
+        return null;
+    },
+}));
 
 const posted: { type: string; json?: string }[] = [];
 vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: (m: { type: string }) => posted.push(m), getState: () => undefined, setState: () => undefined }));
 
 const { App } = await import('./App');
+const { useStandardsControlsUi } = await import('./features/standards-controls/state');
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -403,6 +411,18 @@ describe('App: edits on a canvas with copies', () => {
         const saved = lastSave();
         expect(saved.nodes.filter((n: { 'unique-id': string }) => n['unique-id'] === 'svc')).toHaveLength(1);
         expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
+    });
+
+    it('adds a control attached to the second drawing to every drawing and saves it', () => {
+        open(sharedNamespace);
+        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
+        act(() => useStandardsControlsUi.getState().openControlPicker({ type: 'node', nodeId: copy.id }));
+        act(() => attachControl('./controls/rate-limit.json', { identity: { controlId: 'rate-limit', name: 'Rate Limit', description: 'Limit' }, properties: {} }));
+        act(() => vi.runAllTimers());
+
+        const key = '---controls--rate-limit';
+        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([[key], [key]]);
+        expect(Object.keys(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual([key]);
     });
 
     it('drops the exact same-stem Hub standard named by the drag payload', () => {
