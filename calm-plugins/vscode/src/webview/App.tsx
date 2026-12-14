@@ -647,11 +647,12 @@ function CanvasApp() {
     }, [setNodes, emitChange]);
 
     // Expose capabilities, not feature IDs, so core composition stays independent of bundled modules.
+    const liveSelectedNode = resolveLiveSelectedNode(selectedNode, nodes, selectedPlace);
     const featureRuntime = {
         readonlyMode: store.readonlyMode,
         nodes,
         edges,
-        selectedNode,
+        selectedNode: liveSelectedNode,
         selectedEdge,
         expandControlKey,
         containerRef,
@@ -826,7 +827,6 @@ function CanvasApp() {
         return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: 'var(--calm-fg-muted)' }}>Loading CALM architecture...</div>;
     }
 
-    const liveSelectedNode = resolveLiveSelectedNode(selectedNode, nodes, selectedPlace);
     const data = liveSelectedNode ? (liveSelectedNode.data as Record<string, unknown>) : null;
 
     return (

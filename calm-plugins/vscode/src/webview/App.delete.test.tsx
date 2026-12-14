@@ -442,6 +442,18 @@ describe('App: edits on a canvas with copies', () => {
         expect(saved.relationships.map((r: { 'unique-id': string }) => r['unique-id'])).toEqual(sharedNamespace.relationships.map((r) => r['unique-id']));
     });
 
+    it('shows an attached control in the properties panel without a new selection', () => {
+        open(sharedNamespace);
+        const svc = flow.nodes.find((n) => n.id === 'svc')!;
+        act(() => flow.onNodeClick({}, svc));
+        act(() => useStandardsControlsUi.getState().openControlPicker({ type: 'node', nodeId: svc.id }));
+        act(() => attachControl('./controls/rate-limit.json', { identity: { controlId: 'rate-limit', name: 'Rate Limit', description: 'Limit' }, properties: {} }));
+        act(() => vi.runAllTimers());
+
+        const section = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Controls'))!;
+        expect(section.querySelector('span span')?.textContent).toBe('1');
+    });
+
     it('drops the exact same-stem Hub standard named by the drag payload', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
