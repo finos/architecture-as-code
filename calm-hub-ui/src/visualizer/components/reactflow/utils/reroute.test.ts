@@ -13,6 +13,19 @@ const routed = (id: string, source: string, target: string, route: EdgeRoute): E
 const laidOut = { points: [{ x: 100, y: 25 }, { x: 400, y: 25 }], source: box(0, 0), target: box(400, 0) };
 const container: Node = { id: 'sys', type: 'group', position: { x: 0, y: 200 }, data: {}, width: 300, height: 200 };
 
+// The router finds no route from the right of web-gui to the left of people-service at these positions, though one
+// exists; with the x values rounded it does.
+const unreachable: RerouteJob = {
+    key: 'k',
+    shapes: [
+        { id: 'web-gui', x: 256.8901576943991, y: 178.3768352365416, width: 220, height: 61 },
+        { id: 'position-service', x: 884.0000000000002, y: 386, width: 220, height: 61 },
+        { id: 'people-service', x: 1143.999999999999, y: 386, width: 220, height: 61 },
+    ],
+    connectors: [{ id: 'e', source: { shape: 'web-gui', sides: ['right'] }, target: { shape: 'people-service', sides: ['left'] } }],
+    options: ROUTER_OPTIONS,
+};
+
 describe('rerouteJob', () => {
     it('routes again only the edges whose ends moved apart', () => {
         const nodes = [card('a', 0, 0), card('b', 400, 120), card('c', 200, 0), card('d', 1000, 0), card('e', 1400, 0)];
@@ -187,6 +200,11 @@ describe('attach sides', () => {
         });
     });
 
+    it('routes an edge again on any side when the router finds no route on its sides', async () => {
+        expect(routeConnectors(unreachable.shapes, unreachable.connectors, ROUTER_OPTIONS).failed).toEqual(['e']);
+        expect((await routeJob(unreachable).routes).get('e')).toBeDefined();
+    });
+
     it('leaves every side free to a card with edges only one way', () => {
         const nodes = [at('a', 0, 0), at('b', 600, 0), at('c', 300, 300)];
         const job = rerouteJob(nodes, [stale('ac', 'a', 'c'), stale('bc', 'b', 'c')])!;
@@ -225,6 +243,18 @@ describe('routeJob in a worker', () => {
 
         await expect(run.routes).rejects.toBeInstanceOf(RerouteCancelled);
         expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes an edge again on any side when no worker found a route on its sides', async () => {
+        vi.stubGlobal('Worker', class {
+            terminate = vi.fn();
+            onmessage?: (event: { data: unknown }) => void;
+            postMessage(job: RerouteJob) {
+                const { routes } = routeConnectors(job.shapes, job.connectors, job.options);
+                queueMicrotask(() => this.onmessage?.({ data: [...routes] }));
+            }
+        });
+        expect((await routeJob(unreachable).routes).get('e')).toBeDefined();
     });
 
     it('splits a large job across a worker for each spare core, up to four, and gives the routes of one call', async () => {

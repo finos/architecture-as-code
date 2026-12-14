@@ -50,8 +50,8 @@ const WAYS: Way[] = ['in', 'out'];
 const other = (way: Way): Way => (way === 'in' ? 'out' : 'in');
 
 /**
- * True when a card stands in front of the middle of the side, nearer than the router keeps lines from a card, so that
- * a line cannot leave the side there.
+ * True when a card stands in front of the middle of the side, less than twice `buffer` away: the router keeps lines
+ * `buffer` from each card, so a line cannot leave the side there.
  */
 function blocked(id: string, box: Box, side: Side, obstacles: Shape[], buffer: number): boolean {
     const x = side === 'left' ? box.x : side === 'right' ? box.x + box.width : box.x + box.width / 2;
@@ -257,6 +257,20 @@ const MAX_WORKERS = 4;
 const EDGES_PER_WORKER = 20;
 
 /**
+ * The routes spread apart, after the connectors that found no route on their sides are routed again on any side. The
+ * router can fail on one side that it could reach, so such an edge would stay a curve.
+ */
+function finish(job: RerouteJob, joined: Map<string, Point[]>): Map<string, Point[]> {
+    const failed = new Set(job.connectors.filter((c) => !joined.has(c.id) && (c.source.sides || c.target.sides)).map((c) => c.id));
+    const connectors = job.connectors.map((c) => (failed.has(c.id) ? { id: c.id, source: { shape: c.source.shape }, target: { shape: c.target.shape } } : c));
+    if (failed.size > 0) {
+        const { routes } = routeConnectors(job.shapes, connectors, { ...job.options, spread: false, routeOnly: [...failed] });
+        for (const [id, points] of routes) joined.set(id, points);
+    }
+    return spreadRoutes(job.shapes, connectors, joined, job.options);
+}
+
+/**
  * Routes the job in web workers, so that a large diagram does not block the page. Each edge is routed on its own, so
  * the edges are split across a worker for each spare core, and the routes are spread apart once they are joined.
  * Each worker builds the grid from all the edges, so the routes do not depend on the number of workers. Where there
@@ -264,7 +278,8 @@ const EDGES_PER_WORKER = 20;
  */
 export function routeJob(job: RerouteJob): RerouteRun {
     if (typeof Worker === 'undefined') {
-        return { routes: Promise.resolve(routeConnectors(job.shapes, job.connectors, job.options).routes), cancel: () => {} };
+        const { routes } = routeConnectors(job.shapes, job.connectors, { ...job.options, spread: false });
+        return { routes: Promise.resolve(finish(job, routes)), cancel: () => {} };
     }
     const count = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency ?? 2) - 1, Math.ceil(job.connectors.length / EDGES_PER_WORKER)));
     const parts = Array.from({ length: count }, (_, i) => job.connectors.filter((_, j) => j % count === i).map((c) => c.id));
@@ -283,7 +298,7 @@ export function routeJob(job: RerouteJob): RerouteRun {
     workers.forEach((worker, i) => {
         worker.onmessage = (event: MessageEvent<[string, Point[]][]>) => {
             for (const [id, points] of event.data) joined.set(id, points);
-            if (++done === workers.length) settle?.(spreadRoutes(job.shapes, job.connectors, joined, job.options));
+            if (++done === workers.length) settle?.(finish(job, joined));
         };
         worker.onerror = (event) => settle?.(new Error(event.message));
         worker.postMessage({ ...job, options: { ...job.options, spread: false, routeOnly: parts[i] } });

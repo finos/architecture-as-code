@@ -225,8 +225,9 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   lines out of it do not share a side. The router puts each end at the middle of its side, so without this an arrow
   in and a line out of the same side meet at one point. The ends of the routes that stay, from ELK or an earlier
   drag, keep their sides, and a side that they use both ways is left to them. A side goes to the way (in or out) that
-  faces it with more edges, but each way keeps at least one side. A side with a card nearer than the router's
-  `buffer` in front of its middle is not used, and an end with no clear side may use any side. An edge with only a
+  faces it with more edges, but each way keeps at least one side. A side with a card less than twice the router's
+  `buffer` in front of its middle is not used, and an end with no clear side may use any side. `routeJob()` routes an
+  end that finds no route on its side again on any side, because the router can fail on a side that it could reach. An edge with only a
   start marker, as the backward edge of a two-way flow, counts as an edge into its source. ELK routes do not use
   this: ELK puts each end at its own point along a side, and can still use a side both ways.
 - The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
