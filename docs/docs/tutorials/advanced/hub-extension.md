@@ -265,15 +265,15 @@ docker run --rm --network host \
   calm-hub:read-only-static
 ```
 
-If the backend is on another host, use `https`, or set `calm.extensions."<id>".allow-http=true` for a trusted
-internal network.
+The read-only images sign `iss` with `https://hub.calm.finos.org`, so start the backend with
+`CALM_HUB_ISSUER=https://hub.calm.finos.org`. 
 
   </TabItem>
   <TabItem value="macos" label="MacOS">
 
 On macOS with Docker Desktop, use `--network bridge` with `-p 127.0.0.1:8080:8080` so you can reach CALM Hub at `http://localhost:8080`. Set environment variable `CALM_EXTENSIONS__RELEASE_TRACKER__BACKEND_URL=http://host.docker.internal:8092` so Hub can reach the release tracker running on your Mac, and set `CALM_EXTENSIONS__RELEASE_TRACKER__ALLOW_HTTP=true` to permit HTTP for local testing. If you use the calm-hub:read-only-static image, also set `CALM_HUB_BASE_URL=http://localhost:8080` so Hub’s signed identity assertions use the issuer the demo backend expects.
 
-```
+```bash
 docker run --rm --network bridge \
     -p 127.0.0.1:8080:8080 \
     -v "$PWD/local-dev/demo-extensions:/extensions:ro" \
@@ -291,10 +291,8 @@ docker run --rm --network bridge \
   </TabItem>
 </Tabs>
 
-The read-only images sign `iss` with `https://hub.calm.finos.org`, so start the backend with
-`CALM_HUB_ISSUER=https://hub.calm.finos.org`. A read-only Hub leaves out the routes that change
-data and are not `readOnly`, so the **Request release review** action and the two forms do not
-show, and a direct `POST` to their routes gets `405`. 
+A read-only Hub leaves out the routes that change data and are not `readOnly`, so the **Request release review** action and the two forms do not show, and a direct `POST` to their routes gets `405`. If the backend is on another host, use `https`, or set `calm.extensions."<id>".allow-http=true` for a trusted
+internal network.
 
 :::note[IMPORTANT]
 The docker container started is **read-only** and not suitable for later actions, such as those in [Step 6](#step-6-see-each-contribution-in-the-hub-ui), which require update operations.
