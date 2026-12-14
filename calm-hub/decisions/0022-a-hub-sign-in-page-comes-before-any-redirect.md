@@ -48,7 +48,7 @@ authentication in each profile.
 |---|---|
 | Sign-out | The page, with a message that the user signed out. The session at the upstream provider stays |
 | The provider refuses the sign-in, or Hub refuses the user ([ADR 0023](0023-user-records-and-registration.md)) | The page, with the reason. Hub gives this `403` an error code of its own |
-| The session expires | The dialog that the UI has today |
+| The session ends, because the UI cannot renew its token (ADR 0021) | The dialog that the UI has today |
 | Hub refuses a request for one resource (`403`) | The dialog that the UI has today |
 
 In the login provider mode, sign-out clears the Hub session in the browser and makes no
@@ -73,6 +73,9 @@ asks.
   and environment label with no sign-in. The operator guide must say this.
 - After a sign-out, the next click on the same button can sign in with no prompt, because
   the upstream session stays. The guide must say this for shared computers.
+- With a refresh token and no sign-out, the Hub session stays in the browser, also after
+  the browser closes, for 30 days after the last renewal by default (ADR 0021). The guide
+  must tell the users of a shared computer to sign out.
 - The device flow is the one sign-in with no Hub page first.
 - The second factor, passkey or single sign-on belongs to the upstream provider. Hub does
   not see it and does not check it.

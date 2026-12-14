@@ -15,6 +15,12 @@ Facts in the code and at the providers:
   authorisation code and holds no client secret.
 - The UI (`oidc-client-ts`) and the VS Code flow (`PluginAuthResource`) redeem the
   authorisation code in the browser, as a public client with PKCE and no client secret.
+- The `oidc` profile does not ask for the `offline_access` scope by default, so the UI
+  cannot rely on a refresh token. The UI keeps its session in `sessionStorage`, which is
+  for one browser tab.
+- [ADR 0010](0010-extension-identity-is-a-hub-signed-assertion.md) says that an extension
+  calls Hub with its own service account. A token from the sign-in of a person cannot serve
+  a program that runs with no person.
 - GitHub is OAuth2 only. It issues no ID token, and its code exchange for a web
   application needs a client secret.
 - Google documents its code exchange for a web application with a client secret, and its
@@ -127,7 +133,7 @@ extension refuses to start without it.
 |---|---|
 | Option parameter | `connector_id` |
 | Option claim | `federated_claims.connector_id`, which Dex adds for the `federated:id` scope |
-| Scopes | `openid profile email groups federated:id` |
+| Scopes | `openid profile email groups federated:id`, and `offline_access` when the Dex release in the image can renew (see the consequences) |
 | User-name claim | `email` |
 | Groups claim | `groups` |
 
@@ -136,6 +142,45 @@ GitHub user. It uses `orgs` and sets `teamNameField` to `slug`, so the group of 
 team is `org:team-slug`, with no spaces. The group of a Google group is its address. Google gives
 groups only when the operator adds a service account for the directory. Without one, a
 Google user has no groups.
+
+**A sign-in lasts through a refresh token.** With the `offline_access` scope, the `login`
+extension gives each sign-in a refresh token. The client uses it to get a new ID token,
+with no action from the user.
+
+| Setting of the `login` extension | Default |
+|---|---|
+| Lifetime of an ID token | 1 hour |
+| Time that a refresh token stays valid with no renewal | 30 days |
+| Maximum time from the sign-in | 90 days |
+| Time after a renewal in which a further renewal gets the same token | 30 seconds |
+
+When Dex replaces the refresh token, it reads the user again at the upstream provider. A
+person who left the GitHub org or the Google domain gets no new token. For 30 seconds
+after a renewal, Dex gives the same token again with no read at the provider, so that two
+browser tabs can renew at the same time. In the login provider mode, the UI keeps the
+session in `localStorage`, so the session stays when the user closes the tab or the
+browser. VS Code and the CLI keep the refresh token in the secret store of the computer. A
+Hub with no login provider keeps its scopes and its session storage.
+
+**A service account is a client of the login provider.** The operator names each client
+and gives it a secret. The `login` extension gives that client a token through the
+client-credentials grant, which stays off when the operator names no client. The extension
+lets each such client ask for the Hub client as an audience. The program asks for the
+scope `openid`, for that audience and, when it needs groups, for `groups`, and sends the ID
+token to Hub. Hub replies `401` to a token with no such audience. Dex refuses
+`offline_access` and `federated:id` for this grant.
+
+| Claim of the token | Value |
+|---|---|
+| Audience | Includes the client ID that Hub checks |
+| `sub` | Made from the client id |
+| Groups | The groups that the operator sets for that client |
+| Email, sign-in option | None |
+
+Hub accepts the token only for a user record of the kind `service`
+([ADR 0023](0023-user-records-and-registration.md)). This is the service account of
+ADR 0010 for a Hub with a login provider. It gets no refresh token: the program asks for a
+new token with its secret.
 
 ## Consequences
 
@@ -150,6 +195,31 @@ Google user has no groups.
   Dex publishes no end-session endpoint.
 - We publish an image with Dex inside. A Dex security fix means a new release of that
   image.
+- Dex v2.46.0 and v2.46.1 can stop all token requests at the renewal of a refresh token,
+  with SQLite or memory storage
+  ([dexidp/dex#5017](https://github.com/dexidp/dex/issues/5017)). The fix is not in a
+  release yet, and v2.45.1 has no client-credentials grant. An image with a Dex release
+  that has the defect leaves `offline_access` out of the manifest and gives an ID token of
+  8 hours. A user then signs in again when that token expires.
+- A script that runs in the Hub page can read the tokens in `localStorage`. The
+  replacement at each use and the time limits reduce the use of a stolen refresh token.
+  They do not prevent it. The second option in the table keeps tokens out of the page.
+- Dex publishes no revocation endpoint. A sign-out removes the refresh token from the
+  browser and does not revoke it at the login provider. The token stays valid until a time
+  limit ends it, or until the next sign-in of that user through the same option.
+- Dex keeps one refresh token for each user, sign-in option and client. A new sign-in
+  through the same option, in another browser, in VS Code or in the CLI, ends the renewal
+  of the earlier one. That application asks the user to sign in again when its ID token
+  expires.
+- A browser tab that stays open renews the session. The limit of 30 days counts from the
+  last renewal, not from the last action of the user.
+- For a refresh token, Dex asks Google for consent at each sign-in, so a Google user sees
+  the consent screen of Google each time.
+- The public URL of the login provider is the issuer. If it changes, each stored identity
+  names the old issuer. With `calm.auth.replaced-issuers`, Hub moves the identity of a user
+  at the next sign-in of that user (ADR 0023).
+- A secret of a service account gives the access of that account to each holder. The
+  operator must keep it as a credential and replace it when a holder leaves.
 - Hub must reach the login provider to read its keys.
 - Quarkus sets up a static OIDC tenant at start-up, and `ExtensionRegistry` loads the
   manifests in a start-up observer. The spike in #4087 must show one source of settings for
