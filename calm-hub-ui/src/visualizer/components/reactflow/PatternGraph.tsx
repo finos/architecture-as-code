@@ -291,6 +291,12 @@ export function PatternGraph({
                         <ExportButton diagramKey={viewportKey} />
                     </Controls>
                 )}
+                {isMobile && (
+                    // The same touch-sized controls as ArchitectureGraph on mobile.
+                    <Controls className="calm-mobile-controls" position="bottom-right" showInteractive={false} fitViewOptions={{ padding: 0.2 }}>
+                        <SnapToGridButton snapToGrid={snapToGrid} onToggle={toggleSnapToGrid} />
+                    </Controls>
+                )}
                 {!isMobile && (
                     <MiniMap
                         className="calm-minimap-mask-base"

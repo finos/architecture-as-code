@@ -98,6 +98,31 @@ describe('PatternGraph', () => {
         expect(storage.getItem(SNAP_TO_GRID_KEY)).toBe('0');
     });
 
+    it('offers the snap-to-grid toggle on mobile, where nodes can still be dragged', () => {
+        const originalMatchMedia = window.matchMedia;
+        window.matchMedia = (query: string) =>
+            ({
+                matches: query.includes('max-width: 1023px'),
+                media: query,
+                onchange: null,
+                addEventListener: () => {},
+                removeEventListener: () => {},
+                addListener: () => {},
+                removeListener: () => {},
+                dispatchEvent: () => false,
+            }) as unknown as MediaQueryList;
+        try {
+            render(<PatternGraph patternData={mockPatternData} snapToGridStore={createSnapToGridStore(createMemoryStorage())} />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Snap to grid' }));
+
+            expect(reactFlowProps()?.snapToGrid).toBe(false);
+            expect(screen.queryByRole('button', { name: 'Export image' })).not.toBeInTheDocument();
+        } finally {
+            window.matchMedia = originalMatchMedia;
+        }
+    });
+
     it('offers an image export on desktop', () => {
         render(<PatternGraph patternData={mockPatternData} />);
         expect(screen.getByRole('button', { name: 'Export image' })).toBeInTheDocument();
