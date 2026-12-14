@@ -15,6 +15,8 @@ import '@xyflow/react/dist/style.css';
 import { MotionToggleButton } from './MotionToggleButton.js';
 import { ExportButton } from './ExportButton.js';
 import { TextSizeButtons } from './TextSizeButtons.js';
+import { SnapToGridButton } from './SnapToGridButton.js';
+import { GRID_SIZE, useSnapToGrid, type SnapToGridStore } from '../../../theme/useSnapToGrid.js';
 import { readViewportForKey, saveViewportForKey } from './utils/viewportStore.js';
 import { FloatingEdge } from './FloatingEdge.js';
 import { CustomNode } from './CustomNode.js';
@@ -58,6 +60,8 @@ interface PatternGraphProps {
     /** Bumped to force a clean re-apply of positions (used by "reset to default"). */
     layoutEpoch?: number;
     onPositionsChange?: (positions: StoredNodePosition[]) => void;
+    /** Injected for tests; defaults to the app-wide store. */
+    snapToGridStore?: SnapToGridStore;
 }
 
 export function PatternGraph({
@@ -68,6 +72,7 @@ export function PatternGraph({
     defaultLayout,
     layoutEpoch,
     onPositionsChange,
+    snapToGridStore,
 }: PatternGraphProps) {
     const savedViewport = useMemo<Viewport | undefined>(
         () => (viewportKey ? readViewportForKey(viewportKey) : undefined),
@@ -97,6 +102,7 @@ export function PatternGraph({
     const sourceEdgesRef = useRef<Edge[]>([]);
 
     const isMobile = useIsMobile();
+    const { snapToGrid, toggleSnapToGrid } = useSnapToGrid(snapToGridStore);
 
     const {
         onNodesChange,
@@ -258,6 +264,8 @@ export function PatternGraph({
                 onNodeMouseEnter={handleNodeMouseEnter}
                 onNodeMouseLeave={handleNodeMouseLeave}
                 onEdgeClick={handleEdgeClick}
+                snapToGrid={snapToGrid}
+                snapGrid={[GRID_SIZE, GRID_SIZE]}
                 onMove={(_, viewport) => {
                     if (viewportKey) saveViewportForKey(viewportKey, viewport);
                 }}
@@ -268,7 +276,7 @@ export function PatternGraph({
                 style={{ background: THEME.colors.background }}
             >
                 {/* Dot colour lives in index.css — see ArchitectureGraph. */}
-                <Background gap={16} />
+                <Background gap={GRID_SIZE} offset={0.5} />
                 {!isMobile && (
                     <Controls
                         style={{
@@ -279,6 +287,7 @@ export function PatternGraph({
                     >
                         <MotionToggleButton />
                         <TextSizeButtons />
+                        <SnapToGridButton snapToGrid={snapToGrid} onToggle={toggleSnapToGrid} />
                         <ExportButton diagramKey={viewportKey} />
                     </Controls>
                 )}

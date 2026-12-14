@@ -14,6 +14,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
 - **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.
 - **Pan, Zoom & Minimap**: Full interactive controls with fit-to-view
+- **Snap to Grid**: A dragged node snaps to the grid of the background dots. The magnet button in the diagram controls turns it off. The browser remembers the choice for all diagrams
 
 ### 🧩 Pattern Visualization with Decision Support
 - **JSON Schema Patterns**: Render architecture patterns with automatic layout

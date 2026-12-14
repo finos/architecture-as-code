@@ -211,6 +211,11 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   card does, or for a node that it hides.
 - The folds and the drags are kept in `layoutStorage` (default `localStorage`). `useDefaultLayout` takes the same
   storage, so that a reset clears it. Pass a `createMemoryStorage()` in tests.
+- A drag snaps the top-left corner of the dragged node to the grid of the background dots (`GRID_SIZE`), until the viewer
+  turns it off with the magnet button. `useSnapToGrid()` keeps the choice in `localStorage` for all diagrams. React Flow
+  snaps the absolute position during the drag; a child is saved relative to its container, so its saved position need not
+  be a multiple of the grid. ELK positions are not snapped. The `Background` offset of 0.5 puts the 1 px dots on the
+  grid points.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
   row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
