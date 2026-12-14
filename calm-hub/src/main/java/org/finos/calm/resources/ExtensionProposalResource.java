@@ -180,6 +180,8 @@ public class ExtensionProposalResource {
         }
         // Compared with the proposed target as the user chose it, before a number becomes a name.
         boolean targetChanged = targetChanged(proposed, namespace, name);
+        // A number that has no name: an architecture made through the numeric API, saved on its number (#4107).
+        Integer unnamed = null;
         if (NUMERIC_ID.matcher(name).matches()) {
             // A target that names an architecture by its number: save on its name.
             try {
@@ -187,8 +189,7 @@ public class ExtensionProposalResource {
                         Integer.parseInt(name));
                 name = mapping.getCustomId();
             } catch (MappingNotFoundException e) {
-                return error(409, "This architecture has no name, so a proposal cannot add a version to it. "
-                        + "Save it as a new architecture");
+                unnamed = Integer.parseInt(name);
             } catch (NamespaceNotFoundException e) {
                 return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
             }
@@ -198,11 +199,15 @@ public class ExtensionProposalResource {
         stored.remove("$id");
         String json = stored.toString();
         String savedName = name;
+        Integer numericId = unnamed;
+        CalmDocumentParser.VersionSpec versionSpec = new CalmDocumentParser.VersionSpec(version, true);
+        MappingControllerService.Details details = new MappingControllerService.Details(title, description);
         return ProposalWrites.run(new ProposalWrites.Proposal(extensionId, targetChanged), () -> {
             try {
-                return mappings.createOrAddVersion(namespace, ResourceType.ARCHITECTURE, savedName, json,
-                        new CalmDocumentParser.VersionSpec(version, true),
-                        new MappingControllerService.Details(title, description));
+                return numericId != null
+                        ? mappings.addArchitectureVersion(namespace, numericId, json, versionSpec, details)
+                        : mappings.createOrAddVersion(namespace, ResourceType.ARCHITECTURE, savedName, json,
+                                versionSpec, details);
             } catch (URISyntaxException e) {
                 throw new IllegalStateException(e);
             }

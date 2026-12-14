@@ -651,7 +651,9 @@ from; it fails if there is none.
   validity with `OutputFormat.Flag`, and lists errors only up to `MAX_LISTED_VALUES`, because the validator makes every
   error before it returns; both endpoints refuse a body over the extension's `max-response-bytes`) and saves it
   with the caller's grant through `MappingControllerService.createOrAddVersion`, with the title and description from the
-  request (`Details`). It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
+  request (`Details`). A number with a name saves on the name; a number with no name saves through
+  `MappingControllerService.addArchitectureVersion`, which applies the same version rules to the numeric id (#4107).
+  It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
   so the version-document helpers write `metadata.calm.proposal` in the same write as the content, and any other
   version write clears it. Mongo cannot set `metadata` and a path below it in one update, so an upsert sets the
   proposal path to the proposal or to `null` in the same update as the content; a read takes `null` as absent. A

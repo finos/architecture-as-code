@@ -1104,6 +1104,9 @@ CALM Hub saves through its name-based write path with the user's grant, so these
 
 - The user needs `WRITE` on the namespace. A refusal is `403` and is in the audit log.
 - A new name makes a new architecture, and its first version must be `1.0.0` or `1.0.0-SNAPSHOT`.
+- A number names an architecture that exists. When it has a name, CALM Hub saves on the name.
+  When it has no name, for example an architecture made through the numeric API, CALM Hub adds
+  the version to the number, with the same rules.
 - The version has a separator between its parts, such as `1.1.0`, and at most 64 characters.
 - A [snapshot](mcp-and-api.md#snapshot-versions) can be saved again, also with a later proposal. A
   release version cannot be overwritten (`409`).

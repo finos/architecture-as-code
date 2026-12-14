@@ -135,6 +135,18 @@ public class MappingControllerService {
     }
 
     /**
+     * Adds a version to an architecture that has only a numeric id, with the version rules of
+     * {@link #createOrAddVersion(String, ResourceType, String, String, CalmDocumentParser.VersionSpec, Details)} (#4107).
+     */
+    public Response addArchitectureVersion(String namespace, int numericId, String requestBody,
+                                           CalmDocumentParser.VersionSpec versionSpec, Details details)
+            throws URISyntaxException {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder().setNamespace(namespace)
+                .setResourceType(ResourceType.ARCHITECTURE).setNumericId(numericId).build();
+        return addNewVersion(namespace, String.valueOf(numericId), mapping, requestBody, versionSpec, details);
+    }
+
+    /**
      * Updates an existing version of a resource in place (PUT operation).
      */
     public Response updateVersionedResource(ResourceType resourceType, String namespace,
@@ -711,6 +723,8 @@ public class MappingControllerService {
             logger.error("Invalid namespace [{}] when updating resource",
                     STRICT_SANITIZATION_POLICY.sanitize(namespace), e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
+        } catch (ArchitectureNotFoundException e) {
+            return mappingNotFoundResponse(name);
         } catch (GitHubWriteNotSupportedException e) {
             // Rethrow rather than let the broad catch below swallow it into a 400 -
             // UnsupportedOperationExceptionMapper turns this into the intended 501.
