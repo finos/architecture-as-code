@@ -257,7 +257,7 @@ To visually compare how an architecture evolved between any two milestones in it
 2. Navigate or right-click the ending version's dot and select **Compare to**.
 3. CALM Hub enters **Compare Mode**, displaying:
    * **Side-by-Side Diagram Diffs:** Shows the baseline version and the comparison version canvases next to each other.
-   * **One Layout for Both Versions:** Both canvases use the automatic layout of the main diagram, made from the two versions together. A component that is in both versions is in the same place on each side, and an added component has its own place.
+   * **One Layout for Both Versions:** Both canvases use the automatic layout of the main diagram, made from the two versions together. A component that is in both versions is in the same place on each side, and an added component has its own place. A component that moves to another system, or becomes or stops being a system, is placed for each version. Pattern comparisons keep their earlier layout.
    * **Color-Coded Canvas Changes:** Added items are highlighted in green on the comparison canvas, modified items in blue, and deleted items in red.
    * **Change Matrix Table:** Displays the total changes count split by Node Changes and Relationship Changes, with detailed lists of exact additions and modifications.
 

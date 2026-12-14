@@ -235,10 +235,13 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
 - The pattern view still uses dagre.
 - The version comparison (`CompareView`, also in a proposal review) lays out the two architecture versions as one graph:
   `useCompareLayout()` (`diff/components/`) runs `layoutWithElk()` on the union of their nodes and edges
-  (`unionGraph()`), and each `DiffGraph` draws its own nodes at the shared places (`withCompareLayout()`). Edge ids are
-  list positions, so the edges match across versions by `edgeKeys()`. A node in both versions gets the size of its
-  larger card, and both panes fit the bounds of the whole layout, so a node shows in the same place on each side. A
-  pattern comparison, or one where ELK fails, keeps the dagre layout of each version.
+  (`unionGraph()`), and gives each `DiffGraph` its pane layout (`paneLayouts()`, `withPaneLayout()`). A node shares one
+  place only when it is a card in each version or a container in each, and its container shares one place; otherwise
+  each version has its own copy in the union. Edge ids are list positions, so an edge matches across versions by its
+  ends, its relationship id, its direction and its order among the edges that share these. A card in both versions
+  gets the size of its larger card. `FloatingEdge` draws a floating curve when a route's end is not on the drawn card,
+  as on the smaller card. Both panes fit the bounds of the whole layout, also from **Fit view**, with a zoom floor
+  from those bounds. A pattern comparison, or one where ELK fails, keeps the dagre layout of each version.
 
 ### Diagram lenses
 

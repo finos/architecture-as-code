@@ -68,8 +68,12 @@ describe('CompareView', () => {
         expect(screen.getAllByText('Laying out the diagram…')).toHaveLength(2);
         await screen.findByTestId('diff-graph-a');
         await waitFor(() => expect(layouts.get(true)).toBeTruthy());
-        expect(layouts.get(false)).toBe(layouts.get(true));
-        expect([...(layouts.get(true) as { boxes: Map<string, unknown> }).boxes.keys()].sort()).toEqual(['a', 'b']);
+        type Pane = { boxes: Map<string, unknown>; bounds: unknown };
+        const [baseline, comparison] = [layouts.get(true) as Pane, layouts.get(false) as Pane];
+        expect([...baseline.boxes.keys()]).toEqual(['a']);
+        expect([...comparison.boxes.keys()].sort()).toEqual(['a', 'b']);
+        expect(comparison.boxes.get('a')).toEqual(baseline.boxes.get('a'));
+        expect(comparison.bounds).toEqual(baseline.bounds);
     });
 
     it('passes the calmType through to both DiffGraphs', () => {

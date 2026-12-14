@@ -3,7 +3,7 @@ import { diffArchitectures } from '@finos/calm-models/diff';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { DiffGraph } from '../../diff/components/DiffGraph.js';
 import { useCompareLayout } from '../../diff/components/useCompareLayout.js';
-import { CompareView } from '../../hub/components/diagram-section/compare/CompareView.js';
+import { CompareView, LayingOut } from '../../hub/components/diagram-section/compare/CompareView.js';
 import { fetchVersionData } from '../../hub/components/diagram-section/compare/compareData.js';
 import { InlineDiffSummary } from '../../hub/components/diagram-section/timeline/InlineDiffSummary.js';
 import { CalmService } from '../../service/calm-service.js';
@@ -44,7 +44,8 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
     }, [service, namespace, id, baseVersion]);
 
     const proposed = proposal.document as CalmArchitectureSchema;
-    const layout = useCompareLayout('Architectures', proposed);
+    // The proposal alone, only while it shows alone: CompareView lays out the comparison itself.
+    const soloLayouts = useCompareLayout('Architectures', base.status === 'none' || base.status === 'failed' ? proposed : null);
     const diff = useMemo(() => (base.status === 'loaded' ? diffArchitectures(base.document, proposed) : null), [base, proposed]);
 
     if (base.status === 'loaded') {
@@ -68,7 +69,9 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
                 </p>
             )}
             <div className="h-[45vh] min-h-64 shrink-0 border border-base-300 rounded-lg overflow-hidden" data-testid="proposal-diagram">
-                {layout !== undefined && <DiffGraph source={proposed} sourceType="Architectures" diffResult={null} isFirst={false} layout={layout} />}
+                {soloLayouts === undefined
+                    ? <LayingOut />
+                    : <DiffGraph source={proposed} sourceType="Architectures" diffResult={null} isFirst={false} layout={soloLayouts?.[0]} />}
             </div>
         </div>
     );
