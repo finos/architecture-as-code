@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
     confirmPublished,
     DISPATCH_LOOKUP_ATTEMPTS,
+    EXCLUDED_WORKSPACES,
     findIssue,
     issueTitle,
     LOOKUP_RETRY_MS,
@@ -366,9 +367,13 @@ describe('otherBranch', () => {
 });
 
 describe('TOOLS', () => {
-    for (const [tool, { workflow, commands }] of Object.entries(TOOLS)) {
+    for (const [tool, { workflow, commands, extension }] of Object.entries(TOOLS)) {
         it(`${tool} runs the same commands as ${workflow}`, () => {
-            const text = readFileSync(join(WORKFLOWS, workflow), 'utf8');
+            let text = readFileSync(join(WORKFLOWS, workflow), 'utf8');
+            if (extension) {
+                assert.match(text, new RegExp(`extension: \\[.*\\b${extension}\\b.*\\]`));
+                text = text.replaceAll('${{ matrix.extension }}', extension);
+            }
             for (const command of commands) {
                 assert.ok(text.includes(command), `${workflow} has no "${command}" step`);
             }
@@ -380,6 +385,17 @@ describe('TOOLS', () => {
         const matrix = /^\s+tool: \[(.+)\]$/m.exec(text)?.[1].split(',').map(tool => tool.trim());
 
         assert.deepEqual(matrix, Object.keys(TOOLS));
+    });
+
+    it('tests or excludes each npm workspace', () => {
+        const root = new URL('../package.json', import.meta.url);
+        const { workspaces } = JSON.parse(readFileSync(root, 'utf8'));
+        const listed = [
+            ...Object.values(TOOLS).flatMap(tool => tool.workspaces),
+            ...Object.keys(EXCLUDED_WORKSPACES),
+        ];
+
+        assert.deepEqual(listed.toSorted(), workspaces.toSorted());
     });
 });
 

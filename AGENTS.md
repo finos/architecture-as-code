@@ -167,6 +167,9 @@ not reopen a closed issue: a new failure gets a new issue. `cli-hub-smoke.yml` i
 matrix: it tests the CLI against a CALM Hub image, and the cli and calm-hub jobs already test the
 schema.
 
+A test in `scripts/calm-schema-compat.test.mjs` fails when an npm workspace is not in the
+`workspaces` of a tool and not in `EXCLUDED_WORKSPACES`. Add a new workspace to one of them.
+
 | Trigger | Version | Notes |
 |---|---|---|
 | `repository_dispatch` | `client_payload.version` | From the finos/calm-schema publish workflow: `event_type: calm-schema-published`, `client_payload: {"version": "x.y.z"}`. Waits up to about five minutes for the version on npm |

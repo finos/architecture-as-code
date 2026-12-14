@@ -103,7 +103,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                tool: [cli, shared, calm-server, calm-lab, calm-diagram, vscode, calm-hub]
+                tool: [cli, shared, calm-models, calm-server, calm-lab, calm-diagram, calm-widgets, calm-hub-ui, calm-hub-c4, vscode, calm-hub]
 
         steps:
             - name: Checkout
@@ -188,7 +188,7 @@ jobs:
                   # Empty on schedule. The script reads it only for a manual run.
                   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
               # filter=all lists the jobs of every attempt; the script takes the latest attempt of
-              # each tool. One page of 100 holds about ten attempts of this matrix; --paginate gets more.
+              # each tool. One page of 100 holds about seven attempts of this matrix; --paginate gets more.
               run: |
                   gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" > "$JOBS_FILE"
                   gh issue list --repo "$REPO" --label "$LABEL" --state open --limit 100 --json number,title > "$ISSUES_FILE"
