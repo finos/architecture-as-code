@@ -166,6 +166,7 @@ export const window = {
     showInputBox: () => Promise.resolve(undefined),
     showOpenDialog: async () => undefined,
     showSaveDialog: async () => undefined,
+    showQuickPick: async (_items: unknown, _options?: unknown): Promise<string | undefined> => undefined,
     showTextDocument: async (_doc: unknown, _column?: ViewColumn) => undefined,
     createWebviewPanel: () => ({
         webview: {

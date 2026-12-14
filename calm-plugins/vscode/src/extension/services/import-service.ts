@@ -119,7 +119,7 @@ export class ImportService {
         );
 
         // Open the imported architecture
-        await this.openImportedArchitecture(coreResult.destinationPath, this.safeEntryPoint(manifest));
+        await this.openImportedArchitecture(coreResult.destinationPath, manifest);
 
         return {
             extractedPath: coreResult.destinationPath,
@@ -212,80 +212,58 @@ export class ImportService {
         return manifest;
     }
 
-    /**
-     * Return the manifest entry point only if it is a safe relative path that the manifest lists
-     */
-    private safeEntryPoint(manifest: CalmManifest): string | undefined {
-        const entryPoint = manifest.entryPoint;
-        try {
-            assertSafeEntryPath(entryPoint);
-        } catch {
-            this.log.appendLine(`[Import] Ignoring unsafe manifest entryPoint: ${entryPoint}`);
-            return undefined;
-        }
-        if (!manifest.files.some((file) => file?.path === entryPoint)) {
-            this.log.appendLine(`[Import] Ignoring entryPoint not listed in manifest: ${entryPoint}`);
-            return undefined;
-        }
-        return entryPoint;
+    /** The architectures that the manifest lists, as safe paths relative to the bundle root. */
+    private listedArchitectures(manifest: CalmManifest): string[] {
+        return manifest.files
+            .map((file) => file?.path)
+            .filter((entry): entry is string => typeof entry === 'string' && /\.(calm|architecture)\.json$/.test(entry))
+            .filter((entry) => {
+                try {
+                    assertSafeEntryPath(entry);
+                    return true;
+                } catch {
+                    this.log.appendLine(`[Import] Ignoring unsafe manifest path: ${entry}`);
+                    return false;
+                }
+            })
+            .sort();
     }
 
     /**
      * Open the imported architecture in the editor
      */
-    private async openImportedArchitecture(extractDir: string, entryPoint?: string): Promise<void> {
-        let archPath: string | undefined;
-
-        // Try entry point from manifest first
-        if (entryPoint) {
-            const fullPath = path.resolve(extractDir, entryPoint);
-            const relative = path.relative(extractDir, fullPath);
-            const contained = relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
-            if (contained && await this.fileExists(fullPath)) {
-                archPath = fullPath;
-            }
+    private async openImportedArchitecture(extractDir: string, manifest: CalmManifest): Promise<void> {
+        // The entry point is often a generated index.md, so look for the architecture itself.
+        const architectures = this.listedArchitectures(manifest);
+        let chosen: string | undefined;
+        if (architectures.includes(manifest.entryPoint)) {
+            chosen = manifest.entryPoint;
+        } else if (architectures.length === 1) {
+            chosen = architectures[0];
+        } else if (architectures.length > 1) {
+            chosen = await vscode.window.showQuickPick(architectures, { title: 'Select the architecture to open' });
+            if (!chosen) return;
         }
 
-        // Search for .calm.json files if entry point not found
-        if (!archPath) {
-            archPath = await this.findCalmArchitecture(extractDir);
-        }
-
-        // Open the file if found
-        if (archPath) {
-            this.log.appendLine(`[Import] Opening imported architecture: ${archPath}`);
-            const doc = await vscode.workspace.openTextDocument(archPath);
-            await vscode.window.showTextDocument(doc);
-
-            // Also open in CALM Canvas
-            const openInCanvas = await vscode.window.showInformationMessage(
-                'Open imported architecture in CALM Canvas?',
-                'Yes',
-                'No'
-            );
-            if (openInCanvas === 'Yes') {
-                await vscode.commands.executeCommand('calm.openCanvas', vscode.Uri.file(archPath));
-            }
-        } else {
+        if (!chosen) {
             this.log.appendLine('[Import] No architecture file found to open');
-            // Open the folder in explorer instead
             await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(extractDir));
+            return;
         }
-    }
 
-    private async findCalmArchitecture(directory: string): Promise<string | undefined> {
-        const entries = await fs.readdir(directory, { withFileTypes: true });
-        entries.sort((left, right) => left.name.localeCompare(right.name));
-        for (const entry of entries) {
-            if (entry.name.startsWith('.')) continue;
-            const entryPath = path.join(directory, entry.name);
-            if (entry.isFile() && entry.name.endsWith('.calm.json')) return entryPath;
-            if (entry.isDirectory()) {
-                const nested = await this.findCalmArchitecture(entryPath);
-                if (nested) return nested;
-            }
+        const archPath = path.resolve(extractDir, chosen);
+        this.log.appendLine(`[Import] Opening imported architecture: ${archPath}`);
+        const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(archPath));
+        await vscode.window.showTextDocument(doc);
+
+        const openInCanvas = await vscode.window.showInformationMessage(
+            'Open imported architecture in CALM Canvas?',
+            'Yes',
+            'No'
+        );
+        if (openInCanvas === 'Yes') {
+            await vscode.commands.executeCommand('calm.openCanvas', vscode.Uri.file(archPath));
         }
-        return undefined;
     }
 
     /**
@@ -310,15 +288,6 @@ export class ImportService {
             return folders[0]!.uri.fsPath;
         }
         return process.cwd();
-    }
-
-    private async fileExists(filePath: string): Promise<boolean> {
-        try {
-            await fs.access(filePath);
-            return true;
-        } catch {
-            return false;
-        }
     }
 }
 

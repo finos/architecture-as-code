@@ -45,7 +45,7 @@ describe('ImportService bundle integrity', () => {
         vscode.window.showOpenDialog = vi.fn(async () => [vscode.Uri.file(parent)]);
         const service = new ImportService({ appendLine: vi.fn() } as unknown as vscode.OutputChannel);
         vi.spyOn(
-            service as unknown as { openImportedArchitecture: (dir: string, entry?: string) => Promise<void> },
+            service as unknown as { openImportedArchitecture: (dir: string, manifest: unknown) => Promise<void> },
             'openImportedArchitecture'
         ).mockResolvedValue(undefined);
         return service;
@@ -58,7 +58,7 @@ describe('ImportService bundle integrity', () => {
         expect(result.fileCount).toBe(2);
         expect(result.extractedPath).toBe(path.join(parent, 'bundle'));
         expect(fs.readFileSync(path.join(result.extractedPath, 'index.md'), 'utf8')).toBe('# Index');
-        expect(service['openImportedArchitecture']).toHaveBeenCalledWith(result.extractedPath, 'index.md');
+        expect(service['openImportedArchitecture']).toHaveBeenCalledWith(result.extractedPath, expect.objectContaining({ entryPoint: 'index.md' }));
     });
 
     it('selects a folder instead of using a save dialog', async () => {
