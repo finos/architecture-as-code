@@ -2,7 +2,6 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
-    THEME_BG_FALLBACK,
     blockBorder,
     cssColorToHex,
     readableTextOn,
@@ -32,38 +31,40 @@ describe('theme tokens', () => {
 });
 
 describe('cssColorToHex', () => {
+    const FALLBACK = '#252526';
+
     it('normalises hex colours for the colour input', () => {
-        expect(cssColorToHex('#1e293b', THEME_BG_FALLBACK)).toBe('#1e293b');
-        expect(cssColorToHex('  #F8FAFC  ', THEME_BG_FALLBACK)).toBe('#f8fafc');
-        expect(cssColorToHex('#AABBCCDD', THEME_BG_FALLBACK)).toBe('#aabbcc');
-        expect(cssColorToHex('#abc', THEME_BG_FALLBACK)).toBe('#aabbcc');
-        expect(cssColorToHex('#abcd', THEME_BG_FALLBACK)).toBe('#aabbcc');
+        expect(cssColorToHex('#1e293b', FALLBACK)).toBe('#1e293b');
+        expect(cssColorToHex('  #F8FAFC  ', FALLBACK)).toBe('#f8fafc');
+        expect(cssColorToHex('#AABBCCDD', FALLBACK)).toBe('#aabbcc');
+        expect(cssColorToHex('#abc', FALLBACK)).toBe('#aabbcc');
+        expect(cssColorToHex('#abcd', FALLBACK)).toBe('#aabbcc');
     });
 
     it('converts rgb() and rgba() colours', () => {
-        expect(cssColorToHex('rgb(30, 41, 59)', THEME_BG_FALLBACK)).toBe('#1e293b');
-        expect(cssColorToHex('rgba(255, 128, 0, 0.2)', THEME_BG_FALLBACK)).toBe('#ff8000');
-        expect(cssColorToHex('rgb(30 41 59 / 0.5)', THEME_BG_FALLBACK)).toBe('#1e293b');
-        expect(cssColorToHex('rgb(30.2, 41.6, 59.4)', THEME_BG_FALLBACK)).toBe('#1e2a3b');
-        expect(cssColorToHex('rgb(100%, 50%, 0%)', THEME_BG_FALLBACK)).toBe('#ff8000');
-        expect(cssColorToHex('rgb(100% 50% 0% / 0.5)', THEME_BG_FALLBACK)).toBe('#ff8000');
-        expect(cssColorToHex('color(srgb 0.117647 0.160784 0.231373)', THEME_BG_FALLBACK)).toBe('#1e293b');
-        expect(cssColorToHex('color(srgb 1 0.5 0 / 0.4)', THEME_BG_FALLBACK)).toBe('#ff8000');
+        expect(cssColorToHex('rgb(30, 41, 59)', FALLBACK)).toBe('#1e293b');
+        expect(cssColorToHex('rgba(255, 128, 0, 0.2)', FALLBACK)).toBe('#ff8000');
+        expect(cssColorToHex('rgb(30 41 59 / 0.5)', FALLBACK)).toBe('#1e293b');
+        expect(cssColorToHex('rgb(30.2, 41.6, 59.4)', FALLBACK)).toBe('#1e2a3b');
+        expect(cssColorToHex('rgb(100%, 50%, 0%)', FALLBACK)).toBe('#ff8000');
+        expect(cssColorToHex('rgb(100% 50% 0% / 0.5)', FALLBACK)).toBe('#ff8000');
+        expect(cssColorToHex('color(srgb 0.117647 0.160784 0.231373)', FALLBACK)).toBe('#1e293b');
+        expect(cssColorToHex('color(srgb 1 0.5 0 / 0.4)', FALLBACK)).toBe('#ff8000');
     });
 
     it('returns the fallback when the value is not a usable colour', () => {
-        expect(cssColorToHex('', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('   ', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('red', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('var(--vscode-foreground)', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('#gggggg', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('#12', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('#12345', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('rgb(999, 0, 0)', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('rgb(-1, 0, 0)', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('color(srgb 1.5 0 0)', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('rgb(101%, 0%, 0%)', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
-        expect(cssColorToHex('color(display-p3 1 0 0)', THEME_BG_FALLBACK)).toBe(THEME_BG_FALLBACK);
+        expect(cssColorToHex('', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('   ', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('red', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('var(--vscode-foreground)', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('#gggggg', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('#12', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('#12345', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('rgb(999, 0, 0)', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('rgb(-1, 0, 0)', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('color(srgb 1.5 0 0)', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('rgb(101%, 0%, 0%)', FALLBACK)).toBe(FALLBACK);
+        expect(cssColorToHex('color(display-p3 1 0 0)', FALLBACK)).toBe(FALLBACK);
     });
 });
 

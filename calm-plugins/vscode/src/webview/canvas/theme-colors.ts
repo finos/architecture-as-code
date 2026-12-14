@@ -3,10 +3,6 @@
  * the active VS Code theme, so inline styles and the stylesheet stay in step.
  */
 
-/** Dark-theme defaults for the appearance picker, which needs a hex value. */
-export const THEME_BG_FALLBACK = '#252526';
-export const THEME_TEXT_FALLBACK = '#cccccc';
-
 export const theme = {
     fg: 'var(--calm-fg)',
     fgMuted: 'var(--calm-fg-muted)',
@@ -40,10 +36,7 @@ export function onSurface(color: string, percent: number): string {
     return `color-mix(in srgb, ${color} ${percent}%, ${theme.bg})`;
 }
 
-/**
- * `<input type="color">` only accepts `#rrggbb`. Theme variables arrive as
- * hex or rgb(), so the appearance picker resolves them before display.
- */
+/** Normalises a CSS colour to `#rrggbb`, or returns `fallback` if it cannot. */
 export function cssColorToHex(raw: string, fallback: string): string {
     const value = raw.trim();
     if (!value) return fallback;
