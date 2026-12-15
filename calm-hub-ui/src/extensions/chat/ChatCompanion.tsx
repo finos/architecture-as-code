@@ -1,5 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
+import { GripHorizontal } from 'lucide-react';
 import type { ExtensionContext, ExtensionSummary } from '../../model/extensions.js';
 import { resourceExtensions } from '../contributions.js';
 import { ExtensionSlot } from '../ExtensionSlot.js';
@@ -14,8 +15,8 @@ const DEFAULT_SHARE = 35;
 const MIN_SHARE = 10;
 const MAX_SHARE = 80;
 const KEY_STEP = 5;
-/** The companion always has room for its Hide button above the handle, also when the share of a short pane is less. */
-const MIN_HEIGHT = 72;
+/** The companion always has room for its Hide button and its handle, also when the share of a short pane is less. In rem, so it grows with the text size. */
+const MIN_HEIGHT_REM = 6;
 const SHARE_KEY = 'calmHub.chatCompanionShare';
 
 const clampShare = (share: number) => Math.min(MAX_SHARE, Math.max(MIN_SHARE, Math.round(share)));
@@ -65,6 +66,7 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
     const bodyId = useId();
     const frame = useRef<HTMLDivElement>(null);
     const drag = useRef<{ startY: number; startHeight: number; region: number } | null>(null);
+    const [dragging, setDragging] = useState(false);
     // The share and the least share that show, which the handle reports: until a drag, and in a short pane, the
     // companion is not at the share that the user chose.
     const [measured, setMeasured] = useState<{ share: number; min: number }>();
@@ -87,9 +89,11 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
         const update = () => {
             const height = region.clientHeight;
             if (height <= 0) return;
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+            // Both round, so the share that shows at the floor is never under the minimum that the handle reports.
             const next = {
                 share: Math.round((element.offsetHeight / height) * 100),
-                min: Math.min(MAX_SHARE, Math.max(MIN_SHARE, Math.ceil((MIN_HEIGHT / height) * 100))),
+                min: Math.min(MAX_SHARE, Math.max(MIN_SHARE, Math.round(((MIN_HEIGHT_REM * rem) / height) * 100))),
             };
             setMeasured((current) => (current?.share === next.share && current.min === next.min ? current : next));
         };
@@ -124,18 +128,25 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
         e.currentTarget.setPointerCapture?.(e.pointerId);
         const region = frame.current?.parentElement?.clientHeight ?? 0;
         drag.current = { startY: e.clientY, startHeight: frame.current?.offsetHeight ?? 0, region };
+        setDragging(true);
     };
     const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
         const current = drag.current;
         if (current && current.region > 0) resize(((current.startHeight + e.clientY - current.startY) / current.region) * 100);
     };
-    const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const endDrag = () => {
         drag.current = null;
+        setDragging(false);
+    };
+    const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+        endDrag();
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     };
     const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
         if (e.key === 'ArrowDown') resize(shown() + KEY_STEP);
         else if (e.key === 'ArrowUp') resize(shown() - KEY_STEP);
+        else if (e.key === 'End') resize(MAX_SHARE);
+        else if (e.key === 'Home') resize(MIN_SHARE);
         else return;
         e.preventDefault();
     };
@@ -152,15 +163,18 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
         <div
             ref={frame}
             data-testid="chat-companion"
-            className="relative shrink-0 min-h-0 px-4 pt-2 pb-3 border-b border-base-300 flex flex-col gap-2"
-            style={open ? { minHeight: `${MIN_HEIGHT}px`, ...(share === undefined ? { maxHeight: `${DEFAULT_SHARE}%` } : { height: `${share}%` }) } : undefined}
+            className={`shrink-0 min-h-0 px-4 pt-2 flex flex-col gap-2 ${open ? '' : 'pb-2 border-b border-base-300'}`}
+            style={open ? { minHeight: `${MIN_HEIGHT_REM}rem`, ...(share === undefined ? { maxHeight: `${DEFAULT_SHARE}%` } : { height: `${share}%` }) } : undefined}
         >
             <button
                 type="button"
                 className="btn btn-ghost btn-xs self-end"
                 aria-expanded={open}
                 aria-controls={bodyId}
-                onClick={() => setOpen(!open)}
+                onClick={() => {
+                    endDrag();
+                    setOpen(!open);
+                }}
             >
                 {open ? `Hide ${contribution.title}` : `Show ${contribution.title}`}
             </button>
@@ -174,6 +188,7 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
                 </SlotActiveContext.Provider>
             </div>
             {open && (
+                // A full-width bar, not a line, so it reads as a control: 24 px tall for touch in the narrow pane.
                 <div
                     role="separator"
                     aria-orientation="horizontal"
@@ -184,16 +199,18 @@ export function ChatCompanion({ extension, route, context, replyKey, storage = d
                     aria-valuemin={measured?.min ?? MIN_SHARE}
                     aria-valuemax={MAX_SHARE}
                     tabIndex={0}
+                    data-dragging={dragging || undefined}
                     onPointerDown={onPointerDown}
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
                     onPointerCancel={onPointerUp}
+                    onLostPointerCapture={endDrag}
                     onKeyDown={onKeyDown}
                     onDoubleClick={reset}
-                    title="Drag to resize; double-click to reset"
-                    className="group absolute left-0 right-0 -bottom-1.5 h-3 z-10 flex items-center justify-center cursor-row-resize touch-none focus:outline-none"
+                    title="Drag or use the arrow keys to resize; double-click to reset"
+                    className="-mx-4 h-6 shrink-0 flex items-center justify-center bg-base-300 border-y border-base-content/15 cursor-row-resize touch-none select-none text-base-content/70 transition-colors hover:bg-[var(--calm-redesign-tint-bg)] hover:text-[var(--calm-interaction-text)] data-dragging:bg-[var(--calm-redesign-tint-bg)] data-dragging:text-[var(--calm-interaction-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--calm-interaction-text)] focus-visible:text-[var(--calm-interaction-text)]"
                 >
-                    <span className="h-1 w-12 rounded-full bg-base-content/25 group-hover:bg-accent group-focus-visible:bg-accent transition-colors" />
+                    <GripHorizontal aria-hidden="true" size={20} />
                 </div>
             )}
         </div>

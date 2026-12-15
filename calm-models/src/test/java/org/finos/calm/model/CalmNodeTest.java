@@ -66,4 +66,13 @@ class CalmNodeTest {
         assertThat(node.interfaces()).isEmpty();
         assertThat(node.controls()).isEmpty();
     }
+
+    @Test
+    void parseExtension_returnsEmpty_whenExplicitlyNull() {
+        String json = """
+            {"nodes": [{"unique-id": "n", "node-type": "service", "name": "n", "description": "d", "owner": null}]}
+            """;
+        CalmNode node = CalmArchitecture.parse(json, new com.fasterxml.jackson.databind.ObjectMapper()).getNodes().get(0);
+        assertThat(node.parseExtension("owner", String.class)).isEmpty();
+    }
 }

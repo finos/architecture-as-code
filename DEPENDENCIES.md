@@ -5,13 +5,13 @@
 **CRITICAL**: `npm install` over an existing `node_modules` removes the packages for other platforms
 ([npm/cli#4828](https://github.com/npm/cli/issues/4828)), and CI then fails.
 
-**Correct method** — always delete both `node_modules` and the lockfile:
+**Full regeneration:** delete both `node_modules` and the lockfile first:
 
 ```bash
 rm -rf node_modules package-lock.json && npm install
 ```
 
-**Never** regenerate the lockfile without deleting `node_modules` first. The `validate-lockfile`
+The `validate-lockfile`
 CI workflow checks that all expected platform variants are present in `package-lock.json`.
 
 To change only a few packages, for example in a security fix, run
