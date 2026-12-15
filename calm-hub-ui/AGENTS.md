@@ -218,7 +218,8 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   grid points.
 - React Flow sends a drag position only when it differs from the last one it sent, relative to the parent, and repeats
   the last one at drag-end. So while a child is dragged, `reflowContainersToFitChildren` keeps its container's origin and
-  only resizes it; the container fits its children again at drag-end. A moved origin drops the next step of the drag
+  does not shrink it; the container fits its children again at drag-end. A drag starts after `DRAG_THRESHOLD` (4 px),
+  so a click does not snap a node. A moved origin drops the next step of the drag
   and moves the node on release. With snapping on, the arrow keys move a node one grid cell.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
