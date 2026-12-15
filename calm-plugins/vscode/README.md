@@ -78,43 +78,37 @@ Both features run inside the extension. You do not need to install the CALM CLI.
 
 ## Adding node icons and mapping them
 
-The canvas uses a two-step pattern for icons:
+The node packs are in the `calm-diagram` package. The extension reads them through
+`@finos/calm-diagram/packs`. A new node type has two parts:
 
-1. Add the SVG string for the node type in the pack icon registry.
-2. Map that node type to its card visual settings so the icon renders in the shared detail-card layout.
+1. Add the node type, with its SVG icon, to a pack in `calm-diagram`.
+2. Optionally set its card size and colours in the extension.
 
-### 1) Add the SVG icon
+### 1) Add the node type to a pack
 
-The node packs are in the `calm-diagram` package, not in this extension. Built-in CALM node types live in `calm-diagram/src/packs/icons/core.ts`.
-
-```ts
-export const coreIcons: Record<string, string> = {
-  actor: `<svg ...>...</svg>`,
-  system: `<svg ...>...</svg>`,
-  'data-asset': `<svg ...>...</svg>`,
-};
-```
-
-For a custom pack, add the icon in the relevant pack file, such as `calm-diagram/src/packs/icons/aws.ts` or another pack's icon registry.
-
-### 2) Register the node type
-
-The node must also exist in the pack definition so the registry can resolve it by type ID.
+Pack definitions are in `calm-diagram/src/packs/definitions/`. Each node entry holds its own
+icon. The core types, in `core.ts`, define the SVG inline. Larger packs, such as AWS, keep their
+SVGs in `calm-diagram/src/packs/icons/`.
 
 ```ts
 export const corePack: PackDefinition = {
   id: 'core',
+  // ...
   nodes: [
-    node('data-asset', 'Data Asset', 'A named data asset'),
+    {
+      typeId: 'data-asset',
+      label: 'Data Asset',
+      icon: `<svg ...>...</svg>`,
+      color: { bg: '#f0f0ff', border: '#6366f1', stroke: '#4f46e5' },
+      description: 'A named data asset',
+    },
   ],
 };
 ```
 
-This is the same flow used for `corePack`, AWS, Azure, GCP, and other packs.
+### 2) Map the visual card style
 
-### 3) Map the visual card style
-
-The shared detail-card renderer of the extension uses `src/webview/canvas/nodes/nodeVisuals.ts`.
+The extension sets the card size and colours in `src/webview/canvas/nodes/nodeVisuals.ts`.
 
 ```ts
 export const DETAIL_NODE_VISUALS: Record<string, DetailNodeVisual> = {
@@ -123,8 +117,8 @@ export const DETAIL_NODE_VISUALS: Record<string, DetailNodeVisual> = {
     defaultBorder: '#333333',
     defaultIconColor: '#333333',
     iconSize: 48,
-    width: 190,
-    height: 118,
+    width: 200,
+    height: 80,
   },
   system: DEFAULT_DETAIL_NODE_VISUAL,
 };
@@ -132,17 +126,13 @@ export const DETAIL_NODE_VISUALS: Record<string, DetailNodeVisual> = {
 
 - Add a new type key here if you want custom sizing or colors.
 - Leave it out if you want the shared default detail-card style.
-- `getDetailNodeVisual(type)` will fall back to `DEFAULT_DETAIL_NODE_VISUAL` automatically.
+- `getDetailNodeVisual(type)` falls back to `DEFAULT_DETAIL_NODE_VISUAL`.
 
-### 4) Rendering note
+### 3) Rendering note
 
-The generic detail-card renderer picks up both icon and visual settings through:
-
-- `src/webview/canvas/nodes/GenericNode.tsx`
-- `src/webview/canvas/nodes/SharedCardNode.tsx`
-- `src/webview/canvas/nodes/CanvasNodeIcon.tsx`
-
-This keeps icon logic in one place and makes adding a new node type a small, consistent change.
+`src/webview/canvas/nodes/CanvasNodeIcon.tsx` resolves the icon from the packs. The card size
+comes from `getDetailNodeVisual`, which `src/webview/canvas/node-drop.ts` and
+`src/webview/transforms/calm-parser.ts` call.
 
 ## Configuration
 
