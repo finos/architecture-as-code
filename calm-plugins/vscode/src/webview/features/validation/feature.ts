@@ -1,0 +1,55 @@
+import type { CanvasFeatureDefinition } from '../types';
+import { useCanvasStore } from '../../stores/canvas-store';
+import { inheritedControlsOf, validateCanvas, type StandardNodeControls } from './validate-canvas';
+import { requestControlResolve } from '../../stores/sync-bridge';
+import { getRequirementUrl, needsEnrichment, requirementCacheKey, type ControlEntry } from '../../panels/control-metadata';
+import { withIssueCounts } from '../../transforms/canvas-edits';
+import { isControlRef, isLocalControlPath } from '../../../extension/services/control-curie';
+import type { CanvasFeatureRuntime } from '../types';
+import { ValidationFeatureSurface } from './ValidationFeatureSurface';
+
+function resolveRequirement(control: ControlEntry): Promise<void> {
+    const ref = getRequirementUrl(control);
+    // A local file can change, so it is resolved again each time.
+    if (!ref || !isControlRef(ref)
+        || (!isLocalControlPath(ref) && !needsEnrichment(control, useCanvasStore.getState().resolvedRequirements))) {
+        return Promise.resolve();
+    }
+    return new Promise((done) => requestControlResolve(ref, (result) => {
+        if (result.ok) useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, control.hubIdentity), result.parsed);
+        done();
+    }, control.hubIdentity));
+}
+
+/** Writes results to shared state; it never changes the document. */
+async function validate(runtime: CanvasFeatureRuntime): Promise<void> {
+    const standardNodes = () => useCanvasStore.getState().standardNodes as StandardNodeControls[];
+    await Promise.all(inheritedControlsOf(runtime.getCurrentNodes(), standardNodes()).map(resolveRequirement));
+
+    const store = useCanvasStore.getState();
+    const issues = validateCanvas({
+        nodes: runtime.getCurrentNodes(),
+        edges: runtime.getCurrentEdges(),
+        documentControls: store.documentControls,
+        flows: store.flows,
+        resolvedRequirements: store.resolvedRequirements,
+        standardNodes: standardNodes(),
+    });
+    store.setValidationIssues(issues);
+    store.setShowValidation(true);
+    runtime.setNodes((current) => withIssueCounts(current, issues));
+}
+
+export const validationFeature: CanvasFeatureDefinition = {
+    id: 'validation',
+    toolbarActions: [
+        {
+            id: 'validate',
+            label: 'Validate',
+            group: 'validation',
+            order: 10,
+            execute: (runtime) => void validate(runtime),
+        },
+    ],
+    surfaces: { overlay: ValidationFeatureSurface },
+};

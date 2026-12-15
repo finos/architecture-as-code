@@ -39,11 +39,19 @@ vi.mock('reactflow', async () => {
     };
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
+let attachControl: (ref: string, parsed: unknown) => void;
+vi.mock('./panels/ControlPicker', () => ({
+    ControlPicker: (props: { onAttach: typeof attachControl }) => {
+        attachControl = props.onAttach;
+        return null;
+    },
+}));
 
 const posted: { type: string; json?: string }[] = [];
 vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: (m: { type: string }) => posted.push(m), getState: () => undefined, setState: () => undefined }));
 
 const { App } = await import('./App');
+const { useStandardsControlsUi } = await import('./features/standards-controls/state');
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -119,6 +127,54 @@ describe('App: edits on a canvas with copies', () => {
         // The canvas is rebuilt from the saved file: ns is now drawn once
         expect(flow.nodes.filter((n) => n.data.calmId === 'ns')).toHaveLength(1);
         expect(Object.keys(saved.metadata._layout).every((id) => flow.nodes.some((n) => n.id === id))).toBe(true);
+    });
+
+    describe('App: clear canvas after feature extraction', () => {
+        const clearButton = () => {
+            const button = document.querySelector<HTMLButtonElement>('button[title="Clear the whole document"]');
+            if (!button) throw new Error('Clear canvas button is missing');
+            return button;
+        };
+
+        it('can cancel clearing without writing the document', () => {
+            open({ nodes: [node('a')], relationships: [] });
+            act(() => clearButton().click());
+            const dialog = document.querySelector('[aria-label="Clear architecture"]');
+            expect(dialog).not.toBeNull();
+            const cancel = [...dialog!.querySelectorAll('button')].find((button) => button.textContent === 'Cancel')!;
+            act(() => cancel.click());
+            expect(document.querySelector('[aria-label="Clear architecture"]')).toBeNull();
+            expect(flow.nodes).toHaveLength(1);
+            expect(saves()).toHaveLength(0);
+            act(() => clearButton().click());
+            act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+            expect(document.querySelector('[aria-label="Clear architecture"]')).toBeNull();
+            expect(saves()).toHaveLength(0);
+        });
+
+        it.each([
+            { architecture: { nodes: [node('a')], relationships: [], metadata: { owner: 'team' }, name: 'Example' }, count: 1 },
+            { architecture: { metadata: { owner: 'team' }, flows: [{ 'unique-id': 'flow', name: 'Example', description: '', transitions: [] }] }, count: 0 },
+        ])('clears and restores the whole document with $count node(s) when optional features are disabled', ({ architecture, count }) => {
+            const featureWindow: Window & { __CALM_ENABLED_FEATURES__?: string[] } = window;
+            featureWindow.__CALM_ENABLED_FEATURES__ = [];
+            try {
+                open(architecture);
+                act(() => clearButton().click());
+                const dialog = document.querySelector('[aria-label="Clear architecture"]');
+                const confirm = [...dialog!.querySelectorAll('button')].find((button) => button.textContent === 'Clear')!;
+                act(() => confirm.click());
+                expect(lastSave()).toEqual({});
+                expect(flow.nodes).toHaveLength(0);
+
+                act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })));
+                act(() => vi.runAllTimers());
+                expect(lastSave()).toEqual(architecture);
+                expect(flow.nodes).toHaveLength(count);
+            } finally {
+                delete featureWindow.__CALM_ENABLED_FEATURES__;
+            }
+        });
     });
 
     it('keeps a nested node that is also in a container that stays', () => {
@@ -355,6 +411,47 @@ describe('App: edits on a canvas with copies', () => {
         const saved = lastSave();
         expect(saved.nodes.filter((n: { 'unique-id': string }) => n['unique-id'] === 'svc')).toHaveLength(1);
         expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
+    });
+
+    it('adds a control attached to the second drawing to every drawing and saves it', () => {
+        open(sharedNamespace);
+        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
+        act(() => useStandardsControlsUi.getState().openControlPicker({ type: 'node', nodeId: copy.id }));
+        act(() => attachControl('./controls/rate-limit.json', { identity: { controlId: 'rate-limit', name: 'Rate Limit', description: 'Limit' }, properties: {} }));
+        act(() => vi.runAllTimers());
+
+        const key = '---controls--rate-limit';
+        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([[key], [key]]);
+        expect(Object.keys(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual([key]);
+    });
+
+    it('adds the controls to every drawing after one drop on a copy, and adds no node or relationship', () => {
+        open(sharedNamespace);
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
+        })));
+        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
+        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
+        const data: Record<string, string> = { 'application/standard-node-id': 'std', 'application/standard-node-behaviour': 'apply-controls-on-drop' };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
+        const saved = lastSave();
+        expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(sharedNamespace.nodes.map((n) => n['unique-id']));
+        expect(saved.relationships.map((r: { 'unique-id': string }) => r['unique-id'])).toEqual(sharedNamespace.relationships.map((r) => r['unique-id']));
+    });
+
+    it('shows an attached control in the properties panel without a new selection', () => {
+        open(sharedNamespace);
+        const svc = flow.nodes.find((n) => n.id === 'svc')!;
+        act(() => flow.onNodeClick({}, svc));
+        act(() => useStandardsControlsUi.getState().openControlPicker({ type: 'node', nodeId: svc.id }));
+        act(() => attachControl('./controls/rate-limit.json', { identity: { controlId: 'rate-limit', name: 'Rate Limit', description: 'Limit' }, properties: {} }));
+        act(() => vi.runAllTimers());
+
+        const section = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Controls'))!;
+        expect(section.querySelector('span span')?.textContent).toBe('1');
     });
 
     it('drops the exact same-stem Hub standard named by the drag payload', () => {
