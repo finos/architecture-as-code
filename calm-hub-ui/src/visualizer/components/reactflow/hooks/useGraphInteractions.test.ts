@@ -299,11 +299,13 @@ describe('useGraphInteractions reporting (real state)', () => {
         const at = (id: string) => api.nodes.find((node) => node.id === id)!.position;
         const absolute = () => ({ x: at('box').x + at('a').x, y: at('box').y + at('a').y });
         const start = absolute();
+        const { width: boxWidth, height: boxHeight } = api.nodes.find((node) => node.id === 'box')!;
+        const boxSize = { width: boxWidth!, height: boxHeight! };
 
         // React Flow places the node at the snapped pointer, relative to where the container stands now, and sends
         // the position only when it differs from the last one it sent.
         let sent = at('a');
-        for (let step = 1; step <= 6; step++) {
+        for (let step = 1; step <= 25; step++) {
             const target = { x: start.x + dx * step, y: start.y + dy * step };
             const relative = { x: target.x - at('box').x, y: target.y - at('box').y };
             if (relative.x !== sent.x || relative.y !== sent.y) {
@@ -313,12 +315,15 @@ describe('useGraphInteractions reporting (real state)', () => {
                 });
             }
             expect(absolute()).toEqual(target);
+            const held = api.nodes.find((node) => node.id === 'box')!;
+            expect(held.width).toBeGreaterThanOrEqual(boxSize.width);
+            expect(held.height).toBeGreaterThanOrEqual(boxSize.height);
         }
         await act(async () => {
             api.current?.onNodesChange([{ id: 'a', type: 'position', position: sent, dragging: false }]);
         });
 
-        expect(absolute()).toEqual({ x: start.x + dx * 6, y: start.y + dy * 6 });
+        expect(absolute()).toEqual({ x: start.x + dx * 25, y: start.y + dy * 25 });
         expect(reflow(api.nodes)).toEqual(api.nodes);
     });
 
