@@ -39,6 +39,7 @@ describe('canvas feature registry', () => {
         expect(new Set(featureIds).size).toBe(featureIds.length);
         expect(new Set(actionIds).size).toBe(actionIds.length);
         expect(new Set(featureIds)).toEqual(new Set([
+            'appearance',
             'export-pattern',
             'generate-spec',
             'import-export',
