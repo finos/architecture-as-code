@@ -49,7 +49,7 @@ import { useGraphInteractions } from './hooks/useGraphInteractions.js';
 import { applyPositions, loadFolds, loadStoredNodePositions, saveFolds, saveStoredPositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
 import { useIsMobile } from '../../../hooks/useMediaQuery.js';
 import { useMotion } from '../../../theme/useMotion.js';
-import { GRID_SIZE, useSnapToGrid } from '../../../theme/useSnapToGrid.js';
+import { DRAG_THRESHOLD, GRID_SIZE, useSnapToGrid } from '../../../theme/useSnapToGrid.js';
 import { useNodeSearch } from './node-search-context.js';
 import type { ArchitectureGraphProps } from '../../contracts/contracts.js';
 
@@ -772,6 +772,8 @@ export function ArchitectureGraph({
                     onEdgeClick={handleEdgeClick}
                     snapToGrid={snapToGrid}
                     snapGrid={[GRID_SIZE, GRID_SIZE]}
+                    // A click that moves a pixel or two must not snap a node and save the move.
+                    nodeDragThreshold={DRAG_THRESHOLD}
                     // Only the viewer's view is saved, so a refresh fits afresh until they move the diagram.
                     onMove={(_, viewport) => {
                         if (followsFit.current && !isFitMove(viewport)) followsFit.current = false;

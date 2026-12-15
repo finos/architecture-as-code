@@ -6,6 +6,9 @@ export const SNAP_TO_GRID_KEY = 'calmHub.snapToGrid';
 /** The grid that a dragged node snaps to. It is the spacing of the background dots, so a node snaps onto the dots. */
 export const GRID_SIZE = 16;
 
+/** Screen pixels the pointer moves before a press on a node starts a drag. React Flow's default is 1. */
+export const DRAG_THRESHOLD = 4;
+
 export interface SnapToGridStore {
     getSnapshot: () => boolean;
     subscribe: (onChange: () => void) => () => void;

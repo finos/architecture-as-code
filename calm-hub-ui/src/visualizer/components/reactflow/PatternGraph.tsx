@@ -16,7 +16,7 @@ import { MotionToggleButton } from './MotionToggleButton.js';
 import { ExportButton } from './ExportButton.js';
 import { TextSizeButtons } from './TextSizeButtons.js';
 import { SnapToGridButton } from './SnapToGridButton.js';
-import { GRID_SIZE, useSnapToGrid, type SnapToGridStore } from '../../../theme/useSnapToGrid.js';
+import { DRAG_THRESHOLD, GRID_SIZE, useSnapToGrid, type SnapToGridStore } from '../../../theme/useSnapToGrid.js';
 import { readViewportForKey, saveViewportForKey } from './utils/viewportStore.js';
 import { FloatingEdge } from './FloatingEdge.js';
 import { CustomNode } from './CustomNode.js';
@@ -266,6 +266,8 @@ export function PatternGraph({
                 onEdgeClick={handleEdgeClick}
                 snapToGrid={snapToGrid}
                 snapGrid={[GRID_SIZE, GRID_SIZE]}
+                // A click that moves a pixel or two must not snap a node and save the move.
+                nodeDragThreshold={DRAG_THRESHOLD}
                 onMove={(_, viewport) => {
                     if (viewportKey) saveViewportForKey(viewportKey, viewport);
                 }}
