@@ -1,0 +1,71 @@
+# Example rule set for identifying missing CALM control declarations.
+# The requirement URLs are placeholders. Configuration checks read only the
+# matched requirement entry's inline config and assess declared evidence.
+# A missing applicability field means applicability is undetermined.
+framework: FINOS CCC
+catalog-release: v2026.11
+rule-set-version: '1.0.0'
+
+rules:
+  # This example covers restricted databases and one encryption setting.
+  - id: restricted-database-encryption
+    ccc-requirement-id: CCC.Core.CN02.AR01
+    applies-to:
+      scope: node
+      node-type: database
+      metadata:
+        data-classification: restricted
+    required-control:
+      scope: same-node
+      accepted-requirement-urls:
+        - https://controls.example.com/encryption-at-rest.requirement.json
+    configuration-checks:
+      - id: declared-encryption-enabled
+        field: /encryption-enabled
+        equals: true
+
+  # Select exposed non-SSH connections independently of their TLS settings.
+  - id: exposed-connection-encryption-in-transit
+    ccc-requirement-id: CCC.Core.CN01.AR01
+    applies-to:
+      scope: relationship
+      relationship-type: connects
+      metadata:
+        port-exposed: true
+        traffic-type: non-ssh
+    required-control:
+      scope: same-relationship
+      accepted-requirement-urls:
+        - https://controls.example.com/encryption-in-transit.requirement.json
+    configuration-checks:
+      - id: declared-tls-required
+        field: /tls-required
+        equals: true
+      - id: declared-minimum-tls-version
+        field: /minimum-tls-version
+        # Compare the major and minor components numerically.
+        minimum-version: '1.3'
+
+  # This example applies the administrative audit logging check to services.
+  - id: service-administrative-audit-logging
+    ccc-requirement-id: CCC.Core.CN04.AR01
+    applies-to:
+      scope: node
+      node-type: service
+    required-control:
+      scope: same-node
+      accepted-requirement-urls:
+        - https://controls.example.com/administrative-audit-logging.requirement.json
+    configuration-checks:
+      - id: administrative-access-attempts-logged
+        field: /log-administrative-access-attempts
+        equals: true
+      - id: configuration-change-attempts-logged
+        field: /log-configuration-change-attempts
+        equals: true
+      - id: required-audit-fields-declared
+        field: /logged-fields
+        contains-all:
+          - client-identity
+          - time
+          - result

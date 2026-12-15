@@ -1,0 +1,208 @@
+{
+  "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+  "unique-id": "customer-data-compliance-example",
+  "name": "Customer data compliance example",
+  "description": "Example architecture for mapping declared CALM controls to three CCC assessment requirements.",
+  "nodes": [
+    {
+      "unique-id": "customer-api",
+      "node-type": "service",
+      "name": "Customer API",
+      "description": "Handles customer requests and records administrative activity.",
+      "controls": {
+        "administrative-audit-logging": {
+          "description": "Administrative audit logging",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.com/administrative-audit-logging.requirement.json",
+              "config": {
+                "control-id": "administrative-audit-logging",
+                "name": "Administrative audit logging",
+                "description": "Administrative audit logging",
+                "log-administrative-access-attempts": true,
+                "log-configuration-change-attempts": true,
+                "logged-fields": [
+                  "client-identity",
+                  "time",
+                  "result"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "audit-api",
+      "node-type": "service",
+      "name": "Audit API",
+      "description": "Receives audit records. Administrative logging configuration is managed externally.",
+      "controls": {
+        "administrative-audit-logging": {
+          "description": "Administrative audit logging",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.com/administrative-audit-logging.requirement.json",
+              "config-url": "https://config.example.com/audit-api/administrative-audit-logging.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "customer-db",
+      "node-type": "database",
+      "name": "Customer database",
+      "description": "Stores restricted customer data with declared storage encryption.",
+      "metadata": {
+        "data-classification": "restricted"
+      },
+      "controls": {
+        "encryption-at-rest": {
+          "description": "Encryption at rest",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "config": {
+                "control-id": "encryption-at-rest",
+                "name": "Encryption at rest",
+                "description": "Encryption at rest",
+                "encryption-enabled": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "audit-db",
+      "node-type": "database",
+      "name": "Audit database",
+      "description": "Stores restricted audit records.",
+      "metadata": {
+        "data-classification": "restricted"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "customer-api-to-customer-db",
+      "description": "The customer API connects to the customer database using JDBC with required TLS.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "customer-api"
+          },
+          "destination": {
+            "node": "customer-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      },
+      "controls": {
+        "encryption-in-transit": {
+          "description": "Encryption in transit",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "config": {
+                "control-id": "encryption-in-transit",
+                "name": "Encryption in transit",
+                "description": "Encryption in transit",
+                "tls-required": true,
+                "minimum-tls-version": "1.3"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "customer-api-to-audit-api",
+      "description": "The customer API sends audit records over HTTP.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "customer-api"
+          },
+          "destination": {
+            "node": "audit-api"
+          }
+        }
+      },
+      "protocol": "HTTP",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      },
+      "controls": {
+        "encryption-in-transit": {
+          "description": "Encryption in transit",
+          "requirements": [
+            {
+              "requirement-url": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "config": {
+                "control-id": "encryption-in-transit",
+                "name": "Encryption in transit",
+                "description": "Encryption in transit",
+                "tls-required": false,
+                "minimum-tls-version": "1.2"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "audit-api-to-audit-db",
+      "description": "The audit API writes records to the audit database over an exposed JDBC connection.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "audit-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      }
+    }
+  ],
+  "metadata": {
+    "_layout": {
+      "customer-api": {
+        "x": 165,
+        "y": 0,
+        "w": 250,
+        "h": 60
+      },
+      "audit-api": {
+        "x": 0,
+        "y": 180,
+        "w": 250,
+        "h": 60
+      },
+      "customer-db": {
+        "x": 330,
+        "y": 180,
+        "w": 250,
+        "h": 60
+      },
+      "audit-db": {
+        "x": 0,
+        "y": 360,
+        "w": 250,
+        "h": 60
+      }
+    }
+  }
+}

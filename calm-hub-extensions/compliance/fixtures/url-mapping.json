@@ -1,0 +1,6 @@
+{
+  "https://controls.example.com/administrative-audit-logging.requirement.json": "controls-req/administrative-audit-logging.requirement.json",
+  "https://controls.example.com/encryption-at-rest.requirement.json": "controls-req/encryption-at-rest.requirement.json",
+  "https://controls.example.com/encryption-in-transit.requirement.json": "controls-req/encryption-in-transit.requirement.json",
+  "https://config.example.com/audit-api/administrative-audit-logging.json": "controls-config/audit-api/administrative-audit-logging.json"
+}
