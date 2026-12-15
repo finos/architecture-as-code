@@ -214,6 +214,28 @@ describe('layoutWithElk', () => {
         expect(edges.filter((e) => !routeOf(e)).map((e) => e.id)).toEqual([]);
     });
 
+    it('keeps an edge between the blocks off a side that the routes in a block use both ways', async () => {
+        const group = (id: string): Node => ({ id, type: 'group', position: { x: 0, y: 0 }, data: { label: id } });
+        const card = (id: string, parentId: string): Node => ({ id, type: 'custom', parentId, position: { x: 0, y: 0 }, data: { label: id } });
+        const arrow = { type: 'arrowclosed' };
+        // s → t as a two-way flow, whose backward edge has its arrow at s, and u in another block → t.
+        const edges: Edge[] = [
+            { id: 'forward', source: 's', target: 't', markerEnd: arrow },
+            { id: 'backward', source: 's', target: 't', markerStart: arrow },
+            { id: 'again', source: 's', target: 't', markerEnd: arrow },
+            { id: 'across', source: 'u', target: 't', markerEnd: arrow },
+        ];
+        const laid = await layoutWithElk([group('a'), card('s', 'a'), card('t', 'a'), group('b'), card('u', 'b')], edges, sizing, await sharedElk());
+        const t = absoluteBoxes(laid.nodes).get('t')!;
+        const sideAtT = (id: string) => {
+            const end = routeOf(laid.edges.find((e) => e.id === id)!)!.points.at(-1)!;
+            return end.y === t.y ? 'top' : end.y === t.y + t.height ? 'bottom' : end.x === t.x ? 'left' : 'right';
+        };
+
+        expect(['forward', 'backward', 'again'].map(sideAtT)).toEqual(['top', 'top', 'top']);
+        expect(sideAtT('across')).not.toBe('top');
+    });
+
     describe('with routing workers that never reply', () => {
         let workers: { terminated: boolean }[];
         afterEach(() => {
