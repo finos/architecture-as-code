@@ -20,6 +20,22 @@ are sent back to the canvas.
 
 ## Features
 
+The core canvas is always available. Optional features are discovered from the
+bundled feature folders and enabled by default. Set
+`calm.canvas.enabledFeatures` in workspace or user settings to enable only the
+listed feature IDs; set it to `[]` to disable all optional features. The setting
+does not control palette pack visibility.
+
+For example, if your build bundles a feature with ID `example-feature`:
+
+```json
+{
+  "calm.canvas.enabledFeatures": ["example-feature"]
+}
+```
+
+Feature IDs are build-specific and are not listed in the extension manifest.
+
 - **Visual editing:** add nodes from the palette, connect them, and edit node
   and relationship properties.
 - **Navigation:** pan, zoom, inspect selected elements, and drill into referenced
@@ -30,8 +46,93 @@ are sent back to the canvas.
   schema and semantic rules. Review the results in the canvas validation panel.
 - **Reusable assets:** load standard nodes, patterns, and controls
   from the workspace, an external assets folder, or CALM Hub.
+- **Generate Spec:** generate an architecture specification from the current
+  model.
+- **Patterns:** export and apply reusable architecture patterns with their
+  controls and standard-node metadata.
 - **SVG export:** click **Export SVG** in the canvas toolbar and choose a file
   in the VS Code save dialog.
+
+### 📦 Bundle Export and Import
+Package a CALM architecture with all its dependencies into a portable ZIP archive, or import an existing bundle.
+
+**Export CALM Bundle:**
+- **Command Palette**: Run **CALM: Export CALM Bundle** from any CALM JSON file or `index.md`
+- **CALM Canvas**: Click the **Export Bundle** button in the toolbar
+
+Creates a ZIP containing:
+- The architecture JSON file
+- Associated OKF documentation
+- Referenced standard nodes and patterns
+- A manifest with SHA-256 checksums for integrity
+
+The extension exports the selected document's directory. If the directory has an `index.md`, the bundle contains that index and the files it references. If not, the extension adds a generated OKF `index.md` to the ZIP only (the source directory is not changed) and bundles all regular files in the directory. The open document is saved before export; save any other edited files first. The ZIP must be saved outside the source directory, so the save dialog suggests the parent folder.
+
+**Import CALM Bundle:**
+- **Command Palette**: Run **CALM: Import CALM Bundle**
+- **CALM Canvas**: Click the **Import Bundle** button in the toolbar
+
+The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher.
+
+Both features run inside the extension. You do not need to install the CALM CLI.
+
+## Adding node icons and mapping them
+
+The node packs are in the `calm-diagram` package. The extension reads them through
+`@finos/calm-diagram/packs`. A new node type has two parts:
+
+1. Add the node type, with its SVG icon, to a pack in `calm-diagram`.
+2. Optionally set its card size and colours in the extension.
+
+### 1) Add the node type to a pack
+
+Pack definitions are in `calm-diagram/src/packs/definitions/`. Each node entry holds its own
+icon. The core types, in `core.ts`, define the SVG inline. Larger packs, such as AWS, keep their
+SVGs in `calm-diagram/src/packs/icons/`.
+
+```ts
+export const corePack: PackDefinition = {
+  id: 'core',
+  // ...
+  nodes: [
+    {
+      typeId: 'data-asset',
+      label: 'Data Asset',
+      icon: `<svg ...>...</svg>`,
+      color: { bg: '#f0f0ff', border: '#6366f1', stroke: '#4f46e5' },
+      description: 'A named data asset',
+    },
+  ],
+};
+```
+
+### 2) Map the visual card style
+
+The extension sets the card size and colours in `src/webview/canvas/nodes/nodeVisuals.ts`.
+
+```ts
+export const DETAIL_NODE_VISUALS: Record<string, DetailNodeVisual> = {
+  actor: {
+    defaultBackground: '#f8fafc',
+    defaultBorder: '#333333',
+    defaultIconColor: '#333333',
+    iconSize: 48,
+    width: 200,
+    height: 80,
+  },
+  system: DEFAULT_DETAIL_NODE_VISUAL,
+};
+```
+
+- Add a new type key here if you want custom sizing or colors.
+- Leave it out if you want the shared default detail-card style.
+- `getDetailNodeVisual(type)` falls back to `DEFAULT_DETAIL_NODE_VISUAL`.
+
+### 3) Rendering note
+
+`src/webview/canvas/nodes/CanvasNodeIcon.tsx` resolves the icon from the packs. The card size
+comes from `getDetailNodeVisual`, which `src/webview/canvas/node-drop.ts` and
+`src/webview/transforms/calm-parser.ts` call.
 
 ## Configuration
 
@@ -43,6 +144,7 @@ workspace or user settings:
 | `calm.externalAssetsPath` | Absolute path to an additional shared assets folder. | `""` |
 | `calm.packs.enabled` | Palette pack IDs to show; an empty list shows all packs. | `[]` |
 | `calm.packs.excludeNodes` | Node IDs to hide, in `packId:nodeType` format. | `[]` |
+| `calm.canvas.enabledFeatures` | Optional feature IDs to enable. IDs are discovered from bundled feature folders and are not listed in the manifest. | All bundled features |
 
 For example:
 
@@ -52,6 +154,13 @@ For example:
   "calm.packs.excludeNodes": ["core:ldap"]
 }
 ```
+
+Set `calm.canvas.enabledFeatures` to an array of feature IDs to enable only those
+features, or to `[]` to disable all optional features. The extension manifest
+does not enumerate feature IDs.
+
+Clear Canvas remains available in editable mode when optional features are
+disabled. It asks for confirmation, clears the whole document, and supports Undo.
 
 ## Development and contributions
 

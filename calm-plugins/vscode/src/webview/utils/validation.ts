@@ -49,7 +49,7 @@ export function validateControls(
     const issues: ValidationIssue[] = [];
 
     for (const node of arch.nodes ?? []) {
-        const controls = node.controls as
+        const controls = node?.controls as
             | Record<string, ControlEntry>
             | undefined;
         if (!controls) continue;

@@ -1,0 +1,158 @@
+{
+    "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+    "nodes": [
+        {
+            "unique-id": "architect",
+            "node-type": "actor",
+            "name": "Architect or Developer",
+            "description": "Writes, checks and publishes CALM architectures, patterns and standards."
+        },
+        {
+            "unique-id": "ai-assistant",
+            "node-type": "actor",
+            "name": "AI Assistant",
+            "description": "An AI agent that works with CALM Hub content through MCP."
+        },
+        {
+            "unique-id": "calm-cli",
+            "node-type": "service",
+            "name": "CALM CLI",
+            "description": "Validates, generates, documents and compares CALM documents, and pushes them to or pulls them from CALM Hub."
+        },
+        {
+            "unique-id": "vscode-extension",
+            "node-type": "webclient",
+            "name": "VS Code Extension (CALM Canvas)",
+            "description": "Visual editor and live validation beside the CALM JSON in VS Code."
+        },
+        {
+            "unique-id": "calm-hub",
+            "node-type": "service",
+            "name": "CALM Hub",
+            "description": "Versioned, namespaced store for CALM documents, with a web UI, a REST API and an MCP endpoint.",
+            "interfaces": [
+                {
+                    "unique-id": "calm-hub-rest-api",
+                    "type": "api",
+                    "description": "REST API under /api/calm"
+                },
+                {
+                    "unique-id": "calm-hub-mcp",
+                    "type": "api",
+                    "description": "Experimental MCP endpoint at /mcp"
+                }
+            ]
+        },
+        {
+            "unique-id": "calm-server",
+            "node-type": "service",
+            "name": "CALM Server",
+            "description": "Validation Server (@finos/calm-server): validates CALM architectures over HTTP.",
+            "interfaces": [
+                {
+                    "unique-id": "calm-server-validate",
+                    "type": "api",
+                    "description": "POST /calm/validate"
+                }
+            ]
+        },
+        {
+            "unique-id": "your-application",
+            "node-type": "service",
+            "name": "Your Application",
+            "description": "An application or editor that needs CALM validation without running the CLI as a subprocess."
+        }
+    ],
+    "relationships": [
+        {
+            "unique-id": "architect-uses-authoring-tools",
+            "description": "Architects author and check CALM documents in the CLI and in VS Code, and browse them in the CALM Hub UI.",
+            "relationship-type": {
+                "interacts": {
+                    "actor": "architect",
+                    "nodes": ["calm-cli", "vscode-extension", "calm-hub"]
+                }
+            }
+        },
+        {
+            "unique-id": "ai-assistant-uses-hub-mcp",
+            "description": "AI assistants list, read and create CALM Hub content through the MCP endpoint.",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "ai-assistant"
+                    },
+                    "destination": {
+                        "node": "calm-hub",
+                        "interfaces": ["calm-hub-mcp"]
+                    }
+                }
+            },
+            "protocol": "HTTPS"
+        },
+        {
+            "unique-id": "cli-to-hub",
+            "description": "calm hub push and pull publish and fetch documents.",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "calm-cli"
+                    },
+                    "destination": {
+                        "node": "calm-hub",
+                        "interfaces": ["calm-hub-rest-api"]
+                    }
+                }
+            },
+            "protocol": "HTTPS"
+        },
+        {
+            "unique-id": "vscode-to-hub",
+            "description": "CALM Canvas loads standard nodes, patterns and controls from CALM Hub.",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "vscode-extension"
+                    },
+                    "destination": {
+                        "node": "calm-hub",
+                        "interfaces": ["calm-hub-rest-api"]
+                    }
+                }
+            },
+            "protocol": "HTTPS"
+        },
+        {
+            "unique-id": "application-to-calm-server",
+            "description": "Applications send an architecture to the validation endpoint.",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "your-application"
+                    },
+                    "destination": {
+                        "node": "calm-server",
+                        "interfaces": ["calm-server-validate"]
+                    }
+                }
+            },
+            "protocol": "HTTP"
+        },
+        {
+            "unique-id": "calm-server-to-hub",
+            "description": "With --calm-hub-url, CALM Server resolves remote schemas from CALM Hub.",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "calm-server"
+                    },
+                    "destination": {
+                        "node": "calm-hub",
+                        "interfaces": ["calm-hub-rest-api"]
+                    }
+                }
+            },
+            "protocol": "HTTPS"
+        }
+    ]
+}

@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { useState, type ReactNode } from 'react';
 import { ReactFlowProvider, type Node } from '@xyflow/react';
 import { PatternGraph } from './PatternGraph';
 import { saveNodePositions, clearStoredNodePositions } from '../../services/node-position-service.js';
+import { createSnapToGridStore, SNAP_TO_GRID_KEY } from '../../../theme/useSnapToGrid.js';
+import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 
 /**
  * Capture the props ReactFlow is rendered with. Mirrors ArchitectureGraph.test.tsx's
@@ -80,6 +82,45 @@ describe('PatternGraph', () => {
     it('offers a pause-animation control on desktop', () => {
         render(<PatternGraph patternData={mockPatternData} />);
         expect(screen.getByRole('button', { name: /pause animation/i })).toBeInTheDocument();
+    });
+
+    it('snaps to the grid by default and shares the choice with the other diagrams', () => {
+        const storage = createMemoryStorage();
+        const store = createSnapToGridStore(storage);
+        render(<PatternGraph patternData={mockPatternData} snapToGridStore={store} />);
+        expect(reactFlowProps()?.snapToGrid).toBe(true);
+        expect(reactFlowProps()?.snapGrid).toEqual([16, 16]);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Snap to grid' }));
+
+        expect(reactFlowProps()?.snapToGrid).toBe(false);
+        expect(store.getSnapshot()).toBe(false);
+        expect(storage.getItem(SNAP_TO_GRID_KEY)).toBe('0');
+    });
+
+    it('offers the snap-to-grid toggle on mobile, where nodes can still be dragged', () => {
+        const originalMatchMedia = window.matchMedia;
+        window.matchMedia = (query: string) =>
+            ({
+                matches: query.includes('max-width: 1023px'),
+                media: query,
+                onchange: null,
+                addEventListener: () => {},
+                removeEventListener: () => {},
+                addListener: () => {},
+                removeListener: () => {},
+                dispatchEvent: () => false,
+            }) as unknown as MediaQueryList;
+        try {
+            render(<PatternGraph patternData={mockPatternData} snapToGridStore={createSnapToGridStore(createMemoryStorage())} />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Snap to grid' }));
+
+            expect(reactFlowProps()?.snapToGrid).toBe(false);
+            expect(screen.queryByRole('button', { name: 'Export image' })).not.toBeInTheDocument();
+        } finally {
+            window.matchMedia = originalMatchMedia;
+        }
     });
 
     it('offers an image export on desktop', () => {
