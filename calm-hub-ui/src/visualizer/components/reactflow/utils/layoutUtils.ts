@@ -175,7 +175,8 @@ export function createTopLevelLayout(
  * on-screen positions unchanged — a positive shift follows children dragged
  * past the top/left edge, a negative shift reclaims slack when they move away.
  * Containers are processed deepest-first so a shifted/resized inner container is
- * reflected when its parent is reflowed (the shift can cascade outward).
+ * reflected when its parent is reflowed (the shift can cascade outward). A container
+ * with a child that is being dragged keeps its origin and only grows.
  *
  * Used by both ArchitectureGraph and PatternGraph to reflow groups during and
  * after a drag. Returns a new array; the input nodes are not mutated.
@@ -223,8 +224,13 @@ export function reflowContainersToFitChildren(nodes: Node[]): Node[] {
         // Offset that puts the top/left-most child exactly the padding from the
         // container origin. Positive grows up/left, negative shrinks (reclaims
         // slack) — so the box hugs its children, with room for the label on top.
-        const shiftX = side - minX;
-        const shiftY = top - minY;
+        // While a child is dragged its container keeps its origin. React Flow sends a drag position only when it
+        // differs from the last one it sent, relative to the parent, so a moved origin would drop the next step.
+        // It also does not shrink, so a child dragged left or up does not collapse it. The container fits its
+        // children again when the drag ends.
+        const held = children.some((child) => child.dragging);
+        const shiftX = held ? 0 : side - minX;
+        const shiftY = held ? 0 : top - minY;
 
         if (shiftX !== 0 || shiftY !== 0) {
             children.forEach((child) => {
@@ -235,8 +241,8 @@ export function reflowContainersToFitChildren(nodes: Node[]): Node[] {
             container.position.y -= shiftY;
         }
 
-        const width = maxX + shiftX + side;
-        const height = maxY + shiftY + side;
+        const width = Math.max(maxX + shiftX + side, held ? getNodeWidth(container) : 0);
+        const height = Math.max(maxY + shiftY + side, held ? getNodeHeight(container) : 0);
         container.width = width;
         container.height = height;
         container.style = { ...container.style, width, height };

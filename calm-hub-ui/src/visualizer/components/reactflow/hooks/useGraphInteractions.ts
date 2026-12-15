@@ -85,11 +85,10 @@ export function useGraphInteractions({
         (changes: NodeChange[]) => {
             onNodesChangeBase(changes);
 
-            // Reflow on every position change (during the drag, not just at the
-            // end) so containers resize live to keep their children enclosed on
-            // all sides. ReactFlow recomputes the dragged node's parent-relative
-            // position each frame, so shifting a container's origin mid-drag
-            // stays consistent with the pointer.
+            // Reflow on every position change, during the drag as well as at the
+            // end. During the drag a container grows to the right and down to
+            // follow a dragged child, but keeps its origin and size, so a child
+            // dragged left or up can leave it until the drag ends.
             const hasPositionChanges = changes.some((change) => change.type === 'position');
             // A drag has finished when ReactFlow reports a position change with
             // dragging explicitly false — the moment to persist the new layout.
