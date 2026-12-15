@@ -13,6 +13,9 @@ import { ExtensionsContext } from '../../extensions/ExtensionsContext.js';
 import { fakeExtensions } from '../../test-support/fake-extensions.js';
 import { UiConfig } from '../../model/ui-config.js';
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../../test-support/fake-image-assets.js';
+import { startMswServer } from '../../test-support/msw-server.js';
+
+const msw = startMswServer();
 
 /**
  * jsdom has no modal dialogs. This models what a browser does: showModal() and close(), Escape on a modal dialog fires
@@ -301,7 +304,7 @@ const LOGO_ONLY: UiConfig = { branding: { logo: { light: LIGHT } } };
 function renderBranded(uiConfig: UiConfig, replies: Record<string, string | number>, theme: 'light' | 'dark' = 'light') {
     const storage = createMemoryStorage();
     storage.setItem(THEME_STORAGE_KEY, theme);
-    const assets = fakeImageAssets(replies);
+    const assets = fakeImageAssets(msw, replies);
     render(
         assets.wrap(
             <UiConfigContext.Provider value={uiConfig}>
@@ -350,7 +353,7 @@ describe('Navbar branding', () => {
         const logo = await waitFor(() => within(screen.getByRole('link', { name: /home$/ })).getByRole('presentation'));
         expect(logo).toHaveAttribute('src', svgDataUrl(logoSvg('#ffffff')));
         expect(logo).not.toHaveClass('bg-white');
-        expect(assets.mock.history.get.map((request) => request.url)).toEqual([DARK]);
+        expect(assets.requests.map((request) => new URL(request.url).pathname + new URL(request.url).search)).toEqual([DARK]);
     });
 
     it('shows a light-only logo on a light plate on dark, because the logo may be dark', async () => {
@@ -365,7 +368,7 @@ describe('Navbar branding', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const assets = renderBranded(NORTHSTAR, { [LIGHT]: 500 });
 
-        await waitFor(() => expect(assets.mock.history.get).toHaveLength(1));
+        await waitFor(() => expect(assets.requests).toHaveLength(1));
         const home = screen.getByRole('link', { name: 'Northstar Financial home' });
         await waitFor(() => expect(home).toHaveTextContent('Northstar Financial'));
         expect(home.querySelector('img')).toBeNull();

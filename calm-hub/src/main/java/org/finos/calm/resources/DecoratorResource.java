@@ -74,7 +74,8 @@ public class DecoratorResource {
      * Retrieve a list of decorator IDs in a given namespace with optional filtering
      *
      * @param namespace the namespace to retrieve decorators for
-     * @param target optional target path to filter by (e.g., "/calm/namespaces/finos/architectures/1/versions/1-0-0")
+     * @param target optional target path to filter by (e.g., "/api/calm/namespaces/finos/architectures/1/versions/1-0-0").
+     *               A version also matches the target of its architecture with no version
      * @param type optional decorator type to filter by (e.g., "deployment", "observability")
      * @return a list of decorator IDs matching the criteria
      */
@@ -83,7 +84,8 @@ public class DecoratorResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Retrieve decorators in a given namespace",
-            description = "Decorator IDs stored in a given namespace, optionally filtered by target and/or type"
+            description = "Decorator IDs stored in a given namespace, optionally filtered by target and/or type. "
+                    + "A target matches the stored target string exactly. A version target also matches the target of its architecture with no version"
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getDecoratorsForNamespace(
@@ -103,7 +105,8 @@ public class DecoratorResource {
      * Retrieve a list of decorator values in a given namespace with optional filtering
      *
      * @param namespace the namespace to retrieve decorators for
-     * @param target optional target path to filter by (e.g., "/calm/namespaces/finos/architectures/1/versions/1-0-0")
+     * @param target optional target path to filter by (e.g., "/api/calm/namespaces/finos/architectures/1/versions/1-0-0").
+     *               A version also matches the target of its architecture with no version
      * @param type optional decorator type to filter by (e.g., "deployment", "observability")
      * @return a list of decorators matching the criteria
      */
@@ -112,7 +115,8 @@ public class DecoratorResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Retrieve decorator values in a given namespace",
-            description = "Decorator values stored in a given namespace, optionally filtered by target and/or type"
+            description = "Decorator values stored in a given namespace, optionally filtered by target and/or type. "
+                    + "A target matches the stored target string exactly. A version target also matches the target of its architecture with no version"
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getDecoratorValuesForNamespace(

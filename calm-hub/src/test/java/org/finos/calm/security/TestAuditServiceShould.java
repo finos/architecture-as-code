@@ -82,7 +82,7 @@ public class TestAuditServiceShould {
     }
 
     @Test
-    void name_the_route_jti_and_shared_resource_of_an_extension_entry_when_the_store_write_fails() {
+    void name_the_route_jti_files_and_shared_resource_of_an_extension_entry_when_the_store_write_fails() {
         auditService.storeEnabled = true;
         auditService.logEnabled = false;
         doThrow(new RuntimeException("Mongo down")).when(auditLogStore).record(any(AuditLogEntry.class));
@@ -96,11 +96,13 @@ public class TestAuditServiceShould {
                 .setJti("jti-1")
                 .setResourceType("architectures")
                 .setResourceId("7")
+                .setFiles("evidence:image/png:120")
                 .build();
 
         List<String> warnings = LogCapture.messages(AuditService.class, Level.WARNING, () -> auditService.record(entry));
 
-        assertThat(warnings, contains(containsString("route=[add-service] jti=[jti-1] resourceType=[architectures] resourceId=[7]")));
+        assertThat(warnings, contains(containsString("route=[add-service] jti=[jti-1] files=[evidence:image/png:120] "
+                + "resourceType=[architectures] resourceId=[7]")));
     }
 
     @Test

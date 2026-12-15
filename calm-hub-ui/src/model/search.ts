@@ -30,6 +30,8 @@ export interface SearchResult {
     name: string;
     description: string;
     tags?: ResourceTags;
+    /** `true` for an archived document, in a search that asked for archived items (#2856). Absent otherwise. */
+    archived?: boolean;
 }
 
 /** Stable React key for a search result, including its GitHub identity. */

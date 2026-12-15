@@ -41,7 +41,6 @@ src/
   `calm.packs.excludeNodes`.
 
 The editor title, context menus, keybinding, and CodeLens open the same canvas.
-Do not add guidance for removed preview tabs or settings such as `calm.urlMapping`.
 
 ## Data flow
 
@@ -130,7 +129,4 @@ version of that package. Do not write a release number into these URLs.
 - Do not bypass `SyncCoordinator` when changing synchronization.
 - Respect read-only navigation when drilling into referenced assets.
 - Keep the webview and extension message types aligned.
-- Update the current canvas modules rather than adding code to the removed
-  `src/features/preview/` or Tree View structure.
-- Use the current build and test configuration files; this package does not use
-  the old tsup build or `*.spec.ts` test layout.
+- Use the current build and test configuration files.

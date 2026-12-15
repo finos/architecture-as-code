@@ -1,5 +1,6 @@
 package org.finos.calm.resources;
 
+import org.finos.calm.domain.metadata.CurrentVersions;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.WriteStamps;
@@ -131,7 +132,7 @@ public class FlowResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Retrieve the latest flow version",
-            description = "Fetch the latest version of the flow by flowId"
+            description = "Fetch the latest version of the flow by flowId. An archived version is passed over, unless the flow has no other"
     )
     @PermissionsAllowed(CalmHubScopes.READ)
     public Response getLatestFlow(
@@ -142,7 +143,8 @@ public class FlowResource {
 
         try {
             List<String> versions = store.getFlowVersions(namespace, resourceId);
-            String lastVersion = ResourceVersion.latestRelease(versions);
+            String lastVersion = ResourceVersion.latestRelease(CurrentVersions.of(versions,
+                    resourceMetadata.hiddenVersions(StampedFamily.FLOW, null, namespace, resourceId)));
             return getFlowInternal(namespace, resourceId, lastVersion, flowIdParam.rawId());
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when getting the latest flow version", namespace, e);

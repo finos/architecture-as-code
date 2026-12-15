@@ -10,12 +10,14 @@ interface InspectorMenuProps {
     tab: InspectorTab;
     active?: ResourceExtension;
     view?: InspectorView;
+    /** The title of the operator's chat entry, when the chat applies to the resource. */
+    chatTitle?: string;
     selectedRef: Ref<HTMLButtonElement>;
     onSelect: (tab: InspectorTab, extensionId?: string, viewId?: string) => void;
 }
 
-/** Details first, then each extension's views under its identity. */
-export function InspectorMenu({ entries, tab, active, view, selectedRef, onSelect }: InspectorMenuProps) {
+/** Details first, then the chat, then each extension's views under its identity. */
+export function InspectorMenu({ entries, tab, active, view, chatTitle, selectedRef, onSelect }: InspectorMenuProps) {
     const [open, setOpen] = useState(false);
     const [filter, setFilter] = useState('');
     const rootRef = useRef<HTMLDivElement>(null);
@@ -35,7 +37,8 @@ export function InspectorMenu({ entries, tab, active, view, selectedRef, onSelec
                 : views.filter((item) => item.title.toLowerCase().includes(needle)),
         }))
         .filter((group) => group.views.length > 0);
-    const title = tab === 'details' ? 'Details' : (view?.title ?? (active ? 'Actions' : 'Extensions'));
+    const title =
+        tab === 'details' ? 'Details' : tab === 'chat' ? (chatTitle ?? 'Chat') : (view?.title ?? (active ? 'Actions' : 'Extensions'));
     const label = tab === 'extensions' && active ? `${active.extension.name} — ${title}` : title;
     const close = () => {
         setOpen(false);
@@ -175,6 +178,19 @@ export function InspectorMenu({ entries, tab, active, view, selectedRef, onSelec
                             <span className="flex-1">Details</span>
                             {tab === 'details' && <IoCheckmarkOutline aria-hidden="true" />}
                         </button>
+                        {chatTitle && (
+                            <button
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={tab === 'chat'}
+                                tabIndex={-1}
+                                className={itemClass}
+                                onClick={() => choose('chat')}
+                            >
+                                <span className="flex-1 min-w-0 [overflow-wrap:anywhere]">{chatTitle}</span>
+                                {tab === 'chat' && <IoCheckmarkOutline className="shrink-0" aria-hidden="true" />}
+                            </button>
+                        )}
                         {shown.map(({ extension, views }) => (
                             <div key={extension.id} role="group" aria-label={extension.name} className="border-t border-base-300 mt-1 pt-1">
                                 <div className="flex gap-2 px-3 py-2 items-start" role="presentation">

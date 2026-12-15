@@ -53,6 +53,12 @@ describe('ChatEntryLink', () => {
             chatContext: { namespace: 'finos', resourceType: 'architectures', resourceId: '7', version: '1.0.0', selectedElement: 'payments-api' },
         });
     });
+
+    it('offers a namespace alone when the page gives only a namespace', async () => {
+        renderLink('/namespace/finos', { context: { namespace: 'finos' } });
+        await userEvent.setup().click(screen.getByRole('link'));
+        expect(JSON.parse(screen.getByTestId('state').textContent!)).toEqual({ chatContext: { namespace: 'finos' } });
+    });
 });
 
 describe('chatContextOf', () => {
@@ -63,5 +69,12 @@ describe('chatContextOf', () => {
         expect(chatContextOf({ ...resource, selectedElement: 'ledger' })).toEqual({
             namespace: 'finos', resourceType: 'architectures', resourceId: '7', version: '1.0.0', selectedElement: 'ledger',
         });
+    });
+
+    it('offers a namespace alone, but not a namespace with only some parts of a resource', () => {
+        expect(chatContextOf({ namespace: 'finos' })).toEqual({ namespace: 'finos' });
+        expect(chatContextOf({ namespace: 'finos' }, 'ledger')).toBeUndefined();
+        expect(chatContextOf({ namespace: 'finos', resourceId: '7' })).toBeUndefined();
+        expect(chatContextOf({ namespace: '' })).toBeUndefined();
     });
 });

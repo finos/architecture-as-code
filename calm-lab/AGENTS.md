@@ -59,7 +59,7 @@ shim here.
 | `src/schemas.ts` | The CALM meta-schemas, imported from `@finos/calm-schema` and keyed by `$id` |
 | `src/shell.ts` | The terminal's command interpreter; dispatches `calm` subcommands to `src/cli/` |
 | `src/cli/` | CLI-compatible `calm validate`/`calm generate`/`calm diff`: argument parsing, output and error text |
-| `src/lab/**` | The lab UI, moved from `docs/src/components/Lab` |
+| `src/lab/**` | The lab UI |
 | `src/App.tsx` | Page frame — replaces the Docusaurus `Layout` |
 | `src/ErrorBoundary.tsx` | Class boundary wrapping the lab and, keyed on the document, the diagram |
 | `src/lessons/` | Lesson model, check helpers, registry and one folder per lesson |

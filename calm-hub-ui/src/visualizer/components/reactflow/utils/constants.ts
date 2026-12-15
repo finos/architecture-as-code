@@ -16,8 +16,10 @@ export const GRAPH_LAYOUT = {
   SYSTEM_NODE_DEFAULT_WIDTH: 300,
   /** Default height for system container nodes */
   SYSTEM_NODE_DEFAULT_HEIGHT: 200,
-  /** Padding around nodes within system containers */
+  /** Space above the children of a container, which holds its label */
   SYSTEM_NODE_PADDING: 80,
+  /** Space at the sides and the bottom of a container */
+  SYSTEM_NODE_SIDE_PADDING: 24,
   /** Horizontal spacing between ranks (left-to-right spacing) */
   RANK_SEPARATION: 200,
   /** Vertical spacing between nodes in the same rank */

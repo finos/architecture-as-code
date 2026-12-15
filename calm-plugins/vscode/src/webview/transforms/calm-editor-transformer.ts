@@ -2,6 +2,7 @@ import type { Node, Edge } from 'reactflow';
 import { joinEdgeMetadata } from './edge-metadata';
 import { calmIdOf, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
+import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
 export interface LayoutEntry { x: number; y: number; w?: number; h?: number }
 export type LayoutMap = Record<string, LayoutEntry>;
@@ -92,7 +93,7 @@ export function flowToCalm(
             // For ref-based nodes: only save requirement-url + config (strip resolved descriptions)
             controls = data['definition-id']
                 ? stripResolvedNoise(data.controls as Record<string, unknown>)
-                : data.controls;
+                : stripControlsValidation(data.controls as Record<string, ControlEntry>);
         }
         calmNodes.push(applyCanvasFields(originalNodes.get(id), {
             'unique-id': id,
@@ -232,7 +233,7 @@ export function flowToCalm(
     if (lastParsedArch && !('relationships' in lastParsedArch) && calmRelationships.length === 0) delete arch.relationships;
 
     if (documentControls && Object.keys(documentControls).length > 0) {
-        arch.controls = documentControls;
+        arch.controls = stripControlsValidation(documentControls as Record<string, ControlEntry>);
     } else {
         delete arch.controls;
     }
@@ -317,6 +318,12 @@ function isDrawnOnCanvas(rel: Record<string, unknown>): boolean {
     const variantKey = rt.connects ? 'connects' : Object.keys(rt)[0];
     const inner = rt[variantKey] as { source?: { node?: string }; destination?: { node?: string } } | undefined;
     return !!inner?.source?.node && !!inner?.destination?.node;
+}
+
+function stripControlsValidation(controls: Record<string, ControlEntry>): Record<string, ControlEntry> {
+    return Object.fromEntries(
+        Object.entries(controls).map(([key, control]) => [key, stripValidationMetadata(control)])
+    );
 }
 
 function stripResolvedNoise(controls: Record<string, unknown>): Record<string, unknown> {

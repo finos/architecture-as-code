@@ -1,8 +1,9 @@
 import { createContext, ReactNode, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Location, NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ExtensionContext, ExtensionSummary, ScreenBlock, TableBlockValue } from '../../model/extensions.js';
-import { SCREEN_STATE_LIMITS } from '../../navigation/destinations.js';
-import { filterableTables, NO_FILTERS, readTableState, tableKeyCount, TableFilterState, writeTableState } from './tableFilters.js';
+import { isViewStateEntry, SCREEN_STATE_LIMITS, viewKeyCount } from '../../navigation/destinations.js';
+import type { SectionStateStore } from './sections.js';
+import { filterableTables, NO_FILTERS, readTableState, TableFilterState, writeTableState } from './tableFilters.js';
 
 export interface TableStateStore {
     /** The newest filters of a table, also those that the page address does not show yet. */
@@ -13,17 +14,28 @@ export interface TableStateStore {
     overflowed(tableId: string): boolean;
     /** Changes when the filters come from outside the tables, such as a link or Back, so that a search box shows them again. */
     origin: string;
+    /** Another view key in the page URL, such as a wizard step. Only a store that keeps its state in the URL has it. */
+    viewKey?: ViewKeyStore;
+}
+
+export interface ViewKeyStore {
+    get(name: string): string | undefined;
+    /** Replaces the key in the URL, or removes it. A key that the URL has no room for is removed. */
+    set(name: string, value: string | undefined): void;
 }
 
 /** The reply that a slot shows, so that its stat tiles and tables can find each other. */
 export interface BlockScope {
     extension: ExtensionSummary;
     context: ExtensionContext;
+    /** The blocks of the reply that are not sections, also those in its sections (`leafBlocks`). */
     blocks: readonly ScreenBlock[];
     tables: ReadonlyMap<string, TableBlockValue>;
     /** Prefixes the DOM ids of the slot's tables, which the tiles control. */
     domId: string;
     state: TableStateStore;
+    /** The open state of the reply's sections. */
+    sections: SectionStateStore;
 }
 
 export const BlockScopeContext = createContext<BlockScope | null>(null);
@@ -31,6 +43,7 @@ export const BlockScopeContext = createContext<BlockScope | null>(null);
 /** Outside a slot, a stat tile shows only its figure and a table has no filters. */
 export const useBlockScope = () => useContext(BlockScopeContext);
 
+/** `blocks` are the blocks that are not sections (`leafBlocks`), so a table in a section can be filtered. */
 export function useScopeTables(blocks: readonly ScreenBlock[] | undefined) {
     return useMemo(() => filterableTables(blocks ?? []), [blocks]);
 }
@@ -127,7 +140,7 @@ function changeFilters(store: UrlStore, tableId: string, change: (state: TableFi
     // leave the URL, so that the URL never holds filters it does not show. Return points keep at most these keys.
     const kept = readTableState(next, tableId);
     const fits =
-        tableKeyCount(next) <= SCREEN_STATE_LIMITS.tableKeys &&
+        viewKeyCount(next) <= SCREEN_STATE_LIMITS.tableKeys &&
         kept.filter === state.filter &&
         kept.q === state.q &&
         kept.page === state.page;
@@ -135,9 +148,20 @@ function changeFilters(store: UrlStore, tableId: string, change: (state: TableFi
     return { ...store, memory, query: (fits ? next : writeTableState(query, tableId, NO_FILTERS)).toString() };
 }
 
+function changeViewKey(store: UrlStore, name: string, value: string | undefined): UrlStore {
+    const query = new URLSearchParams(store.query);
+    query.delete(name);
+    if (value !== undefined && isViewStateEntry(name, value)) {
+        query.set(name, value);
+        if (viewKeyCount(query) > SCREEN_STATE_LIMITS.tableKeys) query.delete(name);
+    }
+    const next = query.toString();
+    return next === store.query ? store : { ...store, query: next };
+}
+
 /**
- * Keeps the filters of the tables below it in the page URL, so Back, a reload and a link restore them. A filter
- * change replaces the history entry. It keeps the fields of its state, such as the return points of a page, and adds
+ * Keeps the filters of the tables below it, and the open steps of its wizards, in the page URL, so Back, a reload and a
+ * link restore them. A change replaces the history entry. It keeps the fields of its state, such as the return points of a page, and adds
  * the id of the write.
  */
 export function UrlTableState({ children }: { children: ReactNode }) {
@@ -178,6 +202,13 @@ export function UrlTableState({ children }: { children: ReactNode }) {
             update: (tableId, change) => setStore((latest) => changeFilters(latest, tableId, change)),
             overflowed: (tableId) => memory.has(tableId),
             origin,
+            viewKey: {
+                get: (name) => {
+                    const value = current.get(name) ?? undefined;
+                    return value !== undefined && isViewStateEntry(name, value) ? value : undefined;
+                },
+                set: (name, value) => setStore((latest) => changeViewKey(latest, name, value)),
+            },
         }),
         [memory, current, origin]
     );

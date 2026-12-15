@@ -39,6 +39,12 @@ function components(below: HeadingLevel): Components {
                 <span>{children}</span>
             ),
         img: ({ alt }) => <span>{alt}</span>,
+        // The look of a table block, in both themes.
+        table: ({ children }) => (
+            <div className="my-2 overflow-x-auto rounded-box border border-base-300 bg-base-100">
+                <table className="table table-sm">{children}</table>
+            </div>
+        ),
     };
 }
 

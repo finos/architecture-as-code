@@ -11,6 +11,10 @@ import { fakeExtension, fakeExtensions, withScreens } from '../../../test-suppor
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../../../test-support/fake-image-assets.js';
 import { ExtensionCard } from './ExtensionCard.js';
 import { IntroBrowse } from './IntroBrowse.js';
+import { http, delay } from 'msw';
+import { startMswServer } from '../../../test-support/msw-server.js';
+
+const msw = startMswServer();
 
 vi.mock('../../../components/navbar/Navbar.js', () => ({ Navbar: () => <nav>Navbar</nav> }));
 afterEach(() => vi.restoreAllMocks());
@@ -65,11 +69,11 @@ describe('ExtensionCard', () => {
     it('shows the logo at 20 px beside the name, and the marker while it loads, after it fails or without one, with the links in each case', async () => {
         vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [] });
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        const assets = fakeImageAssets({
+        const assets = fakeImageAssets(msw, {
             '/api/calm/extensions/ext-1/logo/light': logoSvg('#0f766e'),
             '/api/calm/extensions/ext-2/logo/light': 500,
         });
-        assets.mock.onGet('/api/calm/extensions/ext-3/logo/light').reply(() => new Promise(() => {}));
+        assets.server.use(http.get('/api/calm/extensions/ext-3/logo/light', () => delay('infinite')));
         const extensions: ExtensionSummary[] = [1, 2, 3].map((index) => ({ ...fakeExtension(index), logo: { light: 'logo.svg' } }));
         extensions.push(fakeExtension(4));
         render(assets.wrap(<MemoryRouter>{extensions.map((extension) => <ExtensionCard key={extension.id} extension={extension} links={extensionNavLinks(extension)} />)}</MemoryRouter>));

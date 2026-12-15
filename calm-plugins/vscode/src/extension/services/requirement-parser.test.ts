@@ -8,6 +8,11 @@ const identity = {
 };
 
 describe('parseRequirementSchema', () => {
+    it('keeps the requirement schema for config validation', () => {
+        const schema = { properties: { ...identity }, required: ['control-id'] };
+        expect(parseRequirementSchema(schema).parsed?.schema).toBe(schema);
+    });
+
     it('extracts identity constants and multiple typed properties', () => {
         const { parsed, warnings } = parseRequirementSchema({
             properties: {

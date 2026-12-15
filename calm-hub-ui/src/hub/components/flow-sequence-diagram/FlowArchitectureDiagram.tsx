@@ -143,7 +143,7 @@ export function FlowArchitectureDiagram({ flowJson, architectureJson, architectu
                     <div className={DIAGRAM_CARD_CLASS}>
                         {styledArchJson ? (
                             <NodeSearchProvider value={null}>
-                                <ArchitectureGraph jsonData={styledArchJson} fitToPane />
+                                <ArchitectureGraph jsonData={styledArchJson} fitToPane initialFolded={[]} />
                             </NodeSearchProvider>
                         ) : (
                             <div className="flex items-center justify-center h-full text-base-content/50">

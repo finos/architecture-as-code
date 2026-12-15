@@ -2,13 +2,18 @@ import axios, { AxiosInstance, isAxiosError } from 'axios';
 import { getAuthHeaders } from '../authService.js';
 import { isBuiltInExtension } from '../extensions/extensionIdentity.js';
 import type { FormInput } from '../extensions/forms/formRules.js';
+import type { ExtensionProposal, ProposalTarget } from '../extensions/proposals/proposal.js';
 import {
+    CallerMenu,
     ChatProviderRef,
     ChatRequest,
     ExtensionContext,
     ExtensionPoint,
     ExtensionRoute,
     ExtensionSummary,
+    FormBlockValue,
+    WizardState,
+    WizardStepStatus,
 } from '../model/extensions.js';
 import type { Notation } from '../model/lens.js';
 import type { ExtensionSearchPage } from '../model/search.js';
@@ -49,8 +54,16 @@ function isRegistryEntry(value: unknown): value is RegistryEntry {
                 && (entry.params === undefined || isObject(entry.params)))))
         && (contributes.form === undefined || (Array.isArray(contributes.form)
             && contributes.form.every((entry) => hasStrings(entry, ['id', 'title', 'route', 'target'])
-                && Array.isArray(entry.fields) && entry.fields.every((field: unknown) => hasStrings(field, ['id', 'type', 'label'])))));
+                && isFieldList(entry.fields))))
+        && (contributes.wizard === undefined || (Array.isArray(contributes.wizard)
+            && contributes.wizard.every((entry) => hasStrings(entry, ['id', 'title', 'state', 'route', 'target'])
+                && Array.isArray(entry.steps) && entry.steps.every((step: unknown) => hasStrings(step, ['id', 'title'])
+                    && (isFieldList((step as { fields?: unknown }).fields)
+                        || (Array.isArray((step as { forms?: unknown }).forms)
+                            && ((step as { forms: unknown[] }).forms).every((form) => typeof form === 'string')))))));
 }
+
+const isFieldList = (fields: unknown) => Array.isArray(fields) && fields.every((field: unknown) => hasStrings(field, ['id', 'type', 'label']));
 
 // A logo is decoration: a malformed one goes, and the extension stays.
 function withValidLogo(entry: RegistryEntry): RegistryEntry {
@@ -158,8 +171,42 @@ export interface FormSubmission {
  * on it, such as after a timeout or a 5xx, so the UI must not send it again by itself.
  */
 export type FormOutcome =
-    | { kind: 'success'; message?: string }
+    | { kind: 'success'; message?: string; next?: unknown; proposal?: unknown }
     | { kind: 'failed'; sent: boolean; message?: string; fields?: Record<string, string> }
+    | { kind: 'unknown' };
+
+/** The schema check of a proposed document: the first errors, each with a JSON Pointer, and how many more. */
+export interface ProposalCheck {
+    valid: boolean;
+    errors: { location: string; error: string }[];
+    moreErrors: number;
+}
+
+export function proposalCheck(data: unknown): ProposalCheck | undefined {
+    if (!isObject(data) || typeof data.valid !== 'boolean' || !Array.isArray(data.errors)) return undefined;
+    const errors = data.errors.flatMap((e) =>
+        isObject(e) && typeof e.location === 'string' && typeof e.error === 'string'
+            ? [{ location: e.location.slice(0, 500), error: e.error.slice(0, 500) }]
+            : []
+    );
+    return { valid: data.valid, errors, moreErrors: typeof data.moreErrors === 'number' ? data.moreErrors : 0 };
+}
+
+/** What the user confirmed in the review. `proposedTarget` lets Hub record whether the user changed it. */
+export interface ProposalSave {
+    namespace: string;
+    name: string;
+    version: string;
+    title: string;
+    description: string;
+    document: Record<string, unknown>;
+    proposedTarget: ProposalTarget | null;
+}
+
+/** `failed` saved nothing. `unknown` means that Hub may have saved it, such as after a timeout. */
+export type ProposalSaveOutcome =
+    | { kind: 'saved' }
+    | { kind: 'failed'; status?: number; message?: string; check?: ProposalCheck }
     | { kind: 'unknown' };
 
 /** The header in which Hub says whether it sent a submission to the backend. A backend cannot set it. */
@@ -168,7 +215,16 @@ export const DISPATCH_HEADER = 'calm-extension-dispatch';
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.slice(0, 500) : undefined);
 
 export function formOutcome(status: number, dispatch: unknown, data: unknown): FormOutcome {
-    if (status >= 200 && status < 300) return { kind: 'success', message: isObject(data) ? text(data.message) : undefined };
+    if (status >= 200 && status < 300) {
+        const body = isObject(data) ? data : {};
+        // Hub checked the link and dropped it if the caller cannot read its namespace. The form checks its shape again.
+        return {
+            kind: 'success',
+            message: text(body.message),
+            ...(body.next !== undefined ? { next: body.next } : {}),
+            ...(body.proposal !== undefined ? { proposal: body.proposal } : {}),
+        };
+    }
     // Only the header tells a refusal by Hub from a backend reply: a backend can copy the body of a Hub error, not the header.
     // A 5xx from the backend, or from a proxy in front of Hub, can come after the backend acted.
     if (dispatch !== 'not-sent' && (dispatch === 'unknown' || status >= 500)) return { kind: 'unknown' };
@@ -179,6 +235,23 @@ export function formOutcome(status: number, dispatch: unknown, data: unknown): F
     const message = [text(body.title) ?? text(body.error), text(body.detail)].filter(Boolean).join(' ') || undefined;
     // Without the header, the 4xx did not come through Hub's dispatch, such as an auth refusal or a proxy in front of Hub.
     return { kind: 'failed', sent: dispatch === 'sent', message, fields: fields && Object.keys(fields).length > 0 ? fields : undefined };
+}
+
+const STEP_STATUSES = new Set(['todo', 'done', 'blocked']);
+
+/** The state that Hub checked, with each entry that this UI cannot read left out. Throws when it is not a state. */
+export function wizardState(data: unknown): WizardState {
+    if (!isObject(data) || (data.steps !== undefined && !isObject(data.steps))) throw new Error('The wizard state is not valid');
+    const steps: WizardState['steps'] = {};
+    for (const [id, entry] of Object.entries(data.steps ?? {})) {
+        if (!isObject(entry) || typeof entry.status !== 'string' || !STEP_STATUSES.has(entry.status)) continue;
+        steps[id] = {
+            status: entry.status as WizardStepStatus,
+            ...(text(entry.message) ? { message: text(entry.message) } : {}),
+            ...(isObject(entry.values) ? { values: entry.values as Record<string, FormBlockValue> } : {}),
+        };
+    }
+    return { steps, ...(typeof data.current === 'string' ? { current: data.current } : {}) };
 }
 
 interface Registry {
@@ -257,6 +330,10 @@ export class ExtensionService {
     private readonly ax: AxiosInstance;
     private readonly fetchFn: typeof fetch;
     private registry?: Promise<Registry>;
+    private callerMenuMap: ReadonlyMap<string, CallerMenu> = new Map();
+    private readonly callerMenuCalls = new Set<string>();
+    private callerMenuFailedSet: ReadonlySet<string> = new Set();
+    private readonly callerMenuListeners = new Set<() => void>();
     private core?: Promise<Notation>;
 
     constructor(axiosInstance?: AxiosInstance, fetchFn?: typeof fetch) {
@@ -376,6 +453,34 @@ export class ExtensionService {
 
     /** Never rejects and never aborts: a write that may have reached the backend must not be sent again by itself. */
     public async submitForm(id: string, form: string, body: FormSubmission): Promise<FormOutcome> {
+        return this.sendDedicated(`/api/calm/extensions/${encodeURIComponent(id)}/forms/${encodeURIComponent(form)}`, body);
+    }
+
+    /** Saves the fields of a wizard step, as `submitForm` sends a form: it never rejects and never aborts. */
+    public async saveWizardStep(id: string, wizard: string, step: string, body: FormSubmission): Promise<FormOutcome> {
+        return this.sendDedicated(
+            `/api/calm/extensions/${encodeURIComponent(id)}/wizards/${encodeURIComponent(wizard)}/steps/${encodeURIComponent(step)}`,
+            body
+        );
+    }
+
+    /** The progress of a wizard for its target. Hub sends the target to the state route and checks the reply. */
+    public async fetchWizardState(id: string, wizard: string, target: ExtensionContext, signal?: AbortSignal): Promise<WizardState> {
+        const headers = await getAuthHeaders();
+        return this.ax
+            .get<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/wizards/${encodeURIComponent(wizard)}/state`, {
+                headers,
+                signal,
+                params: target,
+            })
+            .then((res) => wizardState(res.data))
+            .catch((error) => {
+                console.error('%s', 'Error reading a wizard state:', error);
+                return Promise.reject(new ExtensionCallError(problemOf(error)));
+            });
+    }
+
+    private async sendDedicated(url: string, body: FormSubmission): Promise<FormOutcome> {
         let headers: Record<string, string>;
         try {
             headers = await getAuthHeaders();
@@ -384,7 +489,7 @@ export class ExtensionService {
             return { kind: 'failed', sent: false, message: 'Sign in again, then send the form.' };
         }
         return this.ax
-            .post(`/api/calm/extensions/${encodeURIComponent(id)}/forms/${encodeURIComponent(form)}`, body, {
+            .post(url, body, {
                 headers,
                 validateStatus: () => true,
             })
@@ -392,6 +497,50 @@ export class ExtensionService {
             .catch((error): FormOutcome => {
                 // No reply: the request may have reached Hub and the backend.
                 console.error('%s', 'Error submitting extension form:', error);
+                return { kind: 'unknown' };
+            });
+    }
+
+    /** Checks a proposed document against the CALM schema that it names. Saves nothing. */
+    public async checkProposal(id: string, proposal: ExtensionProposal): Promise<ProposalCheck> {
+        const headers = await getAuthHeaders();
+        return this.ax
+            .post<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/proposals/check`, proposal, { headers })
+            .then((res) => {
+                const check = proposalCheck(res.data);
+                if (!check) throw new Error('The check reply is not valid');
+                return check;
+            })
+            .catch((error) => {
+                console.error('%s', 'Error checking a proposal:', error);
+                return Promise.reject(new ExtensionCallError(problemOf(error)));
+            });
+    }
+
+    /**
+     * Saves a proposal that the user reviewed, with the user's own grant. Never throws: a request with no reply is
+     * `unknown`, because Hub may have saved it.
+     */
+    public async saveProposal(id: string, request: ProposalSave): Promise<ProposalSaveOutcome> {
+        let headers: Record<string, string>;
+        try {
+            headers = await getAuthHeaders();
+        } catch {
+            return { kind: 'failed', message: 'Sign in again, then save.' };
+        }
+        return this.ax
+            .post<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/proposals/save`, request, { headers, validateStatus: () => true })
+            .then((res): ProposalSaveOutcome => {
+                if (res.status >= 200 && res.status < 300) return { kind: 'saved' };
+                // 501: this Hub cannot write (GitHub mode), so nothing was saved.
+                if (res.status >= 500 && res.status !== 501) return { kind: 'unknown' };
+                const body = isObject(res.data) ? res.data : {};
+                const check = res.status === 422 ? proposalCheck(res.data) : undefined;
+                const message = typeof body.error === 'string' ? body.error.slice(0, 500) : typeof res.data === 'string' && res.data ? res.data.slice(0, 500) : undefined;
+                return { kind: 'failed', status: res.status, message, ...(check ? { check } : {}) };
+            })
+            .catch((error): ProposalSaveOutcome => {
+                console.error('%s', 'Error saving a proposal:', error);
                 return { kind: 'unknown' };
             });
     }
@@ -428,6 +577,62 @@ export class ExtensionService {
         }
         const { pathname, search } = new URL(uri, window.location.href);
         return `${route.method} ${pathname}${search} HTTP/1.1`.length <= MAX_REQUEST_LINE;
+    }
+
+    /**
+     * The `caller` screens and chat entries that each extension's menu route lists for the user, by extension id. An
+     * extension is missing while its reply loads and after a failure. Every consumer reads the same map, so a retry that
+     * one starts updates them all.
+     */
+    public callerMenus(): ReadonlyMap<string, CallerMenu> {
+        return this.callerMenuMap;
+    }
+
+    /** The extensions whose last menu route request failed. A new request takes an extension out until it fails again. */
+    public callerMenuFailures(): ReadonlySet<string> {
+        return this.callerMenuFailedSet;
+    }
+
+    /** Calls `listener` each time `callerMenus()` or `callerMenuFailures()` changes. Returns the unsubscribe function. */
+    public subscribeCallerMenus(listener: () => void): () => void {
+        this.callerMenuListeners.add(listener);
+        return () => this.callerMenuListeners.delete(listener);
+    }
+
+    /**
+     * Reads the menu route of each extension that has one, unless its reply is loaded or on the way. An id in the reply
+     * that is not a string is left out. A failure is logged, and the next request tries again.
+     */
+    public requestCallerMenus(extensions: readonly ExtensionSummary[]): void {
+        for (const extension of extensions) {
+            const route = extension.routes.find((entry) => entry.id === extension.menuRoute);
+            if (!route || this.callerMenuMap.has(extension.id) || this.callerMenuCalls.has(extension.id)) continue;
+            this.callerMenuCalls.add(extension.id);
+            this.setCallerMenuFailed(extension.id, false);
+            this.call(extension.id, route, {})
+                .then((data) => {
+                    const ids = (key: string) => {
+                        const list = isObject(data) ? data[key] : undefined;
+                        return new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []);
+                    };
+                    this.callerMenuMap = new Map(this.callerMenuMap).set(extension.id, { screens: ids('screens'), chats: ids('chats') });
+                    this.callerMenuListeners.forEach((listener) => listener());
+                })
+                .catch(() => {
+                    // call() logged it. The caller entries stay hidden until a later request.
+                    this.setCallerMenuFailed(extension.id, true);
+                })
+                .finally(() => this.callerMenuCalls.delete(extension.id));
+        }
+    }
+
+    private setCallerMenuFailed(id: string, failed: boolean): void {
+        if (this.callerMenuFailedSet.has(id) === failed) return;
+        const next = new Set(this.callerMenuFailedSet);
+        if (failed) next.add(id);
+        else next.delete(id);
+        this.callerMenuFailedSet = next;
+        this.callerMenuListeners.forEach((listener) => listener());
     }
 
     public async call(id: string, route: ExtensionRoute, context: ExtensionQuery, signal?: AbortSignal): Promise<unknown> {

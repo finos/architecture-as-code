@@ -22,6 +22,29 @@ describe('DecoratorCard', () => {
         expect(screen.getByText('db')).toBeInTheDocument();
     });
 
+    const architectureTarget = '/api/calm/namespaces/finos/architectures/1';
+
+    it('marks a decorator whose target names the architecture on display with no version', () => {
+        render(<DecoratorCard decorator={{ ...decorator, target: [architectureTarget] }} architectureTarget={architectureTarget} />);
+        expect(screen.getByText('All versions')).toBeInTheDocument();
+    });
+
+    it('does not mark a decorator whose target names a version', () => {
+        render(<DecoratorCard decorator={{ ...decorator, target: [`${architectureTarget}/versions/1-0-0`, 7 as unknown as string] }} architectureTarget={architectureTarget} />);
+        expect(screen.queryByText('All versions')).not.toBeInTheDocument();
+    });
+
+    it('does not mark a decorator for this version that names another architecture with no version', () => {
+        const target = ['/api/calm/namespaces/finos/architectures/2', `${architectureTarget}/versions/1-0-0`];
+        render(<DecoratorCard decorator={{ ...decorator, target }} architectureTarget={architectureTarget} />);
+        expect(screen.queryByText('All versions')).not.toBeInTheDocument();
+    });
+
+    it('does not mark a decorator when the architecture on display is not known', () => {
+        render(<DecoratorCard decorator={{ ...decorator, target: [architectureTarget] }} />);
+        expect(screen.queryByText('All versions')).not.toBeInTheDocument();
+    });
+
     it('links an http(s) schema', () => {
         render(<DecoratorCard decorator={decorator} />);
         expect(screen.getByRole('link', { name: decorator.schema })).toHaveAttribute('href', decorator.schema);

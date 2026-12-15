@@ -159,7 +159,7 @@ export async function detectChangedResources(
             try {
                 raw = await readFile(filePath, 'utf8');
             } catch (e) {
-                if (document.handler.unreadableFile === 'fail') throw new Error(`Narrative document '${id}' could not be read: ${e instanceof Error ? e.message : String(e)}`);
+                if (document.handler.unreadableFile === 'fail') throw new Error(`Narrative document '${id}' could not be read: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
                 logger.warn(`Failed to read file for id '${id}': ${e instanceof Error ? e.message : String(e)}`);
                 continue;
             }

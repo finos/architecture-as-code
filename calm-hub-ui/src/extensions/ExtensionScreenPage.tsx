@@ -1,14 +1,16 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useExtensions, useExtensionsStatus } from './ExtensionsContext.js';
 import { AppLayout } from '../components/navigation/AppLayout.js';
 import { ExtensionSlot, SlotFrame } from './ExtensionSlot.js';
 import { ScreenResourceLine } from './ScreenResourceLine.js';
-import { readScreenQuery, resourceContext } from '../navigation/destinations.js';
+import { readScreenQuery, screenContext } from '../navigation/destinations.js';
 import { ReturnLink } from '../navigation/ReturnLink.js';
 import { ReturnPointProvider } from '../navigation/ReturnPointProvider.js';
 import { ExtensionLogo } from './ExtensionLogo.js';
 import { UrlTableState } from './blocks/BlockScope.js';
+import { documentTitle } from '../components/branding/brand-names.js';
+import { useUiConfig } from '../components/ui-config/UiConfigContext.js';
 
 function ScreenBody() {
     const { extensionId = '', contributionId = '' } = useParams();
@@ -20,8 +22,19 @@ function ScreenBody() {
     const screenQueryKey = JSON.stringify(readScreenQuery(searchParams));
     const screenQuery = useMemo(() => JSON.parse(screenQueryKey) as ReturnType<typeof readScreenQuery>, [screenQueryKey]);
     const target = screenQuery.context;
-    const context = useMemo(() => (target ? resourceContext(target) : undefined), [target]);
-    const title = contribution?.title ?? 'Extension screen';
+    const context = useMemo(() => (target ? screenContext(target) : undefined), [target]);
+    // The reply heading, such as the name of a record, names the page once it loads.
+    const [heading, setHeading] = useState<string>();
+    const title = heading ?? contribution?.title ?? 'Extension screen';
+    const brandTitle = documentTitle(useUiConfig().branding);
+    useEffect(() => {
+        // BrandTheme sets the brand title first: it is earlier in the tree, and this effect runs again when it changes.
+        const previous = document.title;
+        document.title = `${title} · ${brandTitle ?? previous}`;
+        return () => {
+            document.title = previous;
+        };
+    }, [title, brandTitle]);
     const state =
         status === 'loading' ? (
             <p role="status">Loading extension…</p>
@@ -58,7 +71,7 @@ function ScreenBody() {
                             </span>
                         </p>
                         <UrlTableState>
-                            <ExtensionSlot extension={extension} contribution={contribution} context={context} query={screenQuery.params} headingLevel={1} point="screen" />
+                            <ExtensionSlot extension={extension} contribution={contribution} context={context} query={screenQuery.params} headingLevel={1} point="screen" onHeading={setHeading} />
                         </UrlTableState>
                     </div>
                 )}

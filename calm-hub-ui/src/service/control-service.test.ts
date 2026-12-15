@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { describe, it, expect } from 'vitest';
 import { ControlService } from './control-service.js';
 import axios from 'axios';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from '../test-support/msw-server.js';
 
 const ax = axios.create();
-const mock = new AxiosMockAdapter(ax as never);
+const { server, requests } = startMswServer();
 
 const domain = 'security';
 const controlId = "1";
@@ -14,45 +15,41 @@ const version = '0.1.0';
 describe('ControlService', () => {
     const controlService = new ControlService(ax);
 
-    afterEach(() => {
-        mock.reset();
-    });
-
     // ──────────────────────────────────────────────────
     // fetchDomains
     // ──────────────────────────────────────────────────
     describe('fetchDomains', () => {
         it('should call the correct endpoint and return domains from string values', async () => {
             const expected = ['security', 'compliance'];
-            mock.onGet('/api/calm/domains').reply(200, { values: expected });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ values: expected })));
 
             const result = await controlService.fetchDomains();
             expect(result).toEqual(expected);
         });
 
         it('should handle an empty values array', async () => {
-            mock.onGet('/api/calm/domains').reply(200, { values: [] });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ values: [] })));
 
             const result = await controlService.fetchDomains();
             expect(result).toEqual([]);
         });
 
         it('should filter out non-string values', async () => {
-            mock.onGet('/api/calm/domains').reply(200, { values: ['security', 42, null, 'compliance', undefined] });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ values: ['security', 42, null, 'compliance', undefined] })));
 
             const result = await controlService.fetchDomains();
             expect(result).toEqual(['security', 'compliance']);
         });
 
         it('should default to empty array when values is missing from response', async () => {
-            mock.onGet('/api/calm/domains').reply(200, {});
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({})));
 
             const result = await controlService.fetchDomains();
             expect(result).toEqual([]);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/api/calm/domains').reply(500, { message: 'Error' });
+            server.use(http.get('/api/calm/domains', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchDomains()).rejects.toThrowError();
         });
@@ -68,28 +65,28 @@ describe('ControlService', () => {
         ];
 
         it('should call the correct endpoint and return controls', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls`).reply(200, { values: expectedControls });
+            server.use(http.get(`/api/calm/domains/${domain}/controls`, () => HttpResponse.json({ values: expectedControls })));
 
             const result = await controlService.fetchControlsForDomain(domain);
             expect(result).toEqual(expectedControls);
         });
 
         it('should handle an empty controls array', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls`).reply(200, { values: [] });
+            server.use(http.get(`/api/calm/domains/${domain}/controls`, () => HttpResponse.json({ values: [] })));
 
             const result = await controlService.fetchControlsForDomain(domain);
             expect(result).toEqual([]);
         });
 
         it('should default to empty array when values is missing', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls`).reply(200, {});
+            server.use(http.get(`/api/calm/domains/${domain}/controls`, () => HttpResponse.json({})));
 
             const result = await controlService.fetchControlsForDomain(domain);
             expect(result).toEqual([]);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls`).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/domains/${domain}/controls`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchControlsForDomain(domain)).rejects.toThrowError();
         });
@@ -97,8 +94,7 @@ describe('ControlService', () => {
 
     describe('control identity query', () => {
         it('appends path and variant to control reads', async () => {
-            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=aws%2Fprod&variant=calm')
-                .reply(200, { values: ['1.0.0'] });
+            server.use(http.get('/api/calm/domains/security/controls/1/requirement/versions', () => HttpResponse.json({ values: ['1.0.0'] })));
 
             const result = await controlService.fetchRequirementVersions(domain, controlId, {
                 path: 'aws/prod',
@@ -106,22 +102,23 @@ describe('ControlService', () => {
             });
 
             expect(result).toEqual(['1.0.0']);
+            expect(new URL(requests[0].url).search).toBe('?path=aws%2Fprod&variant=calm');
         });
 
         it('omits the variant when only the path is set', async () => {
-            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?path=aws%2Fprod')
-                .reply(200, { values: ['2.0.0'] });
+            server.use(http.get('/api/calm/domains/security/controls/1/requirement/versions', () => HttpResponse.json({ values: ['2.0.0'] })));
 
             expect(await controlService.fetchRequirementVersions(domain, controlId, { path: 'aws/prod' }))
                 .toEqual(['2.0.0']);
+            expect(new URL(requests[0].url).search).toBe('?path=aws%2Fprod');
         });
 
         it('omits the path when only the variant is set', async () => {
-            mock.onGet('/api/calm/domains/security/controls/1/requirement/versions?variant=markdown')
-                .reply(200, { values: ['3.0.0'] });
+            server.use(http.get('/api/calm/domains/security/controls/1/requirement/versions', () => HttpResponse.json({ values: ['3.0.0'] })));
 
             expect(await controlService.fetchRequirementVersions(domain, controlId, { variant: 'markdown' }))
                 .toEqual(['3.0.0']);
+            expect(new URL(requests[0].url).search).toBe('?variant=markdown');
         });
     });
 
@@ -131,28 +128,28 @@ describe('ControlService', () => {
     describe('fetchRequirementVersions', () => {
         it('should call the correct endpoint and return versions', async () => {
             const expected = ['0.1.0', '0.2.0'];
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`).reply(200, { values: expected });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`, () => HttpResponse.json({ values: expected })));
 
             const result = await controlService.fetchRequirementVersions(domain, controlId);
             expect(result).toEqual(expected);
         });
 
         it('should handle an empty versions array', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`).reply(200, { values: [] });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`, () => HttpResponse.json({ values: [] })));
 
             const result = await controlService.fetchRequirementVersions(domain, controlId);
             expect(result).toEqual([]);
         });
 
         it('should default to empty array when values is missing', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`).reply(200, {});
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`, () => HttpResponse.json({})));
 
             const result = await controlService.fetchRequirementVersions(domain, controlId);
             expect(result).toEqual([]);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchRequirementVersions(domain, controlId)).rejects.toThrowError();
         });
@@ -165,14 +162,14 @@ describe('ControlService', () => {
         const requirementSchema = { type: 'object', properties: { encrypted: { type: 'boolean' } } };
 
         it('should call the correct endpoint and return the requirement JSON', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions/${version}`).reply(200, requirementSchema);
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions/${version}`, () => HttpResponse.json(requirementSchema)));
 
             const result = await controlService.fetchRequirementForVersion(domain, controlId, version);
             expect(result).toEqual(requirementSchema);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions/${version}`).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/requirement/versions/${version}`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchRequirementForVersion(domain, controlId, version)).rejects.toThrowError();
         });
@@ -188,28 +185,28 @@ describe('ControlService', () => {
                 { id: '20', name: 'config-b', title: null },
                 { id: '30' },
             ];
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations`).reply(200, { values: expected });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations`, () => HttpResponse.json({ values: expected })));
 
             const result = await controlService.fetchConfigurationsForControl(domain, controlId);
             expect(result).toEqual(expected);
         });
 
         it('should handle an empty configurations array', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations`).reply(200, { values: [] });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations`, () => HttpResponse.json({ values: [] })));
 
             const result = await controlService.fetchConfigurationsForControl(domain, controlId);
             expect(result).toEqual([]);
         });
 
         it('should default to empty array when values is missing', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations`).reply(200, {});
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations`, () => HttpResponse.json({})));
 
             const result = await controlService.fetchConfigurationsForControl(domain, controlId);
             expect(result).toEqual([]);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations`).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchConfigurationsForControl(domain, controlId)).rejects.toThrowError();
         });
@@ -221,28 +218,28 @@ describe('ControlService', () => {
     describe('fetchConfigurationVersions', () => {
         it('should call the correct endpoint and return versions', async () => {
             const expected = ['1.0.0', '1.1.0'];
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`).reply(200, { values: expected });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`, () => HttpResponse.json({ values: expected })));
 
             const result = await controlService.fetchConfigurationVersions(domain, controlId, configId);
             expect(result).toEqual(expected);
         });
 
         it('should handle an empty versions array', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`).reply(200, { values: [] });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`, () => HttpResponse.json({ values: [] })));
 
             const result = await controlService.fetchConfigurationVersions(domain, controlId, configId);
             expect(result).toEqual([]);
         });
 
         it('should default to empty array when values is missing', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`).reply(200, {});
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`, () => HttpResponse.json({})));
 
             const result = await controlService.fetchConfigurationVersions(domain, controlId, configId);
             expect(result).toEqual([]);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchConfigurationVersions(domain, controlId, configId)).rejects.toThrowError();
         });
@@ -255,14 +252,14 @@ describe('ControlService', () => {
         const configJson = { minKeyLength: 256, algorithm: 'AES' };
 
         it('should call the correct endpoint and return the configuration JSON', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions/${version}`).reply(200, configJson);
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions/${version}`, () => HttpResponse.json(configJson)));
 
             const result = await controlService.fetchConfigurationForVersion(domain, controlId, configId, version);
             expect(result).toEqual(configJson);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions/${version}`).reply(500, { message: 'Error' });
+            server.use(http.get(`/api/calm/domains/${domain}/controls/${controlId}/configurations/${configId}/versions/${version}`, () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
 
             await expect(controlService.fetchConfigurationForVersion(domain, controlId, configId, version)).rejects.toThrowError();
         });

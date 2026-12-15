@@ -38,7 +38,7 @@ export async function fetchAuthConfig(): Promise<AuthConfig> {
             return cachedConfig;
         } catch (retryError) {
             console.error('Failed to fetch auth config after retry:', retryError);
-            throw new Error('Unable to load authentication configuration');
+            throw new Error('Unable to load authentication configuration', { cause: retryError });
         }
     }
 }

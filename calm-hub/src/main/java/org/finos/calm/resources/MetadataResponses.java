@@ -7,6 +7,7 @@ import org.finos.calm.domain.WriteStamps;
 import org.finos.calm.domain.exception.InvalidMetadataPatchException;
 import org.finos.calm.domain.metadata.ItemMetadata;
 import org.finos.calm.domain.metadata.MetadataPatch;
+import org.finos.calm.store.util.ProposalWrites;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,8 +16,8 @@ import java.util.function.Supplier;
 
 /**
  * The response shapes and the patch parsing of the metadata routes (#2856). A metadata response holds the item's own
- * {@code status} and {@code user} data, and under {@code calm} what Hub records: the #3912 stamps and, for an archived
- * item, who archived it and when.
+ * {@code status} and {@code user} data, and under {@code calm} what Hub records: the #3912 stamps, for an archived
+ * item who archived it and when, and for a version saved from an extension proposal the extension (#4048).
  */
 public final class MetadataResponses {
 
@@ -86,6 +87,9 @@ public final class MetadataResponses {
         putIfPresent(calm, "archivedDateTime", metadata.archivedDateTime());
         putIfPresent(calm, "archivedBy", metadata.archivedBy());
         putIfPresent(calm, "archivedVia", metadata.archivedVia());
+        if (metadata.proposal() != null) {
+            calm.put(ProposalWrites.KEY, metadata.proposal());
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", metadata.status().name());
         body.put("user", metadata.user());

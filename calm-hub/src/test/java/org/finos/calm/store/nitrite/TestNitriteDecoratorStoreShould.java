@@ -116,6 +116,42 @@ class TestNitriteDecoratorStoreShould {
     }
 
     @Test
+    void return_decorators_of_every_version_of_the_architecture_for_a_version_target() throws Exception {
+        store.createDecorator(NAMESPACE, decoratorJson("d-1", "deployment", ARCH_1));
+        store.createDecorator(NAMESPACE, decoratorJson("all-1", "link", "/calm/namespaces/finos/architectures/1"));
+        store.createDecorator(NAMESPACE, decoratorJson("all-10", "link", "/calm/namespaces/finos/architectures/10"));
+        store.createDecorator(NAMESPACE, decoratorJson("all-2", "link", "/calm/namespaces/finos/architectures/2"));
+        store.createDecorator(OTHER_NAMESPACE, decoratorJson("w-1", "link", "/calm/namespaces/finos/architectures/1"));
+
+        assertThat(store.getDecoratorsForNamespace(NAMESPACE, ARCH_1, null), contains(1, 2));
+        assertThat(store.getDecoratorsForNamespace(NAMESPACE, "/calm/namespaces/finos/architectures/1/versions/2-0-0", null),
+                contains(2));
+        assertThat(store.getDecoratorsForNamespace(NAMESPACE, ARCH_1, "deployment"), contains(1));
+    }
+
+    @Test
+    void return_each_current_value_once_for_a_version_target_with_mixed_targets() throws Exception {
+        String everyVersion = "/calm/namespaces/finos/architectures/1";
+        store.createDecorator(NAMESPACE, decoratorJson("both", "link", everyVersion, ARCH_1));
+        store.createDecorator(NAMESPACE, decoratorJson("other-arch", "link", "/calm/namespaces/finos/architectures/2", ARCH_1));
+        int old = store.createDecorator(NAMESPACE, decoratorJson("old", "link", everyVersion));
+        store.supersedeDecorator(NAMESPACE, old, decoratorJson("new", "link", everyVersion));
+        store.createDecorator(NAMESPACE, decoratorJson("other-only", "link", "/calm/namespaces/finos/architectures/2"));
+
+        List<Decorator> values = store.getDecoratorValuesForNamespace(NAMESPACE, ARCH_1, null);
+
+        assertThat(values.stream().map(Decorator::getUniqueId).toList(), contains("both", "other-arch", "new"));
+    }
+
+    @Test
+    void return_only_decorators_of_every_version_for_an_architecture_target() throws Exception {
+        store.createDecorator(NAMESPACE, decoratorJson("d-1", "deployment", ARCH_1));
+        store.createDecorator(NAMESPACE, decoratorJson("all-1", "link", "/calm/namespaces/finos/architectures/1"));
+
+        assertThat(store.getDecoratorsForNamespace(NAMESPACE, "/calm/namespaces/finos/architectures/1", null), contains(2));
+    }
+
+    @Test
     void return_no_ids_when_the_namespace_has_no_decorators() throws Exception {
         assertThat(store.getDecoratorsForNamespace(NAMESPACE, null, null), is(empty()));
     }

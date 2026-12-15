@@ -81,7 +81,7 @@ export class HttpReferenceResolver implements CalmReferenceResolver {
             return await this.loader.loadMissingDocument(ref, 'schema');
         } catch (error) {
             const cause = (error as { cause?: unknown }).cause;
-            throw new Error(`HTTP request failed for ${ref}: ${getErrorMessage(error)}${cause ? `: ${getErrorMessage(cause)}` : ''}`);
+            throw new Error(`HTTP request failed for ${ref}: ${getErrorMessage(error)}${cause ? `: ${getErrorMessage(cause)}` : ''}`, { cause: error });
         }
     }
 }

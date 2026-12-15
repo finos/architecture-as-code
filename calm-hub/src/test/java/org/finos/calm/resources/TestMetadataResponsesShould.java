@@ -87,6 +87,16 @@ class TestMetadataResponsesShould {
     }
 
     @Test
+    void name_the_extension_whose_proposal_set_the_content_of_a_version() {
+        MetadataState version = new MetadataState(ArchiveStatus.ACTIVE, Map.of(), null, null,
+                Map.of("extension", "importer", "targetChanged", false));
+
+        Map<String, Object> body = MetadataResponses.body(ItemMetadata.ofVersion(version, MetadataState.EMPTY), WriteStamps.NONE);
+
+        assertThat(body.get("calm"), is(Map.of("proposal", Map.of("extension", "importer", "targetChanged", false))));
+    }
+
+    @Test
     void map_a_refused_patch_to_400_and_a_lost_race_to_409() {
         Response refused = new InvalidMetadataPatchExceptionMapper().toResponse(new InvalidMetadataPatchException("no"));
         Response conflict = new MetadataConflictExceptionMapper().toResponse(new MetadataConflictException(5));

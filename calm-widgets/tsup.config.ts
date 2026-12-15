@@ -3,7 +3,8 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
     entry: ['src/index.ts'],
     format: ['cjs', 'esm'],
-    dts: true,
+    // tsup 8 adds baseUrl to the declaration build, which TypeScript 6 deprecates.
+    dts: { compilerOptions: { ignoreDeprecations: '6.0' } },
     splitting: false,
     sourcemap: true,
     clean: true,

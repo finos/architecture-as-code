@@ -1,0 +1,67 @@
+{
+  "$schema": "https://calm.finos.org/release/1.1/meta/calm.json",
+  "nodes": [
+    {
+      "unique-id": "payment-service",
+      "name": "Payment Service",
+      "node-type": "service",
+      "description": "Takes payments"
+    },
+    {
+      "unique-id": "fraud-service",
+      "name": "Fraud Service",
+      "node-type": "service",
+      "description": "Scores payments for fraud"
+    },
+    {
+      "unique-id": "ledger-service",
+      "name": "Ledger Service",
+      "node-type": "service",
+      "description": "Records payments"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "payment-to-fraud",
+      "relationship-type": {
+        "connects": {
+          "source": { "node": "payment-service" },
+          "destination": { "node": "fraud-service" }
+        }
+      }
+    },
+    {
+      "unique-id": "payment-to-ledger",
+      "relationship-type": {
+        "connects": {
+          "source": { "node": "payment-service" },
+          "destination": { "node": "ledger-service" }
+        }
+      }
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "take-payment",
+      "name": "Take Payment",
+      "description": "Checks for fraud and records the payment at the same time",
+      "transitions": [
+        {
+          "relationship-unique-id": "payment-to-fraud",
+          "description": "Request a fraud score",
+          "sequence-number": 1
+        },
+        {
+          "relationship-unique-id": "payment-to-ledger",
+          "description": "Record the pending payment",
+          "sequence-number": 1
+        },
+        {
+          "relationship-unique-id": "payment-to-ledger",
+          "description": "Mark the payment as complete",
+          "sequence-number": 2
+        }
+      ]
+    }
+  ]
+}

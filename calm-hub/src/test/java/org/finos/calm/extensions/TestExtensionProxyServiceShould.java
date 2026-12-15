@@ -6,6 +6,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.finos.calm.config.ExtensionsConfig;
 import org.finos.calm.domain.audit.AuditAction;
@@ -216,7 +217,7 @@ class TestExtensionProxyServiceShould {
                 Optional.of(backend.url("/base")), new ExtensionLimits(Duration.ofSeconds(2), Duration.ofSeconds(5), 1024, 1024, 0))));
 
         assertThat(status(request("POST", "/lens/finos/architectures/7", "version=1.0.0", "{}")), is(503));
-        verify(hubData, never()).body(any(), any(), any(), any());
+        verify(hubData, never()).body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -229,7 +230,7 @@ class TestExtensionProxyServiceShould {
         when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
                 Optional.of(backend.url("/base")), limits(1024, 1024, Duration.ofSeconds(5)), false)));
         String hubBody = "{\"hubApi\":0,\"document\":{\"nodes\":[]}}";
-        when(hubData.body(any(), any(), any(), any())).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
+        when(hubData.body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
         backend.reply(FixtureBackend.Reply.json(200, "{}"));
 
         service.call(alice, request("POST", "/lens/finos/architectures/7", "version=1.0.0", "{}"));
@@ -250,7 +251,7 @@ class TestExtensionProxyServiceShould {
                 Optional.of(backend.url("/base")), limits(64, 1024, Duration.ofSeconds(5)))));
         String hubBody = "{\"hubApi\":0,\"document\":{\"nodes\":[]}}";
         when(hubData.body(eq(alice), eq(lens), eq(Map.of("namespace", "finos", "resourceType", "architectures", "resourceId", "7")),
-                eq("version=1.0.0"))).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
+                eq("version=1.0.0"), eq(64))).thenReturn(hubBody.getBytes(StandardCharsets.UTF_8));
         backend.reply(FixtureBackend.Reply.json(200, "{}"));
 
         service.call(alice, new ExtensionProxyRequest("team-services", "POST", "/lens/finos/architectures/7", "version=1.0.0",
@@ -264,7 +265,7 @@ class TestExtensionProxyServiceShould {
                 MessageDigest.getInstance("SHA-256").digest(hubBody.getBytes(StandardCharsets.UTF_8)));
         assertThat(claims(received.header("X-Calm-Hub-Identity")).get("bdh").asText(), is(hash));
 
-        when(hubData.body(any(), any(), any(), any())).thenReturn(new byte[65]);
+        when(hubData.body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(new byte[65]);
         assertThat(status(request("POST", "/lens/finos/architectures/7", "version=1.0.0", "{}")), is(413));
     }
 
@@ -344,6 +345,36 @@ class TestExtensionProxyServiceShould {
         verify(auditService).record(captor.capture());
         assertThat(captor.getValue().getNamespace(), is(sendsNs ? "finos" : null));
         assertThat(captor.getValue().getDomain(), is(scope.startsWith("domain_") ? "payments" : null));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false,''", "true,false,false,read", "true,true,false,read write",
+            "true,true,true,read write admin", "false,true,true,write admin"})
+    void send_the_caller_permissions_on_the_namespace_of_the_path(boolean read, boolean write, boolean admin,
+                                                                  String expected) throws IOException {
+        ExtensionManifest manifest = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                List.of(new Route("review", "GET", "/reviews/{namespace}/{id}", "authenticated", true, null, true)),
+                null, null);
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
+                Optional.of(backend.url("/base")), limits(1024, 1024, Duration.ofSeconds(5)))));
+        when(permissions.canRead(alice, "finos.payments")).thenReturn(read);
+        when(permissions.canWrite(alice, "finos.payments")).thenReturn(write);
+        when(permissions.allowNamespaceAdmin(alice, "finos.payments")).thenReturn(admin);
+
+        service.call(alice, request("GET", "/reviews/finos.payments/r-42", null, null));
+
+        JsonNode perm = claims(backend.received().header("X-Calm-Hub-Identity")).get("perm");
+        assertThat(perm.get("namespace").asText(), is("finos.payments"));
+        List<String> actions = MAPPER.convertValue(perm.get("actions"), List.class);
+        assertThat(actions, is(expected.isEmpty() ? List.of() : List.of(expected.split(" "))));
+    }
+
+    @Test
+    void leave_out_the_caller_permissions_for_a_route_that_does_not_ask_for_them() throws IOException {
+        service.call(alice, request("GET", "/namespaces/finos/services", null, null));
+
+        assertThat(claims(backend.received().header("X-Calm-Hub-Identity")).has("perm"), is(false));
+        verify(permissions, never()).allowNamespaceAdmin(any(), any());
     }
 
     @Test
@@ -824,7 +855,7 @@ class TestExtensionProxyServiceShould {
     void call_a_dedicated_route_only_from_its_own_endpoint() throws IOException {
         ExtensionManifest manifest = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
                 MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null,
-                List.of(new ExtensionManifest.RouteContribution("services", "Services", "search")), null, null, null, null));
+                List.of(new ExtensionManifest.RouteContribution("services", "Services", "search")), null, null, null, null, null));
         when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(manifest, 0,
                 Optional.of(backend.url("/base")), limits(1024, 1024, Duration.ofSeconds(5)))));
 
@@ -873,7 +904,7 @@ class TestExtensionProxyServiceShould {
             new Route("screen", "GET", "/screen", "authenticated", false),
             new Route("ask", "POST", "/chat", "authenticated", true)),
             null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
-            List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask")), null, null, null));
+            List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask")), null, null, null, null));
     private static final String QUESTION = """
             {"conversationId":"c1","messageId":"m1","messages":[{"role":"user","content":"Which services?"}],"extra":1}""";
 
@@ -1192,6 +1223,42 @@ class TestExtensionProxyServiceShould {
     }
 
     @Test
+    void send_an_opening_request_only_to_a_chat_entry_that_opens_conversations() throws Exception {
+        ExtensionHubData hubData = mock(ExtensionHubData.class);
+        when(hubData.read("finos", "architectures", "7", "1.0.0")).thenReturn(Optional.of(new JsonObject().put("nodes", new JsonArray())));
+        service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        String opening = shared("finos").replaceFirst("\\[\\{.*?\\}\\]", "[]");
+        registerChat(limits(4096, 4096, Duration.ofSeconds(5)));
+
+        assertThat(assertThrows(ExtensionProxyException.class, () -> chat(opening)).status(), is(400));
+        assertThat(backend.received(), nullValue());
+
+        ExtensionManifest opens = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                CHAT_MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
+                List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask", null, null, null, true, null, null, null)),
+                null, null, null, null));
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(opens, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+        backend.stream(FixtureBackend.Stream.events("event: delta\ndata: {\"text\":\"Hello\"}\n\nevent: done\ndata: {}\n\n"));
+
+        chat(opening).stream().close();
+
+        JsonNode sent = MAPPER.readTree(backend.received().body());
+        assertThat(sent.get("messages").size(), is(0));
+        assertThat(sent.get("context").get("namespace").asText(), is("finos"));
+        assertThat(sent.get("context").has("document"), is(true));
+        ArgumentCaptor<AuditLogEntry> audited = ArgumentCaptor.forClass(AuditLogEntry.class);
+        verify(auditService, org.mockito.Mockito.times(2)).record(audited.capture());
+        AuditLogEntry entry = audited.getValue();
+        assertThat(entry.getAction(), is(AuditAction.READ));
+        assertThat(entry.getOutcome(), is(AuditOutcome.SUCCESS));
+        assertThat(entry.getNamespace(), is("finos"));
+        assertThat(entry.getResourceId(), is("7"));
+        assertThat(entry.getVersion(), is("1.0.0"));
+    }
+
+    @Test
     void audit_a_chat_call_that_shares_no_context_as_a_read_with_no_message_text() throws Exception {
         registerChat(limits(4096, 4096, Duration.ofSeconds(5)));
         backend.stream(FixtureBackend.Stream.events("event: done\ndata: {}\n\n"));
@@ -1212,6 +1279,30 @@ class TestExtensionProxyServiceShould {
         assertThat(entry.getResourceId(), nullValue());
         assertThat(entry.getSourceIp(), nullValue());
         assertThat(entry.toString(), not(containsString("Which services?")));
+    }
+
+    @Test
+    void send_the_attachments_of_a_chat_message_and_audit_only_their_types_and_sizes() throws Exception {
+        ExtensionManifest attaches = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                CHAT_MANIFEST.routes(), null, new ExtensionManifest.Contributions(null, null, null, null, null, null,
+                List.of(new ExtensionManifest.RouteContribution("assistant", "Ask Atlas", "ask", null, null, null, null, null, null, null,
+                        new ExtensionManifest.ChatAttachments(List.of("image/png"), 100, 1))),
+                null, null, null, null));
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(attaches, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+        backend.stream(FixtureBackend.Stream.events("event: done\ndata: {}\n\n"));
+
+        chat("""
+                {"conversationId":"c1","messageId":"m1","messages":[{"role":"user","content":"Which services?",\
+                "attachments":[{"name":"secret-plan.png","type":"image/png","size":8,"content":"iVBORw0KGgo="}]}]}""")
+                .stream().close();
+
+        JsonNode file = MAPPER.readTree(backend.received().body()).get("messages").get(0).get("attachments").get(0);
+        assertThat(file.get("content").asText(), is("iVBORw0KGgo="));
+        AuditLogEntry entry = recorded();
+        assertThat(entry.getFiles(), is("attachment:image/png:8"));
+        assertThat(entry.toString(), not(containsString("secret-plan")));
+        assertThat(entry.toString(), not(containsString("iVBORw0KGgo")));
     }
 
     @Test
@@ -1246,6 +1337,59 @@ class TestExtensionProxyServiceShould {
         assertThat(entry.getJti() != null, is(true));
         assertThat(entry.toString(), not(containsString("Which services?")));
         assertThat(entry.toString(), not(containsString("payments-document")));
+    }
+
+    @Test
+    void send_a_chat_that_shares_a_namespace_with_the_hub_data_of_its_entry_and_audit_the_namespace() throws Exception {
+        ExtensionHubData hubData = mock(ExtensionHubData.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<JsonObject>getArgument(4).put("standards", new JsonArray().add(new JsonObject().put("id", "4")));
+            return null;
+        }).when(hubData).add(eq(alice), eq(List.of("standards")), eq("finos"), org.mockito.ArgumentMatchers.isNull(), any(), org.mockito.ArgumentMatchers.anyInt());
+        service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        ExtensionManifest withData = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                List.of(new Route("ask", "POST", "/chat", "authenticated", true, List.of("standards"))), null,
+                CHAT_MANIFEST.contributes());
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(withData, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+        backend.stream(FixtureBackend.Stream.events("event: done\ndata: {}\n\n"));
+
+        chat(QUESTION.replace("\"extra\":1", "\"context\":{\"namespace\":\"finos\"}")).stream().close();
+
+        JsonNode sent = MAPPER.readTree(backend.received().body());
+        assertThat(sent.get("context").toString(), is("{\"namespace\":\"finos\"}"));
+        assertThat(sent.get("hubData").toString(), is("{\"standards\":[{\"id\":\"4\"}]}"));
+        verify(hubData, never()).body(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        AuditLogEntry entry = recorded();
+        assertThat(entry.getOutcome(), is(AuditOutcome.SUCCESS));
+        assertThat(entry.getNamespace(), is("finos"));
+        assertThat(entry.getResourceType(), nullValue());
+        assertThat(entry.getResourceId(), nullValue());
+        assertThat(entry.getVersion(), nullValue());
+    }
+
+    @Test
+    void refuse_a_chat_whose_hub_data_cannot_be_read_and_audit_it_as_a_failure() {
+        ExtensionHubData hubData = mock(ExtensionHubData.class);
+        org.mockito.Mockito.doThrow(new ExtensionProxyException(503, "CALM Hub could not read the data for this extension"))
+                .when(hubData).add(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        service = new ExtensionProxyService(registry, signer, permissions, auditService, hubData, "oidc", watchdog);
+        when(permissions.canRead(alice, "finos")).thenReturn(true);
+        ExtensionManifest withData = new ExtensionManifest("team-services", "1.0.0", 0, "Team services", null, null,
+                List.of(new Route("ask", "POST", "/chat", "authenticated", true, List.of("standards"))), null,
+                CHAT_MANIFEST.contributes());
+        when(registry.find("team-services")).thenReturn(Optional.of(new RegisteredExtension(withData, 0,
+                Optional.of(backend.url("/base")), limits(4096, 4096, Duration.ofSeconds(5)))));
+
+        assertThat(assertThrows(ExtensionProxyException.class,
+                () -> chat(QUESTION.replace("\"extra\":1", "\"context\":{\"namespace\":\"finos\"}"))).status(), is(503));
+
+        assertThat(backend.received(), nullValue());
+        AuditLogEntry entry = recorded();
+        assertThat(entry.getOutcome(), is(AuditOutcome.FAILURE));
+        assertThat(entry.getNamespace(), is("finos"));
+        assertThat(entry.getJti(), nullValue());
     }
 
     @Test

@@ -1,5 +1,6 @@
 import { CalmService } from '../../../service/calm-service.js';
 import { AdrService } from '../../../service/adr-service/adr-service.js';
+import { ArchiveService } from '../../../service/archive-service.js';
 import { Data, Adr, isSlug } from '../../../model/calm.js';
 import { pickLatestVersion } from '../../../model/version.js';
 import { resourcePath } from '../../routes.js';
@@ -94,12 +95,18 @@ export async function resolveResourceDetailPath(
     namespace: string,
     calmService: CalmService,
     adrService: AdrService,
+    archiveService: ArchiveService = new ArchiveService(),
 ): Promise<string | null> {
     if (type === 'Interfaces') {
         return resourcePath({ namespace, type: 'interfaces', id: resourceID, version: 'detail' });
     }
     const versions = await fetchVersionsForResource(resourceID, type, namespace, calmService, adrService);
-    const latest = pickLatestVersion(versions);
+    // An archived document has no version in its default list, and it still opens (#2856).
+    const latest =
+        pickLatestVersion(versions) ||
+        pickLatestVersion(
+            await archiveService.fetchAllVersions(namespace, mapTypeInUIToTypeInUrl(type), resourceID).catch(() => [])
+        );
     if (!latest) {
         // arg1 is %s to prevent format string injection from `resourceID`.
         console.warn('No versions found for resource %s; nothing to navigate to', resourceID);

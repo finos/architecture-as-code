@@ -28,3 +28,11 @@ export function inspectorViews(entry: ResourceExtension): InspectorView[] {
         })),
     ];
 }
+
+/** Why a designer tab cannot show for the selection, or false when it can. */
+export function designerTabHint(entry: ResourceExtension, contribution: ExtensionContribution, selection: string | undefined) {
+    return (
+        entry.tabsNeedSelection.includes(contribution) &&
+        (selection === undefined ? 'Select a node on the diagram to see this view.' : 'This view cannot show for the selected element.')
+    );
+}

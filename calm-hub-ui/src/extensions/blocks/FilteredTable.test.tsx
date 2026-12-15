@@ -516,6 +516,17 @@ describe('filters in the screen URL', () => {
         expect(shownRows()).toHaveLength(6);
     });
 
+    it('counts a wizard step key with the table keys in the limit of the URL', async () => {
+        const tables = ['a', 'b', 'c'].flatMap((id) => [`${id}.filter=x`, `${id}.q=y`, `${id}.page=2`]);
+        const full = [...tables, 'd.filter=x', 'd.q=y', 'onboard.step=owner'].join('&');
+        renderScreen(`?${full}`);
+        fireEvent.click(await screen.findByRole('button', { name: /Needs review/ }));
+
+        expect(shownRows()).toEqual(['Payments platform', 'Treasury settlement']);
+        expect(screen.getByText('These filters are not kept in the page address.')).toBeInTheDocument();
+        expect(screen.getByTestId('search')).toHaveTextContent(`?${full}`);
+    });
+
     it('reads a table id that is also an Object property, such as constructor', async () => {
         renderScreen('?constructor.filter=approved', {
             hubApi: 0,

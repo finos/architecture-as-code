@@ -1,20 +1,26 @@
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ExtensionsContext, ExtensionsProvider } from './ExtensionsContext.js';
-import { ExtensionRegistryError, ExtensionService } from '../service/extension-service.js';
+import { ExtensionRegistryError, ExtensionService, extensionRequest } from '../service/extension-service.js';
 import { ExtensionScreenPage } from './ExtensionScreenPage.js';
 import { fakeExtension } from '../test-support/fake-extensions.js';
+import type { ExtensionSummary } from '../model/extensions.js';
 
 vi.mock('../components/navbar/Navbar.js', () => ({ Navbar: () => <nav>Navbar</nav> }));
 afterEach(() => vi.restoreAllMocks());
 
-const renderAt = (path: string) =>
+function NamespacePage() {
+    return <pre data-testid="namespace-state">{JSON.stringify(useLocation().state)}</pre>;
+}
+
+const renderAt = (path: string, extension: ExtensionSummary = fakeExtension(1)) =>
     render(
         <MemoryRouter initialEntries={[path]}>
-            <ExtensionsContext.Provider value={[fakeExtension(1)]}>
+            <ExtensionsContext.Provider value={[extension]}>
                 <Routes>
                     <Route path="/extensions/:extensionId/:contributionId" element={<ExtensionScreenPage />} />
+                    <Route path="/namespace/:ns" element={<NamespacePage />} />
                 </Routes>
             </ExtensionsContext.Provider>
         </MemoryRouter>
@@ -24,6 +30,30 @@ it('loads a screen from route parameters', async () => {
     vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [] });
     renderAt('/extensions/ext-1/screen');
     expect(await screen.findByRole('heading', { name: 'screen 1', level: 1 })).toBeInTheDocument();
+});
+
+it('fills {namespace} in the route path of a record screen from a namespace alone, and names the namespace', async () => {
+    const base = fakeExtension(1);
+    const route = { id: 'review', method: 'GET', path: '/reviews/{namespace}/{id}', scope: 'read', readOnly: true };
+    const extension = {
+        ...base,
+        routes: [...base.routes, route],
+        contributes: { screen: [{ id: 'review', title: 'Review', route: 'review', menu: false }] },
+    };
+    const call = vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, blocks: [] });
+    renderAt('/extensions/ext-1/review?namespace=demo&id=r-42', extension);
+    expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeInTheDocument();
+    const [id, sent, context] = call.mock.calls[0];
+    expect(context).toEqual({ namespace: 'demo', id: 'r-42' });
+    expect(extensionRequest(id, sent, context).url).toBe('/api/calm/extensions/ext-1/api/reviews/demo/r-42');
+    expect(screen.getByRole('link', { name: 'demo' })).toHaveAttribute('href', '/namespace/demo');
+
+    // The namespace page offers Back to this screen, with its query.
+    fireEvent.click(screen.getByRole('link', { name: 'demo' }));
+    const state = JSON.parse((await screen.findByTestId('namespace-state')).textContent ?? 'null');
+    expect(state.returnTo).toEqual([
+        expect.objectContaining({ page: { kind: 'screen', extension: 'ext-1', screen: 'review' }, search: '?namespace=demo&id=r-42' }),
+    ]);
 });
 
 it('names the extension, with its logo, above the screen heading', async () => {
@@ -143,4 +173,30 @@ it('keeps the h1 in the named region when the reply cannot be shown', async () =
     const region = screen.getByRole('region', { name: 'screen 1' });
     expect(region).toContainElement(alert);
     expect(region).toContainElement(screen.getByRole('heading', { level: 1, name: 'screen 1' }));
+});
+
+it('names the page and the browser tab with the reply heading, and with the screen title until it loads', async () => {
+    document.title = 'CALM';
+    let reply: (value: unknown) => void = () => {};
+    vi.spyOn(ExtensionService.prototype, 'call').mockReturnValue(
+        new Promise((resolve) => {
+            reply = resolve;
+        })
+    );
+    const view = renderAt('/extensions/ext-1/screen');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('screen 1');
+    expect(document.title).toBe('screen 1 · CALM');
+    reply({ hubApi: 0, heading: 'Review r-42: Payments gateway', title: 'Opened 3 Dec', blocks: [] });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Review r-42: Payments gateway' })).toBeInTheDocument();
+    expect(screen.getByText('Opened 3 Dec')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Review r-42: Payments gateway · CALM'));
+    view.unmount();
+    expect(document.title).toBe('CALM');
+});
+
+it.each(['', 'Two\nlines', 'x'.repeat(201)])('keeps the screen title for a heading it cannot show: %j', async (heading) => {
+    vi.spyOn(ExtensionService.prototype, 'call').mockResolvedValue({ hubApi: 0, heading, blocks: [{ type: 'markdown', text: 'ready' }] });
+    renderAt('/extensions/ext-1/screen');
+    await screen.findByText('ready');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('screen 1');
 });

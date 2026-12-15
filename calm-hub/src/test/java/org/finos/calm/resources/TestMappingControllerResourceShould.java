@@ -2670,4 +2670,21 @@ public class TestMappingControllerResourceShould {
         given().when().get(path).then().statusCode(200).body("values", hasSize(1)).body("values[0]", is("1.0.0"));
         given().when().get(path + "?includeArchived=true").then().statusCode(200).body("values", hasSize(2));
     }
+
+    @Test
+    void pass_over_an_archived_version_when_the_latest_of_a_named_resource_is_asked_for() throws Exception {
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder()
+                .setNamespace("finos").setCustomId("my-arch")
+                .setResourceType(ResourceType.ARCHITECTURE).setNumericId(2).build();
+        when(mockMappingStore.getMapping("finos", ResourceType.ARCHITECTURE, "my-arch")).thenReturn(mapping);
+        when(mockArchitectureStore.getArchitectureVersions(anyString(), any(ResourceId.class)))
+                .thenReturn(List.of("1.0.0", "2.0.0"));
+        when(mockArchitectureStore.getArchitectureForVersion(anyString(), any(ResourceId.class), eq("1.0.0")))
+                .thenReturn("{\"v\": \"1.0.0\"}");
+        when(mockResourceMetadata.hiddenVersions(eq(StampedFamily.ARCHITECTURE), isNull(), eq("finos"), any(ResourceId.class)))
+                .thenReturn(java.util.Set.of("2.0.0"));
+
+        given().when().get("/calm/namespaces/finos/architectures/my-arch").then()
+                .statusCode(200).body("v", is("1.0.0"));
+    }
 }

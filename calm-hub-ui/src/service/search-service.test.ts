@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import AxiosMockAdapter from 'axios-mock-adapter';
+import { describe, expect, it } from 'vitest';
 import { SearchService } from './search-service.js';
 import axios from 'axios';
+import { http, HttpResponse } from 'msw';
+import { startMswServer } from '../test-support/msw-server.js';
 
 const ax = axios.create();
-const mock = new AxiosMockAdapter(ax as never);
+const { server } = startMswServer();
 
 describe('SearchService', () => {
     const searchService = new SearchService(ax);
-
-    afterEach(() => {
-        mock.reset();
-    });
 
     describe('search', () => {
         it('should return grouped search results', async () => {
@@ -27,7 +24,7 @@ describe('SearchService', () => {
                 adrs: [],
             };
 
-            mock.onGet('/calm/search?q=test').reply(200, expectedResults);
+            server.use(http.get('/calm/search?q=test', () => HttpResponse.json(expectedResults)));
             const actual = await searchService.search('test');
             expect(actual).toEqual(expectedResults);
         });
@@ -43,13 +40,13 @@ describe('SearchService', () => {
                 adrs: [],
             };
 
-            mock.onGet('/calm/search?q=hello%20world').reply(200, expectedResults);
+            server.use(http.get('/calm/search?q=hello%20world', () => HttpResponse.json(expectedResults)));
             const actual = await searchService.search('hello world');
             expect(actual).toEqual(expectedResults);
         });
 
         it('should throw an error when backend returns error status', async () => {
-            mock.onGet('/calm/search?q=test').reply(500, { message: 'Error' });
+            server.use(http.get('/calm/search?q=test', () => HttpResponse.json({ message: 'Error' }, { status: 500 })));
             await expect(searchService.search('test')).rejects.toThrowError();
         });
 
@@ -75,7 +72,7 @@ describe('SearchService', () => {
                 adrs: [],
             };
 
-            mock.onGet('/calm/search?q=demo').reply(200, expectedResults);
+            server.use(http.get('/calm/search?q=demo', () => HttpResponse.json(expectedResults)));
             const actual = await searchService.search('demo');
             expect(actual).toEqual(expectedResults);
         });

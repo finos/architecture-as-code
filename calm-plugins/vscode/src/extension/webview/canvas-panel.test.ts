@@ -275,6 +275,56 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         expect(docs.get(childPath)!.getText()).toBe(childContent);
     });
 
+    it('applies canvas edits one at a time so quick successive changes leave valid JSON (#3972)', async () => {
+        const parentDoc = docs.get(parentPath)!;
+        panel.reveal(parentDoc as unknown as vscode.TextDocument);
+
+        // Like VS Code, apply each edit asynchronously and only to the range it was given.
+        // The canvas builds the range from two offsets, which the vscode mock Range stores
+        // in its first two fields.
+        const editRanges: Array<{ start: number; end: number }> = [];
+        vscode.workspace.applyEdit = async (edit: vscode.WorkspaceEdit) => {
+            await new Promise((r) => setTimeout(r, 5));
+            const { edits } = edit as unknown as {
+                edits: Array<{ uri: vscode.Uri; range: { startLine: number; startCharacter: number }; newText: string }>;
+            };
+            for (const entry of edits) {
+                const range = entry.range;
+                const start = range.startLine;
+                const end = range.startCharacter;
+                editRanges.push({ start, end });
+                const doc = docs.get(entry.uri.fsPath)!;
+                const text = doc.getText();
+                doc.setText(text.slice(0, start) + entry.newText + text.slice(end));
+            }
+            return true;
+        };
+
+        const base = JSON.parse(parentContent);
+        const longerJson = JSON.stringify(
+            { ...base, metadata: { _layout: { 'calm-hub': { x: 10, y: 20, w: 400, h: 200 } } } },
+            null,
+            2
+        );
+        const intermediateJson = JSON.stringify({ ...base, metadata: { step: 'intermediate' } });
+        const finalJson = JSON.stringify({ ...base, metadata: { step: 'final' } });
+
+        messageHandler!({ type: 'canvasChanged', json: longerJson });
+        messageHandler!({ type: 'canvasChanged', json: intermediateJson });
+        messageHandler!({ type: 'canvasChanged', json: finalJson });
+
+        await vi.waitFor(() => {
+            expect(docs.get(parentPath)!.getText()).toBe(finalJson);
+        });
+        expect(() => JSON.parse(docs.get(parentPath)!.getText())).not.toThrow();
+        // Each range covers the whole document as it is when that edit is applied, and the
+        // intermediate change is superseded by the final one while the first edit is in flight.
+        expect(editRanges).toEqual([
+            { start: 0, end: parentContent.length },
+            { start: 0, end: longerJson.length },
+        ]);
+    });
+
     it('keeps standard-node drill-in read-only and blocks canvasChanged writes', async () => {
         const parentDoc = docs.get(parentPath)!;
         panel.reveal(parentDoc as unknown as vscode.TextDocument);

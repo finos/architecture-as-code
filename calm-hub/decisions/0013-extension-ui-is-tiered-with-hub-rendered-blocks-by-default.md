@@ -1,7 +1,7 @@
 # ADR 0013: Extension UI is tiered, with Hub-rendered blocks by default
 
 **Status**: Accepted. Built (#3708, #3709, #3713): the seven block types, decorator views
-and the blocks schema. Built (#3771): diagram lenses. Built (#3798, #3801): declarative forms, tile filters, read-only table queries and a refresh after a confirmed write. Built (#3802): the `search-provider` contract and its group on the search page. Built (#3800): `designer-tab`, `action` and `detail-panel` show in the inspector beside the diagram, not in a tab of their own. Not built: the iframe tier.
+and the blocks schema. Built (#3771): diagram lenses. Built (#3798, #3801): declarative forms, tile filters, read-only table queries and a refresh after a confirmed write. Built (#3802): the `search-provider` contract and its group on the search page. Built (#3800): `designer-tab`, `action` and `detail-panel` show in the inspector beside the diagram, not in a tab of their own. Changed (#3966): Hub has no generic Decorators tab. Decorators show as decorator views, and the details drawer lists those of the selected element. Not built: the iframe tier.
 
 ## Context
 
@@ -136,7 +136,8 @@ Extensions do not use Hub's class names. They read Hub's CSS variables.
   upgrade cannot break them.
 - Deployments becomes a decorator view: `deployment` decorators show in the
   generic Decorators view and as a diagram overlay. `DeploymentPanel` is
-  removed, with its filter and selection state.
+  removed, with its filter and selection state. #3966 later removed the generic
+  view: `deployment` decorators show as an overlay and in the details drawer.
 - Issue markers for
   [#3399](https://github.com/finos/architecture-as-code/issues/3399) are a
   decorator view of `validation` decorators. A Validation tab fits blocks, but
@@ -145,7 +146,8 @@ Extensions do not use Hub's class names. They read Hub's CSS variables.
   other input or live interaction waits for the iframe tier.
 - `DiagramSection` gets a tab registry in place of its closed tab union. A
   `?tab=deployments` link goes to the Decorators view, and an unknown tab falls
-  back to `diagram`.
+  back to `diagram`. Since #3966, `?tab=decorators` and `?tab=deployments` open
+  the Diagram tab.
 - `contributes` gets an entry with no route. ADR 0012 records this.
 - Hub UI needs a Content-Security-Policy before the iframe tier ships.
 - If many third-party extensions need interactive UI, revisit remote rendering

@@ -20,7 +20,16 @@ function service() {
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function submit(drafts: FormDrafts, svc: ExtensionService, input: Record<string, string>, onSuccess = vi.fn(), target = FIRST) {
-    return drafts.submit(KEY, { service: svc, extensionId: 'ext', formId: 'form', target, input, keepTarget: false, onSuccess });
+    return drafts.submit(KEY, {
+        service: svc,
+        extensionId: 'ext',
+        formId: 'form',
+        target,
+        input,
+        baseline: {},
+        keepTarget: false,
+        onSuccess,
+    });
 }
 
 describe('FormDrafts', () => {

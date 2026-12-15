@@ -1,8 +1,9 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ReactFlow, ReactFlowProvider, useStoreApi } from '@xyflow/react';
+import { EdgeLabelRenderer, Position, ReactFlow, ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import { DecoratorOverlayContext } from '../../../context/DecoratorOverlayContext.js';
+import { DecoratorsContext } from '../../../context/DecoratorsContext.js';
 import { fakeDecorator, fakeView } from '../../../../test-support/fake-overlays.js';
 import { extensionMarkerColour } from '../../../../extensions/extensionIdentity.js';
 import { OverlayBadge, OverlayEdgeBadge } from './OverlayBadge.js';
@@ -102,11 +103,11 @@ describe('OverlayBadge details', () => {
     });
     const riskShown = { view, overlay: { status: 'error' as const, value: 'high', entries: [entry('d1', 'high', 'error'), entry('d2', 'low', 'ok')] } };
 
-    function renderBadge(onOpenView = vi.fn(), onNodeClick = vi.fn()) {
+    function renderBadge(onNodeClick = vi.fn()) {
         let store: FlowStore | undefined;
         render(
             <Flow onStore={(s) => { store = s; }}>
-                <DecoratorOverlayContext.Provider value={{ overlays: [], hiddenViews: new Set(), toggleView: vi.fn(), onOpenView }}>
+                <DecoratorOverlayContext.Provider value={{ overlays: [], hiddenViews: new Set(), toggleView: vi.fn() }}>
                     <div onClick={onNodeClick}>
                         <OverlayBadge shown={riskShown} presenting={false} scale={1} />
                     </div>
@@ -114,7 +115,7 @@ describe('OverlayBadge details', () => {
             </Flow>
         );
         const moveViewport = (transform: [number, number, number]) => act(() => store!.setState({ transform }));
-        return { onOpenView, onNodeClick, moveViewport };
+        return { onNodeClick, moveViewport };
     }
 
     it('names the view and extension, and shows the extension marker', () => {
@@ -139,12 +140,35 @@ describe('OverlayBadge details', () => {
         expect(screen.getByTestId('overlay-badge')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('links to the view list', () => {
-        const { onOpenView } = renderBadge();
+    it('marks an entry whose decorator applies to every version of the architecture on display', () => {
+        const architectureTarget = '/api/calm/namespaces/finos/architectures/42';
+        const shown = {
+            view,
+            overlay: {
+                ...riskShown.overlay,
+                entries: [
+                    { ...entry('d1', 'high', 'error'), decorator: { ...fakeDecorator('d1', {}), target: [architectureTarget] } },
+                    { ...entry('d2', 'low', 'ok'), decorator: { ...fakeDecorator('d2', {}), target: [`${architectureTarget}/versions/1-0-0`] } },
+                ],
+            },
+        };
+        render(
+            <Flow>
+                <DecoratorsContext.Provider value={{ decorators: [], drawnAs: new Map(), architectureTarget }}>
+                    <OverlayBadge shown={shown} presenting={false} scale={1} />
+                </DecoratorsContext.Provider>
+            </Flow>
+        );
         fireEvent.click(screen.getByTestId('overlay-badge'));
-        fireEvent.click(screen.getByRole('button', { name: 'View all View release-risk · Release tracker' }));
-        expect(onOpenView).toHaveBeenCalledWith(view);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        const entries = screen.getAllByTestId('overlay-badge-entry');
+        expect(entries[0]).toHaveTextContent('All versions');
+        expect(entries[1]).not.toHaveTextContent('All versions');
+    });
+
+    it('has no link to a list of the view', () => {
+        renderBadge();
+        fireEvent.click(screen.getByTestId('overlay-badge'));
+        expect(screen.queryByRole('button', { name: /^View all/ })).not.toBeInTheDocument();
     });
 
     it('closes on Escape, on a press outside, and on a second click', () => {
@@ -164,16 +188,12 @@ describe('OverlayBadge details', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('returns focus to the badge on Escape and on the view link, but not on a press outside', () => {
+    it('returns focus to the badge on Escape, but not on a press outside', () => {
         renderBadge();
         const badge = screen.getByTestId('overlay-badge');
         fireEvent.click(badge);
         expect(screen.getByRole('dialog')).toHaveFocus();
         fireEvent.keyDown(document, { key: 'Escape' });
-        expect(badge).toHaveFocus();
-
-        fireEvent.click(badge);
-        fireEvent.click(screen.getByRole('button', { name: 'View all View release-risk · Release tracker' }));
         expect(badge).toHaveFocus();
 
         fireEvent.click(badge);
@@ -309,6 +329,82 @@ describe('OverlayBadge details in a React Flow node', () => {
         const { onNodeClick } = renderFlow();
         fireEvent.click(screen.getByTestId('overlay-badge').closest('.react-flow__node')!);
         expect(onNodeClick).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('OverlayEdgeBadge details on a React Flow edge', () => {
+    const view = fakeView('release-tracker', 'release-risk', 'Release tracker');
+    const riskShown = {
+        view,
+        overlay: { status: 'error' as const, value: 'high', entries: [{ decorator: fakeDecorator('d1', {}), value: 'high', status: 'error' as const, label: 'Canary failed' }] },
+    };
+    // As FloatingEdge draws its label: in xyflow's label layer, outside the edge's SVG.
+    const edgeTypes = {
+        badged: () => (
+            <EdgeLabelRenderer>
+                <div className="nodrag nopan" style={{ pointerEvents: 'all' }}>
+                    <OverlayEdgeBadge shown={riskShown} presenting={false} scale={1} />
+                </div>
+            </EdgeLabelRenderer>
+        ),
+    };
+
+    function renderFlow() {
+        const onEdgeClick = vi.fn();
+        const onPaneClick = vi.fn();
+        const onEdgesChange = vi.fn();
+        const onNodesChange = vi.fn();
+        // Sizes and handles given up front, as jsdom measures nothing and xyflow draws no edge between unmeasured nodes.
+        const handles = [{ type: 'source' as const, position: Position.Right, x: 50, y: 10, width: 1, height: 1 }, { type: 'target' as const, position: Position.Left, x: 0, y: 10, width: 1, height: 1 }];
+        render(
+            <div style={{ width: 800, height: 600 }}>
+                <ReactFlow
+                    nodes={['a', 'b'].map((id, index) => ({ id, position: { x: index * 200, y: 0 }, data: { label: id }, width: 50, height: 20, handles, selected: id === 'a' }))}
+                    edges={[{ id: 'e1', source: 'a', target: 'b', type: 'badged' }]}
+                    edgeTypes={edgeTypes}
+                    onEdgeClick={onEdgeClick}
+                    onPaneClick={onPaneClick}
+                    onEdgesChange={onEdgesChange}
+                    onNodesChange={onNodesChange}
+                />
+            </div>
+        );
+        onEdgesChange.mockClear();
+        onNodesChange.mockClear();
+        return { onEdgeClick, onPaneClick, onEdgesChange, onNodesChange, badge: screen.getByRole('button', { name: 'View release-risk · Release tracker: High' }) };
+    }
+
+    it('shows the details on a click, as a node badge does, without selecting the edge', () => {
+        const { onEdgeClick, onPaneClick, badge } = renderFlow();
+        expect(badge).toHaveAttribute('data-testid', 'edge-overlay-badge');
+        expect(badge).toHaveAttribute('title', 'View release-risk · Release tracker');
+        fireEvent.click(badge);
+        expect(screen.getByRole('dialog', { name: 'View release-risk · Release tracker' })).toHaveTextContent('Canary failed');
+        expect(badge).toHaveAttribute('aria-expanded', 'true');
+        expect(onEdgeClick).not.toHaveBeenCalled();
+        expect(onPaneClick).not.toHaveBeenCalled();
+
+        fireEvent.click(badge);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('keeps Enter and Space on the badge away from the edge, so they do not change the selection', () => {
+        const { onEdgesChange, onNodesChange, badge } = renderFlow();
+        fireEvent.keyDown(badge, { key: 'Enter' });
+        fireEvent.keyDown(badge, { key: ' ' });
+        expect(onEdgesChange).not.toHaveBeenCalled();
+        expect(onNodesChange).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(document.querySelector('.react-flow__edge')!, { key: 'Enter' });
+        expect(onEdgesChange).toHaveBeenCalled();
+    });
+
+    it('closes on Escape and gives focus back to the badge', () => {
+        const { badge } = renderFlow();
+        fireEvent.click(badge);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(badge).toHaveFocus();
     });
 });
 

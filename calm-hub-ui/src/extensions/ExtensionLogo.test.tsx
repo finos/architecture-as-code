@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeImageAssets, logoSvg, svgDataUrl } from '../test-support/fake-image-assets.js';
 import { ExtensionLogo } from './ExtensionLogo.js';
+import { startMswServer } from '../test-support/msw-server.js';
+
+const msw = startMswServer();
 
 const LIGHT = '/api/calm/extensions/svc/logo/light';
 const DARK = '/api/calm/extensions/svc/logo/dark';
@@ -16,7 +19,7 @@ afterEach(() => {
 });
 
 function renderLogo(logo: { light: string; dark?: string } | undefined, replies: Record<string, string | number> = {}) {
-    const assets = fakeImageAssets(replies);
+    const assets = fakeImageAssets(msw, replies);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(assets.wrap(<ExtensionLogo extension={{ id: 'svc', logo }} size={20} />));
     return assets;
@@ -43,11 +46,11 @@ async function loadImage(src: string) {
 
 describe('ExtensionLogo', () => {
     it('is the marker of the extension, and reads nothing, when the manifest has no logo', () => {
-        const { mock } = renderLogo(undefined);
+        const { requests } = renderLogo(undefined);
 
         expect(marker()).toBeInTheDocument();
         expect(screen.queryByTestId('extension-logo')).not.toBeInTheDocument();
-        expect(mock.history.get).toHaveLength(0);
+        expect(requests).toHaveLength(0);
     });
 
     it('shows the marker until the browser loads the image, then the light logo as a decorative image of the given size', async () => {
@@ -75,12 +78,12 @@ describe('ExtensionLogo', () => {
 
     it('shows the dark logo in the dark theme, with no plate', async () => {
         setTheme('dark');
-        const { mock } = renderLogo({ light: 'logo.svg', dark: 'logo-dark.svg' }, { [LIGHT]: lightSvg, [DARK]: darkSvg });
+        const { requests } = renderLogo({ light: 'logo.svg', dark: 'logo-dark.svg' }, { [LIGHT]: lightSvg, [DARK]: darkSvg });
 
         await loadImage(svgDataUrl(darkSvg));
 
         expect(box().style.backgroundColor).toBe('');
-        expect(mock.history.get.map((request) => request.url)).toEqual([DARK]);
+        expect(requests.map((request) => new URL(request.url).pathname)).toEqual([DARK]);
     });
 
     it('shows the light logo on a light plate in the dark theme when there is no dark logo, and no plate before it loads', async () => {
@@ -96,7 +99,7 @@ describe('ExtensionLogo', () => {
 
     it('shows the marker again until the logo of the new theme loads, and reads each variant once', async () => {
         setTheme('light');
-        const { mock } = renderLogo({ light: 'logo.svg', dark: 'logo-dark.svg' }, { [LIGHT]: lightSvg, [DARK]: darkSvg });
+        const { requests } = renderLogo({ light: 'logo.svg', dark: 'logo-dark.svg' }, { [LIGHT]: lightSvg, [DARK]: darkSvg });
         await loadImage(svgDataUrl(lightSvg));
 
         act(() => setTheme('dark'));
@@ -104,7 +107,7 @@ describe('ExtensionLogo', () => {
 
         act(() => setTheme('light'));
         await loadImage(svgDataUrl(lightSvg));
-        expect(mock.history.get.map((request) => request.url)).toEqual([LIGHT, DARK]);
+        expect(requests.map((request) => new URL(request.url).pathname)).toEqual([LIGHT, DARK]);
     });
 
     it('shows at once an image that the browser has complete already, such as a logo that the page drew before', async () => {

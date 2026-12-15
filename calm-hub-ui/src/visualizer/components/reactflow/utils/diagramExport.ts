@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { getNodesBounds, type InternalNode, type Node, type Rect } from '@xyflow/react';
 import { toSvg } from 'html-to-image';
 import type { CalloutSize } from '../../../context/DecisionOverlayContext.js';
@@ -12,6 +13,36 @@ const MAX_CANVAS_AREA = 16_777_216;
 const MAX_CANVAS_SIDE = 16_384;
 const SVG_STYLES = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-opacity', 'opacity', 'display', 'visibility'];
 
+
+// The diagram that an export draws. Its routed edges show all their labels, as an image cannot be hovered or zoomed.
+let exportedFlow: HTMLElement | undefined;
+const exportListeners = new Set<() => void>();
+
+function setExportedFlow(flow: HTMLElement | undefined) {
+    exportedFlow = flow;
+    exportListeners.forEach((listener) => listener());
+}
+
+function subscribeToExport(onChange: () => void) {
+    exportListeners.add(onChange);
+    return () => exportListeners.delete(onChange);
+}
+
+/** True while the diagram in `flow` is exported. */
+export function useExporting(flow: HTMLElement | null | undefined): boolean {
+    return useSyncExternalStore(subscribeToExport, () => !!flow && exportedFlow === flow);
+}
+
+/** Runs `run` once the diagram in `flow` draws all its edge labels, and hides them again after. */
+export async function withAllLabels<T>(flow: HTMLElement, run: () => Promise<T>): Promise<T> {
+    setExportedFlow(flow);
+    try {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return await run();
+    } finally {
+        setExportedFlow(undefined);
+    }
+}
 
 /** The smallest rectangle that contains both inputs. React Flow 11 exported this; v12 does not. */
 export function getBoundsOfRects(rect1: Rect, rect2: Rect): Rect {
