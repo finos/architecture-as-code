@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { diffArchitectures } from '@finos/calm-models/diff';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { DiffGraph } from '../../diff/components/DiffGraph.js';
-import { CompareView } from '../../hub/components/diagram-section/compare/CompareView.js';
+import { useCompareLayout } from '../../diff/components/useCompareLayout.js';
+import { CompareView, LayingOut } from '../../hub/components/diagram-section/compare/CompareView.js';
 import { fetchVersionData } from '../../hub/components/diagram-section/compare/compareData.js';
 import { InlineDiffSummary } from '../../hub/components/diagram-section/timeline/InlineDiffSummary.js';
 import { CalmService } from '../../service/calm-service.js';
@@ -43,6 +44,8 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
     }, [service, namespace, id, baseVersion]);
 
     const proposed = proposal.document as CalmArchitectureSchema;
+    // The proposal alone, also while the base loads, so it shows at once. CompareView lays out the comparison itself.
+    const soloLayouts = useCompareLayout('Architectures', base.status === 'loaded' ? null : proposed);
     const diff = useMemo(() => (base.status === 'loaded' ? diffArchitectures(base.document, proposed) : null), [base, proposed]);
 
     if (base.status === 'loaded') {
@@ -66,7 +69,9 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
                 </p>
             )}
             <div className="h-[45vh] min-h-64 shrink-0 border border-base-300 rounded-lg overflow-hidden" data-testid="proposal-diagram">
-                <DiffGraph source={proposed} sourceType="Architectures" diffResult={null} isFirst={false} />
+                {soloLayouts === undefined
+                    ? <LayingOut />
+                    : <DiffGraph source={proposed} sourceType="Architectures" diffResult={null} isFirst={false} layout={soloLayouts?.[0]} />}
             </div>
         </div>
     );

@@ -26,6 +26,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 - **Tree-Based Browsing**: Collapsible sidebar to explore Namespaces, Architectures, Patterns, Flows, and ADRs
 - **Diagram & JSON Views**: Toggle between interactive visualization and raw JSON with syntax highlighting
 - **Version Selection**: Browse and switch between architecture revisions
+- **Version Comparison**: Compare two versions side by side. Both diagrams use one ELK layout of the two versions, so a node in both versions is in the same place on each side, and an added node has its own place. A node that moves to another container, or becomes or stops being a container, has a place for each version. Patterns keep the Dagre layout, and so does a comparison where ELK fails
 - **Quick Visualize**: Jump from any document into the full Visualizer workspace
 - **Extension Round Trips**: A resource or extension link keeps the exact namespace, resource, version and selected element, and the next page shows **Back to …**. Browser Back and Forward select again the node that you selected, also when the URL does not name it. See [Extension Navigation](https://calm.finos.org/calm-hub/calm-hub-extension-navigation)
 - **Extension Identity**: An extension's logo, or its generated marker, shows beside its name in the menu, home cards, screen headings, inspector, search and chat

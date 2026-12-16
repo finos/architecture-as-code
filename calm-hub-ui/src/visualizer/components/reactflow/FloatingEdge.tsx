@@ -375,6 +375,13 @@ export function getRoutedEdgePath(route: EdgeRoute, sourceNode: NodeGeometrySour
     };
     toBorder(points[0], route.source, source.width, source.height);
     toBorder(points[points.length - 1], route.target, target.width, target.height);
+    // A card drawn smaller than its laid-out box, as the shorter card of a node in a version comparison, can leave a
+    // route's end beside the card. Such an edge draws its floating curve.
+    const touches = (point: { x: number; y: number }, laidOut: EdgeRoute['source'], width = laidOut.width, height = laidOut.height) =>
+        point.x >= laidOut.x + dx - 1 && point.x <= laidOut.x + dx + width + 1 && point.y >= laidOut.y + dy - 1 && point.y <= laidOut.y + dy + height + 1;
+    if (!touches(points[0], route.source, source.width, source.height) || !touches(points[points.length - 1], route.target, target.width, target.height)) {
+        return undefined;
+    }
     const { x: labelX, y: labelY } = alongPath(points, 0.5);
     return { edgePath: roundedPath(points), labelX, labelY };
 }
