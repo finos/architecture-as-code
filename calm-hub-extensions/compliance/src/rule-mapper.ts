@@ -81,6 +81,7 @@ function controlFindings(controls: CalmControlsSchema | undefined, rule: Rule): 
     const candidates = Object.entries(controls ?? {}).flatMap(([key, control]) =>
         control.requirements.flatMap((entry, index) => {
             if (!accepted.includes(entry['requirement-url'])) return [];
+            if (rule['configuration-checks'].length === 0) return [[]];
             const findings = 'config' in entry
                 ? rule['configuration-checks'].flatMap(check => checkConfig(entry.config, check))
                 : [`Configuration is external (${entry['config-url']}). Required inline evidence is unavailable.`];

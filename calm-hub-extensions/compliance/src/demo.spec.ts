@@ -14,3 +14,12 @@ it('reports the checked-in sample from a different working directory', () => {
     expect(output).toContain('Configuration is external');
     expect(output).toContain('3 compliant, 4 non-compliant, 0 undetermined');
 });
+
+it('reports control mappings from a different working directory', () => {
+    const demo = fileURLToPath(new URL('../dist/demo2.js', import.meta.url));
+    const output = execFileSync(process.execPath, [demo], {
+        cwd: fileURLToPath(new URL('../..', import.meta.url)), encoding: 'utf8'
+    });
+    expect(output).toContain('5 compliant, 2 non-compliant, 0 undetermined');
+    expect(output).toContain('node audit-api | CCC.Core.CN04.AR01 | service-administrative-audit-logging | Compliant');
+});

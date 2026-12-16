@@ -44,7 +44,7 @@ export function architectureInput(input: unknown): DemoArchitecture {
 export function ruleSetInput(input: unknown): RuleSet {
     requireShape(isRecord(input) && typeof input['catalog-release'] === 'string'
         && typeof input['rule-set-version'] === 'string' && Array.isArray(input.rules), 'ruleset');
-    for (const [index, rule] of input.rules.entries()) {
+    const rules = input.rules.map((rule, index) => {
         const path = `rules[${index}]`;
         requireShape(isRecord(rule) && typeof rule.id === 'string'
             && typeof rule['ccc-requirement-id'] === 'string', path);
@@ -58,7 +58,7 @@ export function ruleSetInput(input: unknown): RuleSet {
         const urls = control['accepted-requirement-urls'];
         requireShape(Array.isArray(urls) && urls.length > 0 && urls.every(url => typeof url === 'string'),
             `${path}.required-control.accepted-requirement-urls`);
-        const checks = rule['configuration-checks'];
+        const checks = 'configuration-checks' in rule ? rule['configuration-checks'] : [];
         requireShape(Array.isArray(checks), `${path}.configuration-checks`);
         for (const [checkIndex, check] of checks.entries()) {
             const checkPath = `${path}.configuration-checks[${checkIndex}]`;
@@ -72,6 +72,7 @@ export function ruleSetInput(input: unknown): RuleSet {
                     && check['contains-all'].length > 0 && check['contains-all'].every(isScalar))
             ), `${checkPath} (expected one supported check operator)`);
         }
-    }
-    return input as unknown as RuleSet;
+        return { ...rule, 'configuration-checks': checks };
+    });
+    return { ...input, rules } as unknown as RuleSet;
 }

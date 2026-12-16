@@ -22,3 +22,13 @@ node cli/dist/index.js validate \
   -a calm-hub-extensions/compliance/fixtures/architecture/4017-compliance-example.architecture.json \
   -u calm-hub-extensions/compliance/fixtures/url-mapping.json
 ```
+
+Run the mapping-only demo from the monorepo root:
+
+```sh
+npm run demo2 --workspace calm-hub-extensions/compliance
+```
+
+A control on the same element must use a URL accepted by the YAML rule.
+The local requirement file for that URL must also declare the rule's FINOS CCC
+requirement ID. Expect five compliant and two non-compliant results.
