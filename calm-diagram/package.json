@@ -23,6 +23,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./layout": {
+      "import": {
+        "types": "./dist/layout.d.ts",
+        "default": "./dist/layout.js"
+      },
+      "require": {
+        "types": "./dist/layout.d.cts",
+        "default": "./dist/layout.cjs"
+      }
+    },
     "./packs": {
       "import": {
         "types": "./dist/packs.d.ts",

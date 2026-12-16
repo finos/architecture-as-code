@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initAllPacks } from '../packs/index.js';
 import { renderELKDiagram } from './elkRender.js';
+import { readFileSync } from 'node:fs';
 import type { CalmArchitecture } from '../types.js';
 
 beforeAll(() => {
@@ -202,6 +203,18 @@ describe('renderELKDiagram', () => {
       expect((svg.match(/<polyline/g) ?? []).length).toBe(2);
       expect(svg).not.toContain('marker-start');
     });
+  });
+
+  it('fits the canvas to every routed line, also one that runs left of the boxes', async () => {
+    // Three top-level containers, packed, with routes between them that pass left of the leftmost box.
+    const arch = JSON.parse(readFileSync(new URL('./fixtures/routes-left-of-the-boxes.calm.json', import.meta.url), 'utf8')) as CalmArchitecture;
+    const svg = await renderELKDiagram(arch);
+    const [x, y, width, height] = svg.match(/viewBox="([^"]+)"/)![1]!.split(' ').map(Number) as [number, number, number, number];
+    const points = [...svg.matchAll(/<polyline points="([^"]+)"/g)].flatMap((m) => m[1]!.split(' ').map((p) => p.split(',').map(Number)));
+    expect(Math.min(...points.map(([px]) => px!))).toBeLessThan(0);
+    for (const [px, py] of points) {
+      expect(px! >= x && px! <= x + width && py! >= y && py! <= y + height, `${px},${py}`).toBe(true);
+    }
   });
 
   it('Test 6: renders core node types with distinct colors', async () => {

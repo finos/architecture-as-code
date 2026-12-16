@@ -216,16 +216,20 @@ export async function renderELKDiagram(
   };
 
   // Compute canvas dimensions from top-level placed nodes
+  // A routed line can run outside the boxes, also left of or above them, so the canvas holds every point.
   const PADDING = 40;
-  const topLevelPlaced = placed.filter((p) => p.depth === 0);
-  const svgWidth = Math.max(400, ...topLevelPlaced.map((p) => p.x + p.width + PADDING));
-  const svgHeight = Math.max(200, ...topLevelPlaced.map((p) => p.y + p.height + PADDING));
+  const MARGIN = 12;
+  const linePoints = renderEdges.flatMap((e) => routes.get(e.id)?.points ?? []);
+  const minX = Math.min(0, ...linePoints.map((p) => p.x - MARGIN));
+  const minY = Math.min(0, ...linePoints.map((p) => p.y - MARGIN));
+  const svgWidth = Math.max(400, ...placed.map((p) => p.x + p.width + PADDING), ...linePoints.map((p) => p.x + PADDING)) - minX;
+  const svgHeight = Math.max(200, ...placed.map((p) => p.y + p.height + PADDING), ...linePoints.map((p) => p.y + PADDING)) - minY;
 
   const bgColor = theme === 'dark' ? '#1e1e1e' : 'transparent';
 
   // Build SVG
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${svgWidth} ${svgHeight}" style="background:${bgColor}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgWidth}" height="${svgHeight}" viewBox="${minX} ${minY} ${svgWidth} ${svgHeight}" style="background:${bgColor}">`,
   ];
 
   // CSS custom properties for theming
