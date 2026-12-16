@@ -59,6 +59,8 @@ const tutorialArchitectureFile = path.join(tutorials, 'beginner/architectures/ec
 function tutorialArchitecture() {
     return JSON.parse(fs.readFileSync(tutorialArchitectureFile, 'utf8'));
 }
+// Tutorial 09 renders its flow diagrams and reference flows from this file.
+const tutorialFlowsFile = path.join(tutorials, 'intermediate/architectures/ecommerce-platform-flows.calm.json');
 
 function tutorialCommand(tutorial: string, what: string) {
     return lastTutorialBlock(tutorial, /```bash\ncalm (validate[^\n]+)\n```/g,
@@ -421,6 +423,40 @@ describe('CLI Integration Tests', () => {
             exitCode: 1,
             stdout: expect.stringContaining('must have required property \'description\''),
         });
+    });
+
+    test('validates the business flows tutorial reference flows against the prompts and the documented command', async () => {
+        const tutorial = fs.readFileSync(path.join(tutorials, 'intermediate/09-business-flows.md'), 'utf8');
+        expect(tutorial).toContain('import { architecture as ecommerceFlows } from \'./architectures/ecommerce-platform-flows.calm.json\'');
+        const { flows, ...architecture } = JSON.parse(fs.readFileSync(tutorialFlowsFile, 'utf8'));
+        // Only the flows are new; the rest is the tutorial 07 reference example.
+        expect(architecture).toEqual(tutorialArchitecture());
+
+        const prompts = [...tutorial.matchAll(/```text\n(Add (?:a flows array|a second flow)[\s\S]*?)\n```/g)];
+        expect(prompts, 'Tutorial 09 flow prompt blocks').toHaveLength(2);
+        expect(flows).toHaveLength(prompts.length);
+        prompts.forEach(([, prompt], index) => {
+            const what = `Tutorial 09 flow ${index + 1}`;
+            const flow = flows[index];
+            expect(flow['unique-id']).toBe(mustMatch(prompt, /unique-id: "([^"\n]+)"/, `${what} unique-id`)[1]);
+            expect(flow.name).toBe(mustMatch(prompt, /name: "([^"\n]+)"/, `${what} name`)[1]);
+            expect(flow.description).toBe(mustMatch(prompt, /description: "([^"\n]+)"/, `${what} description`)[1]);
+            const steps = [...prompt.matchAll(/^\s+\d+\. .*?"([^"\n]+)", direction: "([^"\n]+)"$/gm)];
+            expect(steps.length, `${what} transitions`).toBeGreaterThan(0);
+            expect(flow.transitions.map((transition: Record<string, unknown>) =>
+                [transition['sequence-number'], transition.description, transition.direction]))
+                .toEqual(steps.map(([, description, direction], step) => [step + 1, description, direction]));
+            for (const transition of flow.transitions) {
+                tutorialElement(architecture.relationships, transition['relationship-unique-id'], 'Tutorial 09 reference relationship');
+            }
+            expect(tutorial).toContain(`<CalmDiagram src="./architectures/ecommerce-platform-flows.calm.json" flow="${flow['unique-id']}" />`);
+        });
+
+        const tutorialDir = path.join(tempDir, 'flows-reference-tutorial');
+        fs.mkdirSync(path.join(tutorialDir, 'architectures'), { recursive: true });
+        fs.copyFileSync(tutorialFlowsFile, path.join(tutorialDir, 'architectures/ecommerce-platform.json'));
+        const { stdout } = await cli.run(tutorialCommand(tutorial, 'Tutorial 09'), { cwd: tutorialDir });
+        expect(JSON.parse(String(stdout))).toMatchObject(validTutorialOutput);
     });
 
     test('validates tutorial 14 architecture and node controls and rejects malformed configurations', async () => {
