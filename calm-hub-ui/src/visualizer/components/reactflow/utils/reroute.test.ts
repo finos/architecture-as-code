@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 import { routeConnectors } from 'orthogonal-router';
-import { keepRoutes, RerouteCancelled, rerouteJob, routeJob, ROUTER_OPTIONS, withRoutes, type RerouteJob } from './reroute.js';
+import { ROUTER_OPTIONS } from '@finos/calm-diagram/layout';
+import { keepRoutes, RerouteCancelled, rerouteJob, routeJob, withRoutes, type RerouteJob } from './reroute.js';
 
 const card = (id: string, x: number, y: number, parentId?: string): Node =>
     ({ id, type: 'custom', position: { x, y }, parentId, data: {}, measured: { width: 100, height: 50 } });
@@ -36,6 +37,20 @@ describe('rerouteJob', () => {
             { id: 'curve', source: 'a', target: 'c', data: {} },
         ];
         expect(rerouteJob(nodes, edges)?.connectors.map((c) => c.id)).toEqual(['moved']);
+    });
+
+    it('routes again an edge that the name of a container now stands on, at the name height of the layout', () => {
+        // The route runs at y 25, which the name of a container at y -31 covers when the name is 64 high, not 48.
+        const sys: Node = { ...container, position: { x: 150, y: -31 } };
+        const nodes = [card('a', 0, 0), card('b', 400, 0), sys];
+        expect(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])).toBeUndefined();
+        expect(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)], 64)?.connectors.map((c) => c.id)).toEqual(['r']);
+    });
+
+    it('leaves an edge into a container across the container\'s own name', () => {
+        const route = { points: [{ x: 250, y: -150 }, { x: 250, y: 100 }], source: box(200, -200), target: box(200, 100) };
+        const nodes = [card('a', 200, -200), { ...container, position: { x: 150, y: 0 } }, card('m', 50, 100, 'sys')];
+        expect(rerouteJob(nodes, [routed('r', 'a', 'm', route)])).toBeUndefined();
     });
 
     it('gives nothing to do when every route still joins its ends', () => {
