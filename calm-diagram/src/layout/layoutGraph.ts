@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Point } from 'orthogonal-router';
+import type { Point, Shape } from 'orthogonal-router';
 import { connectorsFor, ROUTER_OPTIONS, routeJob, type Box, type EdgeRoute, type LayoutEdge, type RouteJob, type RouteRun } from './route.js';
 
 /** The part of an ELK instance the layout uses. The docs build passes a bundled ELK, CALM Hub one in a web worker. */
@@ -35,6 +35,8 @@ export interface LayoutNode {
 export interface Padding {
   top: number;
   side: number;
+  /** The height of a container's name at its top. The router keeps lines between blocks off it. Default 0. */
+  label?: number;
 }
 
 export interface LayoutOptions {
@@ -148,6 +150,17 @@ export function packOrder(ids: string[], edges: Array<[string, string]>): string
 }
 
 /**
+ * An obstacle over the name of each container, so that a line between blocks does not run over it. It stands 1px
+ * inside the container's border, so a line can still end on the container's top side.
+ */
+export function nameAreas(shapes: Shape[], height: number): Shape[] {
+  if (height <= 0) return [];
+  return shapes
+    .filter((shape) => shape.kind === 'cluster')
+    .map((c) => ({ id: `${c.id}\u0000name`, x: c.x + 1, y: c.y + 1, width: Math.max(0, c.width - 2), height: Math.min(height, c.height - 2), kind: 'obstacle' as const }));
+}
+
+/**
  * Lays out the nodes with ELK and routes each edge around the cards.
  *
  * With one container or none at the top level, one layered pass lays out the whole hierarchy. With more, each
@@ -249,7 +262,8 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
     const kept = new Map(routable.filter((edge) => points.has(edge.id))
       .map((edge) => [edge.id, { points: points.get(edge.id)!, source: boxes.get(edge.source)!, target: boxes.get(edge.target)! }]));
     const shapes = nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: containers.has(node.id) || node.container ? 'cluster' as const : 'obstacle' as const }));
-    const run = route({ key: 'layout', shapes, connectors: connectorsFor(between, routable, shapes, kept), options: ROUTER_OPTIONS });
+    const connectors = connectorsFor(between, routable, shapes, kept);
+    const run = route({ key: 'layout', shapes: [...shapes, ...nameAreas(shapes, padding.label ?? 0)], connectors, options: ROUTER_OPTIONS });
     const late = () => new Error(`The edges between the blocks took longer than ${timeLimit / 1000} s to route.`);
     const routes = await within(run.routes, deadline, late, signal)
       .catch((error: unknown) => {

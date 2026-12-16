@@ -40,7 +40,8 @@ export interface RouteRun {
   cancel: () => void;
 }
 
-export const ROUTER_OPTIONS: RouterOptions = { buffer: 12, spacing: 8 };
+// Lines that end on one side are spread wider than an arrowhead, so that two arrowheads do not touch.
+export const ROUTER_OPTIONS: RouterOptions = { buffer: 12, spacing: 14 };
 
 const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 
