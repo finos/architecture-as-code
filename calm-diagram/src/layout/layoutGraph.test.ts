@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import ELKImport from 'elkjs/lib/elk.bundled.js';
+import { layoutGraph, LayoutCancelled, LayoutTimeout, LAYOUT_TIME_LIMIT_MS, packOrder, type ElkLike, type LayoutNode } from './layoutGraph.js';
+import type { Box, LayoutEdge, RouteJob } from './route.js';
+
+const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
+const elk = new ELK();
+const padding = { top: 80, side: 24 };
+
+const card = (id: string, parentId?: string, height = 61): LayoutNode => ({ id, parentId, width: 220, height });
+const group = (id: string, parentId?: string): LayoutNode => ({ id, parentId, width: 300, height: 200 });
+const edge = (id: string, source: string, target: string, backward?: boolean): LayoutEdge => ({ id, source, target, ...(backward && { backward }) });
+
+// Two systems, one with a nested system, edges inside and between them, and an edge from a system to its own member.
+const nodes: LayoutNode[] = [
+  card('user'), group('sys-a'), card('a1', 'sys-a'), card('a2', 'sys-a', 82), card('a3', 'sys-a'),
+  group('sys-b'), card('b1', 'sys-b'), group('b-inner', 'sys-b'), card('b2', 'b-inner'), card('b3', 'b-inner'),
+];
+const edges: LayoutEdge[] = [
+  edge('r1', 'user', 'a1'), edge('r2', 'a1', 'a2'), edge('r3', 'a2', 'a3'), edge('r4', 'a1', 'b1'), edge('r5', 'a3', 'b2'),
+  edge('r6', 'b2', 'b3'), edge('r7', 'b1', 'b3'), edge('r8', 'user', 'sys-b'), edge('r9', 'sys-a', 'a1'),
+];
+// The same nodes with sys-b as the only top-level container, which one layered pass lays out.
+const oneContainer = nodes.map((n) => (n.parentId === 'sys-a' ? { ...n, parentId: undefined } : n));
+
+// Six top-level systems with edges between them, which a packed layout routes with orthogonal-router.
+const systems = ['p', 'q', 'r', 's', 't', 'u'];
+const packedNodes = [card('client'), card('batch'), ...systems.flatMap((s) => [group(`sys-${s}`), card(`${s}1`, `sys-${s}`), card(`${s}2`, `sys-${s}`)])];
+const packedEdges = [
+  ...systems.map((s) => edge(`in-${s}`, `${s}1`, `${s}2`)),
+  edge('use-p', 'client', 'p1'),
+  ...systems.slice(1).map((s, i) => edge(`chain-${s}`, `${systems[i]}2`, `${s}1`)),
+  edge('client-batch', 'client', 'batch'),
+];
+
+const apart = (p: Box, q: Box) => p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y;
+
+describe('layoutGraph', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe.each([
+    // sys-a → a1 joins a container to its own member, so it has no route.
+    { name: 'two top-level containers, packed', model: nodes, algorithm: 'rectpacking', unrouted: 1 },
+    { name: 'one top-level container, in one layered pass', model: oneContainer, algorithm: 'layered', unrouted: 0 },
+  ])('with $name', ({ model, algorithm, unrouted }) => {
+    it('lays out the top level with the right algorithm', async () => {
+      const layout = vi.spyOn(elk, 'layout');
+      await layoutGraph(model, edges, { elk, padding });
+      expect(layout.mock.calls[0]![0].layoutOptions?.['elk.algorithm']).toBe(algorithm);
+    });
+
+    it('puts each node inside its container, below the container label', async () => {
+      const { boxes } = await layoutGraph(model, edges, { elk, padding });
+      for (const n of model.filter((n) => n.parentId)) {
+        const child = boxes.get(n.id)!;
+        const parent = boxes.get(n.parentId!)!;
+        expect(child.x - parent.x, n.id).toBeGreaterThanOrEqual(padding.side);
+        expect(child.y - parent.y, n.id).toBeGreaterThanOrEqual(padding.top);
+        expect(parent.x + parent.width - (child.x + child.width), n.id).toBeGreaterThanOrEqual(padding.side);
+        expect(parent.y + parent.height - (child.y + child.height), n.id).toBeGreaterThanOrEqual(padding.side);
+      }
+    });
+
+    it('lays each card out at the size the caller gives and does not overlap two cards', async () => {
+      const { boxes } = await layoutGraph(model, edges, { elk, padding });
+      expect(boxes.get('a2')).toMatchObject({ width: 220, height: 82 });
+      const parents = new Set(model.map((n) => n.parentId));
+      const cards = model.filter((n) => !parents.has(n.id)).map((n) => [n.id, boxes.get(n.id)!] as const);
+      for (const [i, [a, p]] of cards.entries()) {
+        for (const [b, q] of cards.slice(i + 1)) expect(apart(p, q), `${a} and ${b}`).toBe(true);
+      }
+    });
+
+    it('routes each edge in right angles from the border of its source to the border of its target, around every other card', async () => {
+      const { boxes, routes } = await layoutGraph(model, edges, { elk, padding });
+      const parents = new Set(model.map((n) => n.parentId));
+      const cards = model.filter((n) => !parents.has(n.id));
+      const onBorder = (p: { x: number; y: number }, b: Box) =>
+        ((Math.abs(p.x - b.x) < 1 || Math.abs(p.x - b.x - b.width) < 1) && p.y >= b.y - 1 && p.y <= b.y + b.height + 1)
+        || ((Math.abs(p.y - b.y) < 1 || Math.abs(p.y - b.y - b.height) < 1) && p.x >= b.x - 1 && p.x <= b.x + b.width + 1);
+      expect(routes.size).toBe(edges.length - unrouted);
+      for (const e of edges.filter((e) => routes.has(e.id))) {
+        const { points } = routes.get(e.id)!;
+        expect(onBorder(points[0]!, boxes.get(e.source)!), `${e.id} start`).toBe(true);
+        expect(onBorder(points.at(-1)!, boxes.get(e.target)!), `${e.id} end`).toBe(true);
+        for (const [i, a] of points.slice(0, -1).entries()) {
+          const b = points[i + 1]!;
+          expect(a.x === b.x || a.y === b.y, `${e.id} segment ${i}`).toBe(true);
+          for (const c of cards.filter((c) => c.id !== e.source && c.id !== e.target)) {
+            const box = boxes.get(c.id)!;
+            const crosses = Math.max(a.x, b.x) > box.x + 1 && Math.min(a.x, b.x) < box.x + box.width - 1
+              && Math.max(a.y, b.y) > box.y + 1 && Math.min(a.y, b.y) < box.y + box.height - 1;
+            expect(crosses, `${e.id} through ${c.id}`).toBe(false);
+          }
+        }
+      }
+    });
+  });
+
+  it('leaves room for a visible line between two rows, also in a nested container', async () => {
+    const { boxes } = await layoutGraph(nodes, edges, { elk, padding });
+    for (const [source, target] of [['a1', 'a2'], ['b2', 'b3']] as const) {
+      const above = boxes.get(source)!;
+      expect(boxes.get(target)!.y - (above.y + above.height), `${source} → ${target}`).toBeGreaterThanOrEqual(60);
+    }
+  });
+
+  it('gives each route the boxes its ends were laid out at', async () => {
+    const { boxes, routes } = await layoutGraph(nodes, edges, { elk, padding });
+    expect(routes.get('r5')!.source).toEqual(boxes.get('a3'));
+    expect(routes.get('r5')!.target).toEqual(boxes.get('b2'));
+    expect(routes.has('r9')).toBe(false);
+  });
+
+  it('gives the same layout for the same nodes', async () => {
+    const first = await layoutGraph(nodes, edges, { elk, padding });
+    const second = await layoutGraph(nodes, edges, { elk, padding });
+    expect([...second.boxes]).toEqual([...first.boxes]);
+    expect([...second.routes]).toEqual([...first.routes]);
+  });
+
+  it('packs many top-level systems into a canvas near a square, apart from each other and from the loose cards', async () => {
+    const { boxes, routes } = await layoutGraph(packedNodes, packedEdges, { elk, padding });
+    const blocks = [...systems.map((s) => `sys-${s}`), 'client', 'batch'].map((id) => [id, boxes.get(id)!] as const);
+    for (const [i, [a, p]] of blocks.entries()) {
+      for (const [b, q] of blocks.slice(i + 1)) expect(apart(p, q), `${a} and ${b}`).toBe(true);
+    }
+    const width = Math.max(...blocks.map(([, b]) => b.x + b.width)) - Math.min(...blocks.map(([, b]) => b.x));
+    const height = Math.max(...blocks.map(([, b]) => b.y + b.height)) - Math.min(...blocks.map(([, b]) => b.y));
+    expect(width / height).toBeGreaterThan(1 / 2);
+    expect(width / height).toBeLessThan(2);
+    expect(packedEdges.filter((e) => !routes.has(e.id)).map((e) => e.id)).toEqual([]);
+  });
+
+  it('keeps an edge between the blocks off a side that the routes in a block use both ways', async () => {
+    // s → t as a two-way flow, whose backward line has its arrow at s, and u in another block → t.
+    const laid = await layoutGraph(
+      [group('a'), card('s', 'a'), card('t', 'a'), group('b'), card('u', 'b')],
+      [edge('forward', 's', 't'), edge('backward', 's', 't', true), edge('again', 's', 't'), edge('across', 'u', 't')],
+      { elk, padding },
+    );
+    const t = laid.boxes.get('t')!;
+    const sideAtT = (id: string) => {
+      const end = laid.routes.get(id)!.points.at(-1)!;
+      return end.y === t.y ? 'top' : end.y === t.y + t.height ? 'bottom' : end.x === t.x ? 'left' : 'right';
+    };
+    expect(['forward', 'backward', 'again'].map(sideAtT)).toEqual(['top', 'top', 'top']);
+    expect(sideAtT('across')).not.toBe('top');
+  });
+
+  it('lets the caller route the edges between the blocks, as in web workers', async () => {
+    const jobs: RouteJob[] = [];
+    const { routes } = await layoutGraph(packedNodes, packedEdges, {
+      elk,
+      padding,
+      route: (job) => {
+        jobs.push(job);
+        return { routes: Promise.resolve(new Map([['chain-q', [{ x: 1, y: 2 }, { x: 1, y: 9 }]]])), cancel: () => {} };
+      },
+    });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.connectors.map((c) => c.id)).toContain('chain-q');
+    expect(jobs[0]!.connectors.map((c) => c.id)).not.toContain('in-p');
+    expect(routes.get('chain-q')!.points).toEqual([{ x: 1, y: 2 }, { x: 1, y: 9 }]);
+  });
+
+  describe('with routing that never finishes', () => {
+    let cancelled: boolean;
+    const never = () => {
+      cancelled = false;
+      return { routes: new Promise<never>(() => undefined), cancel: () => { cancelled = true; } };
+    };
+
+    it('stops it when the caller cancels the layout', async () => {
+      const abort = new AbortController();
+      const routing = vi.fn(never);
+      const result = layoutGraph(packedNodes, packedEdges, { elk, padding, route: routing, signal: abort.signal });
+      await vi.waitFor(() => expect(routing).toHaveBeenCalled());
+      abort.abort();
+      await expect(result).rejects.toBeInstanceOf(LayoutCancelled);
+      expect(cancelled).toBe(true);
+    });
+
+    it('stops it at the time limit, and keeps the layout with the edges between the blocks unrouted', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { routes, boxes } = await layoutGraph(packedNodes, packedEdges, { elk, padding, route: never, timeLimit: 2000 });
+      expect(cancelled).toBe(true);
+      expect(boxes.has('sys-p')).toBe(true);
+      expect(routes.has('chain-q')).toBe(false);
+      expect(routes.has('in-p')).toBe(true);
+    });
+  });
+
+  it('stops a layout that runs too long', async () => {
+    vi.useFakeTimers();
+    const stuck: ElkLike = { layout: () => new Promise(() => undefined) };
+    const rejected = expect(layoutGraph(nodes, edges, { elk: stuck, padding })).rejects.toBeInstanceOf(LayoutTimeout);
+    await vi.advanceTimersByTimeAsync(LAYOUT_TIME_LIMIT_MS);
+    await rejected;
+  });
+});
+
+describe('packOrder', () => {
+  it('puts each block after the block it has the most edges with, starting at the busiest', () => {
+    // The chain p - q - r - s - t - u, listed out of order, and z with no edges. r has the most edges, and more of
+    // them go to s than to q, so the walk goes r, s, t, u, then starts again at q, the busiest block left.
+    const chain: Array<[string, string]> = [
+      ['p', 'q'], ['q', 'r'], ['q', 'r'], ['r', 's'], ['r', 's'], ['r', 's'], ['s', 't'], ['t', 'u'],
+    ];
+    const order = packOrder(['u', 'z', 'q', 's', 'p', 't', 'r'], chain);
+    expect(order.slice(0, 2)).toEqual(['r', 's']);
+    expect(order.indexOf('t')).toBe(order.indexOf('s') + 1);
+    expect(order.indexOf('u')).toBe(order.indexOf('t') + 1);
+    expect(order.indexOf('p')).toBe(order.indexOf('q') + 1);
+    expect(order.at(-1)).toBe('z');
+    expect([...order].sort()).toEqual(['p', 'q', 'r', 's', 't', 'u', 'z']);
+  });
+});

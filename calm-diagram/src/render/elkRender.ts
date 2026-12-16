@@ -4,39 +4,15 @@
 
 // elkjs/lib/elk.bundled.js is CJS, so the default export can be nested.
 import ELKImport from 'elkjs/lib/elk.bundled.js';
-const ELK = (ELKImport as unknown as { default?: new () => { layout: (graph: unknown) => Promise<unknown> } }).default ?? ELKImport as unknown as new () => { layout: (graph: unknown) => Promise<unknown> };
+const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
 
 import type { CalmArchitecture } from '../types.js';
 import { renderNodeSvg, renderContainerSvg } from './nodeRenderer.js';
 import { renderEdgeSvg, renderEdgeMarkers } from './edgeRenderer.js';
 import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, twoWayRelationshipIds, type EdgeLayout } from './flowOverlay.js';
 import { relationshipToEdges, expandEdgesToInstances, freeId, withBackwardEdges, type DiagramEdge } from './relationshipEdges.js';
+import { layoutGraph, type ElkLike, type LayoutNode } from '../layout/index.js';
 import { planContainment, emptyContainmentPlan, isNestedContainment, type ContainmentPlan } from './containment.js';
-
-// ---------------------------------------------------------------------------
-// ELK type helpers
-// ---------------------------------------------------------------------------
-
-type ElkChild = {
-  id: string;
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  labels?: Array<{ text: string }>;
-  children?: ElkChild[];
-};
-
-type ElkEdgeSection = {
-  startPoint?: { x: number; y: number };
-  endPoint?: { x: number; y: number };
-  bendPoints?: Array<{ x: number; y: number }>;
-};
-
-type ElkLayouted = {
-  children?: ElkChild[];
-  edges?: Array<{ id: string; sections?: ElkEdgeSection[] }>;
-};
 
 // ---------------------------------------------------------------------------
 // Render options
@@ -51,13 +27,18 @@ export interface RenderOptions {
   idPrefix?: string;
 }
 
-/** ELK sets spacing per container, so each container needs it. A line inside a container must be long enough to show a flow badge. */
+/** A line inside a container must be long enough to show a flow badge, and badges on parallel lines must not overlap. */
 const SPACING = {
   'elk.layered.spacing.nodeNodeBetweenLayers': '80',
   'elk.spacing.nodeNode': '60',
-  // Badges on parallel lines, such as the two lines of a two-way flow, must not overlap
   'elk.spacing.edgeEdge': '22',
 };
+
+/** The height of a container's name and type, above its nodes. */
+const LABEL_STRIP = 44;
+
+/** Room above the nodes of a container for its label and a line to a node in it, and on its other sides. */
+const CONTAINER_PADDING = { top: LABEL_STRIP + 24, side: 16 };
 
 /** Extra drawings, or extra edges to them, above which each node is nested under its first claim only. */
 const MAX_COPIES = 1000;
@@ -139,15 +120,6 @@ export async function renderELKDiagram(
   const NODE_WIDTH = 180;
   const NODE_HEIGHT = 70;
 
-  interface ElkNodeInput {
-    id: string;
-    width?: number;
-    height?: number;
-    labels: Array<{ text: string }>;
-    layoutOptions?: Record<string, string>;
-    children?: ElkNodeInput[];
-  }
-
   const nodeNameMap = new Map(nodes.map((n) => [n['unique-id'], n.name] as const));
 
   // A node nested in several containers is drawn once in each, with everything
@@ -164,30 +136,26 @@ export async function renderELKDiagram(
       return freeId(`${id}__in__${parentRenderId}`, takenIds);
     }
 
-    function buildElkNode(id: string, parentRenderId?: string, ancestors: string[] = []): ElkNodeInput {
+    const layoutNodes: LayoutNode[] = [];
+    const labelOf = new Map<string, string>();
+    const depthOf = new Map<string, number>();
+    function addNode(id: string, parentRenderId?: string, ancestors: string[] = []): void {
       const renderId = renderIdFor(id, parentRenderId);
       calmIdOf.set(renderId, id);
       instancesOf.set(id, [...(instancesOf.get(id) ?? []), renderId]);
       ancestorsOf.set(renderId, ancestors);
-      const members = plan.childrenOf.get(id);
-      const label = { text: nodeNameMap.get(id) ?? id };
-      if (members && members.length > 0) {
-        return {
-          id: renderId,
-          labels: [label],
-          layoutOptions: { 'elk.padding': '[top=44.0,left=16.0,bottom=16.0,right=16.0]', ...SPACING },
-          children: members.map((m) => buildElkNode(m, renderId, [...ancestors, renderId])),
-        };
-      }
-      return { id: renderId, width: NODE_WIDTH, height: NODE_HEIGHT, labels: [label] };
+      labelOf.set(renderId, nodeNameMap.get(id) ?? id);
+      depthOf.set(renderId, ancestors.length);
+      layoutNodes.push({ id: renderId, parentId: parentRenderId, width: NODE_WIDTH, height: NODE_HEIGHT });
+      for (const member of plan.childrenOf.get(id) ?? []) addNode(member, renderId, [...ancestors, renderId]);
     }
 
-    const topLevelIds = [...new Set(nodes.map((n) => n['unique-id']))]
-      .filter((id) => !plan.parentsOf.has(id));
-    const topLevelChildren = topLevelIds.map((id) => buildElkNode(id));
+    [...new Set(nodes.map((n) => n['unique-id']))]
+      .filter((id) => !plan.parentsOf.has(id))
+      .forEach((id) => addNode(id));
     const diagramEdges: DiagramEdge[] = withBackwardEdges([...relationshipEdges, ...plan.fallbackEdges], twoWayIds);
     const renderEdges = expandEdgesToInstances(diagramEdges, instancesOf, ancestorsOf);
-    return { calmIdOf, topLevelChildren, diagramEdges, renderEdges };
+    return { calmIdOf, layoutNodes, labelOf, depthOf, diagramEdges, renderEdges, ancestorsOf };
   }
 
   let drawn = draw(plan);
@@ -200,30 +168,14 @@ export async function renderELKDiagram(
   if (copiesLimited) {
     console.warn('The diagram is too large to draw a node in each of its containers. Each node is drawn in one container only.');
   }
-  const { calmIdOf, topLevelChildren, renderEdges } = drawn;
+  const { calmIdOf, layoutNodes, labelOf, depthOf, renderEdges, ancestorsOf } = drawn;
 
-  const graph = {
-    id: 'root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': direction,
-      ...SPACING,
-      // edgeCoords ROOT: edge sections arrive root-relative, so the edge-drawing
-      // loop needs no offset math (node coords stay parent-relative — see placeNodes).
-      'org.eclipse.elk.json.edgeCoords': 'ROOT',
-      // INCLUDE_CHILDREN: lets the layered algorithm route edges across hierarchy levels.
-      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-    },
-    children: topLevelChildren,
-    edges: renderEdges.map((e) => ({
-      id: e.id,
-      sources: [e.source],
-      targets: [e.target],
-    })),
-  };
-
-  const elk = new ELK();
-  const layouted = await elk.layout(graph) as ElkLayouted;
+  const { boxes, routes } = await layoutGraph(layoutNodes, renderEdges, {
+    elk: new ELK(),
+    padding: CONTAINER_PADDING,
+    direction,
+    spacing: SPACING,
+  });
 
   // Build lookup maps
   const nodeTypeMap = new Map<string, string>();
@@ -242,38 +194,26 @@ export async function renderELKDiagram(
     if (e.backward) backwardRenderIds.add(e.id);
   }
 
-  // Flatten the (possibly hierarchical) ELK layout into absolute-position
-  // placed nodes, recursively accumulating parent offsets.
-  interface PlacedNode {
-    id: string;
-    x: number; // absolute
-    y: number; // absolute
-    width: number;
-    height: number;
-    label: string;
-    depth: number;
-    isContainer: boolean;
-  }
+  const containerIds = new Set(layoutNodes.map((n) => n.parentId).filter((id): id is string => id !== undefined));
+  const placed = layoutNodes.map((n) => ({
+    id: n.id,
+    ...boxes.get(n.id)!,
+    label: labelOf.get(n.id) ?? n.id,
+    depth: depthOf.get(n.id) ?? 0,
+    isContainer: containerIds.has(n.id),
+  }));
 
-  const placed: PlacedNode[] = [];
-  function placeNodes(children: ElkChild[] | undefined, offsetX: number, offsetY: number, depth: number): void {
-    for (const child of children ?? []) {
-      const x = (child.x ?? 0) + offsetX;
-      const y = (child.y ?? 0) + offsetY;
-      placed.push({
-        id: child.id,
-        x,
-        y,
-        width: child.width ?? NODE_WIDTH,
-        height: child.height ?? NODE_HEIGHT,
-        label: child.labels?.[0]?.text ?? child.id,
-        depth,
-        isContainer: (plan.childrenOf.get(calmIdOf.get(child.id) ?? child.id)?.length ?? 0) > 0,
-      });
-      placeNodes(child.children, x, y, depth + 1);
-    }
-  }
-  placeNodes(layouted.children, 0, 0, 0);
+  // ELK cannot route an edge between a container and a node in it. Draw it from the top of the inner node up to
+  // the bottom of the container's label strip.
+  const nestedLine = (source: string, target: string): Array<{ x: number; y: number }> => {
+    const [outer, inner] = (ancestorsOf.get(target) ?? []).includes(source) ? [source, target] : [target, source];
+    if (!(ancestorsOf.get(inner) ?? []).includes(outer)) return [];
+    const o = boxes.get(outer)!;
+    const i = boxes.get(inner)!;
+    const x = i.x + i.width / 2;
+    const ends = [{ x, y: o.y + LABEL_STRIP }, { x, y: i.y }];
+    return outer === source ? ends : ends.reverse();
+  };
 
   // Compute canvas dimensions from top-level placed nodes
   const PADDING = 40;
@@ -347,18 +287,9 @@ export async function renderELKDiagram(
   }
 
   // Draw edges above container boxes, below leaf nodes
-  for (const edge of layouted.edges ?? []) {
-    for (const section of edge.sections ?? []) {
-      const points: Array<{ x: number; y: number }> = [];
-      if (section.startPoint) {
-        points.push({ x: section.startPoint.x, y: section.startPoint.y });
-      }
-      for (const bp of section.bendPoints ?? []) {
-        points.push({ x: bp.x, y: bp.y });
-      }
-      if (section.endPoint) {
-        points.push({ x: section.endPoint.x, y: section.endPoint.y });
-      }
+  for (const edge of renderEdges) {
+    {
+      const points = routes.get(edge.id)?.points ?? nestedLine(edge.source, edge.target);
       if (points.length >= 2) {
         // Store layout for flow overlay before rendering edge
         const relationshipId = relIdByRenderId.get(edge.id) ?? edge.id;
