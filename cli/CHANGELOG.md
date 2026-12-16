@@ -5,6 +5,12 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.76.0](https://github.com/finos/architecture-as-code/compare/cli-v1.75.0...cli-v1.76.0) (2026-12-16)
+
+### 🚀 Features
+
+* accept any relationship protocol for schema 1.4 ([#4099](https://github.com/finos/architecture-as-code/issues/4099)) ([f68c8a3](https://github.com/finos/architecture-as-code/commit/f68c8a3ea7a74ba68d48a08707344021f054374b))
+
 ## [1.75.0](https://github.com/finos/architecture-as-code/compare/cli-v1.74.4...cli-v1.75.0) (2026-12-14)
 
 ### ⚠ BREAKING CHANGES
