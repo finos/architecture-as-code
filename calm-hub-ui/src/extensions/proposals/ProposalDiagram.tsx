@@ -44,8 +44,8 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
     }, [service, namespace, id, baseVersion]);
 
     const proposed = proposal.document as CalmArchitectureSchema;
-    // The proposal alone, only while it shows alone: CompareView lays out the comparison itself.
-    const soloLayouts = useCompareLayout('Architectures', base.status === 'none' || base.status === 'failed' ? proposed : null);
+    // The proposal alone, also while the base loads, so it shows at once. CompareView lays out the comparison itself.
+    const soloLayouts = useCompareLayout('Architectures', base.status === 'loaded' ? null : proposed);
     const diff = useMemo(() => (base.status === 'loaded' ? diffArchitectures(base.document, proposed) : null), [base, proposed]);
 
     if (base.status === 'loaded') {
