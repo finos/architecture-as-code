@@ -45,6 +45,7 @@ export function renderFlowOverlay(
   idPrefix = 'calm'
 ): string {
   const parts: string[] = ['<g class="flow-overlay">'];
+  const badges: string[] = [];
   // Ids are numbered, so that no text from the architecture reaches an id or href.
   let pathIndex = 0;
 
@@ -100,9 +101,14 @@ export function renderFlowOverlay(
 
     // One sequence badge per transition, on the first edge of its line
     const steps = stepsOnLine.get(badgeEdge) ?? [transition];
-    const { x: midX, y: midY } = alongPath(badgeEdge.points, (steps.indexOf(transition) + 1) / (steps.length + 1));
+    const { x: midX, y: midY } = badgePoint(
+      badgeEdge.points,
+      steps.indexOf(transition),
+      steps.length,
+      direction === 'destination-to-source'
+    );
 
-    parts.push(
+    badges.push(
       `<g class="flow-badge" data-description="${escapeAttr(transition.description)}">`,
       `  <circle cx="${midX}" cy="${midY}" r="10" fill="#3b82f6"/>`,
       `  <text x="${midX}" y="${midY}" fill="white" font-size="9" font-weight="bold" text-anchor="middle" dominant-baseline="central">${escapeAttr(String(transition['sequence-number']))}</text>`,
@@ -111,8 +117,30 @@ export function renderFlowOverlay(
     );
   }
 
-  parts.push('</g>');
+  // Badges go above every dot, so that a dot of a later step does not cover a number
+  parts.push(...badges, '</g>');
   return parts.join('\n');
+}
+
+/** Centre to centre, a little more than the diameter of a badge. */
+const MIN_BADGE_GAP = 22;
+
+/**
+ * The centre of badge `index` of `count` on a line. The badges spread evenly along
+ * the line, at least MIN_BADGE_GAP apart, in the order the line's arrow meets them.
+ */
+function badgePoint(
+  points: Array<{ x: number; y: number }>,
+  index: number,
+  count: number,
+  reverse: boolean
+): { x: number; y: number } {
+  const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0);
+  if (length === 0) return points[0]!;
+  const gap = Math.max(length / (count + 1), MIN_BADGE_GAP);
+  const fraction = Math.min(1, Math.max(0, (length / 2 + (index - (count - 1) / 2) * gap) / length));
+  const { x, y } = alongPath(points, reverse ? 1 - fraction : fraction);
+  return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
 }
 
 /**

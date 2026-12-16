@@ -55,6 +55,8 @@ export interface RenderOptions {
 const SPACING = {
   'elk.layered.spacing.nodeNodeBetweenLayers': '80',
   'elk.spacing.nodeNode': '60',
+  // Badges on parallel lines, such as the two lines of a two-way flow, must not overlap
+  'elk.spacing.edgeEdge': '22',
 };
 
 /** Extra drawings, or extra edges to them, above which each node is nested under its first claim only. */
@@ -131,6 +133,7 @@ export async function renderELKDiagram(
   const relationshipEdges = relationships
     .filter((r) => containersMode === 'edges' || !isNestedContainment(r))
     .flatMap((r) => relationshipToEdges(r));
+  const twoWayIds = twoWayRelationshipIds(arch.flows ?? []);
 
   // Build ELK graph
   const NODE_WIDTH = 180;
@@ -182,10 +185,7 @@ export async function renderELKDiagram(
     const topLevelIds = [...new Set(nodes.map((n) => n['unique-id']))]
       .filter((id) => !plan.parentsOf.has(id));
     const topLevelChildren = topLevelIds.map((id) => buildElkNode(id));
-    const diagramEdges: DiagramEdge[] = withBackwardEdges(
-      [...relationshipEdges, ...plan.fallbackEdges],
-      twoWayRelationshipIds(arch.flows ?? [])
-    );
+    const diagramEdges: DiagramEdge[] = withBackwardEdges([...relationshipEdges, ...plan.fallbackEdges], twoWayIds);
     const renderEdges = expandEdgesToInstances(diagramEdges, instancesOf, ancestorsOf);
     return { calmIdOf, topLevelChildren, diagramEdges, renderEdges };
   }
@@ -309,6 +309,13 @@ export async function renderELKDiagram(
     activeFlow ? activeFlow.transitions.map((t) => t['relationship-unique-id']) : []
   );
 
+  // For a relationship drawn as two lines, the directions in which the active flow uses it
+  const activeDirections = new Map<string, Set<boolean>>();
+  for (const t of activeFlow?.transitions ?? []) {
+    const id = t['relationship-unique-id'];
+    activeDirections.set(id, (activeDirections.get(id) ?? new Set()).add(t.direction === 'destination-to-source'));
+  }
+
   const activeFlowNodeIds = activeFlow
     ? getFlowNodeIds(arch, activeFlow)
     : new Set<string>();
@@ -363,7 +370,9 @@ export async function renderELKDiagram(
         const relType = relTypeMap.get(edge.id);
         // Flows reference the relationship's unique-id — match on that, not the
         // render id, so fan-out edges (`uid__N`) dim and animate correctly.
-        const edgeOpacity = applyFlowDimming(relationshipId, activeFlowEdgeIds, true);
+        // Of the two lines of a two-way relationship, dim the one whose direction the active flow does not use
+        const unusedLine = twoWayIds.has(relationshipId) && activeDirections.get(relationshipId)?.has(backward) === false;
+        const edgeOpacity = unusedLine ? '0.3' : applyFlowDimming(relationshipId, activeFlowEdgeIds, true);
         const edgeSvg = renderEdgeSvg({
           id: edge.id,
           points,

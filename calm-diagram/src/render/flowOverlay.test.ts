@@ -250,6 +250,29 @@ describe('renderFlowOverlay', () => {
     expect(badgeCentres(renderFlowOverlay(flow, layouts))).toEqual(['60,0', '30,0']);
   });
 
+  it('keeps the badges of a crowded line a badge width apart', () => {
+    const layouts = new Map([['rel', [{ id: 'rel', points: [{ x: 0, y: 0 }, { x: 80, y: 0 }] }]]]);
+    const flow: CalmFlow = {
+      'unique-id': 'f', name: 'F', description: 'F',
+      transitions: [1, 2, 3, 4].map((n) => step('rel', n, 'source-to-destination')),
+    };
+    expect(badgeCentres(renderFlowOverlay(flow, layouts))).toEqual(['7,0', '29,0', '51,0', '73,0']);
+  });
+
+  it('orders the badges of destination-to-source steps from the destination end', () => {
+    const layouts = new Map([['rel', [{ id: 'rel', points: [{ x: 0, y: 0 }, { x: 90, y: 0 }] }]]]);
+    const flow: CalmFlow = {
+      'unique-id': 'f', name: 'F', description: 'F',
+      transitions: [step('rel', 2, 'destination-to-source'), step('rel', 4, 'destination-to-source')],
+    };
+    expect(badgeCentres(renderFlowOverlay(flow, layouts))).toEqual(['60,0', '30,0']);
+  });
+
+  it('draws every badge above every moving dot', () => {
+    const svg = renderFlowOverlay(multiEdgeFlow, twoEdgeLayouts);
+    expect(svg.lastIndexOf('<animateMotion')).toBeLessThan(svg.indexOf('class="flow-badge"'));
+  });
+
   it('uses the id prefix for every path id and href', () => {
     const svg = renderFlowOverlay(sampleFlow, twoEdgeLayouts, 'diagram-2');
     expect(svg).toContain('<path id="diagram-2-flow-path-0"');

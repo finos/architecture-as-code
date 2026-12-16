@@ -158,11 +158,42 @@ describe('renderELKDiagram', () => {
       expect((svg.match(/marker-start="url\(#calm-arrow-backward\)"/g) ?? []).length).toBe(2);
     });
 
-    it('shows each step of the flow at a different point', async () => {
+    const closestBadges = (svg: string): number => {
+      const centres = [...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="10"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+      return Math.min(...centres.flatMap(([x, y], i) => centres.slice(i + 1).map(([u, v]) => Math.hypot(x - u, y - v))));
+    };
+    const flowOf = (...transitions: Array<[string, number, string]>) => ({
+      'unique-id': 'check',
+      name: 'Check',
+      description: 'd',
+      transitions: transitions.map(([id, n, direction]) => ({ 'relationship-unique-id': id, 'sequence-number': n, description: 'd', direction })),
+    });
+
+    it('shows each step of the flow without one badge covering another', async () => {
       const svg = await renderELKDiagram(twoWayArch, { flow: 'check' });
-      const badges = [...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="10"/g)].map((m) => `${m[1]},${m[2]}`);
-      expect(badges).toHaveLength(4);
-      expect(new Set(badges).size).toBe(4);
+      expect((svg.match(/class="flow-badge"/g) ?? []).length).toBe(4);
+      expect(closestBadges(svg)).toBeGreaterThanOrEqual(20);
+    });
+
+    it('keeps the two lines far enough apart for their badges among many edges', async () => {
+      const ids = ['a', 'b', 'c', 'd'];
+      const pairs = ids.flatMap((s, i) => ids.slice(i + 1).map((t) => [s, t] as const));
+      const dense = {
+        nodes: ids.map((id) => ({ 'unique-id': id, 'node-type': 'service', name: id, description: 'd' })),
+        relationships: pairs.map(([s, t]) => connects(`${s}${t}`, s, t)),
+        flows: [flowOf(['ad', 1, 'source-to-destination'], ['ad', 2, 'destination-to-source'])],
+      } as unknown as CalmArchitecture;
+      expect(closestBadges(await renderELKDiagram(dense, { flow: 'check' }))).toBeGreaterThanOrEqual(20);
+    });
+
+    it('dims the line of a direction that only another flow uses', async () => {
+      const arch = {
+        ...twoWayArch,
+        flows: [...twoWayArch.flows!, { ...flowOf(['shop-stock', 1, 'source-to-destination']), 'unique-id': 'ask-only' }],
+      } as unknown as CalmArchitecture;
+      const svg = await renderELKDiagram(arch, { flow: 'ask-only' });
+      expect(svg).toMatch(/<g opacity="0\.3"><polyline[^>]*marker-start="url\(#calm-arrow-backward\)"/);
+      expect(svg).toMatch(/<g opacity="1"><polyline[^>]*stroke="#555"/);
     });
 
     it('draws one line for a relationship that flows use in one direction only', async () => {
