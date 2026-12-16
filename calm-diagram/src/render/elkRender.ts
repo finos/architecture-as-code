@@ -9,8 +9,8 @@ const ELK = (ELKImport as unknown as { default?: new () => { layout: (graph: unk
 import type { CalmArchitecture } from '../types.js';
 import { renderNodeSvg, renderContainerSvg } from './nodeRenderer.js';
 import { renderEdgeSvg, renderEdgeMarkers } from './edgeRenderer.js';
-import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, type EdgeLayout } from './flowOverlay.js';
-import { relationshipToEdges, expandEdgesToInstances, freeId, type DiagramEdge } from './relationshipEdges.js';
+import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, twoWayRelationshipIds, type EdgeLayout } from './flowOverlay.js';
+import { relationshipToEdges, expandEdgesToInstances, freeId, withBackwardEdges, type DiagramEdge } from './relationshipEdges.js';
 import { planContainment, emptyContainmentPlan, isNestedContainment, type ContainmentPlan } from './containment.js';
 
 // ---------------------------------------------------------------------------
@@ -50,6 +50,12 @@ export interface RenderOptions {
   /** Prefix for element ids, so that several diagrams can share one page. */
   idPrefix?: string;
 }
+
+/** ELK sets spacing per container, so each container needs it. A line inside a container must be long enough to show a flow badge. */
+const SPACING = {
+  'elk.layered.spacing.nodeNodeBetweenLayers': '80',
+  'elk.spacing.nodeNode': '60',
+};
 
 /** Extra drawings, or extra edges to them, above which each node is nested under its first claim only. */
 const MAX_COPIES = 1000;
@@ -166,7 +172,7 @@ export async function renderELKDiagram(
         return {
           id: renderId,
           labels: [label],
-          layoutOptions: { 'elk.padding': '[top=44.0,left=16.0,bottom=16.0,right=16.0]' },
+          layoutOptions: { 'elk.padding': '[top=44.0,left=16.0,bottom=16.0,right=16.0]', ...SPACING },
           children: members.map((m) => buildElkNode(m, renderId, [...ancestors, renderId])),
         };
       }
@@ -176,7 +182,10 @@ export async function renderELKDiagram(
     const topLevelIds = [...new Set(nodes.map((n) => n['unique-id']))]
       .filter((id) => !plan.parentsOf.has(id));
     const topLevelChildren = topLevelIds.map((id) => buildElkNode(id));
-    const diagramEdges: DiagramEdge[] = [...relationshipEdges, ...plan.fallbackEdges];
+    const diagramEdges: DiagramEdge[] = withBackwardEdges(
+      [...relationshipEdges, ...plan.fallbackEdges],
+      twoWayRelationshipIds(arch.flows ?? [])
+    );
     const renderEdges = expandEdgesToInstances(diagramEdges, instancesOf, ancestorsOf);
     return { calmIdOf, topLevelChildren, diagramEdges, renderEdges };
   }
@@ -198,8 +207,7 @@ export async function renderELKDiagram(
     layoutOptions: {
       'elk.algorithm': 'layered',
       'elk.direction': direction,
-      'elk.layered.spacing.nodeNodeBetweenLayers': '80',
-      'elk.spacing.nodeNode': '60',
+      ...SPACING,
       // edgeCoords ROOT: edge sections arrive root-relative, so the edge-drawing
       // loop needs no offset math (node coords stay parent-relative — see placeNodes).
       'org.eclipse.elk.json.edgeCoords': 'ROOT',
@@ -227,9 +235,11 @@ export async function renderELKDiagram(
 
   const relTypeMap = new Map<string, string>();
   const relIdByRenderId = new Map<string, string>();
+  const backwardRenderIds = new Set<string>();
   for (const e of renderEdges) {
     relTypeMap.set(e.id, e.variant);
     relIdByRenderId.set(e.id, e.relationshipId);
+    if (e.backward) backwardRenderIds.add(e.id);
   }
 
   // Flatten the (possibly hierarchical) ELK layout into absolute-position
@@ -346,7 +356,8 @@ export async function renderELKDiagram(
         // Store layout for flow overlay before rendering edge
         const relationshipId = relIdByRenderId.get(edge.id) ?? edge.id;
         const layouts = edgeLayoutsByRelationship.get(relationshipId) ?? [];
-        layouts.push({ id: edge.id, points });
+        const backward = backwardRenderIds.has(edge.id);
+        layouts.push({ id: edge.id, points, backward });
         edgeLayoutsByRelationship.set(relationshipId, layouts);
 
         const relType = relTypeMap.get(edge.id);
@@ -357,6 +368,7 @@ export async function renderELKDiagram(
           id: edge.id,
           points,
           relationshipType: relType,
+          backward,
         }, idPrefix)
           .replace('stroke="#555"', `stroke="${edgeColor}"`)
           .replace('stroke="#888"', `stroke="${edgeColor}"`);

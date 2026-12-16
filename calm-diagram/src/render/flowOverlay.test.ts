@@ -208,6 +208,48 @@ describe('renderFlowOverlay', () => {
     expect(badgeCount).toBe(1);
   });
 
+  const badgeCentres = (svg: string): string[] =>
+    [...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="10"/g)].map((m) => `${m[1]},${m[2]}`);
+  const step = (id: string, n: number, direction: 'source-to-destination' | 'destination-to-source') => ({
+    'relationship-unique-id': id,
+    'sequence-number': n,
+    description: `step ${n}`,
+    direction,
+  });
+
+  it('puts the badge of a straight line half way along it, not on the node at its end', () => {
+    const flow: CalmFlow = { 'unique-id': 'f', name: 'F', description: 'F', transitions: [step('rel-2', 1, 'source-to-destination')] };
+    expect(badgeCentres(renderFlowOverlay(flow, twoEdgeLayouts))).toEqual(['250,80']);
+  });
+
+  it('puts each direction of a two-way relationship on its own line, with its own badge', () => {
+    const layouts = new Map([
+      ['rel', [
+        { id: 'rel', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] },
+        { id: 'rel__backward', points: [{ x: 0, y: 20 }, { x: 100, y: 20 }], backward: true },
+      ]],
+    ]);
+    const flow: CalmFlow = {
+      'unique-id': 'f', name: 'F', description: 'F',
+      transitions: [step('rel', 1, 'source-to-destination'), step('rel', 2, 'destination-to-source')],
+    };
+    const svg = renderFlowOverlay(flow, layouts);
+    expect(badgeCentres(svg)).toEqual(['50,0', '50,20']);
+    expect(svg).toContain('<path id="calm-flow-path-0" d="M 0,0 L 100,0"');
+    expect(svg).toContain('<path id="calm-flow-path-1" d="M 0,20 L 100,20"');
+    expect((svg.match(/<animateMotion/g) ?? []).length).toBe(2);
+  });
+
+  it('spaces out the badges of several steps on one line, in sequence order', () => {
+    const layouts = new Map([['rel', [{ id: 'rel', points: [{ x: 0, y: 0 }, { x: 90, y: 0 }] }]]]);
+    const flow: CalmFlow = {
+      'unique-id': 'f', name: 'F', description: 'F',
+      transitions: [step('rel', 4, 'source-to-destination'), step('rel', 1, 'source-to-destination')],
+    };
+    // Badges are drawn in transition order: step 4, then step 1
+    expect(badgeCentres(renderFlowOverlay(flow, layouts))).toEqual(['60,0', '30,0']);
+  });
+
   it('uses the id prefix for every path id and href', () => {
     const svg = renderFlowOverlay(sampleFlow, twoEdgeLayouts, 'diagram-2');
     expect(svg).toContain('<path id="diagram-2-flow-path-0"');
