@@ -170,6 +170,50 @@ describe('renderELKDiagram', () => {
       transitions: transitions.map(([id, n, direction]) => ({ 'relationship-unique-id': id, 'sequence-number': n, description: 'd', direction })),
     });
 
+    it('draws a loop with its flow badges', async () => {
+      const arch = {
+        nodes: twoWayArch.nodes,
+        relationships: [connects('shop-stock', 'shop', 'stock'), connects('retry', 'stock', 'stock')],
+        flows: [flowOf(['retry', 1, 'source-to-destination'], ['retry', 2, 'destination-to-source'])],
+      } as unknown as CalmArchitecture;
+      const svg = await renderELKDiagram(arch, { flow: 'check' });
+      expect((svg.match(/<polyline/g) ?? []).length).toBe(3);
+      expect((svg.match(/class="flow-badge"/g) ?? []).length).toBe(2);
+      expect(closestBadges(svg)).toBeGreaterThanOrEqual(20);
+    });
+
+    it('routes the two lines between a container and a node in it apart, and around the other nodes', async () => {
+      const arch = {
+        nodes: [...twoWayArch.nodes, { 'unique-id': 'sys', 'node-type': 'system', name: 'System', description: 'd' }],
+        relationships: [
+          { 'unique-id': 'parts', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['shop', 'stock', 'db'] } } },
+          connects('shop-stock', 'shop', 'stock'), connects('stock-db', 'stock', 'db'), connects('sys-db', 'sys', 'db'),
+        ],
+        flows: [flowOf(['sys-db', 1, 'source-to-destination'], ['sys-db', 2, 'destination-to-source'])],
+      } as unknown as CalmArchitecture;
+      const svg = await renderELKDiagram(arch, { flow: 'check' });
+      expect((svg.match(/class="flow-badge"/g) ?? []).length).toBe(2);
+      expect(closestBadges(svg)).toBeGreaterThanOrEqual(20);
+      const lines = [...svg.matchAll(/<polyline points="([^"]+)"/g)].map((m) => m[1]!.split(' ').map((p) => p.split(',').map(Number) as [number, number]));
+      const rectOf = (id: string) => svg.match(new RegExp(`data-node-id="${id}"[^>]*>\\s*<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"`))!.slice(1).map(Number);
+      // Shop and Stock stand above DB, so a line from the top of the container to DB must go round them.
+      for (const id of ['shop', 'stock']) {
+        const [x, y, w, h] = rectOf(id) as [number, number, number, number];
+        for (const line of lines) {
+          for (let i = 1; i < line.length; i++) {
+            const [[ax, ay], [bx, by]] = [line[i - 1]!, line[i]!];
+            const crosses = Math.max(ax, bx) > x && Math.min(ax, bx) < x + w && Math.max(ay, by) > y && Math.min(ay, by) < y + h;
+            expect(crosses, `a line crosses ${id}`).toBe(false);
+          }
+        }
+      }
+    });
+
+    it('fails on a relationship to a node that is not in the architecture', async () => {
+      const arch = { nodes: twoWayArch.nodes, relationships: [connects('lost', 'shop', 'nowhere')] } as unknown as CalmArchitecture;
+      await expect(renderELKDiagram(arch)).rejects.toThrow('"nowhere"');
+    });
+
     it('shows each step of the flow without one badge covering another', async () => {
       const svg = await renderELKDiagram(twoWayArch, { flow: 'check' });
       expect((svg.match(/class="flow-badge"/g) ?? []).length).toBe(4);

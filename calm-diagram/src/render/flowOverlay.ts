@@ -99,13 +99,16 @@ export function renderFlowOverlay(
       );
     }
 
-    // One sequence badge per transition, on the first edge of its line
+    // One sequence badge per transition, on the first edge of its line. The two lines of a two-way relationship can
+    // run close together, so their badges move apart along them, half a gap each.
     const steps = stepsOnLine.get(badgeEdge) ?? [transition];
+    const twoWay = (edgeLayoutsByRelationship.get(transition['relationship-unique-id']) ?? []).some((l) => l.backward);
     const { x: midX, y: midY } = badgePoint(
       badgeEdge.points,
       steps.indexOf(transition),
       steps.length,
-      direction === 'destination-to-source'
+      direction === 'destination-to-source',
+      twoWay ? (badgeEdge.backward ? 1 : -1) * MIN_BADGE_GAP / 2 : 0
     );
 
     badges.push(
@@ -127,19 +130,21 @@ const MIN_BADGE_GAP = 22;
 
 /**
  * The centre of badge `index` of `count` on a line. The badges spread evenly along
- * the line, at least MIN_BADGE_GAP apart, in the order the line's arrow meets them.
+ * the line, at least MIN_BADGE_GAP apart, in the order the line's arrow meets them,
+ * around a point `shift` from the middle towards the end of the line.
  */
 function badgePoint(
   points: Array<{ x: number; y: number }>,
   index: number,
   count: number,
-  reverse: boolean
+  reverse: boolean,
+  shift = 0
 ): { x: number; y: number } {
   const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0);
   if (length === 0) return points[0]!;
   const gap = Math.max(length / (count + 1), MIN_BADGE_GAP);
   const fraction = Math.min(1, Math.max(0, (length / 2 + (index - (count - 1) / 2) * gap) / length));
-  const { x, y } = alongPath(points, reverse ? 1 - fraction : fraction);
+  const { x, y } = alongPath(points, Math.min(1, Math.max(0, (reverse ? 1 - fraction : fraction) + shift / length)));
   return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
 }
 

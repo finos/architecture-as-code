@@ -97,10 +97,12 @@ function blocked(id: string, box: Box, side: Side, obstacles: Shape[], buffer: n
  * they are: each of their ends holds its side for its way, and a side that kept routes use both ways is left to
  * them. Each other side of a node with edges both ways goes to the way that faces it with more edges; the edges in win
  * a tie on the top and the left. A way with no side then takes the side that suits its edges best, unless that leaves
- * the other way with none. Each end takes the first of the two sides that face its other end that its way owns. A
- * side with a card in front of it is not used. An end with no such side may use any side, because a side that faces
- * away sends the line back past its own card, across its container. A backward edge counts as an edge into its
- * source. The ends at a node with edges only one way may use any side.
+ * the other way with none. Each end takes the first of the two sides that face its other end that its way owns. An
+ * end whose way owns neither takes one that no way owns, or one from the other way when each end of the other way that
+ * uses it has another facing side, because a side that faces away sends the line back across its own container. An
+ * end that still has none may use any side that no kept route uses the other way: the router spreads the ends that
+ * it routes on one side, but not a kept end. A side with a card in front of it is not used. A backward edge counts as
+ * an edge into its source. The ends at a node with edges only one way may use any side.
  */
 export function connectorsFor(
   edges: LayoutEdge[],
@@ -155,17 +157,31 @@ export function connectorsFor(
       const take = clear.filter((side) => !held.has(side) && spare(side)).sort((a, b) => fit(b) - fit(a))[0];
       if (take) owner.set(take, way);
     }
+    const facing = (end: End) => end.ranked.slice(0, 2).filter((side) => clear.includes(side));
+    const facingOwned = (end: End, way: Way) => facing(end).find((side) => owner.get(side) === way);
     for (const way of WAYS) {
       for (const end of free(way)) {
-        if (owner.get(end.ranked[0]!) === way && clear.includes(end.ranked[0]!)) continue;
-        const open = end.ranked.find((side) => clear.includes(side) && !owner.has(side) && !held.has(side));
+        if (facingOwned(end, way)) continue;
+        const open = facing(end).find((side) => !owner.has(side) && !held.has(side));
         if (open) owner.set(open, way);
+      }
+    }
+    // An end with no facing side of its way takes one from the other way, when each end of the other way that uses it
+    // has another facing side.
+    for (const way of WAYS) {
+      for (const end of free(way)) {
+        if (facingOwned(end, way)) continue;
+        const take = facing(end).find((side) => !held.has(side) && free(other(way)).every((e) =>
+          facingOwned(e, other(way)) !== side || facing(e).some((t) => t !== side && owner.get(t) === other(way))));
+        if (take) owner.set(take, way);
       }
     }
     for (const way of WAYS) {
       for (const end of free(way)) {
-        const side = end.ranked.slice(0, 2).find((s) => owner.get(s) === way && clear.includes(s));
-        if (side) sides.set(end.link, { ...sides.get(end.link), [end.end]: [side] });
+        const side = facingOwned(end, way);
+        const open = SIDES.filter((s) => clear.includes(s) && !held.get(s)?.has(other(way)));
+        const ranked = side ? [side] : open.length > 0 ? open : undefined;
+        if (ranked) sides.set(end.link, { ...sides.get(end.link), [end.end]: ranked });
       }
     }
   }

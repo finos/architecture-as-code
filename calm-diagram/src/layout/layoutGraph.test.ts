@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ELKImport from 'elkjs/lib/elk.bundled.js';
 import { layoutGraph, LayoutCancelled, LayoutTimeout, LAYOUT_TIME_LIMIT_MS, packOrder, type ElkLike, type LayoutNode } from './layoutGraph.js';
-import type { Box, LayoutEdge, RouteJob } from './route.js';
+import { connectorsFor, type Box, type LayoutEdge, type RouteJob } from './route.js';
 
 const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
 const elk = new ELK();
@@ -179,6 +179,15 @@ describe('layoutGraph', () => {
     }
   });
 
+  it('lays out a loose node whose id is the one the layout uses for the block of loose nodes', async () => {
+    const laid = await layoutGraph([card('__loose'), card('other'), group('a'), card('a1', 'a'), group('b'), card('b1', 'b')],
+      [edge('in-a', '__loose', 'a1'), edge('a-b', 'a1', 'b1')], { elk, padding });
+    for (const id of ['__loose', 'other', 'a', 'a1', 'b', 'b1']) {
+      expect(Object.values(laid.boxes.get(id) ?? {}).every(Number.isFinite), id).toBe(true);
+    }
+    expect(laid.routes.get('in-a')).toBeDefined();
+  });
+
   it('lets the caller route the edges between the blocks, as in web workers', async () => {
     const jobs: RouteJob[] = [];
     const { routes } = await layoutGraph(packedNodes, packedEdges, {
@@ -245,5 +254,35 @@ describe('packOrder', () => {
     expect(order.indexOf('p')).toBe(order.indexOf('q') + 1);
     expect(order.at(-1)).toBe('z');
     expect([...order].sort()).toEqual(['p', 'q', 'r', 's', 't', 'u', 'z']);
+  });
+});
+
+describe('connectorsFor', () => {
+  const box = (id: string, x: number, y: number) => ({ id, x, y, width: 100, height: 50 });
+  const c = box('c', 200, 200);
+  const sidesOf = (connectors: ReturnType<typeof connectorsFor>, id: string, end: 'source' | 'target') =>
+    connectors.find((connector) => connector.id === id)![end].sides;
+
+  it('keeps an end off a side where a kept route arrives, also when that side faces its other end', () => {
+    const shapes = [c, box('above', 200, 0), box('right', 400, 200), box('upper-right', 400, 0)];
+    const kept = new Map([
+      ['from-above', { points: [{ x: 250, y: 50 }, { x: 250, y: 200 }], source: shapes[1]!, target: c }],
+      ['from-right', { points: [{ x: 400, y: 225 }, { x: 300, y: 225 }], source: shapes[2]!, target: c }],
+    ]);
+    const out = edge('out', 'c', 'upper-right');
+    const links = [edge('from-above', 'above', 'c'), edge('from-right', 'right', 'c'), out];
+    const sides = sidesOf(connectorsFor([out], links, shapes, kept), 'out', 'source');
+    expect(sides?.length).toBeGreaterThan(0);
+    expect(sides).not.toContain('top');
+    expect(sides).not.toContain('right');
+  });
+
+  it('gives the lines in and out of a card facing sides of their own, when the lines in can move to another facing side', () => {
+    // From the upper left and the left into c, out of c up and to the right.
+    const shapes = [c, box('nw', 0, 0), box('w', 0, 200), box('n', 200, 0), box('e', 400, 200)];
+    const edges = [edge('nw', 'nw', 'c'), edge('w', 'w', 'c'), edge('n', 'c', 'n'), edge('e', 'c', 'e')];
+    const connectors = connectorsFor(edges, edges, shapes, new Map());
+    expect([sidesOf(connectors, 'nw', 'target'), sidesOf(connectors, 'w', 'target')]).toEqual([['left'], ['left']]);
+    expect([sidesOf(connectors, 'n', 'source'), sidesOf(connectors, 'e', 'source')]).toEqual([['top'], ['right']]);
   });
 });

@@ -66,7 +66,7 @@ export class LayoutTimeout extends Error {
   /** The ELK whose worker is still busy with the layout. */
   readonly elk: ElkLike;
 
-  constructor(elk: ElkLike, limit: number) {
+  constructor(elk: ElkLike, limit = LAYOUT_TIME_LIMIT_MS) {
     super(`The layout took longer than ${limit / 1000} s.`);
     this.elk = elk;
   }
@@ -122,8 +122,6 @@ const PACKED = {
   'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
 };
 
-// The block that holds the nodes outside every container when the top level is packed. It is not drawn.
-const LOOSE = '__loose';
 
 /**
  * The top-level blocks in the order to pack them: rectpacking keeps the order, so each block follows the one it has
@@ -175,12 +173,17 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
   const spacing = { ...SPACING, ...options.spacing };
   const layered = { ...LAYERED, ...spacing, 'elk.direction': options.direction ?? 'DOWN' };
   const deadline = Date.now() + timeLimit;
+  // The block that holds the nodes outside every container when the top level is packed. It is not drawn, so its id
+  // must not be a node's.
+  const ids = new Set(nodes.map((node) => node.id));
+  let looseId = '__loose';
+  while (ids.has(looseId)) looseId = `_${looseId}`;
   const containers = new Set(nodes.filter((node) => node.parentId).map((node) => node.parentId!));
   const parentOf = new Map(nodes.map((node) => [node.id, node.parentId]));
   const topOf = (id: string) => {
     let top = id;
     for (let parent = parentOf.get(top); parent; parent = parentOf.get(top)) top = parent;
-    return containers.has(top) ? top : LOOSE;
+    return containers.has(top) ? top : looseId;
   };
   const packed = nodes.filter((node) => !node.parentId && containers.has(node.id)).length > 1;
   const elkPadding = `[top=${padding.top},left=${padding.side},bottom=${padding.side},right=${padding.side}]`;
@@ -207,7 +210,7 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
     layoutOptions: { ...COORDS, ...(packed ? PACKED : { ...layered, 'elk.hierarchyHandling': 'INCLUDE_CHILDREN' }) },
   };
   const loose: ElkGraph = {
-    id: LOOSE,
+    id: looseId,
     children: [],
     edges: [],
     layoutOptions: { ...layered, 'elk.padding': '[top=0,left=0,bottom=0,right=0]' },
@@ -229,7 +232,7 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
   const crossing = new Set(between);
   for (const edge of routable) {
     if (crossing.has(edge)) continue;
-    const owner = packed ? (topOf(edge.source) === LOOSE ? loose : elkNodes.get(topOf(edge.source))!) : root;
+    const owner = packed ? (topOf(edge.source) === looseId ? loose : elkNodes.get(topOf(edge.source))!) : root;
     owner.edges!.push({ id: edge.id, sources: [edge.source], targets: [edge.target] });
   }
   if (packed) {
@@ -242,7 +245,7 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
   const boxes = new Map<string, Box>();
   const walk = (node: ElkGraph) => {
     for (const child of node.children ?? []) {
-      if (child.id !== LOOSE) boxes.set(child.id, { x: child.x ?? 0, y: child.y ?? 0, width: child.width ?? 0, height: child.height ?? 0 });
+      if (child.id !== looseId) boxes.set(child.id, { x: child.x ?? 0, y: child.y ?? 0, width: child.width ?? 0, height: child.height ?? 0 });
       walk(child);
     }
   };

@@ -11,7 +11,8 @@ import { renderNodeSvg, renderContainerSvg } from './nodeRenderer.js';
 import { renderEdgeSvg, renderEdgeMarkers } from './edgeRenderer.js';
 import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, twoWayRelationshipIds, type EdgeLayout } from './flowOverlay.js';
 import { relationshipToEdges, expandEdgesToInstances, freeId, withBackwardEdges, type DiagramEdge } from './relationshipEdges.js';
-import { layoutGraph, type ElkLike, type LayoutNode } from '../layout/index.js';
+import { routeConnectors, type Connector, type Shape } from 'orthogonal-router';
+import { layoutGraph, ROUTER_OPTIONS, type ElkLike, type LayoutNode, type Point } from '../layout/index.js';
 import { planContainment, emptyContainmentPlan, isNestedContainment, type ContainmentPlan } from './containment.js';
 
 // ---------------------------------------------------------------------------
@@ -170,6 +171,13 @@ export async function renderELKDiagram(
   }
   const { calmIdOf, layoutNodes, labelOf, depthOf, renderEdges, ancestorsOf } = drawn;
 
+  // ELK used to refuse an edge to a node that is not in the architecture, which failed the docs build. Keep that.
+  const layoutIds = new Set(layoutNodes.map((n) => n.id));
+  for (const e of renderEdges) {
+    const missing = [e.source, e.target].find((id) => !layoutIds.has(id));
+    if (missing) throw new Error(`Relationship "${e.relationshipId}" refers to "${calmIdOf.get(missing) ?? missing}", which is not a node in the architecture.`);
+  }
+
   const { boxes, routes } = await layoutGraph(layoutNodes, renderEdges, {
     elk: new ELK(),
     padding: CONTAINER_PADDING,
@@ -203,27 +211,61 @@ export async function renderELKDiagram(
     isContainer: containerIds.has(n.id),
   }));
 
-  // ELK cannot route an edge between a container and a node in it. Draw it from the top of the inner node up to
-  // the bottom of the container's label strip.
-  const nestedLine = (source: string, target: string): Array<{ x: number; y: number }> => {
-    const [outer, inner] = (ancestorsOf.get(target) ?? []).includes(source) ? [source, target] : [target, source];
-    if (!(ancestorsOf.get(inner) ?? []).includes(outer)) return [];
-    const o = boxes.get(outer)!;
-    const i = boxes.get(inner)!;
-    const x = i.x + i.width / 2;
-    const ends = [{ x, y: o.y + LABEL_STRIP }, { x, y: i.y }];
-    return outer === source ? ends : ends.reverse();
-  };
+  const linePoints = new Map<string, Point[]>([...routes].map(([id, route]) => [id, route.points]));
+
+  // The layout routes no loop. Draw each as a loop out of the right side of its card, the next one wider.
+  const loopsAt = new Map<string, number>();
+  const loopAreas: Shape[] = [];
+  for (const e of renderEdges.filter((edge) => edge.source === edge.target)) {
+    const b = boxes.get(e.source)!;
+    const k = loopsAt.get(e.source) ?? 0;
+    loopsAt.set(e.source, k + 1);
+    const [right, out, top, bottom] = [b.x + b.width, b.x + b.width + 16 + 14 * k, b.y + b.height * 0.3, b.y + b.height * 0.7];
+    linePoints.set(e.id, [{ x: right, y: top }, { x: out, y: top }, { x: out, y: bottom }, { x: right, y: bottom }]);
+    loopAreas.push({ id: `${e.id}\u0000loop`, x: right, y: top, width: out - right, height: bottom - top });
+  }
+
+  // The layout routes no edge between a container and a node in it. Route each from the middle of the container's
+  // label strip to the node, around the other cards, so that the two lines of a two-way flow and the lines to the
+  // nodes of one container each get a route of their own.
+  const outerOf = (e: { source: string; target: string }) =>
+    (ancestorsOf.get(e.target) ?? []).includes(e.source) ? e.source : (ancestorsOf.get(e.source) ?? []).includes(e.target) ? e.target : undefined;
+  const nested = renderEdges.filter((e) => !linePoints.has(e.id) && outerOf(e));
+  if (nested.length > 0) {
+    const label = (id: string) => `${id}\u0000label`;
+    const outers = new Set(nested.map((e) => outerOf(e)!));
+    const shapes: Shape[] = [
+      ...layoutNodes.map((n) => ({ id: n.id, ...boxes.get(n.id)!, kind: containerIds.has(n.id) ? 'cluster' as const : 'obstacle' as const })),
+      ...loopAreas,
+      ...[...outers].map((id) => {
+        const o = boxes.get(id)!;
+        return { id: label(id), x: o.x + 1, y: o.y + 1, width: o.width - 2, height: LABEL_STRIP - 1 };
+      }),
+    ];
+    const connectors: Connector[] = nested.map((e) => {
+      const outer = outerOf(e)!;
+      return { id: e.id, source: { shape: label(outer), sides: ['bottom'] }, target: { shape: outer === e.source ? e.target : e.source } };
+    });
+    const nestedRoutes = routeConnectors(shapes, connectors, ROUTER_OPTIONS).routes;
+    for (const e of nested) {
+      const outer = outerOf(e)!;
+      const o = boxes.get(outer)!;
+      const i = boxes.get(outer === e.source ? e.target : e.source)!;
+      const x = i.x + i.width / 2;
+      const points = nestedRoutes.get(e.id) ?? [{ x, y: o.y + LABEL_STRIP }, { x, y: i.y }];
+      linePoints.set(e.id, outer === e.source ? points : [...points].reverse());
+    }
+  }
 
   // Compute canvas dimensions from top-level placed nodes
   // A routed line can run outside the boxes, also left of or above them, so the canvas holds every point.
   const PADDING = 40;
   const MARGIN = 12;
-  const linePoints = renderEdges.flatMap((e) => routes.get(e.id)?.points ?? []);
-  const minX = Math.min(0, ...linePoints.map((p) => p.x - MARGIN));
-  const minY = Math.min(0, ...linePoints.map((p) => p.y - MARGIN));
-  const svgWidth = Math.max(400, ...placed.map((p) => p.x + p.width + PADDING), ...linePoints.map((p) => p.x + PADDING)) - minX;
-  const svgHeight = Math.max(200, ...placed.map((p) => p.y + p.height + PADDING), ...linePoints.map((p) => p.y + PADDING)) - minY;
+  const allPoints = [...linePoints.values()].flat();
+  const minX = Math.min(0, ...allPoints.map((p) => p.x - MARGIN));
+  const minY = Math.min(0, ...allPoints.map((p) => p.y - MARGIN));
+  const svgWidth = Math.max(400, ...placed.map((p) => p.x + p.width + PADDING), ...allPoints.map((p) => p.x + PADDING)) - minX;
+  const svgHeight = Math.max(200, ...placed.map((p) => p.y + p.height + PADDING), ...allPoints.map((p) => p.y + PADDING)) - minY;
 
   const bgColor = theme === 'dark' ? '#1e1e1e' : 'transparent';
 
@@ -293,7 +335,7 @@ export async function renderELKDiagram(
   // Draw edges above container boxes, below leaf nodes
   for (const edge of renderEdges) {
     {
-      const points = routes.get(edge.id)?.points ?? nestedLine(edge.source, edge.target);
+      const points = linePoints.get(edge.id) ?? [];
       if (points.length >= 2) {
         // Store layout for flow overlay before rendering edge
         const relationshipId = relIdByRenderId.get(edge.id) ?? edge.id;
