@@ -82,13 +82,13 @@ architecture-as-code/
 
 ## Node Version Requirements
 
-**Canonical Node version: 26.** `.nvmrc` pins `26.3.1`, CI reads it via
+**Canonical Node version: 26.** `.nvmrc` pins `26.15.1`, CI reads it via
 `node-version-file: '.nvmrc'`, and `engine-strict=true` in `.npmrc` blocks installs on anything
 older. Node 26 is the only version builds and tests are validated against.
 
 ```bash
 node --version   # MUST show v26.x.x
-nvm use          # if not — reads .nvmrc → 26.3.1
+nvm use          # if not — reads .nvmrc → 26.15.1
 ```
 
 Packages that touch `localStorage` or `sessionStorage` document their own stubbing pattern — see

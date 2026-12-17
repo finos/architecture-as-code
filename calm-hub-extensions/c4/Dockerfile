@@ -1,6 +1,6 @@
 # The C4 extension service of CALM Hub. Build it from the repository root, which holds the lockfile:
 #   docker build -f calm-hub-extensions/c4/Dockerfile -t finos/calm-hub-c4 .
-FROM node:26-alpine AS build
+FROM node:26.15.1-alpine AS build
 
 WORKDIR /src
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
@@ -11,7 +11,7 @@ RUN npm ci --workspace calm-models --workspace calm-hub-extensions/c4 --include-
     && npm run build --workspace calm-models \
     && npm run build --workspace calm-hub-extensions/c4
 
-FROM node:26-alpine
+FROM node:26.15.1-alpine
 
 WORKDIR /opt/calm-hub-c4
 COPY --from=build /src/calm-hub-extensions/c4/extension.json /src/calm-hub-extensions/c4/notation.json ./

@@ -2,7 +2,7 @@
 	"image": "mcr.microsoft.com/devcontainers/universal:3",
 	"features": {
 		"ghcr.io/devcontainers/features/node:1": {
-			"version": "lts",
+			"version": "26.15.1",
 			"nodeGypDependencies": true
 		},
 		"ghcr.io/devcontainers/features/java:1": {
