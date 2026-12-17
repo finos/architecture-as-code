@@ -38,7 +38,7 @@ const SPACING = {
 const LABEL_STRIP = 44;
 
 /** Room above the nodes of a container for its label and a line to a node in it, and on its other sides. */
-const CONTAINER_PADDING = { top: LABEL_STRIP + 24, side: 16, label: LABEL_STRIP };
+const CONTAINER_PADDING = { top: LABEL_STRIP + 24, side: 24, label: LABEL_STRIP };
 
 /** Extra drawings, or extra edges to them, above which each node is nested under its first claim only. */
 const MAX_COPIES = 1000;

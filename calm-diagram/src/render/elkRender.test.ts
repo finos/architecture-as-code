@@ -205,15 +205,15 @@ describe('renderELKDiagram', () => {
     });
   });
 
-  it('fits the canvas to every routed line, also one that runs left of the boxes', async () => {
-    // Three top-level containers, packed, with routes between them that pass left of the leftmost box.
+  it('fits the canvas to every routed line, with room for its arrowhead, also one that runs at the left edge', async () => {
+    // Four top-level containers and a loose card, packed, with a route that passes left of the leftmost box.
     const arch = JSON.parse(readFileSync(new URL('./fixtures/routes-left-of-the-boxes.calm.json', import.meta.url), 'utf8')) as CalmArchitecture;
     const svg = await renderELKDiagram(arch);
     const [x, y, width, height] = svg.match(/viewBox="([^"]+)"/)![1]!.split(' ').map(Number) as [number, number, number, number];
     const points = [...svg.matchAll(/<polyline points="([^"]+)"/g)].flatMap((m) => m[1]!.split(' ').map((p) => p.split(',').map(Number)));
-    expect(Math.min(...points.map(([px]) => px!))).toBeLessThan(0);
+    expect(Math.min(...points.map(([px]) => px!))).toBeLessThan(12);
     for (const [px, py] of points) {
-      expect(px! >= x && px! <= x + width && py! >= y && py! <= y + height, `${px},${py}`).toBe(true);
+      expect(px! - 12 >= x && px! + 12 <= x + width && py! - 12 >= y && py! + 12 <= y + height, `${px},${py}`).toBe(true);
     }
   });
 

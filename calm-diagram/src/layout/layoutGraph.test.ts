@@ -153,6 +153,32 @@ describe('layoutGraph', () => {
     expect(sideAtT('across')).not.toBe('top');
   });
 
+  it('starts and ends each edge between the blocks on a side that faces its other end', async () => {
+    // The illustrative example on the DirectUrlAuth page: a two-way chain in one block, and two-way edges from its
+    // middle card to the cards of another block, which used to leave on the far side and run back across the block.
+    const laid = await layoutGraph(
+      [group('local'), card('cli', 'local'), card('plugin', 'local'), card('config', 'local'),
+        group('identity'), card('vault', 'identity'), card('oauth', 'identity'), group('repo'), card('docs', 'repo')],
+      [edge('cli-plugin', 'cli', 'plugin'), edge('cli-plugin-back', 'cli', 'plugin', true),
+        edge('plugin-config', 'plugin', 'config'), edge('plugin-config-back', 'plugin', 'config', true),
+        edge('vault', 'plugin', 'vault'), edge('vault-back', 'plugin', 'vault', true),
+        edge('oauth', 'plugin', 'oauth'), edge('oauth-back', 'plugin', 'oauth', true),
+        edge('docs', 'cli', 'docs'), edge('docs-back', 'cli', 'docs', true)],
+      { elk, padding },
+    );
+    const faces = (point: { x: number; y: number }, from: Box, to: Box) => {
+      const [dx, dy] = [to.x + to.width / 2 - (from.x + from.width / 2), to.y + to.height / 2 - (from.y + from.height / 2)];
+      if (point.x === from.x) return dx < 0;
+      if (point.x === from.x + from.width) return dx > 0;
+      return point.y === from.y ? dy < 0 : dy > 0;
+    };
+    for (const id of ['vault', 'vault-back', 'oauth', 'oauth-back', 'docs', 'docs-back']) {
+      const { points, source, target } = laid.routes.get(id)!;
+      expect(faces(points[0]!, source, target), `${id} start side`).toBe(true);
+      expect(faces(points.at(-1)!, target, source), `${id} end side`).toBe(true);
+    }
+  });
+
   it('lets the caller route the edges between the blocks, as in web workers', async () => {
     const jobs: RouteJob[] = [];
     const { routes } = await layoutGraph(packedNodes, packedEdges, {

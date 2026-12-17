@@ -97,9 +97,10 @@ function blocked(id: string, box: Box, side: Side, obstacles: Shape[], buffer: n
  * they are: each of their ends holds its side for its way, and a side that kept routes use both ways is left to
  * them. Each other side of a node with edges both ways goes to the way that faces it with more edges; the edges in win
  * a tie on the top and the left. A way with no side then takes the side that suits its edges best, unless that leaves
- * the other way with none. Each end takes the first side that faces its other end and that its way owns. A side with
- * a card in front of it is not used. An end with no side left may use any side. A backward edge counts as an edge
- * into its source. The ends at a node with edges only one way may use any side.
+ * the other way with none. Each end takes the first of the two sides that face its other end that its way owns. A
+ * side with a card in front of it is not used. An end with no such side may use any side, because a side that faces
+ * away sends the line back past its own card, across its container. A backward edge counts as an edge into its
+ * source. The ends at a node with edges only one way may use any side.
  */
 export function connectorsFor(
   edges: LayoutEdge[],
@@ -163,7 +164,7 @@ export function connectorsFor(
     }
     for (const way of WAYS) {
       for (const end of free(way)) {
-        const side = end.ranked.find((s) => owner.get(s) === way && clear.includes(s));
+        const side = end.ranked.slice(0, 2).find((s) => owner.get(s) === way && clear.includes(s));
         if (side) sides.set(end.link, { ...sides.get(end.link), [end.end]: [side] });
       }
     }
