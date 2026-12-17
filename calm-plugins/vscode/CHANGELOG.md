@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.10](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.9...vscode-v0.9.10) (2026-12-17)
+
+### 🚀 Features
+
+* move the tools to CALM schema 1.4 ([#4072](https://github.com/finos/architecture-as-code/issues/4072)) ([314388f](https://github.com/finos/architecture-as-code/commit/314388f7af5481142c95b79f0dce87ed9dcdf990))
+* **vscode:** compose canvas capabilities from optional feature modules ([#4118](https://github.com/finos/architecture-as-code/issues/4118)) ([b1c237f](https://github.com/finos/architecture-as-code/commit/b1c237f9dad943862b024b42ab156cc040d4d4fc))
+* **vscode:** validate control config against the requirement schema ([#4000](https://github.com/finos/architecture-as-code/issues/4000)) ([12b0670](https://github.com/finos/architecture-as-code/commit/12b067026c988718507cd1efbb4d71fb18ba0376)), closes [#3548](https://github.com/finos/architecture-as-code/issues/3548)
+
 ## [0.9.9](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.8...vscode-v0.9.9) (2026-12-10)
 
 ### 🐛 Bug Fixes
