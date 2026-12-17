@@ -26,6 +26,23 @@ export interface DiagramEdge {
   source: string;
   target: string;
   variant: string;
+  /** The second line of a relationship that a flow uses in both directions. Its arrow is at the source. */
+  backward?: boolean;
+}
+
+/**
+ * Adds a backward line beside each edge of a relationship that a flow uses in
+ * both directions. It goes from the same source to the same target, so ELK routes
+ * it beside the first line.
+ */
+export function withBackwardEdges(edges: DiagramEdge[], twoWayIds: Set<string>): DiagramEdge[] {
+  if (twoWayIds.size === 0) return edges;
+  const takenIds = new Set(edges.map((e) => e.id));
+  return edges.flatMap((edge) =>
+    twoWayIds.has(edge.relationshipId)
+      ? [edge, { ...edge, id: freeId(`${edge.id}__backward`, takenIds), backward: true }]
+      : [edge]
+  );
 }
 
 /** True when `rel` uses the legacy flat CalmStudio shape (never valid CALM). */
