@@ -2,9 +2,9 @@
     "name": "@finos/calm-workspace",
     "version": "0.0.0",
     "private": true,
-    "packageManager": "npm@11.20.0",
+    "packageManager": "npm@11.21.3",
     "engines": {
-        "node": ">=26.0.0"
+        "node": ">=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
     },
     "workspaces": [
         "calm-models",
