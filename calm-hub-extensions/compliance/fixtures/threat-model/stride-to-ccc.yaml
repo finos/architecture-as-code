@@ -1,0 +1,109 @@
+stride_perspective:
+  name: STRIDE
+  source_url: https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats
+  revision: 1
+
+ccc_catalogs:
+  - id: CCC.Core
+    name: Core
+    version: "2026.11"
+    source_url: https://ccc.finos.org/catalogs/core/core/threats/
+
+  - id: CCC.IAM
+    name: Identity and Access Management
+    version: dev
+    source_url: https://ccc.finos.org/catalogs/identity/iam/capabilities/dev/ccc.iam.cp02/
+
+  - id: CCC.ObjStor
+    name: Object Storage
+    version: "2026.11"
+    source_url: https://ccc.finos.org/catalogs/storage/object/threats/
+
+  - id: CCC.K8S
+    name: Managed Kubernetes Container Orchestration
+    version: "2026.11"
+    source_url: https://ccc.finos.org/catalogs/orchestration/k8s/capabilities/v2026.11/ccc.k8s.cp10/
+
+stride_categories:
+  spoofing:
+    security_property: authentication
+    review_question: Can someone impersonate a user, service, or device?
+
+  tampering:
+    security_property: integrity
+    review_question: Can someone modify data, messages, or configuration without authorization?
+
+  repudiation:
+    security_property: non_repudiation
+    review_question: Can someone deny an action because the system cannot attribute it to them?
+
+  information_disclosure:
+    security_property: confidentiality
+    review_question: Can an unauthorized party see the information?
+
+  denial_of_service:
+    security_property: availability
+    review_question: Can someone prevent legitimate users from using the service?
+
+  elevation_of_privilege:
+    security_property: authorization
+    review_question: Can someone gain permissions they were never granted?
+
+mappings:
+  spoofing:
+    - threat_id: CCC.Core.TH01
+      applies_when: An actor uses another identity to gain access.
+      rationale: The service accepts the actor as the identity they impersonate.
+
+    - threat_id: CCC.IAM.TH01
+      applies_when: An actor uses another principal's valid cloud credentials.
+      rationale: The cloud service authenticates the actor as that principal.
+
+  tampering:
+    - threat_id: CCC.Core.TH02
+      applies_when: An actor modifies data in transit.
+      rationale: The recipient receives data that differs from what the sender transmitted.
+
+    - threat_id: CCC.Core.TH07
+      applies_when: An actor alters or deletes audit records.
+      rationale: The audit trail no longer faithfully records system activity.
+
+    - threat_id: CCC.ObjStor.TH02
+      applies_when: An unintended recipient uses a leaked pre-signed URL that grants write access.
+      rationale: The recipient can modify the referenced object without authorization.
+
+  repudiation:
+    - threat_id: CCC.Core.TH07
+      applies_when: Altered or deleted audit records prevent attribution.
+      rationale: An actor can deny an action when the evidence linking them to it is lost.
+
+  information_disclosure:
+    - threat_id: CCC.Core.TH02
+      applies_when: An unauthorized party reads data in transit.
+      rationale: The transmission exposes information to an unintended party.
+
+    - threat_id: CCC.Core.TH09
+      applies_when: An unauthorized party reads runtime logs.
+      rationale: The logs can expose sensitive data or details about the service.
+
+    - threat_id: CCC.ObjStor.TH02
+      applies_when: An unintended recipient uses a leaked pre-signed URL that grants read access.
+      rationale: The recipient can read the referenced object outside its intended audience.
+
+    - threat_id: CCC.K8S.TH07
+      applies_when: A workload or user reads a secret outside its intended access scope.
+      rationale: Credentials or other sensitive values are exposed to an unauthorized party.
+
+  denial_of_service:
+    - threat_id: CCC.Core.TH12
+      applies_when: An actor exhausts resources needed to serve legitimate users.
+      rationale: The service lacks the capacity to handle legitimate requests.
+
+  elevation_of_privilege:
+    - threat_id: CCC.Core.TH01
+      applies_when: A user gains access to privileged operations outside their assigned permissions.
+      rationale: The service lets the user exercise privileges they were never granted.
+
+    - threat_id: CCC.IAM.TH02
+      applies_when: A principal uses an overly permissive IAM policy to perform privileged operations.
+      rationale: The policy grants capabilities beyond the principal's intended role.
