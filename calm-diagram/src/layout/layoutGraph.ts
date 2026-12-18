@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Point, Shape } from 'orthogonal-router';
+import type { Connector, Point, Shape } from 'orthogonal-router';
 import { connectorsFor, ROUTER_OPTIONS, routeJob, type Box, type EdgeRoute, type LayoutEdge, type RouteJob, type RouteRun } from './route.js';
 
 /** The part of an ELK instance the layout uses. The docs build passes a bundled ELK, CALM Hub one in a web worker. */
@@ -155,7 +155,25 @@ export function nameAreas(shapes: Shape[], height: number): Shape[] {
   if (height <= 0) return [];
   return shapes
     .filter((shape) => shape.kind === 'cluster')
-    .map((c) => ({ id: `${c.id}\u0000name`, x: c.x + 1, y: c.y + 1, width: Math.max(0, c.width - 2), height: Math.min(height, c.height - 2), kind: 'obstacle' as const }));
+    .map((c) => ({ id: nameId(c.id), x: c.x + 1, y: c.y + 1, width: Math.max(0, c.width - 2), height: Math.min(height, c.height - 2), kind: 'obstacle' as const }));
+}
+
+const nameId = (container: string) => `${container}\u0000name`;
+
+/**
+ * For each connector, the names from `nameAreas` of the containers that are or hold either of its ends, which it may cross: a
+ * line into a container runs straight in through its name, as ELK draws it, and does not go round to come in below.
+ */
+export function crossableNames(connectors: Connector[], parentOf: (id: string) => string | undefined): Record<string, string[]> {
+  const crossable: Record<string, string[]> = {};
+  for (const c of connectors) {
+    const names = new Set<string>();
+    for (const end of [c.source.shape, c.target.shape]) {
+      for (let at: string | undefined = end; at; at = parentOf(at)) names.add(nameId(at));
+    }
+    if (names.size > 0) crossable[c.id] = [...names];
+  }
+  return crossable;
 }
 
 /**
@@ -266,7 +284,13 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
       .map((edge) => [edge.id, { points: points.get(edge.id)!, source: boxes.get(edge.source)!, target: boxes.get(edge.target)! }]));
     const shapes = nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: containers.has(node.id) || node.container ? 'cluster' as const : 'obstacle' as const }));
     const connectors = connectorsFor(between, routable, shapes, kept);
-    const run = route({ key: 'layout', shapes: [...shapes, ...nameAreas(shapes, padding.label ?? 0)], connectors, options: ROUTER_OPTIONS });
+    const run = route({
+      key: 'layout',
+      shapes: [...shapes, ...nameAreas(shapes, padding.label ?? 0)],
+      connectors,
+      options: ROUTER_OPTIONS,
+      crossable: crossableNames(connectors, (id) => parentOf.get(id)),
+    });
     const late = () => new Error(`The edges between the blocks took longer than ${timeLimit / 1000} s to route.`);
     const routes = await within(run.routes, deadline, late, signal)
       .catch((error: unknown) => {

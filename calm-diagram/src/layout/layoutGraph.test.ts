@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ELKImport from 'elkjs/lib/elk.bundled.js';
 import { layoutGraph, LayoutCancelled, LayoutTimeout, LAYOUT_TIME_LIMIT_MS, packOrder, type ElkLike, type LayoutNode } from './layoutGraph.js';
-import { connectorsFor, type Box, type LayoutEdge, type RouteJob } from './route.js';
+import { connectorsFor, ROUTER_OPTIONS, routeJob, type Box, type LayoutEdge, type RouteJob } from './route.js';
 
 const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
 const elk = new ELK();
@@ -186,6 +186,28 @@ describe('layoutGraph', () => {
       expect(Object.values(laid.boxes.get(id) ?? {}).every(Number.isFinite), id).toBe(true);
     }
     expect(laid.routes.get('in-a')).toBeDefined();
+  });
+
+  it('runs an edge between the blocks into its target container through the container\'s name, not round it', async () => {
+    const laid = await layoutGraph(
+      [group('a'), card('a1', 'a'), card('a2', 'a'), group('b'), card('b1', 'b'), card('b2', 'b'), card('u')],
+      [edge('x', 'a1', 'a2'), edge('y', 'b1', 'b2'), edge('e', 'u', 'b1'), edge('f', 'a2', 'b2')],
+      { elk, padding: { ...padding, label: 48 } },
+    );
+    const b = laid.boxes.get('b')!;
+    const inside = (p: { x: number; y: number }) => p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
+    // Without the name to cross, the line went past b's side and came in below the name.
+    const entry = laid.routes.get('e')!.points.find(inside)!;
+    expect(entry.y).toBeLessThan(b.y + 48);
+  });
+
+  it('routes a connector through only the shapes it may cross', async () => {
+    const name = { id: 'name', x: 0, y: 100, width: 300, height: 40 };
+    const shapes = [{ id: 'a', x: 100, y: 0, width: 100, height: 50 }, { id: 'b', x: 100, y: 200, width: 100, height: 50 }, name];
+    const connectors = ['in', 'other'].map((id) => ({ id, source: { shape: 'a', sides: ['bottom' as const] }, target: { shape: 'b', sides: ['top' as const] } }));
+    const routes = await routeJob({ key: 'k', shapes, connectors, options: ROUTER_OPTIONS, crossable: { in: ['name'] } }).routes;
+    expect(routes.get('in')!.every((p) => p.x === routes.get('in')![0]!.x)).toBe(true);
+    expect(Math.max(...routes.get('other')!.map((p) => p.x))).toBeGreaterThan(300);
   });
 
   it('lets the caller route the edges between the blocks, as in web workers', async () => {

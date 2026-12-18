@@ -1,186 +1,311 @@
 {
-    "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+    "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
     "nodes": [
         {
-            "unique-id": "calm-shared",
-            "node-type": "service",
-            "name": "@finos/calm-shared",
-            "description": "Shared CALM runtime package used by the locally installed CALM CLI."
+            "unique-id": "calm-user",
+            "node-type": "actor",
+            "name": "CALM User",
+            "description": "User working with CALM architectures through various tools and interfaces"
         },
         {
             "unique-id": "calm-cli",
             "node-type": "service",
-            "name": "@finos/calm-cli",
-            "description": "Locally installed CALM CLI runtime used by the end user organization."
+            "name": "CALM CLI",
+            "description": "Command-line interface for CALM operations including validation, generation, visualization, and documentation",
+            "development-language": "TypeScript"
         },
         {
-            "unique-id": "locally-installed-calm-cli",
-            "node-type": "system",
-            "name": "Locally installed CALM CLI",
-            "description": "The locally installed CALM CLI system composed of the CALM shared runtime package and CLI package."
-        },
-        {
-            "unique-id": "direct-url-artifact-repository",
-            "node-type": "datastore",
-            "name": "CALM Artifacts",
-            "description": "A repository outside CALM Hub that stores CALM artifacts and requires authentication."
-        },
-        {
-            "unique-id": "non-calm-hub-repo-with-authentication",
-            "node-type": "system",
-            "name": "Non-CALM Hub Repo with Authn",
-            "description": "The authenticated Non-CALM Hub repository system containing the CALM artifact repository."
-        },
-        {
-            "unique-id": "end-user-idp-client-source",
-            "node-type": "datastore",
-            "name": "End User IdP Client Source",
-            "description": "The end user organization's local Git repository source at src/end-user-idp-client.ts, implementing IdPClient."
-        },
-        {
-            "unique-id": "end-user-organization-git-repo",
-            "node-type": "system",
-            "name": "End User Organization GIT Repo",
-            "description": "The end user organization's Git repository containing the IdP client source."
-        },
-        {
-            "unique-id": "end-user-idp-client-plugin",
+            "unique-id": "calm-vscode",
             "node-type": "service",
-            "name": "Built directUrlAuth Plugin",
-            "description": "The built end-user-idp-client directUrlAuth plugin produced from the organization's local source repository."
+            "name": "VSCode Extension",
+            "description": "Visual Studio Code extension providing IDE integration for CALM architectures with syntax highlighting, validation, and visualization",
+            "development-language": "TypeScript"
         },
         {
-            "unique-id": "end-user-identity-provider",
-            "node-type": "service",
-            "name": "Identity Provider",
-            "description": "The identity provider service that issues access tokens to the directUrlAuth plugin."
-        },
-        {
-            "unique-id": "end-user-organization-idp",
+            "unique-id": "calm-studio",
             "node-type": "system",
-            "name": "End User Organization IdP",
-            "description": "The end user organization identity provider system containing the Identity Provider service."
+            "name": "CalmStudio",
+            "description": "Browser-based visual CALM architecture editor (SvelteKit) for creating and editing architectures with built-in CALM 1.2 validation",
+            "development-language": "TypeScript"
+        },
+        {
+            "unique-id": "calm-server",
+            "node-type": "service",
+            "name": "CALM Server",
+            "description": "Standalone HTTP server exposing CALM architecture validation as a REST API, independent of the CALM Hub",
+            "development-language": "TypeScript",
+            "interfaces": [
+                {
+                    "unique-id": "calm-server-validate-api",
+                    "type": "api"
+                }
+            ]
+        },
+        {
+            "unique-id": "calm-hub",
+            "node-type": "service",
+            "name": "CALM Hub API",
+            "description": "Central registry and API service for CALM architectures, patterns, and standards built with Quarkus",
+            "development-language": "Java",
+            "details": {
+                "detailed-architecture": "calm-hub-detail.architecture.json"
+            },
+            "interfaces": [
+                {
+                    "unique-id": "calm-hub-rest-api",
+                    "type": "api"
+                }
+            ]
+        },
+        {
+            "unique-id": "calm-hub-ui",
+            "node-type": "system",
+            "name": "CALM Hub UI",
+            "description": "React-based web interface for browsing and managing CALM architectures, patterns, and standards",
+            "development-language": "TypeScript"
+        },
+        {
+            "unique-id": "mongodb",
+            "node-type": "database",
+            "name": "MongoDB",
+            "description": "Document database for storing CALM architectures, patterns, and standards in CALM Hub",
+            "interfaces": [
+                {
+                    "unique-id": "mongodb-port",
+                    "type": "port-interface",
+                    "port": 27017
+                }
+            ]
+        },
+        {
+            "unique-id": "calm-hub-system",
+            "node-type": "system",
+            "name": "CALM Hub System",
+            "description": "Complete CALM Hub system including API backend, web UI, and database"
+        },
+        {
+            "unique-id": "vscode",
+            "node-type": "system",
+            "name": "Visual Studio Code",
+            "description": "Microsoft Visual Studio Code IDE"
         }
     ],
     "relationships": [
         {
-            "unique-id": "locally-installed-calm-cli-composed-of",
-            "description": "Composed of the shared runtime package and CLI package",
+            "unique-id": "user-interacts-with-ui",
+            "description": "CALM user interacts with CALM Hub UI through web browser",
             "relationship-type": {
-                "composed-of": {
-                    "container": "locally-installed-calm-cli",
+                "interacts": {
+                    "actor": "calm-user",
                     "nodes": [
-                        "calm-shared",
+                        "calm-hub-ui"
+                    ]
+                }
+            }
+        },
+        {
+            "unique-id": "user-interacts-with-cli",
+            "description": "CALM user interacts with CALM CLI through command line",
+            "relationship-type": {
+                "interacts": {
+                    "actor": "calm-user",
+                    "nodes": [
                         "calm-cli"
                     ]
                 }
             }
         },
         {
-            "unique-id": "end-user-organization-idp-composed-of",
-            "description": "Composed of the Identity Provider service",
+            "unique-id": "user-interacts-with-vscode",
+            "description": "CALM user interacts with VSCode extension through IDE",
             "relationship-type": {
-                "composed-of": {
-                    "container": "end-user-organization-idp",
+                "interacts": {
+                    "actor": "calm-user",
                     "nodes": [
-                        "end-user-identity-provider"
+                        "calm-vscode"
                     ]
                 }
             }
         },
         {
-            "unique-id": "non-calm-hub-repo-with-authentication-composed-of",
-            "description": "Composed of the Non-CALM Hub artifact repository",
+            "unique-id": "user-interacts-with-studio",
+            "description": "CALM user interacts with CalmStudio through a web browser",
             "relationship-type": {
-                "composed-of": {
-                    "container": "non-calm-hub-repo-with-authentication",
+                "interacts": {
+                    "actor": "calm-user",
                     "nodes": [
-                        "direct-url-artifact-repository"
+                        "calm-studio"
                     ]
                 }
             }
         },
         {
-            "unique-id": "end-user-organization-git-repo-composed-of",
-            "description": "Composed of the End User IdP Client Source",
+            "unique-id": "user-interacts-with-calm-server",
+            "description": "CALM user or CI pipeline invokes CALM Server's validation API directly",
             "relationship-type": {
-                "composed-of": {
-                    "container": "end-user-organization-git-repo",
+                "interacts": {
+                    "actor": "calm-user",
                     "nodes": [
-                        "end-user-idp-client-source"
+                        "calm-server"
                     ]
                 }
             }
         },
         {
-            "unique-id": "calm-shared-supports-cli",
-            "description": "Provides shared runtime functionality to",
-            "relationship-type": {
-                "connects": {
-                    "source": {
-                        "node": "calm-shared"
-                    },
-                    "destination": {
-                        "node": "calm-cli"
-                    }
-                }
-            }
-        },
-        {
-            "unique-id": "build-direct-url-auth-plugin",
-            "description": "Installs dependencies and builds",
-            "relationship-type": {
-                "connects": {
-                    "source": {
-                        "node": "end-user-idp-client-source"
-                    },
-                    "destination": {
-                        "node": "end-user-idp-client-plugin"
-                    }
-                }
-            }
-        },
-        {
-            "unique-id": "cli-obtains-authorization-header",
-            "description": "Obtains authorization header from",
+            "unique-id": "cli-to-hub",
+            "description": "CLI interacts with CALM Hub API REST endpoint for publishing and retrieving architectures",
             "relationship-type": {
                 "connects": {
                     "source": {
                         "node": "calm-cli"
                     },
                     "destination": {
-                        "node": "end-user-idp-client-plugin"
+                        "node": "calm-hub",
+                        "interfaces": ["calm-hub-rest-api"]
                     }
+                }
+            },
+            "protocol": "HTTPS"
+        },
+        {
+            "unique-id": "hub-to-db",
+            "description": "CALM Hub API stores and retrieves data from MongoDB",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "calm-hub"
+                    },
+                    "destination": {
+                        "node": "mongodb",
+                        "interfaces": ["mongodb-port"]
+                    }
+                }
+            },
+            "protocol": "TCP"
+        },
+        {
+            "unique-id": "hub-ui-to-hub",
+            "description": "CALM Hub UI interacts with CALM Hub API via REST endpoint",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "calm-hub-ui"
+                    },
+                    "destination": {
+                        "node": "calm-hub",
+                        "interfaces": ["calm-hub-rest-api"]
+                    }
+                }
+            },
+            "protocol": "HTTPS"
+        },
+        {
+            "unique-id": "hub-system-composition",
+            "description": "CALM Hub System is composed of API backend, web UI, and database",
+            "relationship-type": {
+                "composed-of": {
+                    "container": "calm-hub-system",
+                    "nodes": [
+                        "calm-hub",
+                        "calm-hub-ui",
+                        "mongodb"
+                    ]
                 }
             }
         },
         {
-            "unique-id": "plugin-retrieves-access-token",
-            "description": "Retrieves an access token from",
+            "unique-id": "vscode-composition",
+            "description": "VSCode contains the CALM extension",
             "relationship-type": {
-                "connects": {
-                    "source": {
-                        "node": "end-user-idp-client-plugin"
-                    },
-                    "destination": {
-                        "node": "end-user-identity-provider"
-                    }
+                "deployed-in": {
+                    "container": "vscode",
+                    "nodes": [
+                        "calm-vscode"
+                    ]
                 }
             }
+        }
+    ],
+    "flows": [
+        {
+            "unique-id": "flow-publish-architecture",
+            "name": "Publish Architecture",
+            "description": "User authors and publishes a CALM architecture to the Hub via the CLI",
+            "transitions": [
+                {
+                    "relationship-unique-id": "user-interacts-with-cli",
+                    "sequence-number": 1,
+                    "description": "User invokes the CLI to publish an architecture"
+                },
+                {
+                    "relationship-unique-id": "cli-to-hub",
+                    "sequence-number": 2,
+                    "description": "CLI sends the architecture to the CALM Hub API over HTTPS"
+                },
+                {
+                    "relationship-unique-id": "hub-to-db",
+                    "sequence-number": 3,
+                    "description": "CALM Hub API persists the architecture in MongoDB"
+                }
+            ]
         },
         {
-            "unique-id": "cli-retrieves-calm-artifact",
-            "description": "Uses the authorization header obtained from the plugin to retrieve a CALM artifact from",
-            "relationship-type": {
-                "connects": {
-                    "source": {
-                        "node": "calm-cli"
-                    },
-                    "destination": {
-                        "node": "direct-url-artifact-repository"
-                    }
+            "unique-id": "flow-browse-architectures",
+            "name": "Browse Architectures",
+            "description": "User browses published architectures through the CALM Hub web UI",
+            "transitions": [
+                {
+                    "relationship-unique-id": "user-interacts-with-ui",
+                    "sequence-number": 1,
+                    "description": "User opens the CALM Hub UI in a browser"
+                },
+                {
+                    "relationship-unique-id": "hub-ui-to-hub",
+                    "sequence-number": 2,
+                    "description": "Hub UI fetches architecture data from the Hub API"
+                },
+                {
+                    "relationship-unique-id": "hub-to-db",
+                    "sequence-number": 3,
+                    "description": "Hub API queries MongoDB for stored architectures"
                 }
-            }
+            ]
+        },
+        {
+            "unique-id": "flow-validate-in-ide",
+            "name": "Validate Architecture in IDE",
+            "description": "User validates a CALM architecture directly inside VS Code using the extension",
+            "transitions": [
+                {
+                    "relationship-unique-id": "user-interacts-with-vscode",
+                    "sequence-number": 1,
+                    "description": "User opens a CALM file in VS Code and triggers validation"
+                }
+            ]
+        },
+        {
+            "unique-id": "flow-edit-in-studio",
+            "name": "Edit Architecture in CalmStudio",
+            "description": "User visually creates or edits a CALM architecture in the browser using CalmStudio",
+            "transitions": [
+                {
+                    "relationship-unique-id": "user-interacts-with-studio",
+                    "sequence-number": 1,
+                    "description": "User opens a CALM architecture in CalmStudio and edits it visually"
+                }
+            ]
+        },
+        {
+            "unique-id": "flow-validate-via-api",
+            "name": "Validate Architecture via CALM Server",
+            "description": "User or automated pipeline validates a CALM architecture by calling CALM Server's REST API",
+            "transitions": [
+                {
+                    "relationship-unique-id": "user-interacts-with-calm-server",
+                    "sequence-number": 1,
+                    "description": "Caller POSTs an architecture to CALM Server's /calm/validate endpoint and receives validation results"
+                }
+            ]
         }
     ]
 }

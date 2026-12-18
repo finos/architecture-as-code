@@ -53,6 +53,16 @@ describe('rerouteJob', () => {
         expect(rerouteJob(nodes, [routed('r', 'a', 'm', route)])).toBeUndefined();
     });
 
+    it.each([48, 64])('routes a line into a container straight through its name, at name height %i', async (labelHeight) => {
+        // a above G, m in G right below a. The route was laid out with a elsewhere, so a drag made it stale.
+        const g: Node = { id: 'G', type: 'group', position: { x: 0, y: 200 }, data: {}, width: 500, height: 300 };
+        const nodes = [card('a', 200, 0), g, card('m', 200, 150, 'G')];
+        const old = { points: [{ x: 50, y: 50 }, { x: 250, y: 350 }], source: box(0, 0), target: box(200, 350) };
+        const job = rerouteJob(nodes, [routed('a-m', 'a', 'm', old)], labelHeight)!;
+        const points = (await routeJob(job).routes).get('a-m')!;
+        expect(points.every((p) => p.x === 250)).toBe(true);
+    });
+
     it('gives nothing to do when every route still joins its ends', () => {
         expect(rerouteJob([card('a', 0, 0), card('b', 400, 0)], [routed('r', 'a', 'b', laidOut)])).toBeUndefined();
     });

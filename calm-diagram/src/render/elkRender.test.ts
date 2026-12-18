@@ -250,7 +250,7 @@ describe('renderELKDiagram', () => {
   });
 
   it('fits the canvas to every routed line, with room for its arrowhead, also one that runs at the left edge', async () => {
-    // Four top-level containers and a loose card, packed, with a route that passes left of the leftmost box.
+    // CALM's own architecture, packed, with a route that runs at the left edge of the leftmost box.
     const arch = JSON.parse(readFileSync(new URL('./fixtures/routes-left-of-the-boxes.calm.json', import.meta.url), 'utf8')) as CalmArchitecture;
     const svg = await renderELKDiagram(arch);
     const [x, y, width, height] = svg.match(/viewBox="([^"]+)"/)![1]!.split(' ').map(Number) as [number, number, number, number];

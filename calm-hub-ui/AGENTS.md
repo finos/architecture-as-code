@@ -246,7 +246,9 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   this: ELK puts each end at its own point along a side, and can still use a side both ways.
 - `nameAreas()` adds an obstacle over each container's name (`GROUP_LABEL_HEIGHT`, taller when presenting), so a routed
   line does not run over it. `rerouteJob()` routes again an edge that a container's name now stands on, unless an end
-  of the edge is in that container, because ELK's routes into a container cross its name.
+  of the edge is in that container, because ELK's routes into a container cross its name. The router agrees: the job's
+  `crossable` (`crossableNames()`) lets each edge cross the names of the containers around its ends, and `routeEach()`
+  routes the edges with the same list together, without those names, as the router takes one set of obstacles.
 - The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
   positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
 

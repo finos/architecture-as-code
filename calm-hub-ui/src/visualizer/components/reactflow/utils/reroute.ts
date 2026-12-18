@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
-import { routeConnectors, type Point, type Shape } from 'orthogonal-router';
-import { connectorsFor, finishRoutes, nameAreas, ROUTER_OPTIONS, type LayoutEdge, type RouteJob } from '@finos/calm-diagram/layout';
+import type { Point, Shape } from 'orthogonal-router';
+import { connectorsFor, crossableNames, finishRoutes, nameAreas, routeEach, ROUTER_OPTIONS, type LayoutEdge, type RouteJob } from '@finos/calm-diagram/layout';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 
 type Box = EdgeRoute['source'];
@@ -103,7 +103,14 @@ export function rerouteJob(nodes: Node[], edges: Edge[], labelHeight = GROUP_LAB
         shapes.map(({ id, x, y, width, height, kind }) => [id, x, y, width, height, kind]),
         labelHeight,
     ]);
-    return { key, shapes: [...shapes, ...names.map(({ name }) => name)], connectors, options: ROUTER_OPTIONS };
+    return {
+        key,
+        shapes: [...shapes, ...names.map(({ name }) => name)],
+        connectors,
+        options: ROUTER_OPTIONS,
+        // The router agrees with the check above: a line into a container may cross that container's name.
+        crossable: crossableNames(connectors, (id) => parentOf.get(id)),
+    };
 }
 
 /**
@@ -141,8 +148,7 @@ const EDGES_PER_WORKER = 20;
  */
 export function routeJob(job: RerouteJob): RerouteRun {
     if (typeof Worker === 'undefined') {
-        const { routes } = routeConnectors(job.shapes, job.connectors, { ...job.options, spread: false });
-        return { routes: Promise.resolve(finishRoutes(job, routes)), cancel: () => {} };
+        return { routes: Promise.resolve(finishRoutes(job, routeEach(job, job.options))), cancel: () => {} };
     }
     const count = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency ?? 2) - 1, Math.ceil(job.connectors.length / EDGES_PER_WORKER)));
     const parts = Array.from({ length: count }, (_, i) => job.connectors.filter((_, j) => j % count === i).map((c) => c.id));
