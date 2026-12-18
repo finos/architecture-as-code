@@ -2,20 +2,27 @@ import { readFile } from 'node:fs/promises';
 import { load } from 'js-yaml';
 import { architectureInput, ruleSetInput } from './inputs.js';
 import { evaluate, type Result, type RuleSet } from './rule-mapper.js';
+import type { CalmArchitectureSchema } from '@finos/calm-models/types';
+
+export const configurationRuleFile = '4017-ccc-mapping-rules.yaml';
+
+export async function loadRules(fixtures: URL, ruleFile: string): Promise<RuleSet> {
+    return ruleSetInput(load(await readFile(new URL(`ccc-rules/${ruleFile}`, fixtures), 'utf8')));
+}
 
 export async function runDemo(
     ruleFile: string,
     evaluation: string,
-    validate?: (rules: RuleSet, fixtures: URL) => Promise<void>
+    additionalReport?: (architecture: CalmArchitectureSchema, rules: RuleSet, architectureFile: URL, fixtures: URL) => Promise<string[]>
 ): Promise<void> {
     const fixtures = new URL('../fixtures/', import.meta.url);
-    const [architectureText, ruleText] = await Promise.all([
-        readFile(new URL('architecture/4017-compliance-example.architecture.json', fixtures), 'utf8'),
-        readFile(new URL(`ccc-rules/${ruleFile}`, fixtures), 'utf8')
+    const architectureFile = new URL('architecture/4017-compliance-example.architecture.json', fixtures);
+    const [architectureText, ruleSet] = await Promise.all([
+        readFile(architectureFile, 'utf8'),
+        loadRules(fixtures, ruleFile)
     ]);
     const architecture = architectureInput(JSON.parse(architectureText));
-    const ruleSet = ruleSetInput(load(ruleText));
-    await validate?.(ruleSet, fixtures);
+    const additionalLines = await additionalReport?.(architecture, ruleSet, architectureFile, fixtures);
     const results = evaluate(architecture, ruleSet.rules);
     const statuses = ['Compliant', 'Non-compliant', 'Undetermined'] as const;
     const groups: Record<Result['status'], Result[]> = {
@@ -53,4 +60,5 @@ export async function runDemo(
             }
         }
     }
+    if (additionalLines?.length) console.log(`\n${additionalLines.join('\n')}`);
 }

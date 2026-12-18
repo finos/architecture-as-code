@@ -177,6 +177,25 @@
       }
     }
   ],
+  "flows": [
+    {
+      "unique-id": "flow-record-audit-event",
+      "name": "Record audit event",
+      "description": "The Customer API sends an audit event to the Audit API, which writes it to the audit database.",
+      "transitions": [
+        {
+          "relationship-unique-id": "customer-api-to-audit-api",
+          "sequence-number": 1,
+          "description": "Send the audit event"
+        },
+        {
+          "relationship-unique-id": "audit-api-to-audit-db",
+          "sequence-number": 2,
+          "description": "Store the audit event"
+        }
+      ]
+    }
+  ],
   "metadata": {
     "_layout": {
       "customer-api": {

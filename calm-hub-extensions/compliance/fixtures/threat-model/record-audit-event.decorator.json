@@ -1,0 +1,38 @@
+{
+  "$schema": "https://calm.finos.org/standards/threat-model/1.0/stride.threat-model.decorator.standard.json",
+  "unique-id": "record-audit-event-threat-model",
+  "type": "threat-model",
+  "target-type": ["architecture"],
+  "target": ["../architecture/4017-compliance-example.architecture.json"],
+  "applies-to": ["flow-record-audit-event", "customer-api-to-audit-api", "audit-db"],
+  "data": {
+    "flow": "flow-record-audit-event",
+    "methodology": "STRIDE",
+    "assessed-on": "2026-12-17",
+    "trust-boundaries": [
+      {
+        "unique-id": "audit-api-boundary",
+        "name": "Audit API boundary",
+        "elements": ["customer-api-to-audit-api"]
+      }
+    ],
+    "threats": [
+      {
+        "unique-id": "audit-records-exposed-in-transit",
+        "name": "Audit records are exposed in transit",
+        "classification": [{"scheme": "STRIDE", "value": "information-disclosure"}],
+        "applies-to": ["customer-api-to-audit-api"],
+        "sequence-numbers": [1],
+        "status": "identified"
+      },
+      {
+        "unique-id": "audit-records-exposed-in-storage",
+        "name": "Audit records are exposed in storage",
+        "classification": [{"scheme": "STRIDE", "value": "information-disclosure"}],
+        "applies-to": ["audit-db"],
+        "sequence-numbers": [2],
+        "status": "identified"
+      }
+    ]
+  }
+}

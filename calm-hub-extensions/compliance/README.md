@@ -32,3 +32,13 @@ npm run demo2 --workspace calm-hub-extensions/compliance
 A control on the same element must use a URL accepted by the YAML rule.
 The local requirement file for that URL must also declare the rule's FINOS CCC
 requirement ID. Expect five compliant and two non-compliant results.
+
+The **Threat model** section follows the mapping-only report. The local STRIDE decorator
+assesses the **Record audit event** flow. A YAML fixture links each assessed threat and
+affected element to a CCC rule. The report shows the CCC requirement and CALM requirement
+URL for review.
+
+| Threat | Finding |
+| --- | --- |
+| Audit records exposed in transit | The connection from the Customer API to the Audit API declares encryption in transit. Its inline configuration fails both TLS checks. |
+| Audit records exposed in storage | The audit database needs an encryption-at-rest control declaration. |
