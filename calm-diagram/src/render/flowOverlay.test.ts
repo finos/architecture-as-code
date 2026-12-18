@@ -222,7 +222,7 @@ describe('renderFlowOverlay', () => {
     expect(badgeCentres(renderFlowOverlay(flow, twoEdgeLayouts))).toEqual(['250,80']);
   });
 
-  it('puts each direction of a two-way relationship on its own line, with its own badge', () => {
+  it('puts each direction of a two-way relationship on its own line, with its own badge, the two badges apart along their lines', () => {
     const layouts = new Map([
       ['rel', [
         { id: 'rel', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] },
@@ -234,7 +234,9 @@ describe('renderFlowOverlay', () => {
       transitions: [step('rel', 1, 'source-to-destination'), step('rel', 2, 'destination-to-source')],
     };
     const svg = renderFlowOverlay(flow, layouts);
-    expect(badgeCentres(svg)).toEqual(['50,0', '50,20']);
+    // The lines can run closer together than a badge, so the request's badge moves towards the source and the
+    // response's towards the destination.
+    expect(badgeCentres(svg)).toEqual(['39,0', '61,20']);
     expect(svg).toContain('<path id="calm-flow-path-0" d="M 0,0 L 100,0"');
     expect(svg).toContain('<path id="calm-flow-path-1" d="M 0,20 L 100,20"');
     expect((svg.match(/<animateMotion/g) ?? []).length).toBe(2);
