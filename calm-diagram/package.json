@@ -23,6 +23,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./layout": {
+      "import": {
+        "types": "./dist/layout.d.ts",
+        "default": "./dist/layout.js"
+      },
+      "require": {
+        "types": "./dist/layout.d.cts",
+        "default": "./dist/layout.cjs"
+      }
+    },
     "./packs": {
       "import": {
         "types": "./dist/packs.d.ts",
@@ -46,7 +56,8 @@
   },
   "dependencies": {
     "@finos/calm-models": "*",
-    "elkjs": "^0.11.1"
+    "elkjs": "^0.11.1",
+    "orthogonal-router": "^0.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

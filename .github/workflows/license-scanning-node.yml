@@ -10,6 +10,7 @@ on:
         paths:
             - '**/package-lock.json'
             - '**/package.json'
+            - '.nvmrc'
             - '.github/workflows/license-scanning-node.yml'
 
 jobs:
@@ -18,14 +19,13 @@ jobs:
         runs-on: ubuntu-latest
         strategy:
             matrix:
-                node-version: ['26.x']
                 module-folder: ['cli', 'docs', 'shared']
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-            - name: Use Node.js ${{ matrix.node-version }}
+            - name: Setup Node.js
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
-                  node-version: ${{ matrix.node-version }}
+                  node-version-file: '.nvmrc'
             - run: npm install --omit=dev --ignore-scripts
               working-directory: ${{ matrix.module-folder }}
             - run: npm install -g license-checker-rseidelsohn@5.0.1

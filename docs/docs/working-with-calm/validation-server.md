@@ -18,6 +18,8 @@ All CALM schemas (release and draft versions) are bundled with the server, so no
 
 ## Installation
 
+To avoid [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability), upgrade Node.js 26 to at least 26.15.1 or Node.js 27 alpha to at least 27.0.0-alpha.0.4.0. Restart the server after upgrading.
+
 Install the validation server globally:
 
 ```bash

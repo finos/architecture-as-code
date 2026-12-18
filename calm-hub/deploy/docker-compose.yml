@@ -51,7 +51,7 @@ services:
   # Makes the key that Hub signs extension identity assertions with, once. The private key is readable by the
   # Hub container user: local quick-start only.
   calm-hub-keys:
-    image: node:26-alpine
+    image: node:26.15.1-alpine
     profiles: [jvm, native]
     network_mode: none
     volumes:

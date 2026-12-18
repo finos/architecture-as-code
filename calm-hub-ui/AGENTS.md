@@ -23,7 +23,7 @@ npm run start --workspace calm-hub-ui     # Dev server with hot reload
 
 # Root-level aliases
 npm run calm-hub-ui:run                    # Alias for `start`
-npm run build:calm-hub-ui                  # Build calm-models + calm-hub-ui
+npm run build:calm-hub-ui                  # Build calm-models + calm-diagram + calm-hub-ui
 npm run calm-hub-ui:prod                   # Build, then rsync build/ into calm-hub resources
 ```
 
@@ -176,7 +176,10 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 ### CALM diagram layout
 
 `ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`), in the
-shared web worker (`src/utils/elk.ts`). With one top-level container or none, one layered pass lays out the whole
+shared web worker (`src/utils/elk.ts`). The layout and the routing rules come from `@finos/calm-diagram/layout`
+(`layoutGraph()`, `connectorsFor()`, `finishRoutes()`, `nameAreas()`), which the docs site's SVG renderer also uses, so
+change them there. `layoutWithElk()` gives it the card sizes and padding, and `routeJob()` runs its routing in the
+reroute workers. With one top-level container or none, one layered pass lays out the whole
 hierarchy. With more, each top-level container, and the nodes outside every container as one block that is not
 drawn, gets its own layered pass, and `rectpacking` packs the blocks into a near-square. Each block follows the block
 it has the most edges with (`packOrder()`). `orthogonal-router` routes the edges between blocks, in the reroute
@@ -232,14 +235,20 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   fold, so that the layout after it does not run twice.
 - On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
 - `connectorsFor()` gives each end that `orthogonal-router` routes one side, so that the arrows into a node and the
-  lines out of it do not share a side. The router puts each end at the middle of its side, so without this an arrow
+  lines out of it do not share a side. An end takes only a side that faces its other end; when its way has none, the
+  end may use any side, because a side that faces away sends the line back across its own container. The router puts each end at the middle of its side, so without this an arrow
   in and a line out of the same side meet at one point. The ends of the routes that stay, from ELK or an earlier
   drag, keep their sides, and a side that they use both ways is left to them. A side goes to the way (in or out) that
   faces it with more edges, but each way keeps at least one side. A side with a card less than twice the router's
-  `buffer` in front of its middle is not used, and an end with no clear side may use any side. `routeJob()` routes an
+  `buffer` in front of its middle is not used, and an end with no clear side may use any side. `finishRoutes()` routes an
   end that finds no route on its side again on any side, because the router can fail on a side that it could reach. An edge with only a
   start marker, as the backward edge of a two-way flow, counts as an edge into its source. ELK routes do not use
   this: ELK puts each end at its own point along a side, and can still use a side both ways.
+- `nameAreas()` adds an obstacle over each container's name (`GROUP_LABEL_HEIGHT`, taller when presenting), so a routed
+  line does not run over it. `rerouteJob()` routes again an edge that a container's name now stands on, unless an end
+  of the edge is in that container, because ELK's routes into a container cross its name. The router agrees: the job's
+  `crossable` (`crossableNames()`) lets each edge cross the names of the containers around its ends, and `routeEach()`
+  routes the edges with the same list together, without those names, as the router takes one set of obstacles.
 - The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
   positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
 

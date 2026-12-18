@@ -18,7 +18,7 @@ The CALM CLI allows you to interact with CALM's schema, enabling you to generate
 
 Before installing CALM, ensure that you have the following prerequisites installed on your system:
 
-- **Node.js**: CALM CLI requires Node.js 22.18 or later. You can download and install Node.js from [nodejs.org](https://nodejs.org/).
+- **Node.js**: CALM CLI requires Node.js 22.18 or later. You can download and install Node.js from [nodejs.org](https://nodejs.org/). For [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability), upgrade Node.js 26 to at least 26.15.1 or Node.js 27 alpha to at least 27.0.0-alpha.0.4.0.
 - **NPM**: The Node Package Manager (NPM) is typically included with Node.js, and it’s used to install the CLI.
 
 ### Installing the CALM CLI

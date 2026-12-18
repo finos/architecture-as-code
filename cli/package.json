@@ -15,7 +15,7 @@
         "calm": "dist/index.js"
     },
     "engines": {
-        "node": "^22.18.0 || >=23.6.0"
+        "node": "^22.18.0 || >=23.6.0 <26 || >=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
     },
     "scripts": {
         "build": "tsup && npm run copy-calm-schema && npm run copy-docify-templates && npm run copy-widgets && npm run copy-ai-tools && npm run copy-workspace-templates",

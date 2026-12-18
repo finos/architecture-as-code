@@ -426,7 +426,7 @@ Each workflow pushes different tags for a merge and for a release:
 
 | Run | Tags |
 |:----|:-----|
-| Push to `main` (path filter: `calm-hub/**` excl. `calm-hub/ec2/**`, `calm-hub-ui/**`, `calm-models/**`, `package.json`, `package-lock.json`, `scripts/copy-calm-schemas.mjs`), or `workflow_dispatch` from `main` | `main<suffix>`, `sha-<short><suffix>` |
+| Push to `main` (path filter: `calm-hub/**` excl. `calm-hub/ec2/**`, `calm-hub-ui/**`, `calm-models/**`, `calm-diagram/src/layout/**`, `calm-diagram/package.json`, `calm-diagram/tsup.config.ts`, `package.json`, `package-lock.json`, `scripts/copy-calm-schemas.mjs`), or `workflow_dispatch` from `main` | `main<suffix>`, `sha-<short><suffix>` |
 | `workflow_call` from `automated-release-calm-hub.yml` | `<version><suffix>`, `<major.minor><suffix>`, `latest<suffix>` |
 
 A version tag is pushed once. `scripts/check-calm-hub-release.sh` fails the release if the tag is
@@ -449,7 +449,7 @@ The EC2 demo (`ec2/`) runs `main-read-only-native`, so it changes on every merge
 `automated-release-calm-hub.yml` releases CALM Hub every Tuesday, or on demand:
 
 1. semantic-release (`release.config.mjs`) finds the next version from the commits since the last
-   `calm-hub-v*` tag. It releases on the `calm-hub`, `calm-hub-ui` and `deps` scopes, and on unscoped
+   `calm-hub-v*` tag. It releases on the `calm-hub`, `calm-hub-ui`, `calm-diagram` and `deps` scopes, and on unscoped
    `feat`/`fix`/`perf`/`revert`, but only for commits that changed the paths the image is built from.
 2. It opens a `release/calm-hub-v<version>` PR that sets the `pom.xml` version and adds to
    `CHANGELOG.md`. Merging the PR approves the release. The shared rules give a breaking change a

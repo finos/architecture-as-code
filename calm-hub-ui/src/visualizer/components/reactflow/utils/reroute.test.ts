@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edge, Node } from '@xyflow/react';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 import { routeConnectors } from 'orthogonal-router';
-import { keepRoutes, RerouteCancelled, rerouteJob, routeJob, ROUTER_OPTIONS, withRoutes, type RerouteJob } from './reroute.js';
+import { ROUTER_OPTIONS } from '@finos/calm-diagram/layout';
+import { keepRoutes, RerouteCancelled, rerouteJob, routeJob, withRoutes, type RerouteJob } from './reroute.js';
 
 const card = (id: string, x: number, y: number, parentId?: string): Node =>
     ({ id, type: 'custom', position: { x, y }, parentId, data: {}, measured: { width: 100, height: 50 } });
@@ -36,6 +37,30 @@ describe('rerouteJob', () => {
             { id: 'curve', source: 'a', target: 'c', data: {} },
         ];
         expect(rerouteJob(nodes, edges)?.connectors.map((c) => c.id)).toEqual(['moved']);
+    });
+
+    it('routes again an edge that the name of a container now stands on, at the name height of the layout', () => {
+        // The route runs at y 25, which the name of a container at y -31 covers when the name is 64 high, not 48.
+        const sys: Node = { ...container, position: { x: 150, y: -31 } };
+        const nodes = [card('a', 0, 0), card('b', 400, 0), sys];
+        expect(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)])).toBeUndefined();
+        expect(rerouteJob(nodes, [routed('r', 'a', 'b', laidOut)], 64)?.connectors.map((c) => c.id)).toEqual(['r']);
+    });
+
+    it('leaves an edge into a container across the container\'s own name', () => {
+        const route = { points: [{ x: 250, y: -150 }, { x: 250, y: 100 }], source: box(200, -200), target: box(200, 100) };
+        const nodes = [card('a', 200, -200), { ...container, position: { x: 150, y: 0 } }, card('m', 50, 100, 'sys')];
+        expect(rerouteJob(nodes, [routed('r', 'a', 'm', route)])).toBeUndefined();
+    });
+
+    it.each([48, 64])('routes a line into a container straight through its name, at name height %i', async (labelHeight) => {
+        // a above G, m in G right below a. The route was laid out with a elsewhere, so a drag made it stale.
+        const g: Node = { id: 'G', type: 'group', position: { x: 0, y: 200 }, data: {}, width: 500, height: 300 };
+        const nodes = [card('a', 200, 0), g, card('m', 200, 150, 'G')];
+        const old = { points: [{ x: 50, y: 50 }, { x: 250, y: 350 }], source: box(0, 0), target: box(200, 350) };
+        const job = rerouteJob(nodes, [routed('a-m', 'a', 'm', old)], labelHeight)!;
+        const points = (await routeJob(job).routes).get('a-m')!;
+        expect(points.every((p) => p.x === 250)).toBe(true);
     });
 
     it('gives nothing to do when every route still joins its ends', () => {
