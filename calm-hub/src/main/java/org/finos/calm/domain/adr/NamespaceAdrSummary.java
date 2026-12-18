@@ -14,13 +14,19 @@ public class NamespaceAdrSummary implements Archivable {
     private String title;
     private String status;
     private Integer id;
+    private String slug;
     private WriteStamps stamps;
     private boolean archived;
 
     public NamespaceAdrSummary(String title, String status, Integer id) {
+        this(title, status, id, null);
+    }
+
+    public NamespaceAdrSummary(String title, String status, Integer id, String slug) {
         this.title = title;
         this.status = status;
         this.id = id;
+        this.slug = slug;
     }
 
     public String getTitle() {
@@ -45,6 +51,14 @@ public class NamespaceAdrSummary implements Archivable {
 
     public void setId(Integer id) {
         this.id = id;
+    }
+
+    public String getSlug() {
+        return slug;
+    }
+
+    public void setSlug(String slug) {
+        this.slug = slug;
     }
 
     // JSON-B has no unwrapping, so the stamp fields are getters of their own.
@@ -89,11 +103,18 @@ public class NamespaceAdrSummary implements Archivable {
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         NamespaceAdrSummary that = (NamespaceAdrSummary) o;
-        return Objects.equals(title, that.title) && Objects.equals(status, that.status) && Objects.equals(id, that.id) && Objects.equals(stamps, that.stamps) && archived == that.archived;
+        return Objects.equals(title, that.title) && Objects.equals(status, that.status)
+                && Objects.equals(id, that.id) && Objects.equals(slug, that.slug)
+                && Objects.equals(stamps, that.stamps) && archived == that.archived;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(title, status, id, stamps, archived);
+        return Objects.hash(title, status, id, slug, stamps, archived);
+    }
+
+    @Override
+    public String toString() {
+        return "NamespaceAdrSummary[title=" + title + ", status=" + status + ", id=" + id + ", slug=" + slug + ']';
     }
 }

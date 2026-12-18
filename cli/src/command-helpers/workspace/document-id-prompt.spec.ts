@@ -152,6 +152,15 @@ describe('promptForDocumentId', () => {
         });
     });
 
+    it('defaults an ADR to revision 1 and builds an adrs $id', async () => {
+        queueAnswers([], ['https://hub.example.com', '1', 'finos', 'use-oauth2']);
+
+        const result = await promptForDocumentId({ documentType: 'adr' });
+
+        expect(mocks.input.mock.calls[1][0].default).toBe('1');
+        expect(result.id).toBe('https://hub.example.com/calm/namespaces/finos/adrs/use-oauth2/versions/1');
+    });
+
     it('offers only the control scopes for a control document', async () => {
         queueAnswers(['requirement'], ['https://hub.example.com', '1.0.0', 'security', 'access-control']);
 
@@ -160,19 +169,6 @@ describe('promptForDocumentId', () => {
         expect(mocks.select).toHaveBeenCalledTimes(1);
         expect(mocks.select.mock.calls[0][0].choices.map((c: { value: string }) => c.value)).toEqual(['requirement', 'configuration']);
         expect(result.id).toBe('https://hub.example.com/calm/domains/security/controls/access-control/requirement/versions/1.0.0');
-    });
-
-    it('asks only for a document id for adr documents, which have no CalmHub resource type', async () => {
-        queueAnswers([], ['my-doc']);
-
-        const result = await promptForDocumentId({ documentType: 'adr' });
-
-        expect(mocks.select).not.toHaveBeenCalled();
-        expect(mocks.input).toHaveBeenCalledTimes(1);
-        expect(result).toEqual({
-            id: 'my-doc',
-            slug: 'my-doc',
-        });
     });
 
     it('rejects empty and slash-containing segments via the input validator', async () => {
