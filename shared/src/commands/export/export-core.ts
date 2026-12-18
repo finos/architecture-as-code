@@ -5,14 +5,8 @@
 import path from 'path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import type { Archiver } from 'archiver';
 import type { Logger } from '../../logger.js';
-
-export interface ArchiveWriter {
-    on(event: 'error', listener: (error: Error) => void): unknown;
-    pipe(destination: NodeJS.WritableStream): unknown;
-    append(data: Buffer | string, options: { name: string }): unknown;
-    finalize(): Promise<void> | void;
-}
 
 export interface ExportCommandOptions {
     /** Path to a project directory or an index.md entry point. */
@@ -54,7 +48,7 @@ function isRemoteOrAnchorReference(target: string): boolean {
 }
 
 function addMarkdownFileReference(refs: string[], value: string): void {
-    const reference = value.trim().replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '').trim();
+    const reference = value.trim().replace(/^['"]|['"]$/g, '').replace(/\s+#.*$/, '');
     if (reference && !isRemoteOrAnchorReference(reference)) {
         refs.push(reference);
     }
@@ -72,34 +66,67 @@ export function extractMarkdownReferences(content: string): string[] {
                 continue;
             }
 
-            const listPath = line.match(/^\s*(?:-\s*)?path:\s*(.+?)\s*$/);
-            if (listPath) {
-                addMarkdownFileReference(refs, listPath[1]);
+            let pathLine = line.trimStart();
+            if (pathLine.startsWith('-')) {
+                pathLine = pathLine.slice(1).trimStart();
+            }
+            if (pathLine.startsWith('path:') && pathLine.length > 'path:'.length) {
+                addMarkdownFileReference(refs, pathLine.slice('path:'.length));
                 continue;
             }
 
-            const keyValue = line.match(/^\s*([\w-]+):\s*(.*?)\s*$/);
-            if (keyValue) {
-                listKey = keyValue[1];
-                if (listKey === 'calm-file' && keyValue[2]) {
-                    keyValue[2].split(',').forEach((value) => addMarkdownFileReference(refs, value));
+            const keyValueLine = line.trim();
+            const separatorIndex = keyValueLine.indexOf(':');
+            const key = separatorIndex > 0 ? keyValueLine.slice(0, separatorIndex) : '';
+            let isValidKey = key.length > 0;
+            for (let index = 0; isValidKey && index < key.length; index += 1) {
+                const code = key.charCodeAt(index);
+                isValidKey = (code >= 65 && code <= 90)
+                    || (code >= 97 && code <= 122)
+                    || (code >= 48 && code <= 57)
+                    || code === 95 || code === 45;
+            }
+            if (isValidKey) {
+                listKey = key;
+                const value = keyValueLine.slice(separatorIndex + 1).trim();
+                if (listKey === 'calm-file' && value) {
+                    value.split(',').forEach((item) => addMarkdownFileReference(refs, item));
                 }
                 continue;
             }
 
-            const listValue = line.match(/^\s*-\s*(.+?)\s*$/);
-            if (listKey === 'calm-file' && listValue) {
-                addMarkdownFileReference(refs, listValue[1]);
+            const listLine = line.trimStart();
+            if (listKey === 'calm-file' && listLine.startsWith('-')) {
+                const listValue = listLine.slice(1).trim();
+                if (listValue) {
+                    addMarkdownFileReference(refs, listValue);
+                }
             }
         }
     }
 
-    const linkPattern = /!?\[[^\]]*\]\(([^)]+)\)/g;
-    let match: RegExpExecArray | null;
-    while ((match = linkPattern.exec(content)) !== null) {
-        const target = match[1].trim().split(/\s+/)[0];
-        if (!isRemoteOrAnchorReference(target)) {
-            refs.push(target);
+    let hasOpeningBracket = false;
+    for (let index = 0; index < content.length; index += 1) {
+        if (content[index] === '[') {
+            hasOpeningBracket = true;
+        } else if (content[index] === ']' && hasOpeningBracket) {
+            hasOpeningBracket = false;
+            if (content[index + 1] !== '(') {
+                continue;
+            }
+
+            const targetStart = index + 2;
+            const targetEnd = content.indexOf(')', targetStart);
+            if (targetEnd === -1) {
+                break;
+            }
+            if (targetEnd > targetStart) {
+                const target = content.slice(targetStart, targetEnd).trim().split(/\s+/)[0];
+                if (!isRemoteOrAnchorReference(target)) {
+                    refs.push(target);
+                }
+                index = targetEnd;
+            }
         }
     }
 
@@ -330,7 +357,7 @@ export function computeZipEntryNames(discovery: DiscoveryResult): Map<string, st
  */
 export async function runExportCommand(
     options: ExportCommandOptions,
-    archiverFactory: (format: 'zip', options: { zlib: { level: number } }) => ArchiveWriter,
+    archiverFactory: (format: 'zip', options: { zlib: { level: number } }) => Archiver,
     logger: Logger
 ): Promise<void> {
     try {
