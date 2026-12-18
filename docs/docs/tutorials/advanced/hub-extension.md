@@ -328,6 +328,7 @@ If you set `CALM_HUB_ISSUER` for the release tracker backend, unset it and resta
 :::
 
 The `server-only` profile does not build the UI. Start the UI dev server from the repository root:
+build the packages it uses with `npm run build --workspace calm-models --workspace calm-diagram`, then run
 `npm start --workspace calm-hub-ui`. It opens on `http://localhost:5173` and sends API calls to
 CALM Hub on port 8080.
 

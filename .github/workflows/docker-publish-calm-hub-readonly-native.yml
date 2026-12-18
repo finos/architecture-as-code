@@ -14,6 +14,9 @@ on:
             - 'package.json'
             - 'package-lock.json'
             - 'calm-models/**'
+            - 'calm-diagram/src/layout/**'
+            - 'calm-diagram/package.json'
+            - 'calm-diagram/tsup.config.ts'
             - 'scripts/copy-calm-schemas.mjs'
             - '.github/workflows/docker-publish-calm-hub-readonly-native.yml'
     # Rebuilds the main tags. Version tags come only from automated-release-calm-hub.yml.

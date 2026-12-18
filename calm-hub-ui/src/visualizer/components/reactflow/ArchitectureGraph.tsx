@@ -41,7 +41,7 @@ import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
 import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn, shownAs } from './utils/fold.js';
-import { keepRoutes } from './utils/reroute.js';
+import { GROUP_LABEL_HEIGHT, keepRoutes } from './utils/reroute.js';
 import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, isNodeMatch, getUniqueNodeTypes } from './utils/searchUtils.js';
@@ -593,7 +593,7 @@ export function ArchitectureGraph({
     }, [nodes]);
 
     // The edges get new routes once the nodes stand still, not while a fold moves them.
-    useEdgeRerouting(nodes, edges, setEdges, folding);
+    useEdgeRerouting(nodes, edges, setEdges, folding, presenting ? GROUP_LABEL_HEIGHT.presenting : GROUP_LABEL_HEIGHT.normal);
     useEffect(() => () => {
         if (folding.current !== undefined) cancelAnimationFrame(folding.current);
     }, []);

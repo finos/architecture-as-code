@@ -32,6 +32,8 @@ export interface RouteJob {
   shapes: Shape[];
   connectors: Connector[];
   options: RouterOptions;
+  /** For each connector that has some, the shapes it may cross, such as the name of a container that holds one of its ends. */
+  crossable?: Record<string, string[]>;
 }
 
 /** A job in progress. `cancel` stops it and rejects `routes`. */
@@ -196,6 +198,25 @@ export function connectorsFor(
 }
 
 /**
+ * The routes of the connectors in `options.routeOnly`, or of all of them, unspread. The router takes one set of
+ * obstacles, so the connectors that may cross the same shapes are routed together, without those shapes.
+ */
+export function routeEach(job: Pick<RouteJob, 'shapes' | 'connectors' | 'crossable'>, options: RouterOptions): Map<string, Point[]> {
+  const groups = new Map<string, string[]>();
+  for (const id of options.routeOnly ?? job.connectors.map((c) => c.id)) {
+    const key = JSON.stringify([...(job.crossable?.[id] ?? [])].sort());
+    groups.set(key, [...(groups.get(key) ?? []), id]);
+  }
+  const routes = new Map<string, Point[]>();
+  for (const [key, ids] of groups) {
+    const skip = new Set(JSON.parse(key) as string[]);
+    const shapes = skip.size > 0 ? job.shapes.filter((shape) => !skip.has(shape.id)) : job.shapes;
+    for (const [id, points] of routeConnectors(shapes, job.connectors, { ...options, spread: false, routeOnly: ids }).routes) routes.set(id, points);
+  }
+  return routes;
+}
+
+/**
  * The routes spread apart, after the connectors that found no route on their sides are routed again on any side. The
  * router can fail on one side that it could reach, so such an edge would have no route. `joined` holds the routes
  * found without spreading, as from several workers that each routed part of the job.
@@ -204,14 +225,12 @@ export function finishRoutes(job: RouteJob, joined: Map<string, Point[]>): Map<s
   const failed = new Set(job.connectors.filter((c) => !joined.has(c.id) && (c.source.sides || c.target.sides)).map((c) => c.id));
   const connectors = job.connectors.map((c) => (failed.has(c.id) ? { id: c.id, source: { shape: c.source.shape }, target: { shape: c.target.shape } } : c));
   if (failed.size > 0) {
-    const { routes } = routeConnectors(job.shapes, connectors, { ...job.options, spread: false, routeOnly: [...failed] });
-    for (const [id, points] of routes) joined.set(id, points);
+    for (const [id, points] of routeEach({ ...job, connectors }, { ...job.options, routeOnly: [...failed] })) joined.set(id, points);
   }
   return spreadRoutes(job.shapes, connectors, joined, job.options);
 }
 
 /** Routes the job where it is called. A browser can pass its own routing to `layoutGraph`, such as in web workers. */
 export function routeJob(job: RouteJob): RouteRun {
-  const { routes } = routeConnectors(job.shapes, job.connectors, { ...job.options, spread: false });
-  return { routes: Promise.resolve(finishRoutes(job, routes)), cancel: () => {} };
+  return { routes: Promise.resolve(finishRoutes(job, routeEach(job, job.options))), cancel: () => {} };
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Point, Shape } from 'orthogonal-router';
+import type { Connector, Point, Shape } from 'orthogonal-router';
 import { connectorsFor, ROUTER_OPTIONS, routeJob, type Box, type EdgeRoute, type LayoutEdge, type RouteJob, type RouteRun } from './route.js';
 
 /** The part of an ELK instance the layout uses. The docs build passes a bundled ELK, CALM Hub one in a web worker. */
@@ -49,7 +49,10 @@ export interface LayoutOptions {
   spacing?: Record<string, string>;
   /** Routes the edges between packed blocks. Defaults to `routeJob`, on the calling thread. */
   route?: (job: RouteJob) => RouteRun;
-  /** Milliseconds for the layout and the routing together. */
+  /**
+   * Milliseconds for the layout and the routing together, when set and finite. A browser sets it, so that it can stop
+   * an ELK worker that hangs. In Node, ELK runs on the calling thread, so a timer cannot stop it.
+   */
   timeLimit?: number;
   signal?: AbortSignal | undefined;
 }
@@ -76,11 +79,11 @@ export class LayoutTimeout extends Error {
 export class LayoutCancelled extends Error {}
 
 /** The work, unless the deadline passes or the signal aborts first. */
-function within<T>(work: Promise<T>, deadline: number, late: () => Error, signal?: AbortSignal): Promise<T> {
+function within<T>(work: Promise<T>, deadline: number | undefined, late: () => Error, signal?: AbortSignal): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
   const stop = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(late()), Math.max(0, deadline - Date.now()));
+    if (deadline !== undefined) timer = setTimeout(() => reject(late()), Math.max(0, deadline - Date.now()));
     abort = () => reject(new LayoutCancelled('A newer layout replaced this one.'));
     if (signal?.aborted) abort();
     signal?.addEventListener('abort', abort);
@@ -155,7 +158,28 @@ export function nameAreas(shapes: Shape[], height: number): Shape[] {
   if (height <= 0) return [];
   return shapes
     .filter((shape) => shape.kind === 'cluster')
-    .map((c) => ({ id: `${c.id}\u0000name`, x: c.x + 1, y: c.y + 1, width: Math.max(0, c.width - 2), height: Math.min(height, c.height - 2), kind: 'obstacle' as const }));
+    .map((c) => ({ id: nameId(c.id), x: c.x + 1, y: c.y + 1, width: Math.max(0, c.width - 2), height: Math.min(height, c.height - 2), kind: 'obstacle' as const }));
+}
+
+const nameId = (container: string) => `${container}\u0000name`;
+
+/**
+ * For each connector, the names from `nameAreas` of the containers that are or hold either of its ends, which it may cross: a
+ * line into a container runs straight in through its name, as ELK draws it, and does not go round to come in below.
+ * Only the clusters in `shapes` have a name, so the connectors between the same containers share one list, and
+ * `routeEach` routes them together.
+ */
+export function crossableNames(connectors: Connector[], shapes: Shape[], parentOf: (id: string) => string | undefined): Record<string, string[]> {
+  const clusters = new Set(shapes.filter((shape) => shape.kind === 'cluster').map((shape) => shape.id));
+  const crossable: Record<string, string[]> = {};
+  for (const c of connectors) {
+    const names = new Set<string>();
+    for (const end of [c.source.shape, c.target.shape]) {
+      for (let at: string | undefined = end; at; at = parentOf(at)) if (clusters.has(at)) names.add(nameId(at));
+    }
+    if (names.size > 0) crossable[c.id] = [...names];
+  }
+  return crossable;
 }
 
 /**
@@ -169,10 +193,10 @@ export function nameAreas(shapes: Shape[], height: number): Shape[] {
  * router cannot route in the time left.
  */
 export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], options: LayoutOptions): Promise<GraphLayout> {
-  const { elk, padding, route = routeJob, timeLimit = LAYOUT_TIME_LIMIT_MS, signal } = options;
+  const { elk, padding, route = routeJob, timeLimit, signal } = options;
   const spacing = { ...SPACING, ...options.spacing };
   const layered = { ...LAYERED, ...spacing, 'elk.direction': options.direction ?? 'DOWN' };
-  const deadline = Date.now() + timeLimit;
+  const deadline = timeLimit !== undefined && Number.isFinite(timeLimit) ? Date.now() + timeLimit : undefined;
   // The block that holds the nodes outside every container when the top level is packed. It is not drawn, so its id
   // must not be a node's.
   const ids = new Set(nodes.map((node) => node.id));
@@ -266,8 +290,14 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], opti
       .map((edge) => [edge.id, { points: points.get(edge.id)!, source: boxes.get(edge.source)!, target: boxes.get(edge.target)! }]));
     const shapes = nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)!, kind: containers.has(node.id) || node.container ? 'cluster' as const : 'obstacle' as const }));
     const connectors = connectorsFor(between, routable, shapes, kept);
-    const run = route({ key: 'layout', shapes: [...shapes, ...nameAreas(shapes, padding.label ?? 0)], connectors, options: ROUTER_OPTIONS });
-    const late = () => new Error(`The edges between the blocks took longer than ${timeLimit / 1000} s to route.`);
+    const run = route({
+      key: 'layout',
+      shapes: [...shapes, ...nameAreas(shapes, padding.label ?? 0)],
+      connectors,
+      options: ROUTER_OPTIONS,
+      crossable: crossableNames(connectors, shapes, (id) => parentOf.get(id)),
+    });
+    const late = () => new Error(`The edges between the blocks took longer than ${timeLimit! / 1000} s to route.`);
     const routes = await within(run.routes, deadline, late, signal)
       .catch((error: unknown) => {
         if (error instanceof LayoutCancelled) throw error;
