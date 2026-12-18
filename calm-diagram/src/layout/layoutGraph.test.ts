@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ELKImport from 'elkjs/lib/elk.bundled.js';
-import { layoutGraph, LayoutCancelled, LayoutTimeout, LAYOUT_TIME_LIMIT_MS, packOrder, type ElkLike, type LayoutNode } from './layoutGraph.js';
+import { crossableNames, layoutGraph, LayoutCancelled, LayoutTimeout, LAYOUT_TIME_LIMIT_MS, packOrder, type ElkLike, type LayoutNode } from './layoutGraph.js';
 import { connectorsFor, ROUTER_OPTIONS, routeJob, type Box, type LayoutEdge, type RouteJob } from './route.js';
 
 const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
@@ -201,6 +201,21 @@ describe('layoutGraph', () => {
     expect(entry.y).toBeLessThan(b.y + 48);
   });
 
+  it('gives the connectors between the same containers the same names, and a connector between cards none', () => {
+    const shapes = [
+      { id: 'G', x: 0, y: 0, width: 500, height: 300, kind: 'cluster' as const },
+      { id: 'H', x: 600, y: 0, width: 500, height: 300, kind: 'cluster' as const },
+      ...['m', 'n', 'p', 'q', 'a', 'b'].map((id) => ({ id, x: 0, y: 0, width: 10, height: 10 })),
+    ];
+    const parentOf = (id: string) => ({ m: 'G', n: 'G', p: 'H', q: 'H' } as Record<string, string | undefined>)[id];
+    const join = (id: string, source: string, target: string) => ({ id, source: { shape: source }, target: { shape: target } });
+    const crossable = crossableNames([join('m-p', 'm', 'p'), join('n-q', 'n', 'q'), join('a-b', 'a', 'b'), join('a-G', 'a', 'G')], shapes, parentOf);
+    expect(crossable['m-p']).toEqual(crossable['n-q']);
+    expect(crossable['m-p']).toHaveLength(2);
+    expect(crossable['a-b']).toBeUndefined();
+    expect(crossable['a-G']).toHaveLength(1);
+  });
+
   it('routes a connector through only the shapes it may cross', async () => {
     const name = { id: 'name', x: 0, y: 100, width: 300, height: 40 };
     const shapes = [{ id: 'a', x: 100, y: 0, width: 100, height: 50 }, { id: 'b', x: 100, y: 200, width: 100, height: 50 }, name];
@@ -256,9 +271,21 @@ describe('layoutGraph', () => {
   it('stops a layout that runs too long', async () => {
     vi.useFakeTimers();
     const stuck: ElkLike = { layout: () => new Promise(() => undefined) };
-    const rejected = expect(layoutGraph(nodes, edges, { elk: stuck, padding })).rejects.toBeInstanceOf(LayoutTimeout);
+    const rejected = expect(layoutGraph(nodes, edges, { elk: stuck, padding, timeLimit: LAYOUT_TIME_LIMIT_MS })).rejects.toBeInstanceOf(LayoutTimeout);
     await vi.advanceTimersByTimeAsync(LAYOUT_TIME_LIMIT_MS);
     await rejected;
+  });
+
+  it.each([undefined, Infinity])('waits for the layout with a time limit of %s', async (timeLimit) => {
+    vi.useFakeTimers();
+    let finish!: (graph: Awaited<ReturnType<ElkLike['layout']>>) => void;
+    const slow: ElkLike = { layout: (graph) => new Promise((resolve) => { finish = () => resolve(graph); }) };
+    let settled = false;
+    const result = layoutGraph([card('a'), card('b')], [edge('e', 'a', 'b')], { elk: slow, padding, ...(timeLimit !== undefined && { timeLimit }) }).finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(10 * LAYOUT_TIME_LIMIT_MS);
+    expect(settled).toBe(false);
+    finish(undefined as never);
+    await expect(result).resolves.toBeDefined();
   });
 });
 

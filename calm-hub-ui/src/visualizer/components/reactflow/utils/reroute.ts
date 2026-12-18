@@ -109,7 +109,7 @@ export function rerouteJob(nodes: Node[], edges: Edge[], labelHeight = GROUP_LAB
         connectors,
         options: ROUTER_OPTIONS,
         // The router agrees with the check above: a line into a container may cross that container's name.
-        crossable: crossableNames(connectors, (id) => parentOf.get(id)),
+        crossable: crossableNames(connectors, shapes, (id) => parentOf.get(id)),
     };
 }
 

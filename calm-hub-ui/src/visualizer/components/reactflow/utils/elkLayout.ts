@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { ELK } from 'elkjs/lib/elk-api.js';
-import { layoutGraph, type ElkLike } from '@finos/calm-diagram/layout';
+import { layoutGraph, LAYOUT_TIME_LIMIT_MS, type ElkLike } from '@finos/calm-diagram/layout';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 import { GRAPH_LAYOUT } from './constants.js';
 import { GROUP_LABEL_HEIGHT, routeJob, toLayoutEdge } from './reroute.js';
@@ -110,6 +110,7 @@ export async function layoutWithElk(
             label: sizing.presenting ? GROUP_LABEL_HEIGHT.presenting : GROUP_LABEL_HEIGHT.normal,
         },
         route: routeJob,
+        timeLimit: LAYOUT_TIME_LIMIT_MS,
         signal,
     });
 
