@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CustomNode } from './CustomNode.js';
+import { nodeTypeStyle } from '@finos/calm-diagram/packs';
 import { DiagramActionsContext } from '../../context/DiagramActionsContext.js';
 import { restoreLocation, setHostname } from '../../../test-support/window-location.js';
 import { createPresentationModeStore } from '../../../theme/usePresentationMode.js';
@@ -294,7 +295,7 @@ describe('presentation mode', () => {
         'client-ledger-human-approval': { description: 'A human approves changes', requirements: [] },
         'encryption-at-rest': { description: 'Data is encrypted at rest', requirements: [] },
     };
-    const textSize = () => screen.getByText('Test Node').parentElement!.parentElement!.parentElement!.style.fontSize;
+    const textSize = () => screen.getByText('Test Node').parentElement!.parentElement!.parentElement!.parentElement!.style.fontSize;
     const controlBadge = () => screen.getByText('2').parentElement!;
     const renderNode = (presenting: boolean) => {
         const store = createPresentationModeStore(createMemoryStorage());
@@ -319,7 +320,7 @@ describe('presentation mode', () => {
 
 describe('diagram text size', () => {
     const controls = { 'encryption-at-rest': { description: 'Data is encrypted at rest', requirements: [] } };
-    const textSize = () => screen.getByText('Test Node').parentElement!.parentElement!.parentElement!.style.fontSize;
+    const textSize = () => screen.getByText('Test Node').parentElement!.parentElement!.parentElement!.parentElement!.style.fontSize;
     const controlBadge = () => screen.getByText('1').parentElement!;
     const scaleStore = (stored?: string) => {
         const storage = createMemoryStorage();
@@ -354,14 +355,14 @@ describe('diagram text size', () => {
     it('puts the badges below the label and breaks long names when the text is larger', () => {
         renderNode(scaleStore('1.15'));
         const label = screen.getByText('Test Node');
-        expect(label.parentElement!.parentElement!.style.flexWrap).toBe('wrap');
+        expect(label.parentElement!.parentElement!.parentElement!.style.flexWrap).toBe('wrap');
         expect(label.style.overflowWrap).toBe('anywhere');
     });
 
     it('keeps the default layout at the default size', () => {
         renderNode(scaleStore());
         const label = screen.getByText('Test Node');
-        expect(label.parentElement!.parentElement!.style.flexWrap).toBe('');
+        expect(label.parentElement!.parentElement!.parentElement!.style.flexWrap).toBe('');
         expect(label.style.overflowWrap).toBe('');
     });
 
@@ -681,5 +682,32 @@ describe('an operator view with the built-in control-evaluation id', () => {
     it('shows the control-evaluation details for the built-in view', () => {
         renderWith(true);
         expect(screen.getByText('Latest control evaluations:')).toBeTruthy();
+    });
+});
+
+describe('node type', () => {
+    const renderType = (nodeType: string) => {
+        const { container } = render(<CustomNode {...makeNodeProps(undefined, { 'node-type': nodeType })} />);
+        const border = (container.querySelector('[data-testid="custom-node"] > div') as HTMLElement).style.border;
+        return { border, icon: screen.getByTestId('node-type-icon') };
+    };
+
+    it('shows the node type under the name', () => {
+        render(<CustomNode {...makeNodeProps()} />);
+        expect(screen.getByTestId('node-type').textContent).toBe('service');
+    });
+
+    it('draws a pack type with the icon and colour of its pack, as the docs do', () => {
+        const { border, icon } = renderType('aws:lambda');
+        expect(border).toBe(`2px solid ${toRgb('#ec7211')}`);
+        const path = nodeTypeStyle('aws:lambda').icon.match(/<path d="([^"]+)"/)![1];
+        expect(icon.querySelector('path')?.getAttribute('d')).toBe(path);
+        expect(icon.querySelector('svg')?.getAttribute('width')).toBe('100%');
+    });
+
+    it('draws a core type with its icon from the core pack', () => {
+        const { icon } = renderType('database');
+        expect(icon.querySelector('ellipse')).not.toBeNull();
+        expect(icon.style.color).toBe(toRgb('#10b981'));
     });
 });

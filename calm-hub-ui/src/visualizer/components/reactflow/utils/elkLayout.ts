@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { ELK } from 'elkjs/lib/elk-api.js';
-import { layoutGraph, LAYOUT_TIME_LIMIT_MS, type ElkLike } from '@finos/calm-diagram/layout';
+import { estimateTextWidth, labelLines, layoutGraph, LAYOUT_TIME_LIMIT_MS, type ElkLike } from '@finos/calm-diagram/layout';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 import { GRAPH_LAYOUT } from './constants.js';
 import { GROUP_LABEL_HEIGHT, routeJob, toLayoutEdge } from './reroute.js';
@@ -31,25 +31,9 @@ let canvas: OffscreenCanvasRenderingContext2D | null | undefined;
  */
 function textWidth(text: string, size: number): number {
     canvas ??= typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d');
-    if (!canvas) return text.length * size * 0.6;
+    if (!canvas) return estimateTextWidth(text, size);
     canvas.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`;
     return canvas.measureText(text).width;
-}
-
-/** The number of lines the label wraps to: at spaces, and a word too long for a line takes more than one. */
-function lineCount(text: string, room: number, size: number): number {
-    let lines = 0;
-    let line = '';
-    for (const word of text.split(/\s+/).filter(Boolean)) {
-        const candidate = line ? `${line} ${word}` : word;
-        if (!line || textWidth(candidate, size) <= room) {
-            line = candidate;
-            continue;
-        }
-        lines += Math.ceil(textWidth(line, size) / room);
-        line = word;
-    }
-    return Math.max(1, lines + Math.ceil(textWidth(line, size) / room));
 }
 
 /**
@@ -58,10 +42,11 @@ function lineCount(text: string, room: number, size: number): number {
  */
 export function cardSize(node: Node, { presenting, scale }: CardSizing): { width: number; height: number } {
     const base = presenting
-        ? { width: 320, padding: 20, text: 24, icon: 24, zoomIcon: 26, badgeText: 18 }
-        : { width: 220, padding: 16, text: 14, icon: 16, zoomIcon: 20, badgeText: 12 };
+        ? { width: 320, padding: 20, text: 24, typeText: 18, icon: 24, zoomIcon: 26, badgeText: 18 }
+        : { width: 220, padding: 16, text: 14, typeText: 12, icon: 16, zoomIcon: 20, badgeText: 12 };
     const data = node.data as {
         label?: string;
+        'node-type'?: string;
         controls?: object;
         details?: { 'detailed-architecture'?: unknown };
         metadata?: { aigf?: { risks?: unknown[]; mitigations?: unknown[] } };
@@ -74,10 +59,11 @@ export function cardSize(node: Node, { presenting, scale }: CardSizing): { width
     const room = base.width - 2 * base.padding - border - (base.icon * scale + 8)
         - (data.details?.['detailed-architecture'] ? base.zoomIcon * scale + 8 : 0)
         - (badgesBelow ? 0 : badges * 40);
-    const lines = lineCount(String(data.label ?? ''), Math.max(room, text), text);
+    const lines = labelLines(String(data.label ?? ''), Math.max(room, text), (label) => textWidth(label, text)).length;
+    const typeLine = data['node-type'] ? base.typeText * scale * 1.5 : 0;
     const badgeRow = badgesBelow && badges > 0 ? base.badgeText * scale * 1.5 + 8 : 0;
     // The page's line height is 1.5.
-    return { width: base.width, height: Math.round(2 * base.padding + border + 4 + lines * text * 1.5 + badgeRow) };
+    return { width: base.width, height: Math.round(2 * base.padding + border + 4 + lines * text * 1.5 + typeLine + badgeRow) };
 }
 
 /**

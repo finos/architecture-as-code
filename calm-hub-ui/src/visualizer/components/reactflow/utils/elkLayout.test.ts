@@ -324,6 +324,12 @@ describe('cardSize', () => {
         expect(cardSize(card(label, { controls: { a: {}, b: {} } }), sizing).height).toBe(82);
     });
 
+    it('makes room for the node type under the label', () => {
+        expect(cardSize(card('Payments', { 'node-type': 'service' }), sizing)).toEqual({ width: 220, height: 79 });
+        expect(cardSize(card('Payments', { 'node-type': 'service' }), { presenting: true, scale: 1 }).height
+            - cardSize(card('Payments'), { presenting: true, scale: 1 }).height).toBe(27);
+    });
+
     it('follows presentation mode', () => {
         expect(cardSize(card('Payments'), { presenting: true, scale: 1 }).width).toBe(320);
     });

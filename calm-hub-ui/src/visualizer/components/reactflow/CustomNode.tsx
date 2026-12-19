@@ -4,21 +4,13 @@ import {
     Shield,
     AlertTriangle,
     AlertCircle,
-    User,
-    Globe,
-    Box,
-    Cog,
-    Database,
-    Network,
-    Users,
-    Globe2,
-    FileText,
     ZoomIn,
     ExternalLink,
     Info,
 } from 'lucide-react';
 import { extractId, extractNodeType, isNavigableArch, resolveDetailedArchitecture } from './utils/calmHelpers.js';
-import { THEME, getNodeTypeColor, getRiskLevelColor } from './theme.js';
+import { nodeTypeStyle } from '@finos/calm-diagram/packs';
+import { THEME, getRiskLevelColor } from './theme.js';
 import type { RiskItem, MitigationItem, ControlItem } from '../../contracts/contracts.js';
 import { useDiagramActions } from '../../context/DiagramActionsContext.js';
 import { useElementEvaluation, useElementOverlays } from '../../context/DecoratorOverlayContext.js';
@@ -139,11 +131,12 @@ function CustomNodeComponent({ id, data, selected, presentationStore, textScaleS
     const { presenting } = usePresentationMode(presentationStore);
     const { scale } = useDiagramTextScale(textScaleStore);
     const base = presenting
-        ? { width: '320px', padding: '20px', text: 24, icon: 24, zoomIcon: 26, badgeText: 18, badgeIcon: 18, badgePadding: '3px 8px' }
-        : { width: '220px', padding: '16px', text: 14, icon: 16, zoomIcon: 20, badgeText: 12, badgeIcon: 12, badgePadding: '2px 6px' };
+        ? { width: '320px', padding: '20px', text: 24, typeText: 18, icon: 24, zoomIcon: 26, badgeText: 18, badgeIcon: 18, badgePadding: '3px 8px' }
+        : { width: '220px', padding: '16px', text: 14, typeText: 12, icon: 16, zoomIcon: 20, badgeText: 12, badgeIcon: 12, badgePadding: '2px 6px' };
     const size = {
         ...base,
         text: scalePx(base.text, scale),
+        typeText: scalePx(base.typeText, scale),
         icon: scalePx(base.icon, scale),
         zoomIcon: scalePx(base.zoomIcon, scale),
         badgeText: scalePx(base.badgeText, scale),
@@ -159,48 +152,16 @@ function CustomNodeComponent({ id, data, selected, presentationStore, textScaleS
         ? decisionSummary(evaluation, { elementId: data['unique-id'], subjectLabel: (id) => subjectLabels.get(id) })
         : undefined;
 
-  // Get icon and color for node type
-  const getNodeTypeStyle = () => {
-    const color = getNodeTypeColor(nodeType);
-    switch (nodeType.toLowerCase()) {
-      case 'actor':
-        return { icon: User, color, label: 'Actor' };
-      case 'ecosystem':
-        return { icon: Globe, color, label: 'Ecosystem' };
-      case 'system':
-        return { icon: Box, color, label: 'System' };
-      case 'service':
-        return { icon: Cog, color, label: 'Service' };
-      case 'database':
-      case 'datastore':
-      case 'data-store':
-        return { icon: Database, color, label: 'Database' };
-      case 'network':
-        return { icon: Network, color, label: 'Network' };
-      case 'ldap':
-        return { icon: Users, color, label: 'LDAP' };
-      case 'webclient':
-        return { icon: Globe2, color, label: 'Web Client' };
-      case 'data-asset':
-        return { icon: FileText, color, label: 'Data Asset' };
-      case 'interface':
-        return { icon: Network, color, label: 'Interface' };
-      case 'external-service':
-        return { icon: Globe2, color, label: 'External Service' };
-      default:
-        return { icon: Box, color: THEME.colors.muted, label: nodeType };
-    }
-  };
-
-  const nodeTypeStyle = getNodeTypeStyle();
-  const NodeIcon = nodeTypeStyle.icon;
+  // The node packs give the icon and colour of the node type, as in the docs diagrams.
+  const typeStyle = nodeTypeStyle(nodeType);
+  const typeName = typeof data['node-type'] === 'string' ? data['node-type'] : undefined;
 
   // Determine border color based on risk level (or node type if no risk)
   const getBorderColor = () => {
     if (riskLevel) {
       return getRiskLevelColor(riskLevel);
     }
-    return nodeTypeStyle.color;
+    return typeStyle.color;
   };
 
   const borderColor = getBorderColor();
@@ -240,10 +201,21 @@ function CustomNodeComponent({ id, data, selected, presentationStore, textScaleS
 
       {/* Larger text puts the badges below the label: it leaves no space next to it. */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px', flexWrap: badgesBelow ? 'wrap' : undefined }}>
-        <div style={{ fontWeight: 600, marginBottom: '4px', flex: badgesBelow ? '1 0 100%' : 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <NodeIcon style={{ width: size.icon, height: size.icon, flexShrink: 0, color: nodeTypeStyle.color }} />
-          {/* The node width is fixed, so a long word at a larger size must break. */}
-          <span style={{ overflowWrap: scale > 1 ? 'anywhere' : undefined }}>{data.label}</span>
+        <div style={{ fontWeight: 600, marginBottom: '4px', flex: badgesBelow ? '1 0 100%' : 1, display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+          {/* The pack icons are SVG strings from the calm-diagram build, not user content. */}
+          <span
+            data-testid="node-type-icon"
+            aria-hidden="true"
+            style={{ width: size.icon, height: size.icon, flexShrink: 0, marginTop: ((1.5 * base.text - base.icon) * scale) / 2, display: 'flex', color: typeStyle.color }}
+            dangerouslySetInnerHTML={{ __html: typeStyle.icon.replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"') }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            {/* The node width is fixed, so a long word at a larger size must break. */}
+            <span style={{ overflowWrap: scale > 1 ? 'anywhere' : undefined }}>{data.label}</span>
+            {typeName && (
+              <span data-testid="node-type" style={{ fontSize: size.typeText, fontWeight: 400, lineHeight: 1.5, color: THEME.colors.muted }}>{typeName}</span>
+            )}
+          </div>
           {detailedArchitecture && !isUnknownArch && (
             <div title="Has detailed architecture">
               <ZoomIn style={{ width: size.zoomIcon, height: size.zoomIcon, flexShrink: 0, color: THEME.colors.accentText }} />

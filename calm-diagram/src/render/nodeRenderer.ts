@@ -2,68 +2,36 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { resolvePackNode } from '../packs/index.js';
+import { nodeTypeStyle } from '../packs/index.js';
+import { CARD, estimateTextWidth, labelLines } from '../layout/index.js';
 
-// ---------------------------------------------------------------------------
-// Core node type color map — matches mcp-server render.ts NODE_TYPE_FILL
-// ---------------------------------------------------------------------------
+export type Theme = 'light' | 'dark';
 
-const NODE_TYPE_FILL: Record<string, string> = {
-  actor: '#4A90D9',
-  system: '#2ECC71',
-  service: '#E67E22',
-  database: '#9B59B6',
-  network: '#1ABC9C',
-  webclient: '#3498DB',
-  ecosystem: '#27AE60',
-  ldap: '#8E44AD',
-  'data-asset': '#E74C3C',
+// CALM Hub's light and dark theme colours, so that a card looks the same in both tools.
+const PALETTE = {
+  light: { card: '#ffffff', text: '#1e293b', muted: '#64748b', group: '#f8fafc', groupBorder: '#cbd5e1', background: 'transparent' },
+  dark: { card: '#1e293b', text: '#e2e8f0', muted: '#94a3b8', group: '#0f172a', groupBorder: '#334155', background: '#0f172a' },
 };
 
-const DEFAULT_FILL = '#7F8C8D';
-
-const CORE_TEXT_COLOR = '#ffffff';
-
-// ---------------------------------------------------------------------------
-// Exported functions
-// ---------------------------------------------------------------------------
-
-export interface NodeStyle {
-  fill: string;
-  stroke: string;
-  textColor: string;
+export function themeColors(theme: Theme) {
+  return PALETTE[theme];
 }
 
-/**
- * Resolve node colors from pack registry (for extension types) or core color map.
- */
-export function getNodeStyle(nodeType: string): NodeStyle {
-  // Try pack registry first (handles colon-prefixed types like 'aws:lambda')
-  const packEntry = resolvePackNode(nodeType);
-  if (packEntry) {
-    return {
-      fill: packEntry.color.bg,
-      stroke: packEntry.color.stroke,
-      textColor: '#1a1a1a', // Pack nodes use light backgrounds, dark text
-    };
-  }
+const FONT = 'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+const NAME_ROOM = CARD.width - 2 * CARD.padding - CARD.border - CARD.icon - CARD.gap;
+const LINE = CARD.text * CARD.lineHeight;
+const TYPE_LINE = CARD.typeText * CARD.lineHeight;
 
-  // Fall back to core type map
-  const fill = NODE_TYPE_FILL[nodeType] ?? DEFAULT_FILL;
-  return { fill, stroke: '#333', textColor: CORE_TEXT_COLOR };
+/** The lines of a node's name on its card. */
+export function nameLines(name: string): string[] {
+  return labelLines(name, NAME_ROOM, (text) => estimateTextWidth(text, CARD.text));
 }
 
-/**
- * Return the SVG icon string from the pack entry, or null for core types.
- */
-export function getNodeIcon(nodeType: string): string | null {
-  const packEntry = resolvePackNode(nodeType);
-  return packEntry?.icon ?? null;
+/** The size of a node's card: CALM Hub's, with the name and the node type under it. */
+export function cardSize(name: string): { width: number; height: number } {
+  return { width: CARD.width, height: 2 * CARD.padding + CARD.border + nameLines(name).length * LINE + TYPE_LINE };
 }
 
-/**
- * Escape XML special characters for safe embedding in SVG attributes and text.
- */
 function escapeXml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -71,6 +39,11 @@ function escapeXml(str: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+/** The pack icon at `size` px, its top left at (x, y), in `color`. */
+function iconSvg(icon: string, x: number, y: number, size: number, color: string): string {
+  return icon.replace(/<svg([^>]*?)\swidth="[^"]*"\s+height="[^"]*"/, `<svg$1 x="${x}" y="${y}" width="${size}" height="${size}" style="color:${color}"`);
 }
 
 export interface RenderNodeInput {
@@ -84,66 +57,29 @@ export interface RenderNodeInput {
   name: string;
   nodeType: string;
   description?: string;
+  theme: Theme;
 }
 
 /**
- * Build SVG for a single node: rect + label + icon badge + type label.
- * Includes data-node-id and data-description attributes for tooltip support.
+ * A node as CALM Hub draws it: a card with a border in the colour of its type, the type's icon before the name, and
+ * the node type under the name. data-node-id and data-description are for the tooltips.
  */
 export function renderNodeSvg(node: RenderNodeInput): string {
-  const { x, y, width, height, name, nodeType, description } = node;
-  const style = getNodeStyle(nodeType);
-  const icon = getNodeIcon(nodeType);
-
-  const parts: string[] = [];
-
-  // Group element with tooltip data attributes
-  parts.push(
-    `<g class="calm-node" data-node-id="${escapeXml(node.calmId ?? node.id)}" data-description="${escapeXml(description ?? '')}" style="cursor:pointer">`
-  );
-
-  // Background rect
-  parts.push(
-    `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="6" ry="6" fill="${style.fill}" stroke="${style.stroke}" stroke-width="1.5"/>`
-  );
-
-  if (icon && icon.length > 0) {
-    // Render icon in top-left area (24x24, 8px padding)
-    const iconX = x + 8;
-    const iconY = y + 8;
-    // Scale icon SVG content to 24x24
-    parts.push(
-      `<svg x="${iconX}" y="${iconY}" width="24" height="24" viewBox="0 0 24 24" overflow="hidden">`,
-      icon,
-      `</svg>`
-    );
-
-    // Name text, offset right to avoid icon
-    const textX = x + 40;
-    const textY = y + height / 2 - 6;
-    const availableWidth = width - 44;
-    parts.push(
-      `<text x="${textX}" y="${textY}" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="${style.textColor}" clip-path="url(#clip-${escapeXml(node.id)})">${escapeXml(name)}</text>`
-    );
-    void availableWidth; // tracked but not needed in SVG text
-
-    // Type badge below name
-    const badgeX = textX;
-    const badgeY = y + height / 2 + 8;
-    parts.push(
-      `<text x="${badgeX}" y="${badgeY}" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="${style.textColor}" opacity="0.7">${escapeXml(nodeType)}</text>`
-    );
-  } else {
-    // Core types: centered name + type label below
-    const cx = x + width / 2;
-    parts.push(
-      `<text x="${cx}" y="${y + height / 2 - 8}" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="${style.textColor}">${escapeXml(name)}</text>`,
-      `<text x="${cx}" y="${y + height / 2 + 8}" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="9" fill="${style.textColor}" opacity="0.8">${escapeXml(nodeType)}</text>`
-    );
-  }
-
-  parts.push(`</g>`);
-  return parts.join('\n');
+  const { x, y, width, height, name, nodeType, description, theme } = node;
+  const style = nodeTypeStyle(nodeType);
+  const colors = themeColors(theme);
+  const inner = CARD.border / 2;
+  const textX = x + inner + CARD.padding + CARD.icon + CARD.gap;
+  const top = y + inner + CARD.padding;
+  return [
+    `<g class="calm-node" data-node-id="${escapeXml(node.calmId ?? node.id)}" data-description="${escapeXml(description ?? '')}" style="cursor:pointer">`,
+    `<rect x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}" rx="12" ry="12" fill="${colors.card}" stroke="${style.color}" stroke-width="2"/>`,
+    iconSvg(style.icon, x + inner + CARD.padding, top + (LINE - CARD.icon) / 2, CARD.icon, style.color),
+    ...nameLines(name).map((line, i) =>
+      `<text x="${textX}" y="${top + i * LINE + LINE / 2}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.text}" font-weight="600" fill="${colors.text}">${escapeXml(line)}</text>`),
+    `<text x="${textX}" y="${y + height - inner - CARD.padding - TYPE_LINE / 2}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.typeText}" fill="${colors.muted}">${escapeXml(nodeType)}</text>`,
+    `</g>`,
+  ].join('\n');
 }
 
 export interface RenderContainerInput {
@@ -157,34 +93,24 @@ export interface RenderContainerInput {
   name: string;
   nodeType: string;
   description: string;
-  theme: 'light' | 'dark';
-}
-
-/** Convert a #rrggbb hex color to an rgba() string with the given alpha. */
-function hexToRgba(hex: string, alpha: number): string {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return `rgba(127,127,127,${alpha})`;
-  const [, r, g, b] = m;
-  return `rgba(${parseInt(r as string, 16)},${parseInt(g as string, 16)},${parseInt(b as string, 16)},${alpha})`;
+  theme: Theme;
 }
 
 /**
- * Render a container box (composed-of / deployed-in) with its member nodes
- * drawn separately on top. Label strip pinned top-left; data attributes match
- * leaf nodes so click-tooltips keep working (data-container-id marks it as a
- * container for tests and styling).
+ * A container (composed-of, deployed-in) as CALM Hub draws it, with its icon, name and node type at the top left. Its
+ * members are drawn on top. data-container-id marks it as a container for tests and styling.
  */
 export function renderContainerSvg(input: RenderContainerInput): string {
   const { id, calmId, x, y, width, height, name, nodeType, description, theme } = input;
-  const style = getNodeStyle(nodeType);
-  const fill = theme === 'dark' ? 'rgba(255,255,255,0.03)' : hexToRgba(style.fill, 0.06);
-  const labelColor = theme === 'dark' ? '#e5e5e5' : '#333';
+  const style = nodeTypeStyle(nodeType);
+  const colors = themeColors(theme);
   const bounds = `${x},${y},${width},${height}`;
   return [
     `<g class="calm-container" data-container-id="${escapeXml(id)}" data-node-id="${escapeXml(calmId ?? id)}" data-description="${escapeXml(description)}" data-bounds="${bounds}">`,
-    `  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="10" fill="${fill}" stroke="${style.fill}" stroke-width="1.5"/>`,
-    `  <text x="${x + 12}" y="${y + 20}" font-family="sans-serif" font-size="13" font-weight="bold" fill="${labelColor}">${escapeXml(name)}</text>`,
-    `  <text x="${x + 12}" y="${y + 34}" font-family="sans-serif" font-size="10" fill="${labelColor}" opacity="0.7">${escapeXml(nodeType)}</text>`,
+    `  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="12" fill="${colors.group}" stroke="${colors.groupBorder}" stroke-width="1.5" stroke-dasharray="6 4"/>`,
+    `  ${iconSvg(style.icon, x + 14, y + 12, CARD.icon, style.color)}`,
+    `  <text x="${x + 38}" y="${y + 20}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.text}" font-weight="600" fill="${colors.text}">${escapeXml(name)}</text>`,
+    `  <text x="${x + 38}" y="${y + 36}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.typeText - 1}" fill="${colors.muted}">${escapeXml(nodeType)}</text>`,
     `</g>`,
   ].join('\n');
 }
