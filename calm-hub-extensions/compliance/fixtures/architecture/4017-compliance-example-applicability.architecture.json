@@ -1,0 +1,193 @@
+{
+  "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+  "unique-id": "customer-data-compliance-applicability-example",
+  "name": "Customer data applicability example",
+  "description": "Example architecture with an inapplicable database and a database whose classification is missing.",
+  "nodes": [
+    {
+      "unique-id": "customer-api",
+      "node-type": "service",
+      "name": "Customer API",
+      "description": "Handles customer requests and records administrative activity."
+    },
+    {
+      "unique-id": "audit-api",
+      "node-type": "service",
+      "name": "Audit API",
+      "description": "Receives audit records. Administrative logging configuration is managed externally."
+    },
+    {
+      "unique-id": "customer-db",
+      "node-type": "database",
+      "name": "Customer database",
+      "description": "Stores restricted customer data with declared storage encryption.",
+      "metadata": {
+        "data-classification": "restricted"
+      }
+    },
+    {
+      "unique-id": "audit-db",
+      "node-type": "database",
+      "name": "Audit database",
+      "description": "Stores restricted audit records.",
+      "metadata": {
+        "data-classification": "restricted"
+      }
+    },
+    {
+      "unique-id": "reporting-db",
+      "node-type": "database",
+      "name": "Reporting database",
+      "description": "Stores public reporting data.",
+      "metadata": {
+        "data-classification": "public"
+      }
+    },
+    {
+      "unique-id": "scratch-db",
+      "node-type": "database",
+      "name": "Scratch database",
+      "description": "Stores working data. Its classification is not declared."
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "customer-api-to-customer-db",
+      "description": "The customer API connects to the customer database using JDBC with required TLS.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "customer-api"
+          },
+          "destination": {
+            "node": "customer-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      }
+    },
+    {
+      "unique-id": "customer-api-to-audit-api",
+      "description": "The customer API sends audit records over HTTP.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "customer-api"
+          },
+          "destination": {
+            "node": "audit-api"
+          }
+        }
+      },
+      "protocol": "HTTP",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      }
+    },
+    {
+      "unique-id": "audit-api-to-audit-db",
+      "description": "The audit API writes records to the audit database over an exposed JDBC connection.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "audit-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      }
+    },
+    {
+      "unique-id": "audit-api-to-reporting-db",
+      "description": "The audit API reads public data over a connection that is not exposed.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "reporting-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": false,
+        "traffic-type": "non-ssh"
+      }
+    },
+    {
+      "unique-id": "audit-api-to-scratch-db",
+      "description": "The audit API connects to the scratch database. The connection metadata is not declared.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "scratch-db"
+          }
+        }
+      },
+      "protocol": "JDBC"
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "flow-record-audit-event",
+      "name": "Record audit event",
+      "description": "The Customer API sends an audit event to the Audit API, which writes it to the audit database.",
+      "transitions": [
+        {
+          "relationship-unique-id": "customer-api-to-audit-api",
+          "sequence-number": 1,
+          "description": "Send the audit event"
+        },
+        {
+          "relationship-unique-id": "audit-api-to-audit-db",
+          "sequence-number": 2,
+          "description": "Store the audit event"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "_layout": {
+      "customer-api": {
+        "x": 165,
+        "y": 0,
+        "w": 250,
+        "h": 60
+      },
+      "audit-api": {
+        "x": 0,
+        "y": 180,
+        "w": 250,
+        "h": 60
+      },
+      "customer-db": {
+        "x": 330,
+        "y": 180,
+        "w": 250,
+        "h": 60
+      },
+      "audit-db": {
+        "x": 0,
+        "y": 360,
+        "w": 250,
+        "h": 60
+      }
+    }
+  }
+}

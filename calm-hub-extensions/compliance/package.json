@@ -8,7 +8,8 @@
         "typecheck": "tsc --noEmit",
         "test": "npm run build && vitest run",
         "demo": "npm --prefix ../../calm-models run build && npm run build && node dist/demo.js",
-        "demo2": "npm --prefix ../../calm-models run build && npm run build && node dist/demo2.js"
+        "demo2": "npm --prefix ../../calm-models run build && npm run build && node dist/demo2.js",
+        "publish-demo-controls": "npm run build && node dist/publish-demo-controls-cli.js"
     },
     "dependencies": {
         "js-yaml": "^4.3.2"

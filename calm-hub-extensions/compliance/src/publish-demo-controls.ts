@@ -1,0 +1,91 @@
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { isRecord } from './rule-mapper.js';
+
+export type PublishOptions = {
+    hubUrl: string;
+    domain: string;
+    token?: string;
+    fixtures: URL;
+    outDir: URL;
+};
+
+type ControlSummary = { id: string; name: string };
+
+const values = (response: unknown): unknown[] =>
+    isRecord(response) && Array.isArray(response.values) ? response.values : [];
+
+function compareVersions(a: string, b: string): number {
+    const [x, y] = [a, b].map(version => version.split(/[.-]/).map(Number));
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const difference = (x[i] ?? 0) - (y[i] ?? 0);
+        if (difference !== 0) return difference;
+    }
+    return 0;
+}
+
+async function hub(options: PublishOptions, method: string, path: string, body?: unknown): Promise<unknown> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (options.token) headers.Authorization = `Bearer ${options.token}`;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetch(`${options.hubUrl}/api/calm${path}`, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`${method} ${path} returned ${response.status}: ${text}`);
+    return text ? JSON.parse(text) : undefined;
+}
+
+async function latestVersion(options: PublishOptions, controlId: string): Promise<string> {
+    const entries = values(await hub(options, 'GET',
+        `/domains/${options.domain}/controls/${controlId}/requirement/versions`));
+    const versions = entries.map(entry => (isRecord(entry) ? entry.version : entry))
+        .filter((version): version is string => typeof version === 'string');
+    if (versions.length === 0) throw new Error(`Control ${controlId} has no requirement versions.`);
+    return versions.sort(compareVersions)[versions.length - 1];
+}
+
+/** Publishes the demo schemas and returns a map of each logical schema URL to its Hub URL. */
+export async function publishDemoControls(input: Omit<PublishOptions, 'hubUrl'> & { hubUrl: string }): Promise<Record<string, string>> {
+    const options = { ...input, hubUrl: input.hubUrl.replace(/\/$/, '') };
+    const { domain, fixtures, outDir } = options;
+
+    const domains = values(await hub(options, 'GET', '/domains'))
+        .map(entry => (isRecord(entry) ? entry.name : entry));
+    if (!domains.includes(domain)) await hub(options, 'POST', '/domains', { name: domain });
+
+    const existing = values(await hub(options, 'GET', `/domains/${domain}/controls`))
+        .filter((entry): entry is ControlSummary => isRecord(entry)
+            && typeof entry.id === 'string' && typeof entry.name === 'string');
+
+    const schemaDir = new URL('controls-req-framework/', fixtures);
+    const urlMap: Record<string, string> = {};
+    for (const file of (await readdir(schemaDir)).filter(name => name.endsWith('.json')).sort()) {
+        const text = await readFile(new URL(file, schemaDir), 'utf8');
+        const schema: unknown = JSON.parse(text);
+        if (!isRecord(schema) || typeof schema.$id !== 'string'
+            || typeof schema.title !== 'string' || typeof schema.description !== 'string') {
+            throw new Error(`Invalid requirement schema ${file}.`);
+        }
+        let id = existing.find(control => control.name === schema.title)?.id;
+        if (id === undefined) {
+            const created = await hub(options, 'POST', `/domains/${domain}/controls`, {
+                name: schema.title, description: schema.description, requirementJson: text
+            });
+            if (!isRecord(created) || typeof created.id !== 'string') {
+                throw new Error(`Hub did not return an id for ${schema.title}.`);
+            }
+            id = created.id;
+        }
+        const version = await latestVersion(options, id);
+        urlMap[schema.$id] = `${options.hubUrl}/api/calm/domains/${domain}/controls/${id}/requirement/versions/${version}`;
+    }
+
+    const architectureDir = new URL('architecture/', fixtures);
+    await mkdir(outDir, { recursive: true });
+    for (const file of (await readdir(architectureDir)).filter(name => name.endsWith('.json'))) {
+        let text = await readFile(new URL(file, architectureDir), 'utf8');
+        for (const [logical, real] of Object.entries(urlMap)) text = text.replaceAll(logical, real);
+        await writeFile(new URL(file, outDir), text);
+    }
+    return urlMap;
+}

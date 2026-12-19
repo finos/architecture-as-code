@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { isRecord, type RuleSet } from './rule-mapper.js';
 
 export async function validateFrameworkMappings(rules: RuleSet, fixtures: URL): Promise<void> {
-    const mapping: unknown = JSON.parse(await readFile(new URL('url-mapping-framework.json', fixtures), 'utf8'));
+    const mapping: unknown = JSON.parse(await readFile(new URL('url-mapping.json', fixtures), 'utf8'));
     if (!isRecord(mapping)) throw new Error('Invalid framework URL mapping.');
 
     for (const rule of rules.rules) {
