@@ -3,6 +3,7 @@
   "$id": "https://controls.example.com/encryption-in-transit.requirement.json",
   "control-id": "encryption-in-transit",
   "title": "Encryption in transit",
+  "name": "Encryption in transit",
   "description": "Declared TLS settings for a network connection.",
   "framework-mappings": [
     {

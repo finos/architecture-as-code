@@ -3,6 +3,7 @@
   "$id": "https://controls.example.com/encryption-at-rest.requirement.json",
   "control-id": "encryption-at-rest",
   "title": "Database encryption at rest",
+  "name": "Database encryption at rest",
   "description": "Declared storage encryption settings for a database.",
   "framework-mappings": [
     {

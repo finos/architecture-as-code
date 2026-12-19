@@ -3,6 +3,7 @@
   "$id": "https://controls.example.com/administrative-audit-logging.requirement.json",
   "control-id": "administrative-audit-logging",
   "title": "Administrative audit logging",
+  "name": "Administrative audit logging",
   "description": "Declared logging settings for administrative access and configuration-change attempts.",
   "framework-mappings": [
     {
