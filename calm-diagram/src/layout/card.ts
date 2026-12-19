@@ -11,6 +11,8 @@ export const CARD = {
   icon: 16,
   /** Between the icon and the name. */
   gap: 8,
+  /** Below the name and the node type. */
+  bottomGap: 4,
   lineHeight: 1.5,
 } as const;
 
@@ -40,7 +42,27 @@ export function labelLines(text: string, room: number, measure: (text: string) =
   return [...lines, line];
 }
 
-/** A width for text in a sans-serif font, a little wide, for where nothing can measure it, as in Node. */
+// Widths of semibold sans-serif glyphs, in em, a little wide so that an estimated line still fits.
+const WIDE = /[MWmw@%]/;
+const NARROW = /[ijlrtfI.,:;'|!()[\]]/;
+
+/** A width for semibold text in a sans-serif font, a little wide, for where nothing can measure it, as in Node. */
 export function estimateTextWidth(text: string, size: number): number {
-  return text.length * size * 0.6;
+  let em = 0;
+  for (const char of text) {
+    if (char === ' ') em += 0.3;
+    else if (WIDE.test(char)) em += 0.98;
+    else if (NARROW.test(char)) em += 0.34;
+    else if (char >= 'A' && char <= 'Z') em += 0.76;
+    else em += 0.62;
+  }
+  return em * size;
+}
+
+/** The text cut to `room` with an ellipsis, or the whole text when it fits. */
+export function fitText(text: string, room: number, measure: (text: string) => number): string {
+  if (measure(text) <= room) return text;
+  let cut = [...text];
+  while (cut.length > 0 && measure(`${cut.join('')}…`) > room) cut = cut.slice(0, -1);
+  return `${cut.join('')}…`;
 }

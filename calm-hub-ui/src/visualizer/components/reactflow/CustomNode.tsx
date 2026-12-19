@@ -201,7 +201,7 @@ function CustomNodeComponent({ id, data, selected, presentationStore, textScaleS
 
       {/* Larger text puts the badges below the label: it leaves no space next to it. */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px', flexWrap: badgesBelow ? 'wrap' : undefined }}>
-        <div style={{ fontWeight: 600, marginBottom: '4px', flex: badgesBelow ? '1 0 100%' : 1, display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+        <div style={{ fontWeight: 600, marginBottom: '4px', flex: badgesBelow ? '1 0 100%' : 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
           {/* The pack icons are SVG strings from the calm-diagram build, not user content. */}
           <span
             data-testid="node-type-icon"
@@ -209,11 +209,18 @@ function CustomNodeComponent({ id, data, selected, presentationStore, textScaleS
             style={{ width: size.icon, height: size.icon, flexShrink: 0, marginTop: ((1.5 * base.text - base.icon) * scale) / 2, display: 'flex', color: typeStyle.color }}
             dangerouslySetInnerHTML={{ __html: typeStyle.icon.replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"') }}
           />
-          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-            {/* The node width is fixed, so a long word at a larger size must break. */}
-            <span style={{ overflowWrap: scale > 1 ? 'anywhere' : undefined }}>{data.label}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+            {/* The node width is fixed, so a long word must break, as cardSize() expects. */}
+            <span style={{ overflowWrap: 'anywhere' }}>{data.label}</span>
+            {/* One line, as cardSize() expects. A long type ends in an ellipsis and shows in full on hover. */}
             {typeName && (
-              <span data-testid="node-type" style={{ fontSize: size.typeText, fontWeight: 400, lineHeight: 1.5, color: THEME.colors.muted }}>{typeName}</span>
+              <span
+                data-testid="node-type"
+                title={typeName}
+                style={{ fontSize: size.typeText, fontWeight: 400, lineHeight: 1.5, color: blockText ?? THEME.colors.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+              >
+                {typeName}
+              </span>
             )}
           </div>
           {detailedArchitecture && !isUnknownArch && (

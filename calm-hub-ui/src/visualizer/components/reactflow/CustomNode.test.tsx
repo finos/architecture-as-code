@@ -363,7 +363,8 @@ describe('diagram text size', () => {
         renderNode(scaleStore());
         const label = screen.getByText('Test Node');
         expect(label.parentElement!.parentElement!.parentElement!.style.flexWrap).toBe('');
-        expect(label.style.overflowWrap).toBe('');
+        // A long word breaks at every size, as cardSize() wraps it.
+        expect(label.style.overflowWrap).toBe('anywhere');
     });
 
     it('follows a change of the setting without a remount', () => {
@@ -699,7 +700,7 @@ describe('node type', () => {
 
     it('draws a pack type with the icon and colour of its pack, as the docs do', () => {
         const { border, icon } = renderType('aws:lambda');
-        expect(border).toBe(`2px solid ${toRgb('#ec7211')}`);
+        expect(border).toBe(`2px solid ${toRgb(nodeTypeStyle('aws:lambda').color)}`);
         const path = nodeTypeStyle('aws:lambda').icon.match(/<path d="([^"]+)"/)![1];
         expect(icon.querySelector('path')?.getAttribute('d')).toBe(path);
         expect(icon.querySelector('svg')?.getAttribute('width')).toBe('100%');
@@ -708,6 +709,19 @@ describe('node type', () => {
     it('draws a core type with its icon from the core pack', () => {
         const { icon } = renderType('database');
         expect(icon.querySelector('ellipse')).not.toBeNull();
-        expect(icon.style.color).toBe(toRgb('#10b981'));
+        expect(icon.style.color).toBe(toRgb(nodeTypeStyle('database').color));
+    });
+
+    it('keeps a long node type to one line, in full on hover', () => {
+        render(<CustomNode {...makeNodeProps(undefined, { 'node-type': 'messaging:notification-service' })} />);
+        const type = screen.getByTestId('node-type');
+        expect(type.style.whiteSpace).toBe('nowrap');
+        expect(type.style.textOverflow).toBe('ellipsis');
+        expect(type.title).toBe('messaging:notification-service');
+    });
+
+    it('writes the node type in the text colour of the node style, as the name', () => {
+        render(<CustomNode {...makeNodeProps(undefined, { metadata: { 'standard-node-style': { background: '#1C4587', text: '#ffffff' } } })} />);
+        expect(screen.getByTestId('node-type').style.color).toBe(toRgb('#ffffff'));
     });
 });

@@ -3,14 +3,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { nodeTypeStyle } from '../packs/index.js';
-import { CARD, estimateTextWidth, labelLines } from '../layout/index.js';
+import { CARD, estimateTextWidth, fitText, labelLines } from '../layout/index.js';
 
 export type Theme = 'light' | 'dark';
 
 // CALM Hub's light and dark theme colours, so that a card looks the same in both tools.
 const PALETTE = {
   light: { card: '#ffffff', text: '#1e293b', muted: '#64748b', group: '#f8fafc', groupBorder: '#cbd5e1', background: 'transparent' },
-  dark: { card: '#1e293b', text: '#e2e8f0', muted: '#94a3b8', group: '#0f172a', groupBorder: '#334155', background: '#0f172a' },
+  dark: { card: '#1e293b', text: '#e2e8f0', muted: '#94a3b8', group: '#1e293b', groupBorder: '#475569', background: '#0f172a' },
 };
 
 export function themeColors(theme: Theme) {
@@ -27,9 +27,14 @@ export function nameLines(name: string): string[] {
   return labelLines(name, NAME_ROOM, (text) => estimateTextWidth(text, CARD.text));
 }
 
+/** The node type on one line, cut to fit. The full type is in the node's tooltip and in the title. */
+function typeLine(nodeType: string, room: number, size: number = CARD.typeText): string {
+  return fitText(nodeType, room, (text) => estimateTextWidth(text, size));
+}
+
 /** The size of a node's card: CALM Hub's, with the name and the node type under it. */
 export function cardSize(name: string): { width: number; height: number } {
-  return { width: CARD.width, height: 2 * CARD.padding + CARD.border + nameLines(name).length * LINE + TYPE_LINE };
+  return { width: CARD.width, height: 2 * CARD.padding + CARD.border + nameLines(name).length * LINE + TYPE_LINE + CARD.bottomGap };
 }
 
 function escapeXml(str: string): string {
@@ -77,7 +82,7 @@ export function renderNodeSvg(node: RenderNodeInput): string {
     iconSvg(style.icon, x + inner + CARD.padding, top + (LINE - CARD.icon) / 2, CARD.icon, style.color),
     ...nameLines(name).map((line, i) =>
       `<text x="${textX}" y="${top + i * LINE + LINE / 2}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.text}" font-weight="600" fill="${colors.text}">${escapeXml(line)}</text>`),
-    `<text x="${textX}" y="${y + height - inner - CARD.padding - TYPE_LINE / 2}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.typeText}" fill="${colors.muted}">${escapeXml(nodeType)}</text>`,
+    `<text x="${textX}" y="${y + height - inner - CARD.padding - CARD.bottomGap - TYPE_LINE / 2}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.typeText}" fill="${colors.muted}"><title>${escapeXml(nodeType)}</title>${escapeXml(typeLine(nodeType, NAME_ROOM))}</text>`,
     `</g>`,
   ].join('\n');
 }
@@ -105,12 +110,13 @@ export function renderContainerSvg(input: RenderContainerInput): string {
   const style = nodeTypeStyle(nodeType);
   const colors = themeColors(theme);
   const bounds = `${x},${y},${width},${height}`;
+  const room = Math.max(0, width - 38 - 12);
   return [
     `<g class="calm-container" data-container-id="${escapeXml(id)}" data-node-id="${escapeXml(calmId ?? id)}" data-description="${escapeXml(description)}" data-bounds="${bounds}">`,
     `  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="12" fill="${colors.group}" stroke="${colors.groupBorder}" stroke-width="1.5" stroke-dasharray="6 4"/>`,
     `  ${iconSvg(style.icon, x + 14, y + 12, CARD.icon, style.color)}`,
-    `  <text x="${x + 38}" y="${y + 20}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.text}" font-weight="600" fill="${colors.text}">${escapeXml(name)}</text>`,
-    `  <text x="${x + 38}" y="${y + 36}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.typeText - 1}" fill="${colors.muted}">${escapeXml(nodeType)}</text>`,
+    `  <text x="${x + 38}" y="${y + 20}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.text}" font-weight="600" fill="${colors.text}"><title>${escapeXml(name)}</title>${escapeXml(fitText(name, room, (text) => estimateTextWidth(text, CARD.text)))}</text>`,
+    `  <text x="${x + 38}" y="${y + 36}" dominant-baseline="central" font-family="${FONT}" font-size="${CARD.typeText - 1}" fill="${colors.muted}"><title>${escapeXml(nodeType)}</title>${escapeXml(typeLine(nodeType, room, CARD.typeText - 1))}</text>`,
     `</g>`,
   ].join('\n');
 }

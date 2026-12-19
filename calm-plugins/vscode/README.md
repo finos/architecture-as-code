@@ -87,7 +87,7 @@ The node packs are in the `calm-diagram` package. The extension reads them throu
 ### 1) Add the node type to a pack
 
 Pack definitions are in `calm-diagram/src/packs/definitions/`. Each node entry holds its own
-icon. The core types, in `core.ts`, define the SVG inline. Larger packs, such as AWS, keep their
+icon. Its border colour is also the colour of the card in CALM Hub and in the docs diagrams. The core types, in `core.ts`, define the SVG inline. Larger packs, such as AWS, keep their
 SVGs in `calm-diagram/src/packs/icons/`.
 
 ```ts
@@ -99,7 +99,7 @@ export const corePack: PackDefinition = {
       typeId: 'data-asset',
       label: 'Data Asset',
       icon: `<svg ...>...</svg>`,
-      color: { bg: '#f0f0ff', border: '#6366f1', stroke: '#4f46e5' },
+      color: { bg: '#f0fdfa', border: '#14b8a6', stroke: '#14b8a6' },
       description: 'A named data asset',
     },
   ],

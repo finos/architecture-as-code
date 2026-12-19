@@ -5,4 +5,4 @@ export type { ElkLike, ElkGraph, GraphLayout, LayoutNode, LayoutOptions, Padding
 export { crossableNames, nameAreas } from './layoutGraph.js';
 export { connectorsFor, finishRoutes, routeEach, routeJob, ROUTER_OPTIONS } from './route.js';
 export type { Box, EdgeRoute, LayoutEdge, Point, RouteJob, RouteRun, Shape } from './route.js';
-export { CARD, estimateTextWidth, labelLines } from './card.js';
+export { CARD, estimateTextWidth, fitText, labelLines } from './card.js';

@@ -110,9 +110,23 @@ describe('renderELKDiagram', () => {
     const svg = await renderELKDiagram(arch);
     const card = (id: string) => svg.slice(svg.indexOf(`data-node-id="${id}"`)).split('</g>')[0]!;
     const height = (id: string) => Number(card(id).match(/<rect[^>]*height="([\d.]+)"/)![1]);
-    expect(card('short')).toMatch(/fill="#64748b">service<\/text>/);
+    expect(card('short')).toMatch(/fill="#64748b"><title>service<\/title>service<\/text>/);
     expect(card('long').match(/font-weight="600"/g)).toHaveLength(2);
     expect(height('long') - height('short')).toBe(21);
+  });
+
+  it('keeps a long node type and a long container name inside their boxes, in full in the title', async () => {
+    const arch = {
+      nodes: [
+        { 'unique-id': 'sys', 'node-type': 'system', name: 'Non-CALM Hub Repo with Authentication', description: '' },
+        { 'unique-id': 'n', 'node-type': 'messaging:notification-service', name: 'API', description: '' },
+      ],
+      relationships: [{ 'unique-id': 'c', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['n'] } } }],
+    } as unknown as CalmArchitecture;
+    const svg = await renderELKDiagram(arch);
+    expect(svg).toContain('<title>messaging:notification-service</title>messaging:notif');
+    expect(svg).toMatch(/<title>messaging:notification-service<\/title>[^<]*…<\/text>/);
+    expect(svg).toMatch(/<title>Non-CALM Hub Repo with Authentication<\/title>[^<]*…<\/text>/);
   });
 
   it('draws the cards in CALM Hub\'s dark colours with the dark theme', async () => {
