@@ -7,7 +7,7 @@ import ELKImport from 'elkjs/lib/elk.bundled.js';
 const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
 
 import type { CalmArchitecture } from '../types.js';
-import { renderNodeSvg, renderContainerSvg } from './nodeRenderer.js';
+import { cardSize, renderNodeSvg, renderContainerSvg, themeColors } from './nodeRenderer.js';
 import { renderEdgeSvg, renderEdgeMarkers } from './edgeRenderer.js';
 import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, twoWayRelationshipIds, type EdgeLayout } from './flowOverlay.js';
 import { relationshipToEdges, expandEdgesToInstances, freeId, withBackwardEdges, type DiagramEdge } from './relationshipEdges.js';
@@ -117,10 +117,6 @@ export async function renderELKDiagram(
     .flatMap((r) => relationshipToEdges(r));
   const twoWayIds = twoWayRelationshipIds(arch.flows ?? []);
 
-  // Build ELK graph
-  const NODE_WIDTH = 180;
-  const NODE_HEIGHT = 70;
-
   const nodeNameMap = new Map(nodes.map((n) => [n['unique-id'], n.name] as const));
 
   // A node nested in several containers is drawn once in each, with everything
@@ -147,7 +143,7 @@ export async function renderELKDiagram(
       ancestorsOf.set(renderId, ancestors);
       labelOf.set(renderId, nodeNameMap.get(id) ?? id);
       depthOf.set(renderId, ancestors.length);
-      layoutNodes.push({ id: renderId, parentId: parentRenderId, width: NODE_WIDTH, height: NODE_HEIGHT });
+      layoutNodes.push({ id: renderId, parentId: parentRenderId, ...cardSize(nodeNameMap.get(id) ?? id) });
       for (const member of plan.childrenOf.get(id) ?? []) addNode(member, renderId, [...ancestors, renderId]);
     }
 
@@ -267,7 +263,7 @@ export async function renderELKDiagram(
   const svgWidth = Math.max(400, ...placed.map((p) => p.x + p.width + PADDING), ...allPoints.map((p) => p.x + PADDING)) - minX;
   const svgHeight = Math.max(200, ...placed.map((p) => p.y + p.height + PADDING), ...allPoints.map((p) => p.y + PADDING)) - minY;
 
-  const bgColor = theme === 'dark' ? '#1e1e1e' : 'transparent';
+  const bgColor = themeColors(theme).background;
 
   // Build SVG
   const parts: string[] = [
@@ -391,6 +387,7 @@ export async function renderELKDiagram(
       name: p.label,
       nodeType,
       description,
+      theme,
     });
 
     if (activeFlow && nodeOpacity !== '1') {

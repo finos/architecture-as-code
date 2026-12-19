@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { AlertTriangle, AlertCircle, Shield, ArrowRight, type LucideIcon } from 'lucide-react';
 import { getRiskLevelColor } from '../../../theme/helpers.js';
+import { textColourFor } from '../../../components/navbar/text-colour.js';
 import type { RiskItem, MitigationItem, ControlItem } from '../../contracts/contracts.js';
 import { formatFieldName } from './sidebar-utils.js';
 
@@ -19,8 +20,8 @@ export function Section({ title, children }: { title: string; children: ReactNod
 export function Badge({ icon: Icon, label, color }: { icon: LucideIcon; label: string; color: string }) {
     return (
         <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white"
-            style={{ backgroundColor: color }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+            style={{ backgroundColor: color, color: textColourFor(color) }}
         >
             <Icon className="w-3.5 h-3.5" />
             {label}

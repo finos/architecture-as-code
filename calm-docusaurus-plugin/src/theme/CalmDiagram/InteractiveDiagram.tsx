@@ -45,8 +45,19 @@ export function InteractiveDiagram({ svg, height }: InteractiveDiagramProps): Re
   // Pointer capture makes the click target the host, so keep the element under the pointer at pointerdown.
   const pressRef = useRef<{ target: Element; x: number; y: number } | null>(null);
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 });
+  const [fit, setFit] = useState(1);
   const [dragging, setDragging] = useState(false);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
+
+  // A diagram wider than the page starts scaled down to its width, and the box shrinks with it.
+  useEffect(() => {
+    const host = hostRef.current;
+    const width = Number(host?.querySelector('svg')?.getAttribute('width'));
+    if (!host?.clientWidth || !width || host.clientWidth >= width) return;
+    const scale = clampScale(host.clientWidth / width);
+    setFit(scale);
+    setView({ scale, x: 0, y: 0 });
+  }, [svg]);
 
   // React registers wheel listeners as passive, so preventDefault() needs a native listener.
   useEffect(() => {
@@ -135,7 +146,7 @@ export function InteractiveDiagram({ svg, height }: InteractiveDiagramProps): Re
     <div
       ref={hostRef}
       className="calm-diagram calm-diagram-interactive"
-      style={{ height }}
+      style={{ height: Math.ceil(height * fit) }}
       role="application"
       aria-label="CALM architecture diagram. Scroll or press + and - to zoom, drag or use the arrow keys to pan, click a node for details."
       tabIndex={0}
