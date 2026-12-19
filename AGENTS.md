@@ -82,77 +82,29 @@ architecture-as-code/
 
 ## Node Version Requirements
 
-**Canonical Node version: 26.** `.nvmrc` pins `26.3.1`, CI reads it via
+**Canonical Node version: 26.** `.nvmrc` pins `26.15.1`, CI reads it via
 `node-version-file: '.nvmrc'`, and `engine-strict=true` in `.npmrc` blocks installs on anything
 older. Node 26 is the only version builds and tests are validated against.
 
 ```bash
 node --version   # MUST show v26.x.x
-nvm use          # if not — reads .nvmrc → 26.3.1
+nvm use          # if not — reads .nvmrc → 26.15.1
 ```
-
-Running on another major version breaks in ways that are slow to diagnose: native bindings
-(`@swc/core`, `@tailwindcss/oxide`) resolve for the wrong ABI, and Node 26's global Web Storage API
-shadows jsdom's `localStorage` in tests. `@types/node` is pinned to `^26` by the root `package.json`
-(the `devDependencies` entry, and an override that refers to it) and by a Renovate
-`allowedVersions` rule, because transitive deps with loose constraints will otherwise hoist an
-older major to the root and mask API differences.
 
 Packages that touch `localStorage` or `sessionStorage` document their own stubbing pattern — see
 [calm-hub-ui/AGENTS.md](calm-hub-ui/AGENTS.md).
 
 ### Lockfile Regeneration
 
-**CRITICAL**: npm has a known bug ([npm/cli#4828](https://github.com/npm/cli/issues/4828)) where
-running `npm install` with an existing `node_modules` directory prunes optional platform-specific
-dependencies (e.g. `@tailwindcss/oxide`, `@swc/core`, `@esbuild`) for platforms other than the
-current machine. This causes CI failures on Linux runners when the lockfile was regenerated on macOS.
-
-**Correct method** — always delete both `node_modules` and the lockfile:
+**CRITICAL**: never run `npm install` to regenerate the lockfile over an existing `node_modules`. It
+removes the packages for other platforms. Delete both first:
 
 ```bash
 rm -rf node_modules package-lock.json && npm install
 ```
 
-**Never** regenerate the lockfile without deleting `node_modules` first. The `validate-lockfile`
-CI workflow checks that all expected platform variants are present in `package-lock.json`.
-
-To change only a few packages, for example in a security fix, run
-`npm update <pkg>... --package-lock-only`, then `npm ci`, then `npm ls <pkg>` to check the result.
-This does not read `node_modules`, so it keeps the platform variants, and it does not move
-unrelated packages. A full regeneration can move many unrelated packages. It also applies each
-scoped override strictly, which can show a break that `main` does not. After a full regeneration,
-also run `npm run package --workspace calm-plugins/vscode`.
-
-Rules for `overrides` in the root `package.json`:
-
-- Write each value as a caret range (`^X.Y.Z`), not `>=X.Y.Z`. Copilot Autofix changes open ranges
-  in `package.json` only, so the lockfile goes out of sync. An open range can also move across a
-  major version at the next regeneration.
-- If the tree holds a package at more than one major version, use a version-scoped key, for
-  example `"brace-expansion@^1.0.0": "^1.1.16"`. A plain key forces all copies to one major.
-- The `@types/node` override is `$@types/node`, which refers to the root `devDependencies` entry.
-  npm refuses an override that differs from a direct dependency of the root package.
-- `postUpdateOptions: ["npmDedupe"]` in `renovate.json` is intentional. Do not remove it to fix a
-  Renovate lockfile failure.
-
-`renovate.json` turns off the Renovate updates of these root `package.json` entries, security fixes
-included, because the npm command that Renovate runs for them fails. Lock file maintenance and
-`npm update` can still move their locked versions. Change the entries by hand:
-
-| Root `package.json` entry | Why the Renovate update fails | How to change it |
-|---|---|---|
-| `overrides` | npm refuses `npm install <package>@<version>` for an overridden package (`EOVERRIDE`) | Change the override, then use the `npm update` method above |
-| `@typescript-eslint/eslint-plugin`, `@typescript-eslint/parser` | `typescript-eslint` in the workspaces pins them to its own version (`ERESOLVE`) | `npm update` the two and `typescript-eslint` together |
-| `packageManager` | Renovate writes the lockfile with this npm, and CI runs `npm ci` with the npm that Node bundles | Renovate raises `.nvmrc` updates in their own PR. Set `packageManager` in that PR to the npm of the new Node version |
-
-To check a change to `renovate.json`, use the latest Renovate image, as the
-`Validate Renovate Configuration` workflow does. `npm install -g renovate` installs an old release
-and gives no error when the Node version is too old for the latest release:
-
-```bash
-docker run --rm --pull=always --volume "$PWD:/usr/src/app:ro" ghcr.io/renovatebot/renovate:latest renovate-config-validator
-```
+Read [DEPENDENCIES.md](DEPENDENCIES.md) before you add, update or override a dependency, or change
+`renovate.json`.
 
 ## CALM Schema Updates
 
@@ -161,22 +113,11 @@ pins the latest release as `@finos/calm-schema`, and each release by a `calm-sch
 alias (see [cli/AGENTS.md](cli/AGENTS.md#schema-handling)). Renovate raises `@finos/calm-schema`
 updates in their own PR. That PR must also pin the alias of that release to the same version.
 
-`.github/workflows/calm-schema-compatibility.yml` builds and tests each tool against a new release,
-with the commands of its `build-*.yml` workflow (listed in `scripts/calm-schema-compat.mjs`). It
-stops before the tests if the version is not on npm. If a tool fails, the workflow opens one issue
-for that release (label `calm-schema-compatibility`), or comments on the open issue. The issue asks
-for `Closes #<issue>` in the PR that moves `@finos/calm-schema` to the release, so that the merge
-closes it. A run on the default branch in which all tools pass also closes it. A manual run on
-another branch only comments on the open issue: it never opens or closes one. The workflow does
-not reopen a closed issue: a new failure gets a new issue. `cli-hub-smoke.yml` is not in the
-matrix: it tests the CLI against a CALM Hub image, and the cli and calm-hub jobs already test the
-schema.
+`.github/workflows/calm-schema-compatibility.yml` tests each tool against a new release. Read its
+header comment before you change it or `scripts/calm-schema-compat.mjs`.
 
-| Trigger | Version | Notes |
-|---|---|---|
-| `repository_dispatch` | `client_payload.version` | From the finos/calm-schema publish workflow: `event_type: calm-schema-published`, `client_payload: {"version": "x.y.z"}`. Waits up to about five minutes for the version on npm |
-| Daily schedule | npm `latest` | Skips the pinned version, a version with any issue (open or closed), and a version that passed |
-| Manual run | `version` input, or npm `latest` | Always runs. Run it on a fix branch to test the fix |
+A test in `scripts/calm-schema-compat.test.mjs` fails when an npm workspace is not in the
+`workspaces` of a tool and not in `EXCLUDED_WORKSPACES`. Add a new workspace to one of them.
 
 calm-hub fails for each new `major.minor` release until its schema index files list the release
 (see [calm-hub/AGENTS.md](calm-hub/AGENTS.md)).
@@ -238,6 +179,7 @@ TypeScript packages (npm workspaces) build in order:
                                      ↳ calm-lab
   calm-models → calm-diagram → calm-docusaurus-plugin → docs
                              ↳ calm-plugins/vscode
+                             ↳ calm-hub-ui
   calm-models → calm-hub-extensions/c4 (bundled into its dist)
 ```
 
@@ -281,22 +223,13 @@ to let another thread finish. Wait for the condition.
 
 ### Maven downloads in CI
 
-Maven Central limits the request rate of the GitHub runners (HTTP 429). Two settings keep the
-builds away from that limit:
+Maven Central limits the request rate of the GitHub runners (HTTP 429). Before you change
+`.mvn/maven.config` or a Maven cache in a workflow:
 
-- `.mvn/maven.config` raises the number of times Maven tries a download again after a 429 or 503.
-  Maven reads it for each `mvn` and `./mvnw` command in the repository. It sets the limit under
-  two names, because Maven 3.10 renamed the property and some workflows use the `mvn` of the
-  runner, not the wrapper. Keep both.
-- A build that saves a `~/.m2` cache must resolve all that the builds that restore it resolve.
-  `actions/cache` does not save again after an exact hit, so if a build that resolves less saves
-  first, the others download their missing artifacts in each run. `build-calm-hub.yml` and
-  `calm-schema-compatibility.yml` run the same integration build and save the
-  `calm-hub-integration` cache. The coverage build and the two JVM image builds only restore it
-  (`actions/cache/restore`), and use the `mvn` of the runner as the integration build does: the
-  cache does not hold the Maven that `./mvnw` downloads. The native image builds save one cache
-  for each architecture. Do not give each Maven build its own cache: the repository has a 10 GB
-  limit for all caches, and GitHub then removes the caches that were not used for the longest time.
+- `.mvn/maven.config` sets the retry limit under two property names, for Maven 3.10 and for older
+  releases. Keep both.
+- Read the comments on the `Cache Maven Dependencies` steps. Do not give each Maven build its own
+  cache: the repository has a 10 GB limit for all caches.
 
 ## Commit Messages
 
@@ -313,8 +246,9 @@ Run `npm run commit` for an interactive prompt. Stage your changes first.
 Type and scope drive the automated release, so neither is cosmetic: `cli/release.config.mjs` releases
 on the `cli`, `shared`, `calm-models`, `calm-ai` and `calm-widgets` scopes, and its fallback rule
 also releases any *unscoped* `feat`, `fix`, `perf` or `revert`. `calm-server/release.config.mjs`
-does the same for its own scopes. `calm-hub/release.config.mjs` releases on `calm-hub`, `calm-hub-ui`
-and `deps`, but only for the commits that changed what goes into the image. The VS Code extension releases on the changes that touched
+does the same for its own scopes. `calm-hub/release.config.mjs` releases on `calm-hub`, `calm-hub-ui`,
+`calm-diagram` and `deps`, but only for the commits that changed what goes into the image, which
+includes the layout in `calm-diagram/src/layout`. The VS Code extension releases on the changes that touched
 `calm-plugins/vscode` or `calm-diagram/src/packs`, whatever their scope (see
 [calm-plugins/vscode/AGENTS.md](calm-plugins/vscode/AGENTS.md#releasing)). Check these files before
 assuming a commit is release-neutral. A
@@ -325,12 +259,16 @@ release tools read each commit that it holds, so give those commits conventional
 
 ## Pre-Commit Checklist
 
-Before considering any code change ready:
+Before considering any code change ready, run the tests and the build for each package that you
+changed and each package that depends on it. A change to `shared` or to a root build file needs all
+of them. A change to only Markdown files outside `docs/` needs none.
 
-- [ ] **All tests pass with coverage**: `npm test -- --coverage` AND `cd calm-hub && ../mvnw verify`
+- [ ] **Tests pass with coverage**: `npm test --workspace <name> -- --coverage`, and for Java
+  `cd calm-hub && ../mvnw verify`
 - [ ] **All new code has tests** (unit and/or integration tests)
 - [ ] **Linting passes**: `npm run lint` (0 errors)
-- [ ] **Code builds successfully**: `npm run build` AND `./mvnw clean install`
+- [ ] **Code builds successfully**: `npm run build --workspace <name>`, and for Java
+  `./mvnw clean install`
 - [ ] **Docs match the change**: when a change alters behaviour, a command, a config option, an
   API or a workflow, update every doc that describes it in the same PR: the docs site
   (`docs/docs/`), the package README, and the AGENTS.md that covers it. Search the repo for the

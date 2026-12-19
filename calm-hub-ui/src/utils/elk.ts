@@ -35,10 +35,10 @@ export function sharedElk(): Promise<ELK> {
  * Stops the worker of a layout that ran too long. The next layout starts a new one. A late timeout of an old layout
  * stops only its own worker, never the one that replaced it.
  */
-export function resetElk(stuck: ELK) {
+export function resetElk(stuck: object) {
     if (current === stuck) {
         shared = undefined;
         current = undefined;
     }
-    stuck.terminateWorker?.();
+    (stuck as Partial<ELK>).terminateWorker?.();
 }

@@ -1,18 +1,23 @@
 import type { Edge, Node } from '@xyflow/react';
-import { routeConnectors, spreadRoutes, type Connector, type Point, type RouterOptions, type Shape } from 'orthogonal-router';
+import type { Point, Shape } from 'orthogonal-router';
+import { connectorsFor, crossableNames, finishRoutes, nameAreas, routeEach, ROUTER_OPTIONS, type LayoutEdge, type RouteJob } from '@finos/calm-diagram/layout';
 import type { EdgeRoute } from '../../../contracts/edge-contracts.js';
 
 type Box = EdgeRoute['source'];
 
 /** The edges to route again and the diagram they are routed in. `key` is the same for the same work. */
-export interface RerouteJob {
-    key: string;
-    shapes: Shape[];
-    connectors: Connector[];
-    options: RouterOptions;
-}
+export type RerouteJob = RouteJob;
 
-export const ROUTER_OPTIONS: RouterOptions = { buffer: 12, spacing: 8 };
+/** The height of a container's name, which the routes keep off (`SystemGroupNode`). */
+export const GROUP_LABEL_HEIGHT = { normal: 48, presenting: 64 };
+
+/** An edge with only a start marker is drawn backward, as the backward edge of a two-way flow. */
+export const toLayoutEdge = (edge: Pick<Edge, 'id' | 'source' | 'target' | 'markerStart' | 'markerEnd'>): LayoutEdge => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    backward: !!edge.markerStart && !edge.markerEnd,
+});
 
 /** Each node's box in absolute coordinates, at its drawn size. A node not drawn yet has no box. */
 function absoluteBoxes(nodes: Node[]): Map<string, Box> {
@@ -61,31 +66,51 @@ function crosses(route: EdgeRoute, source: Box, card: Box): boolean {
 
 /**
  * The edges whose route no longer fits, with the cards as obstacles and the containers as clusters: the route's ends
- * moved apart from each other, as after a drag or with a saved layout, or a card now stands on the route. Undefined
- * when every route fits.
+ * moved apart from each other, as after a drag or with a saved layout, or a card or the name of a container that
+ * neither end is in now stands on the route. `labelHeight` is the height of a container's name, as in the layout.
+ * Undefined when every route fits.
  */
-export function rerouteJob(nodes: Node[], edges: Edge[]): RerouteJob | undefined {
+export function rerouteJob(nodes: Node[], edges: Edge[], labelHeight = GROUP_LABEL_HEIGHT.normal): RerouteJob | undefined {
     const boxes = absoluteBoxes(nodes);
+    const parentOf = new Map(nodes.map((node) => [node.id, node.parentId]));
+    const inside = (id: string, container: string) => {
+        for (let at: string | undefined = id; at; at = parentOf.get(at)) if (at === container) return true;
+        return false;
+    };
     const shapes: Shape[] = nodes.flatMap((node) => {
         const box = boxes.get(node.id);
         return box ? [{ id: node.id, ...box, kind: node.type === 'group' ? 'cluster' as const : 'obstacle' as const }] : [];
     });
     const cards = shapes.filter((shape) => shape.kind === 'obstacle');
-    const stale = edges.filter((edge) => {
-        const route = (edge.data as { route?: EdgeRoute } | undefined)?.route;
+    const names = shapes.filter((shape) => shape.kind === 'cluster')
+        .flatMap((container) => nameAreas([container], labelHeight).map((name) => ({ name, container: container.id })));
+    const routed = edges.filter((edge) => (edge.data as { route?: EdgeRoute } | undefined)?.route);
+    const stale = routed.filter((edge) => {
+        const route = (edge.data as { route: EdgeRoute }).route;
         const source = boxes.get(edge.source);
         const target = boxes.get(edge.target);
-        if (!route || !source || !target) return false;
+        if (!source || !target) return false;
         return isStale(route, source, target)
-            || cards.some((card) => card.id !== edge.source && card.id !== edge.target && crosses(route, source, card));
+            || cards.some((card) => card.id !== edge.source && card.id !== edge.target && crosses(route, source, card))
+            || names.some(({ name, container }) => !inside(edge.source, container) && !inside(edge.target, container) && crosses(route, source, name));
     });
     if (stale.length === 0) return undefined;
-    const connectors = stale.map((edge) => ({ id: edge.id, source: { shape: edge.source }, target: { shape: edge.target } }));
+    const moving = new Set(stale);
+    const kept = new Map(routed.filter((edge) => !moving.has(edge)).map((edge) => [edge.id, (edge.data as { route: EdgeRoute }).route]));
+    const connectors = connectorsFor(stale.map(toLayoutEdge), routed.map(toLayoutEdge), shapes, kept);
     const key = JSON.stringify([
-        connectors.map((c) => [c.id, c.source.shape, c.target.shape]),
+        connectors.map((c) => [c.id, c.source, c.target]),
         shapes.map(({ id, x, y, width, height, kind }) => [id, x, y, width, height, kind]),
+        labelHeight,
     ]);
-    return { key, shapes, connectors, options: ROUTER_OPTIONS };
+    return {
+        key,
+        shapes: [...shapes, ...names.map(({ name }) => name)],
+        connectors,
+        options: ROUTER_OPTIONS,
+        // The router agrees with the check above: a line into a container may cross that container's name.
+        crossable: crossableNames(connectors, shapes, (id) => parentOf.get(id)),
+    };
 }
 
 /**
@@ -123,7 +148,7 @@ const EDGES_PER_WORKER = 20;
  */
 export function routeJob(job: RerouteJob): RerouteRun {
     if (typeof Worker === 'undefined') {
-        return { routes: Promise.resolve(routeConnectors(job.shapes, job.connectors, job.options).routes), cancel: () => {} };
+        return { routes: Promise.resolve(finishRoutes(job, routeEach(job, job.options))), cancel: () => {} };
     }
     const count = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency ?? 2) - 1, Math.ceil(job.connectors.length / EDGES_PER_WORKER)));
     const parts = Array.from({ length: count }, (_, i) => job.connectors.filter((_, j) => j % count === i).map((c) => c.id));
@@ -142,7 +167,7 @@ export function routeJob(job: RerouteJob): RerouteRun {
     workers.forEach((worker, i) => {
         worker.onmessage = (event: MessageEvent<[string, Point[]][]>) => {
             for (const [id, points] of event.data) joined.set(id, points);
-            if (++done === workers.length) settle?.(spreadRoutes(job.shapes, job.connectors, joined, job.options));
+            if (++done === workers.length) settle?.(finishRoutes(job, joined));
         };
         worker.onerror = (event) => settle?.(new Error(event.message));
         worker.postMessage({ ...job, options: { ...job.options, spread: false, routeOnly: parts[i] } });

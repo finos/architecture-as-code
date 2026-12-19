@@ -1,6 +1,6 @@
 {
     "name": "@finos/calm-server",
-    "version": "0.11.2",
+    "version": "0.12.0",
     "description": "CALM Server - A server implementation for the Common Architecture Language Model",
     "homepage": "https://calm.finos.org",
     "repository": {
@@ -29,7 +29,7 @@
     "author": "",
     "license": "Apache-2.0",
     "engines": {
-        "node": ">=22.12.0"
+        "node": ">=22.12.0 <26 || >=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
     },
     "dependencies": {
         "commander": "^15.0.0",

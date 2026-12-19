@@ -626,6 +626,25 @@ describe('FloatingEdge with a route from the automatic layout', () => {
         expect(pathOf(container)).toMatch(/^M 110,82 /);
     });
 
+    it('goes back to a floating curve when a route leaves the side of a card drawn shorter than its box', () => {
+        // The route leaves the right side of a 100 px box at y=80, below a card drawn 61 px tall.
+        const sideRoute = {
+            points: [{ x: 220, y: 80 }, { x: 300, y: 80 }, { x: 300, y: 200 }],
+            source: { x: 0, y: 0, width: 220, height: 100 },
+            target: { x: 200, y: 200, width: 220, height: 61 },
+        };
+        place('a', 0, 0, 61);
+        place('b', 200, 200);
+        const { container, unmount } = renderEdge({ route: sideRoute });
+        expect(pathOf(container)).toBe('M bezier');
+        unmount();
+
+        storeNodes.clear();
+        place('a', 0, 0, 100);
+        place('b', 200, 200);
+        expect(pathOf(renderEdge({ route: sideRoute }).container)).toMatch(/^M 220,80 /);
+    });
+
     it('goes back to a floating curve when one end moves on its own', () => {
         place('a', 0, 0);
         place('b', 230, 200);

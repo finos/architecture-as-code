@@ -1,6 +1,6 @@
 # The ea-layers extension service of CALM Hub. Build it from the repository root, which holds the lockfile:
 #   docker build -f calm-hub-extensions/ea-layers/Dockerfile -t finos/calm-hub-ea-layers .
-FROM node:26-alpine AS build
+FROM node:26.15.1-alpine AS build
 
 WORKDIR /src
 COPY package.json package-lock.json .npmrc tsconfig.base.json ./
@@ -9,7 +9,7 @@ COPY calm-hub-extensions/ea-layers/ calm-hub-extensions/ea-layers/
 RUN npm ci --workspace calm-hub-extensions/ea-layers --include-workspace-root=false --ignore-scripts \
     && npm run build --workspace calm-hub-extensions/ea-layers
 
-FROM node:26-alpine
+FROM node:26.15.1-alpine
 
 WORKDIR /opt/calm-hub-ea-layers
 COPY --from=build /src/calm-hub-extensions/ea-layers/extension.json /src/calm-hub-extensions/ea-layers/notation.json ./

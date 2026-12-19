@@ -192,11 +192,13 @@ describe('useGraphInteractions reporting (real state)', () => {
     function renderHarness(props: {
         onPositionsChange?: (positions: StoredNodePosition[]) => void;
         persistKey?: string;
+        initialNodes?: Node[];
     }) {
-        const api: { current: ReturnType<typeof useGraphInteractions> | null } = { current: null };
+        const api: { current: ReturnType<typeof useGraphInteractions> | null; nodes: Node[] } = { current: null, nodes: [] };
 
         function Harness() {
-            const [nodes, setNodes, onNodesChangeBase] = useNodesState(currentNodes);
+            const [nodes, setNodes, onNodesChangeBase] = useNodesState(props.initialNodes ?? currentNodes);
+            api.nodes = nodes;
             api.current = useGraphInteractions({
                 nodes,
                 setNodes,
@@ -251,6 +253,88 @@ describe('useGraphInteractions reporting (real state)', () => {
             viewSettings.scale = 1;
             viewSettings.presenting = false;
         }
+    });
+
+    it('drops a child where it was held when the reflow moved its container during the drag', async () => {
+        const { reflowContainersToFitChildren: reflow } = await vi.importActual<typeof import('../utils/layoutUtils.js')>('../utils/layoutUtils.js');
+        vi.mocked(reflowContainersToFitChildren).mockImplementation(reflow);
+        const box: Node = { id: 'box', type: 'group', position: { x: 0, y: 0 }, data: {} };
+        const child: Node = { id: 'a', parentId: 'box', position: { x: 100, y: 100 }, data: {}, width: 200, height: 80 };
+        const onPositionsChange = vi.fn();
+        const api = renderHarness({ persistKey: 'ns/id', onPositionsChange, initialNodes: reflow([box, child]) });
+        const absolute = (nodes: { id: string; position: { x: number; y: number } }[]) => {
+            const at = (id: string) => nodes.find((node) => node.id === id)!.position;
+            return { x: at('box').x + at('a').x, y: at('box').y + at('a').y };
+        };
+        const start = absolute(api.nodes);
+        // A sole child: every frame of the drag moves its container with it.
+        const held = { x: api.nodes.find((n) => n.id === 'a')!.position.x - 48, y: api.nodes.find((n) => n.id === 'a')!.position.y - 32 };
+
+        await act(async () => {
+            api.current?.onNodesChange([{ id: 'a', type: 'position', position: held, dragging: true }]);
+        });
+        const whileHeld = absolute(api.nodes);
+        expect(whileHeld).toEqual({ x: start.x - 48, y: start.y - 32 });
+
+        // React Flow ends the drag with the same parent-relative position, which the reflow has already moved on from.
+        await act(async () => {
+            api.current?.onNodesChange([{ id: 'a', type: 'position', position: held, dragging: false }]);
+        });
+
+        expect(absolute(api.nodes)).toEqual(whileHeld);
+        expect(absolute(onPositionsChange.mock.lastCall![0])).toEqual(whileHeld);
+    });
+
+    it.each([
+        ['right', 16, 0],
+        ['left', -16, 0],
+        ['down', 0, 16],
+        ['up', 0, -16],
+    ])('follows every step of a child dragged %s in its container, as React Flow sends them', async (_dir, dx, dy) => {
+        const { reflowContainersToFitChildren: reflow } = await vi.importActual<typeof import('../utils/layoutUtils.js')>('../utils/layoutUtils.js');
+        vi.mocked(reflowContainersToFitChildren).mockImplementation(reflow);
+        const box: Node = { id: 'box', type: 'group', position: { x: 0, y: 0 }, data: {} };
+        const child: Node = { id: 'a', parentId: 'box', position: { x: 100, y: 100 }, data: {}, width: 200, height: 80 };
+        const api = renderHarness({ initialNodes: reflow([box, child]) });
+        const at = (id: string) => api.nodes.find((node) => node.id === id)!.position;
+        const absolute = () => ({ x: at('box').x + at('a').x, y: at('box').y + at('a').y });
+        const start = absolute();
+        const { width: boxWidth, height: boxHeight } = api.nodes.find((node) => node.id === 'box')!;
+        const boxSize = { width: boxWidth!, height: boxHeight! };
+
+        // React Flow places the node at the snapped pointer, relative to where the container stands now, and sends
+        // the position only when it differs from the last one it sent.
+        let sent = at('a');
+        for (let step = 1; step <= 25; step++) {
+            const target = { x: start.x + dx * step, y: start.y + dy * step };
+            const relative = { x: target.x - at('box').x, y: target.y - at('box').y };
+            if (relative.x !== sent.x || relative.y !== sent.y) {
+                sent = relative;
+                await act(async () => {
+                    api.current?.onNodesChange([{ id: 'a', type: 'position', position: relative, dragging: true }]);
+                });
+            }
+            expect(absolute()).toEqual(target);
+            const held = api.nodes.find((node) => node.id === 'box')!;
+            expect(held.width).toBeGreaterThanOrEqual(boxSize.width);
+            expect(held.height).toBeGreaterThanOrEqual(boxSize.height);
+        }
+        await act(async () => {
+            api.current?.onNodesChange([{ id: 'a', type: 'position', position: sent, dragging: false }]);
+        });
+
+        expect(absolute()).toEqual({ x: start.x + dx * 25, y: start.y + dy * 25 });
+        expect(reflow(api.nodes)).toEqual(api.nodes);
+    });
+
+    it('applies a position change that ends no drag, as from the arrow keys', async () => {
+        const api = renderHarness({ initialNodes: [{ id: 'a', position: { x: 10, y: 20 }, data: {} }] });
+
+        await act(async () => {
+            api.current?.onNodesChange([{ id: 'a', type: 'position', position: { x: 15, y: 20 }, dragging: false }]);
+        });
+
+        expect(api.nodes[0].position).toEqual({ x: 15, y: 20 });
     });
 
     it('does not report mid-drag', async () => {

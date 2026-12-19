@@ -28,6 +28,7 @@
         "d3-selection": "^3.0.0",
         "d3-transition": "^3.0.1",
         "d3-zoom": "^3.0.0",
+        "@finos/calm-diagram": "*",
         "elkjs": "^0.11.1",
         "html-to-image": "1.11.13",
         "lucide-react": "^0.577.0",
@@ -46,7 +47,7 @@
     "devDependencies": {
         "@eslint/js": "^10.0.0",
         "@testing-library/cypress": "^10.1.0",
-        "@testing-library/jest-dom": "^6.6.3",
+        "@testing-library/jest-dom": "^7.0.0",
         "@testing-library/react": "^16.2.0",
         "@testing-library/user-event": "^14.6.1",
         "@types/react": "^19.1.2",

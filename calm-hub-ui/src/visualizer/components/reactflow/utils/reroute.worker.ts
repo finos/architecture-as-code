@@ -1,8 +1,6 @@
-import { routeConnectors } from 'orthogonal-router';
+import { routeEach } from '@finos/calm-diagram/layout';
 import type { RerouteJob } from './reroute.js';
 
 self.onmessage = (event: MessageEvent<RerouteJob>) => {
-    const { shapes, connectors, options } = event.data;
-    const { routes } = routeConnectors(shapes, connectors, options);
-    self.postMessage([...routes]);
+    self.postMessage([...routeEach(event.data, event.data.options)]);
 };

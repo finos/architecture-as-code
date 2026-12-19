@@ -4,6 +4,10 @@ title: "Model Business Flows"
 sidebar_position: 3
 ---
 
+import CodeBlock from '@theme/CodeBlock'
+import { CalmDiagram } from '@finos/calm-docusaurus-plugin'
+import { architecture as ecommerceFlows } from './architectures/ecommerce-platform-flows.calm.json'
+
 # Model Business Flows
 
 🟡 **Difficulty:** Intermediate | ⏱️ **Time:** 30-45 minutes
@@ -105,6 +109,23 @@ Flows appear in the CALM Model Elements view and can be visualized as sequence d
 3. Expand the **Flows** section — you should see your two flows listed
 4. Click on a flow (e.g., `order-processing-flow`)
 5. The preview will show both the architecture diagram and a **sequence diagram** showing the flow's transitions in order
+
+Your two flows should look something like this on the reference architecture from the [Build a Complete Architecture](../beginner/07-complete-architecture) lesson. Nodes and relationships that are not in the flow are dimmed.
+
+**Customer Order Processing:**
+
+<CalmDiagram src="./architectures/ecommerce-platform-flows.calm.json" flow="order-processing-flow" />
+
+**Inventory Stock Check** (steps 4 and 5 go back along the same relationships):
+
+<CalmDiagram src="./architectures/ecommerce-platform-flows.calm.json" flow="inventory-check-flow" />
+
+<details>
+<summary>📄 Reference flows (click to expand)</summary>
+
+<CodeBlock language="json">{JSON.stringify({ flows: ecommerceFlows.flows }, null, 2)}</CodeBlock>
+
+</details>
 
 ### 6. Add Flow Controls (Optional Advanced)
 

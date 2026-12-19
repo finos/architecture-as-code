@@ -23,7 +23,7 @@ npm run start --workspace calm-hub-ui     # Dev server with hot reload
 
 # Root-level aliases
 npm run calm-hub-ui:run                    # Alias for `start`
-npm run build:calm-hub-ui                  # Build calm-models + calm-hub-ui
+npm run build:calm-hub-ui                  # Build calm-models + calm-diagram + calm-hub-ui
 npm run calm-hub-ui:prod                   # Build, then rsync build/ into calm-hub resources
 ```
 
@@ -176,7 +176,10 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 ### CALM diagram layout
 
 `ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`), in the
-shared web worker (`src/utils/elk.ts`). With one top-level container or none, one layered pass lays out the whole
+shared web worker (`src/utils/elk.ts`). The layout and the routing rules come from `@finos/calm-diagram/layout`
+(`layoutGraph()`, `connectorsFor()`, `finishRoutes()`, `nameAreas()`), which the docs site's SVG renderer also uses, so
+change them there. `layoutWithElk()` gives it the card sizes and padding, and `routeJob()` runs its routing in the
+reroute workers. With one top-level container or none, one layered pass lays out the whole
 hierarchy. With more, each top-level container, and the nodes outside every container as one block that is not
 drawn, gets its own layered pass, and `rectpacking` packs the blocks into a near-square. Each block follows the block
 it has the most edges with (`packOrder()`). `orthogonal-router` routes the edges between blocks, in the reroute
@@ -211,6 +214,16 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   card does, or for a node that it hides.
 - The folds and the drags are kept in `layoutStorage` (default `localStorage`). `useDefaultLayout` takes the same
   storage, so that a reset clears it. Pass a `createMemoryStorage()` in tests.
+- A drag snaps the top-left corner of the dragged node to the grid of the background dots (`GRID_SIZE`), until the viewer
+  turns it off with the magnet button. `useSnapToGrid()` keeps the choice in `localStorage` for all diagrams. React Flow
+  snaps the absolute position during the drag; a child is saved relative to its container, so its saved position need not
+  be a multiple of the grid. ELK positions are not snapped. The `Background` offset of 0.5 puts the 1 px dots on the
+  grid points.
+- React Flow sends a drag position only when it differs from the last one it sent, relative to the parent, and repeats
+  the last one at drag-end. So while a child is dragged, `reflowContainersToFitChildren` keeps its container's origin and
+  does not shrink it; the container fits its children again at drag-end. A drag starts after `DRAG_THRESHOLD` (4 px),
+  so a click does not snap a node. A moved origin drops the next step of the drag
+  and moves the node on release. With snapping on, the arrow keys move a node one grid cell.
 - ELK does not pass layout options down to a child graph, so each container sets the spacing (`SPACING`) again.
 - The block of loose nodes does not use `INCLUDE_CHILDREN`: with it, ELK puts the unconnected parts of a block in one
   row. ELK packs unconnected parts 20 apart by default, so `SPACING` sets 40, which leaves room for a line and lets
@@ -221,6 +234,21 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
   decorator badges, lays the diagram out again with the measured size. The measured sizes outlive a change of structure, such as a
   fold, so that the layout after it does not run twice.
 - On a timeout, `resetElk()` takes the stuck ELK, so a late timeout cannot stop the worker that replaced it.
+- `connectorsFor()` gives each end that `orthogonal-router` routes one side, so that the arrows into a node and the
+  lines out of it do not share a side. An end takes only a side that faces its other end; when its way has none, the
+  end may use any side, because a side that faces away sends the line back across its own container. The router puts each end at the middle of its side, so without this an arrow
+  in and a line out of the same side meet at one point. The ends of the routes that stay, from ELK or an earlier
+  drag, keep their sides, and a side that they use both ways is left to them. A side goes to the way (in or out) that
+  faces it with more edges, but each way keeps at least one side. A side with a card less than twice the router's
+  `buffer` in front of its middle is not used, and an end with no clear side may use any side. `finishRoutes()` routes an
+  end that finds no route on its side again on any side, because the router can fail on a side that it could reach. An edge with only a
+  start marker, as the backward edge of a two-way flow, counts as an edge into its source. ELK routes do not use
+  this: ELK puts each end at its own point along a side, and can still use a side both ways.
+- `nameAreas()` adds an obstacle over each container's name (`GROUP_LABEL_HEIGHT`, taller when presenting), so a routed
+  line does not run over it. `rerouteJob()` routes again an edge that a container's name now stands on, unless an end
+  of the edge is in that container, because ELK's routes into a container cross its name. The router agrees: the job's
+  `crossable` (`crossableNames()`) lets each edge cross the names of the containers around its ends, and `routeEach()`
+  routes the edges with the same list together, without those names, as the router takes one set of obstacles.
 - The packed layout and the routing between its blocks share the 10 s. If the routing runs out of time, the ELK
   positions stay and those edges stay curves, also after a drag, because `rerouteJob()` skips an edge with no route.
 
@@ -232,7 +260,16 @@ are curves until the routes arrive. A redraw of the same diagram, such as a flow
 - The layout leaves no room for edge labels. A routed edge shows its label on hover, when selected, or from
   `ROUTED_LABEL_ZOOM`. An export shows all labels: `ExportButton` runs it in `withAllLabels()`, and `FloatingEdge`
   reads `useExporting()`.
-- The pattern view and the diff view still use dagre.
+- The pattern view still uses dagre.
+- The version comparison (`CompareView`, also in a proposal review) lays out the two architecture versions as one graph:
+  `useCompareLayout()` (`diff/components/`) runs `layoutWithElk()` on the union of their nodes and edges
+  (`unionGraph()`), and gives each `DiffGraph` its pane layout (`paneLayouts()`, `withPaneLayout()`). A node shares one
+  place only when it is a card in each version or a container in each, and its container shares one place; otherwise
+  each version has its own copy in the union. Edge ids are list positions, so an edge matches across versions by its
+  ends, its relationship id, its direction and its order among the edges that share these. A card in both versions
+  gets the size of its larger card. `FloatingEdge` draws a floating curve when a route's end is not on the drawn card,
+  as on the smaller card. Both panes fit the bounds of the whole layout, also from **Fit view**, with a zoom floor
+  from those bounds. A pattern comparison, or one where ELK fails, keeps the dagre layout of each version.
 
 ### Diagram lenses
 
@@ -426,8 +463,8 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   streams. The first `delta` with text clears it, and a later `status` is ignored; an empty `delta` does neither. It
   never goes to the provider as history.
   An entry with `companion` shows that designer tab above the conversation (`ChatCompanion`, in `DiagramInspector`), at
-  most 35% of the chat region, with its own scroll bar, which the user can hide. Its separator (drag, arrow keys, double
-  click to reset) sets a share from 10% to 80%, kept in session storage for each extension. The conversation scrolls in its own box under it, so
+  most 35% of the chat region, with its own scroll bar, which the user can hide. Its separator, a full-width grip bar (drag, arrow keys,
+  Home and End, double click to reset), sets a share from 10% to 80%, kept in session storage for each extension. The conversation scrolls in its own box under it, so
   `useFollowConversation` never moves the companion and the companion never covers the conversation. The companion
   shows the hint of `designerTabHint()` while it needs a selection, and nothing when it cannot show for the resource.
   The chat region stays mounted, hidden, once it has shown, so the companion keeps its Hide choice and slot state while

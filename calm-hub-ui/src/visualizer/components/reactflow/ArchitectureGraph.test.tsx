@@ -8,6 +8,7 @@ import { saveNodePositions, clearStoredNodePositions, loadFolds, loadStoredNodeP
 import { createPresentationModeStore, PRESENTATION_MODE_KEY, type PresentationModeStore } from '../../../theme/usePresentationMode.js';
 import { createMemoryStorage } from '../../../test-support/memory-storage.js';
 import { createMotionStore, MOTION_STORAGE_KEY } from '../../../theme/useMotion.js';
+import { createSnapToGridStore, SNAP_TO_GRID_KEY } from '../../../theme/useSnapToGrid.js';
 import { useDecisionOverlay, type DecisionOverlay } from '../../context/DecisionOverlayContext.js';
 import { EvaluationOverlayProvider } from '../../../test-support/evaluation-overlay.js';
 import { layoutWithElk } from './utils/elkLayout.js';
@@ -748,6 +749,31 @@ describe('ArchitectureGraph', () => {
         });
     });
 
+    describe('snap to grid', () => {
+        it('snaps a drag to the 16 px grid by default', async () => {
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} snapToGridStore={createSnapToGridStore(createMemoryStorage())} />);
+
+            expect(reactFlowProps()?.snapToGrid).toBe(true);
+            expect(reactFlowProps()?.snapGrid).toEqual([16, 16]);
+            expect(screen.getByRole('button', { name: 'Snap to grid' })).toHaveAttribute('aria-pressed', 'true');
+        });
+
+        it('turns off, keeps the choice, and starts off on the next diagram', async () => {
+            const storage = createMemoryStorage();
+            const { unmount } = await renderGraph(<ArchitectureGraph jsonData={mockCalmData} snapToGridStore={createSnapToGridStore(storage)} />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Snap to grid' }));
+
+            expect(reactFlowProps()?.snapToGrid).toBe(false);
+            expect(screen.getByRole('button', { name: 'Snap to grid' })).toHaveAttribute('aria-pressed', 'false');
+            expect(storage.getItem(SNAP_TO_GRID_KEY)).toBe('0');
+
+            unmount();
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} snapToGridStore={createSnapToGridStore(storage)} />);
+            expect(reactFlowProps()?.snapToGrid).toBe(false);
+        });
+    });
+
     it('offers an image export on desktop', async () => {
         await renderGraph(<ArchitectureGraph jsonData={mockCalmData} />);
         expect(screen.getByRole('button', { name: 'Export image' })).toBeInTheDocument();
@@ -772,6 +798,15 @@ describe('ArchitectureGraph', () => {
             // Restore the default (desktop) matchMedia so later tests aren't left mobile.
             window.matchMedia = originalMatchMedia;
             vi.restoreAllMocks();
+        });
+
+        it('offers the snap-to-grid toggle on mobile, where nodes can still be dragged', async () => {
+            mockMobileViewport();
+            await renderGraph(<ArchitectureGraph jsonData={mockCalmData} snapToGridStore={createSnapToGridStore(createMemoryStorage())} />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Snap to grid' }));
+
+            expect(reactFlowProps()?.snapToGrid).toBe(false);
         });
 
         it('omits the minimap on mobile (Frame F shows no minimap)', async () => {

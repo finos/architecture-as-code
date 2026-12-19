@@ -1,6 +1,7 @@
 import type { DiffResult } from '@finos/calm-models/diff';
 import { DiffGraph } from '../../../../diff/components/DiffGraph.js';
 import type { DiffSource } from '../../../../diff/model/diff-ui-types.js';
+import { useCompareLayout } from '../../../../diff/components/useCompareLayout.js';
 import '../../../../diff/Diff.css';
 
 interface CompareViewProps {
@@ -31,6 +32,7 @@ export function CompareView({
     diffResult,
     error = null,
 }: CompareViewProps) {
+    const layouts = useCompareLayout(calmType, sourceA, sourceB);
     if (error) {
         return (
             <div
@@ -50,13 +52,15 @@ export function CompareView({
                         <div className="architecture-panel">
                             <div className="architecture-header">Baseline: {versionA}</div>
                             <div className="architecture-graph">
-                                {sourceA && (
+                                {sourceA && layouts === undefined && <LayingOut />}
+                                {sourceA && layouts !== undefined && (
                                     <DiffGraph
                                         key={`a-${versionA}`}
                                         source={sourceA}
                                         sourceType={calmType}
                                         diffResult={diffResult}
                                         isFirst={true}
+                                        layout={layouts?.[0]}
                                     />
                                 )}
                             </div>
@@ -64,13 +68,15 @@ export function CompareView({
                         <div className="architecture-panel">
                             <div className="architecture-header">Comparison: {versionB}</div>
                             <div className="architecture-graph">
-                                {sourceB && (
+                                {sourceB && layouts === undefined && <LayingOut />}
+                                {sourceB && layouts !== undefined && (
                                     <DiffGraph
                                         key={`b-${versionB}`}
                                         source={sourceB}
                                         sourceType={calmType}
                                         diffResult={diffResult}
                                         isFirst={false}
+                                        layout={layouts?.[1]}
                                     />
                                 )}
                             </div>
@@ -80,4 +86,8 @@ export function CompareView({
             </div>
         </div>
     );
+}
+
+export function LayingOut() {
+    return <div className="h-full flex items-center justify-center text-sm text-base-content/70">Laying out the diagram…</div>;
 }

@@ -2,7 +2,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { NodePalette } from './NodePalette';
+import { StandardsControlsPaletteView } from '../features/standards-controls/StandardsControlsPaletteSurface';
 
 const standard = (hubId: string, path: string) => ({
     id: 'api',
@@ -15,12 +15,12 @@ const standard = (hubId: string, path: string) => ({
     tags: { path },
 });
 
-describe('NodePalette', () => {
+describe('StandardsControlsPaletteView', () => {
     it('shows same-stem Hub standards with their folder paths', () => {
-        const html = renderToStaticMarkup(<NodePalette standardNodes={[
+        const html = renderToStaticMarkup(<StandardsControlsPaletteView standardNodes={[
             standard('standards/api', 'standards'),
             standard('standards/team/api', 'standards/team'),
-        ]} />);
+        ]} hubLoading={false} searchQuery="" />);
 
         expect(html).toContain('Api (standards)');
         expect(html).toContain('Api (standards/team)');

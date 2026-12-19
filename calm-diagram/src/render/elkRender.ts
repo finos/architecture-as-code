@@ -4,39 +4,16 @@
 
 // elkjs/lib/elk.bundled.js is CJS, so the default export can be nested.
 import ELKImport from 'elkjs/lib/elk.bundled.js';
-const ELK = (ELKImport as unknown as { default?: new () => { layout: (graph: unknown) => Promise<unknown> } }).default ?? ELKImport as unknown as new () => { layout: (graph: unknown) => Promise<unknown> };
+const ELK = (ELKImport as unknown as { default?: new () => ElkLike }).default ?? (ELKImport as unknown as new () => ElkLike);
 
 import type { CalmArchitecture } from '../types.js';
 import { renderNodeSvg, renderContainerSvg } from './nodeRenderer.js';
 import { renderEdgeSvg, renderEdgeMarkers } from './edgeRenderer.js';
-import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, type EdgeLayout } from './flowOverlay.js';
-import { relationshipToEdges, expandEdgesToInstances, freeId, type DiagramEdge } from './relationshipEdges.js';
+import { renderFlowOverlay, applyFlowDimming, getFlowNodeIds, twoWayRelationshipIds, type EdgeLayout } from './flowOverlay.js';
+import { relationshipToEdges, expandEdgesToInstances, freeId, withBackwardEdges, type DiagramEdge } from './relationshipEdges.js';
+import { routeConnectors, type Connector, type Shape } from 'orthogonal-router';
+import { layoutGraph, ROUTER_OPTIONS, type ElkLike, type LayoutNode, type Point } from '../layout/index.js';
 import { planContainment, emptyContainmentPlan, isNestedContainment, type ContainmentPlan } from './containment.js';
-
-// ---------------------------------------------------------------------------
-// ELK type helpers
-// ---------------------------------------------------------------------------
-
-type ElkChild = {
-  id: string;
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  labels?: Array<{ text: string }>;
-  children?: ElkChild[];
-};
-
-type ElkEdgeSection = {
-  startPoint?: { x: number; y: number };
-  endPoint?: { x: number; y: number };
-  bendPoints?: Array<{ x: number; y: number }>;
-};
-
-type ElkLayouted = {
-  children?: ElkChild[];
-  edges?: Array<{ id: string; sections?: ElkEdgeSection[] }>;
-};
 
 // ---------------------------------------------------------------------------
 // Render options
@@ -50,6 +27,19 @@ export interface RenderOptions {
   /** Prefix for element ids, so that several diagrams can share one page. */
   idPrefix?: string;
 }
+
+/** A line inside a container must be long enough to show a flow badge, and badges on parallel lines must not overlap. */
+const SPACING = {
+  'elk.layered.spacing.nodeNodeBetweenLayers': '80',
+  'elk.spacing.nodeNode': '60',
+  'elk.spacing.edgeEdge': '22',
+};
+
+/** The height of a container's name and type, above its nodes. */
+const LABEL_STRIP = 44;
+
+/** Room above the nodes of a container for its label and a line to a node in it, and on its other sides. */
+const CONTAINER_PADDING = { top: LABEL_STRIP + 24, side: 24, label: LABEL_STRIP };
 
 /** Extra drawings, or extra edges to them, above which each node is nested under its first claim only. */
 const MAX_COPIES = 1000;
@@ -125,19 +115,11 @@ export async function renderELKDiagram(
   const relationshipEdges = relationships
     .filter((r) => containersMode === 'edges' || !isNestedContainment(r))
     .flatMap((r) => relationshipToEdges(r));
+  const twoWayIds = twoWayRelationshipIds(arch.flows ?? []);
 
   // Build ELK graph
   const NODE_WIDTH = 180;
   const NODE_HEIGHT = 70;
-
-  interface ElkNodeInput {
-    id: string;
-    width?: number;
-    height?: number;
-    labels: Array<{ text: string }>;
-    layoutOptions?: Record<string, string>;
-    children?: ElkNodeInput[];
-  }
 
   const nodeNameMap = new Map(nodes.map((n) => [n['unique-id'], n.name] as const));
 
@@ -155,30 +137,26 @@ export async function renderELKDiagram(
       return freeId(`${id}__in__${parentRenderId}`, takenIds);
     }
 
-    function buildElkNode(id: string, parentRenderId?: string, ancestors: string[] = []): ElkNodeInput {
+    const layoutNodes: LayoutNode[] = [];
+    const labelOf = new Map<string, string>();
+    const depthOf = new Map<string, number>();
+    function addNode(id: string, parentRenderId?: string, ancestors: string[] = []): void {
       const renderId = renderIdFor(id, parentRenderId);
       calmIdOf.set(renderId, id);
       instancesOf.set(id, [...(instancesOf.get(id) ?? []), renderId]);
       ancestorsOf.set(renderId, ancestors);
-      const members = plan.childrenOf.get(id);
-      const label = { text: nodeNameMap.get(id) ?? id };
-      if (members && members.length > 0) {
-        return {
-          id: renderId,
-          labels: [label],
-          layoutOptions: { 'elk.padding': '[top=44.0,left=16.0,bottom=16.0,right=16.0]' },
-          children: members.map((m) => buildElkNode(m, renderId, [...ancestors, renderId])),
-        };
-      }
-      return { id: renderId, width: NODE_WIDTH, height: NODE_HEIGHT, labels: [label] };
+      labelOf.set(renderId, nodeNameMap.get(id) ?? id);
+      depthOf.set(renderId, ancestors.length);
+      layoutNodes.push({ id: renderId, parentId: parentRenderId, width: NODE_WIDTH, height: NODE_HEIGHT });
+      for (const member of plan.childrenOf.get(id) ?? []) addNode(member, renderId, [...ancestors, renderId]);
     }
 
-    const topLevelIds = [...new Set(nodes.map((n) => n['unique-id']))]
-      .filter((id) => !plan.parentsOf.has(id));
-    const topLevelChildren = topLevelIds.map((id) => buildElkNode(id));
-    const diagramEdges: DiagramEdge[] = [...relationshipEdges, ...plan.fallbackEdges];
+    [...new Set(nodes.map((n) => n['unique-id']))]
+      .filter((id) => !plan.parentsOf.has(id))
+      .forEach((id) => addNode(id));
+    const diagramEdges: DiagramEdge[] = withBackwardEdges([...relationshipEdges, ...plan.fallbackEdges], twoWayIds);
     const renderEdges = expandEdgesToInstances(diagramEdges, instancesOf, ancestorsOf);
-    return { calmIdOf, topLevelChildren, diagramEdges, renderEdges };
+    return { calmIdOf, layoutNodes, labelOf, depthOf, diagramEdges, renderEdges, ancestorsOf };
   }
 
   let drawn = draw(plan);
@@ -191,31 +169,21 @@ export async function renderELKDiagram(
   if (copiesLimited) {
     console.warn('The diagram is too large to draw a node in each of its containers. Each node is drawn in one container only.');
   }
-  const { calmIdOf, topLevelChildren, renderEdges } = drawn;
+  const { calmIdOf, layoutNodes, labelOf, depthOf, renderEdges, ancestorsOf } = drawn;
 
-  const graph = {
-    id: 'root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': direction,
-      'elk.layered.spacing.nodeNodeBetweenLayers': '80',
-      'elk.spacing.nodeNode': '60',
-      // edgeCoords ROOT: edge sections arrive root-relative, so the edge-drawing
-      // loop needs no offset math (node coords stay parent-relative — see placeNodes).
-      'org.eclipse.elk.json.edgeCoords': 'ROOT',
-      // INCLUDE_CHILDREN: lets the layered algorithm route edges across hierarchy levels.
-      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-    },
-    children: topLevelChildren,
-    edges: renderEdges.map((e) => ({
-      id: e.id,
-      sources: [e.source],
-      targets: [e.target],
-    })),
-  };
+  // ELK used to refuse an edge to a node that is not in the architecture, which failed the docs build. Keep that.
+  const layoutIds = new Set(layoutNodes.map((n) => n.id));
+  for (const e of renderEdges) {
+    const missing = [e.source, e.target].find((id) => !layoutIds.has(id));
+    if (missing) throw new Error(`Relationship "${e.relationshipId}" refers to "${calmIdOf.get(missing) ?? missing}", which is not a node in the architecture.`);
+  }
 
-  const elk = new ELK();
-  const layouted = await elk.layout(graph) as ElkLayouted;
+  const { boxes, routes } = await layoutGraph(layoutNodes, renderEdges, {
+    elk: new ELK(),
+    padding: CONTAINER_PADDING,
+    direction,
+    spacing: SPACING,
+  });
 
   // Build lookup maps
   const nodeTypeMap = new Map<string, string>();
@@ -227,55 +195,83 @@ export async function renderELKDiagram(
 
   const relTypeMap = new Map<string, string>();
   const relIdByRenderId = new Map<string, string>();
+  const backwardRenderIds = new Set<string>();
   for (const e of renderEdges) {
     relTypeMap.set(e.id, e.variant);
     relIdByRenderId.set(e.id, e.relationshipId);
+    if (e.backward) backwardRenderIds.add(e.id);
   }
 
-  // Flatten the (possibly hierarchical) ELK layout into absolute-position
-  // placed nodes, recursively accumulating parent offsets.
-  interface PlacedNode {
-    id: string;
-    x: number; // absolute
-    y: number; // absolute
-    width: number;
-    height: number;
-    label: string;
-    depth: number;
-    isContainer: boolean;
+  const containerIds = new Set(layoutNodes.map((n) => n.parentId).filter((id): id is string => id !== undefined));
+  const placed = layoutNodes.map((n) => ({
+    id: n.id,
+    ...boxes.get(n.id)!,
+    label: labelOf.get(n.id) ?? n.id,
+    depth: depthOf.get(n.id) ?? 0,
+    isContainer: containerIds.has(n.id),
+  }));
+
+  const linePoints = new Map<string, Point[]>([...routes].map(([id, route]) => [id, route.points]));
+
+  // The layout routes no loop. Draw each as a loop out of the right side of its card, the next one wider.
+  const loopsAt = new Map<string, number>();
+  const loopAreas: Shape[] = [];
+  for (const e of renderEdges.filter((edge) => edge.source === edge.target)) {
+    const b = boxes.get(e.source)!;
+    const k = loopsAt.get(e.source) ?? 0;
+    loopsAt.set(e.source, k + 1);
+    const [right, out, top, bottom] = [b.x + b.width, b.x + b.width + 16 + 14 * k, b.y + b.height * 0.3, b.y + b.height * 0.7];
+    linePoints.set(e.id, [{ x: right, y: top }, { x: out, y: top }, { x: out, y: bottom }, { x: right, y: bottom }]);
+    loopAreas.push({ id: `${e.id}\u0000loop`, x: right, y: top, width: out - right, height: bottom - top });
   }
 
-  const placed: PlacedNode[] = [];
-  function placeNodes(children: ElkChild[] | undefined, offsetX: number, offsetY: number, depth: number): void {
-    for (const child of children ?? []) {
-      const x = (child.x ?? 0) + offsetX;
-      const y = (child.y ?? 0) + offsetY;
-      placed.push({
-        id: child.id,
-        x,
-        y,
-        width: child.width ?? NODE_WIDTH,
-        height: child.height ?? NODE_HEIGHT,
-        label: child.labels?.[0]?.text ?? child.id,
-        depth,
-        isContainer: (plan.childrenOf.get(calmIdOf.get(child.id) ?? child.id)?.length ?? 0) > 0,
-      });
-      placeNodes(child.children, x, y, depth + 1);
+  // The layout routes no edge between a container and a node in it. Route each from the middle of the container's
+  // label strip to the node, around the other cards, so that the two lines of a two-way flow and the lines to the
+  // nodes of one container each get a route of their own.
+  const outerOf = (e: { source: string; target: string }) =>
+    (ancestorsOf.get(e.target) ?? []).includes(e.source) ? e.source : (ancestorsOf.get(e.source) ?? []).includes(e.target) ? e.target : undefined;
+  const nested = renderEdges.filter((e) => !linePoints.has(e.id) && outerOf(e));
+  if (nested.length > 0) {
+    const label = (id: string) => `${id}\u0000label`;
+    const outers = new Set(nested.map((e) => outerOf(e)!));
+    const shapes: Shape[] = [
+      ...layoutNodes.map((n) => ({ id: n.id, ...boxes.get(n.id)!, kind: containerIds.has(n.id) ? 'cluster' as const : 'obstacle' as const })),
+      ...loopAreas,
+      ...[...outers].map((id) => {
+        const o = boxes.get(id)!;
+        return { id: label(id), x: o.x + 1, y: o.y + 1, width: o.width - 2, height: LABEL_STRIP - 1 };
+      }),
+    ];
+    const connectors: Connector[] = nested.map((e) => {
+      const outer = outerOf(e)!;
+      return { id: e.id, source: { shape: label(outer), sides: ['bottom'] }, target: { shape: outer === e.source ? e.target : e.source } };
+    });
+    const nestedRoutes = routeConnectors(shapes, connectors, ROUTER_OPTIONS).routes;
+    for (const e of nested) {
+      const outer = outerOf(e)!;
+      const o = boxes.get(outer)!;
+      const i = boxes.get(outer === e.source ? e.target : e.source)!;
+      const x = i.x + i.width / 2;
+      const points = nestedRoutes.get(e.id) ?? [{ x, y: o.y + LABEL_STRIP }, { x, y: i.y }];
+      linePoints.set(e.id, outer === e.source ? points : [...points].reverse());
     }
   }
-  placeNodes(layouted.children, 0, 0, 0);
 
   // Compute canvas dimensions from top-level placed nodes
+  // A routed line can run outside the boxes, also left of or above them, so the canvas holds every point.
   const PADDING = 40;
-  const topLevelPlaced = placed.filter((p) => p.depth === 0);
-  const svgWidth = Math.max(400, ...topLevelPlaced.map((p) => p.x + p.width + PADDING));
-  const svgHeight = Math.max(200, ...topLevelPlaced.map((p) => p.y + p.height + PADDING));
+  const MARGIN = 12;
+  const allPoints = [...linePoints.values()].flat();
+  const minX = Math.min(0, ...allPoints.map((p) => p.x - MARGIN));
+  const minY = Math.min(0, ...allPoints.map((p) => p.y - MARGIN));
+  const svgWidth = Math.max(400, ...placed.map((p) => p.x + p.width + PADDING), ...allPoints.map((p) => p.x + PADDING)) - minX;
+  const svgHeight = Math.max(200, ...placed.map((p) => p.y + p.height + PADDING), ...allPoints.map((p) => p.y + PADDING)) - minY;
 
   const bgColor = theme === 'dark' ? '#1e1e1e' : 'transparent';
 
   // Build SVG
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${svgWidth} ${svgHeight}" style="background:${bgColor}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgWidth}" height="${svgHeight}" viewBox="${minX} ${minY} ${svgWidth} ${svgHeight}" style="background:${bgColor}">`,
   ];
 
   // CSS custom properties for theming
@@ -298,6 +294,13 @@ export async function renderELKDiagram(
   const activeFlowEdgeIds = new Set<string>(
     activeFlow ? activeFlow.transitions.map((t) => t['relationship-unique-id']) : []
   );
+
+  // For a relationship drawn as two lines, the directions in which the active flow uses it
+  const activeDirections = new Map<string, Set<boolean>>();
+  for (const t of activeFlow?.transitions ?? []) {
+    const id = t['relationship-unique-id'];
+    activeDirections.set(id, (activeDirections.get(id) ?? new Set()).add(t.direction === 'destination-to-source'));
+  }
 
   const activeFlowNodeIds = activeFlow
     ? getFlowNodeIds(arch, activeFlow)
@@ -330,33 +333,28 @@ export async function renderELKDiagram(
   }
 
   // Draw edges above container boxes, below leaf nodes
-  for (const edge of layouted.edges ?? []) {
-    for (const section of edge.sections ?? []) {
-      const points: Array<{ x: number; y: number }> = [];
-      if (section.startPoint) {
-        points.push({ x: section.startPoint.x, y: section.startPoint.y });
-      }
-      for (const bp of section.bendPoints ?? []) {
-        points.push({ x: bp.x, y: bp.y });
-      }
-      if (section.endPoint) {
-        points.push({ x: section.endPoint.x, y: section.endPoint.y });
-      }
+  for (const edge of renderEdges) {
+    {
+      const points = linePoints.get(edge.id) ?? [];
       if (points.length >= 2) {
         // Store layout for flow overlay before rendering edge
         const relationshipId = relIdByRenderId.get(edge.id) ?? edge.id;
         const layouts = edgeLayoutsByRelationship.get(relationshipId) ?? [];
-        layouts.push({ id: edge.id, points });
+        const backward = backwardRenderIds.has(edge.id);
+        layouts.push({ id: edge.id, points, backward });
         edgeLayoutsByRelationship.set(relationshipId, layouts);
 
         const relType = relTypeMap.get(edge.id);
         // Flows reference the relationship's unique-id — match on that, not the
         // render id, so fan-out edges (`uid__N`) dim and animate correctly.
-        const edgeOpacity = applyFlowDimming(relationshipId, activeFlowEdgeIds, true);
+        // Of the two lines of a two-way relationship, dim the one whose direction the active flow does not use
+        const unusedLine = twoWayIds.has(relationshipId) && activeDirections.get(relationshipId)?.has(backward) === false;
+        const edgeOpacity = unusedLine ? '0.3' : applyFlowDimming(relationshipId, activeFlowEdgeIds, true);
         const edgeSvg = renderEdgeSvg({
           id: edge.id,
           points,
           relationshipType: relType,
+          backward,
         }, idPrefix)
           .replace('stroke="#555"', `stroke="${edgeColor}"`)
           .replace('stroke="#888"', `stroke="${edgeColor}"`);

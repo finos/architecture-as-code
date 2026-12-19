@@ -112,7 +112,7 @@
                 "control-id": "fluxnova-agent-least-privilege",
                 "name": "Agent Least Privilege",
                 "description": "AI agent operates with least-privilege tool access — only tools explicitly granted per process definition are callable",
-                "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-18"
+                "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-18_agent-authority-least-privilege-framework.html"
               }
             }
           ]
@@ -134,7 +134,7 @@
                 "control-id": "fluxnova-model-version-pinning",
                 "name": "Model Version Pinning",
                 "description": "LLM model version is pinned to a specific checkpoint — no automatic model upgrades without governance review and regression testing",
-                "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-10"
+                "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-10_ai-model-version-pinning.html"
               }
             }
           ]

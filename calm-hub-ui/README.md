@@ -9,11 +9,12 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ## ✨ Features
 
 ### 🎯 Interactive Architecture Visualization
-- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. Two or more top-level containers are laid out one by one and packed into a near-square. **Fold** shows a container as one node, with the relationships of its nodes, and **Open** shows its nodes again. The browser remembers the folds of each diagram until **Reset to default layout**
+- **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. The layout and the line routing are the ones the docs site draws with, from `@finos/calm-diagram`. Two or more top-level containers are laid out one by one and packed into a near-square. **Fold** shows a container as one node, with the relationships of its nodes, and **Open** shows its nodes again. The browser remembers the folds of each diagram until **Reset to default layout**
 - **Smart Node Rendering**: Type-specific icons for Actors, Systems, Services, Databases, Networks, and more
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
-- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.
+- **Routed Edges**: Right-angled edges routed around the nodes, with badges. A label shows on hover, when selected, or from 120% zoom. When you drop a dragged node, its edges are routed again. Edges routed after a drop, and between top-level blocks, bring arrows into a node and lines out of it on different sides where they can. **Reset to default layout** puts back the saved or automatic layout. Patterns keep the Dagre layout.
 - **Pan, Zoom & Minimap**: Full interactive controls with fit-to-view
+- **Snap to Grid**: A dragged node, or one moved with the arrow keys, snaps to the grid of the background dots. The magnet button in the diagram controls turns it off. The browser remembers the choice for all diagrams
 
 ### 🧩 Pattern Visualization with Decision Support
 - **JSON Schema Patterns**: Render architecture patterns with automatic layout
@@ -25,6 +26,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 - **Tree-Based Browsing**: Collapsible sidebar to explore Namespaces, Architectures, Patterns, Flows, and ADRs
 - **Diagram & JSON Views**: Toggle between interactive visualization and raw JSON with syntax highlighting
 - **Version Selection**: Browse and switch between architecture revisions
+- **Version Comparison**: Compare two versions side by side. Both diagrams use one ELK layout of the two versions, so a node in both versions is in the same place on each side, and an added node has its own place. A node that moves to another container, or becomes or stops being a container, has a place for each version. Patterns keep the Dagre layout, and so does a comparison where ELK fails
 - **Quick Visualize**: Jump from any document into the full Visualizer workspace
 - **Extension Round Trips**: A resource or extension link keeps the exact namespace, resource, version and selected element, and the next page shows **Back to …**. Browser Back and Forward select again the node that you selected, also when the URL does not name it. See [Extension Navigation](https://calm.finos.org/calm-hub/calm-hub-extension-navigation)
 - **Extension Identity**: An extension's logo, or its generated marker, shows beside its name in the menu, home cards, screen headings, inspector, search and chat
@@ -85,8 +87,11 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 
 ```bash
 npm install
+npm run build --workspace calm-models --workspace calm-diagram   # from the repository root
 npm start
 ```
+
+CALM Hub UI imports the built `calm-models` and `calm-diagram` packages, so build them first, and again after you change them.
 
 Open [http://localhost:3000](http://localhost:3000) to view the app in your browser. The page will reload when you make changes.
 
@@ -105,7 +110,7 @@ npm run test:e2e
 
 E2E tests use [Cypress](https://docs.cypress.io/) with [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) queries. All tests are stubbed against the CALM Hub API, so they need no backend.
 
-Start the Vite dev server first. The tests use `http://localhost:5173`; to use a different address, set `VITE_BASE_URL` (see `.env.example`). Build `calm-models` before you start the server.
+Start the Vite dev server first. The tests use `http://localhost:5173`; to use a different address, set `VITE_BASE_URL` (see `.env.example`). Build `calm-models` and `calm-diagram` before you start the server.
 
 ### 📦 Production Build
 
@@ -113,7 +118,7 @@ Start the Vite dev server first. The tests use `http://localhost:5173`; to use a
 npm run build
 ```
 
-Outputs an optimized production bundle to the `build` folder.
+Outputs an optimized production bundle to the `build` folder. From the repository root, `npm run build:calm-hub-ui` builds `calm-models` and `calm-diagram` first.
 
 ## 🛠️ Tech Stack
 

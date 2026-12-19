@@ -11,6 +11,7 @@ import { Data } from '../../model/calm.js';
 import type { StoredNodePosition } from '../services/node-position-service.js';
 import type { PresentationModeStore } from '../../theme/usePresentationMode.js';
 import type { MotionStore } from '../../theme/useMotion.js';
+import type { SnapToGridStore } from '../../theme/useSnapToGrid.js';
 
 //These types and interfaces are used in the top-level visualizer components e.g. Drawer, Sidebar, ReactFlowVisualizer.
 
@@ -159,6 +160,8 @@ export interface ArchitectureGraphProps {
     presentationStore?: PresentationModeStore;
     /** Injected for tests; defaults to the app-wide store. */
     motionStore?: MotionStore;
+    /** Injected for tests; defaults to the app-wide store. */
+    snapToGridStore?: SnapToGridStore;
     /** Where the decision overlay choice is kept for the session. Injected for tests; defaults to `sessionStorage`. */
     storage?: Storage;
     /** Where the viewer's drags and folds are kept. Injected for tests; defaults to `localStorage`. */

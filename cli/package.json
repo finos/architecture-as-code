@@ -1,6 +1,6 @@
 {
     "name": "@finos/calm-cli",
-    "version": "1.74.4",
+    "version": "1.76.0",
     "description": "A set of tools for interacting with the Common Architecture Language Model (CALM)",
     "homepage": "https://calm.finos.org",
     "repository": {
@@ -15,7 +15,7 @@
         "calm": "dist/index.js"
     },
     "engines": {
-        "node": "^22.18.0 || >=23.6.0"
+        "node": "^22.18.0 || >=23.6.0 <26 || >=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
     },
     "scripts": {
         "build": "tsup && npm run copy-calm-schema && npm run copy-docify-templates && npm run copy-widgets && npm run copy-ai-tools && npm run copy-workspace-templates",
@@ -51,9 +51,9 @@
         "tree-dump": "^1.1.0"
     },
     "devDependencies": {
-        "@semantic-release/changelog": "^6.0.3",
+        "@semantic-release/changelog": "^7.0.0",
         "@semantic-release/exec": "^7.1.0",
-        "@semantic-release/git": "^10.0.1",
+        "@semantic-release/git": "^11.0.0",
         "@semantic-release/github": "^12.0.0",
         "@types/xml2js": "^0.4.14",
         "chokidar": "^6.0.0",

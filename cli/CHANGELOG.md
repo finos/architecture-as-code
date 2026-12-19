@@ -5,6 +5,33 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.76.0](https://github.com/finos/architecture-as-code/compare/cli-v1.75.0...cli-v1.76.0) (2026-12-16)
+
+### 🚀 Features
+
+* accept any relationship protocol for schema 1.4 ([#4099](https://github.com/finos/architecture-as-code/issues/4099)) ([f68c8a3](https://github.com/finos/architecture-as-code/commit/f68c8a3ea7a74ba68d48a08707344021f054374b))
+
+## [1.75.0](https://github.com/finos/architecture-as-code/compare/cli-v1.74.4...cli-v1.75.0) (2026-12-14)
+
+### ⚠ BREAKING CHANGES
+
+* The CLI needs Node.js 22.18.0 or later. A TypeScript
+transformer must use only erasable syntax and `import type` for type-only imports.
+
+* docs(cli): give the rules for TypeScript transformers
+
+### 🚀 Features
+
+* load TypeScript transformers with Node type stripping ([#4018](https://github.com/finos/architecture-as-code/issues/4018)) ([438a348](https://github.com/finos/architecture-as-code/commit/438a348dbe75ba7e5c7a9c90fb7c91943273c4ce)), closes [#4001](https://github.com/finos/architecture-as-code/issues/4001)
+* move the tools to CALM schema 1.4 ([#4072](https://github.com/finos/architecture-as-code/issues/4072)) ([314388f](https://github.com/finos/architecture-as-code/commit/314388f7af5481142c95b79f0dce87ed9dcdf990))
+
+### 🐛 Bug Fixes
+
+* allow parallel flow transitions to share a sequence number ([#4089](https://github.com/finos/architecture-as-code/issues/4089)) ([92a19ba](https://github.com/finos/architecture-as-code/commit/92a19ba6236dbbf67a714b95459e2b76f3f04739))
+* order flow-sequence transitions by sequence-number ([#3753](https://github.com/finos/architecture-as-code/issues/3753)) ([6c5ed78](https://github.com/finos/architecture-as-code/commit/6c5ed784a2f5a31997a4c28900b264d3871a3032))
+* render parallel flow transitions in flow-sequence ([#4090](https://github.com/finos/architecture-as-code/issues/4090)) ([f6bd93d](https://github.com/finos/architecture-as-code/commit/f6bd93d33a91667e918893e8017e87fb69a79140))
+* stop HTML-escaping flow-sequence participant names ([#4036](https://github.com/finos/architecture-as-code/issues/4036)) ([e6cd0ef](https://github.com/finos/architecture-as-code/commit/e6cd0eff0dfe40056ce4b70c1f6ae800f51ce029))
+
 ## [1.74.4](https://github.com/finos/architecture-as-code/compare/cli-v1.74.3...cli-v1.74.4) (2026-12-02)
 
 ### 🐛 Bug Fixes

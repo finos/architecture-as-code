@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { CompareView } from '../../hub/components/diagram-section/compare/CompareView.js';
 import testArchitectures from '../fixtures/diff-test-architectures.json' with { type: 'json' };
 import { DiffResult } from '@finos/calm-models/diff';
 import { DiffGraph } from './DiffGraph.js';
@@ -143,5 +144,22 @@ describe('DiffGraph', () => {
         );
 
         expect(screen.getByRole('button', { name: /pause animation/i })).toBeInTheDocument();
+    });
+
+    it('draws a node that is in both versions at the same place in each pane of a comparison', async () => {
+        const base = testArchitectures.baseArchitecture;
+        const added = testArchitectures.additionArchitecture;
+        const { container } = render(
+            <CompareView calmType="Architectures" versionA="1.0.0" versionB="1.1.0" sourceA={base} sourceB={added} diffResult={null} />
+        );
+
+        const placeIn = (pane: number, id: string) =>
+            container.querySelectorAll('.architecture-panel')[pane].querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.style.transform;
+        await waitFor(() => expect(placeIn(1, 'audit-service')).toBeTruthy());
+        for (const { 'unique-id': id } of base.nodes) {
+            expect(placeIn(0, id)).toMatch(/^translate\(/);
+            expect(placeIn(1, id)).toBe(placeIn(0, id));
+        }
+        expect(placeIn(1, 'audit-service')).not.toBe(placeIn(1, 'payment-service'));
     });
 });
