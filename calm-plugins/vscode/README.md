@@ -42,8 +42,10 @@ Feature IDs are build-specific and are not listed in the extension manifest.
   standard nodes with breadcrumb navigation.
 - **Layout:** choose top-to-bottom or left-to-right automatic layout from the
   canvas toolbar.
-- **Validation:** click **Validate** to check the model against the bundled CALM
-  schema and semantic rules. Review the results in the canvas validation panel.
+- **Validation:** click **Validate** to check the model against the semantic rules
+  and the CALM schema release that its `$schema` declares. A document with no
+  `$schema`, or with one that names no bundled release, is checked against the
+  latest release. Review the results in the canvas validation panel.
 - **Reusable assets:** load standard nodes, patterns, and controls
   from the workspace, an external assets folder, or CALM Hub.
 - **Generate Spec:** generate an architecture specification from the current

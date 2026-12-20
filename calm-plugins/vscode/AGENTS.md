@@ -126,9 +126,10 @@ file again from the tags.
 
 ## Bundled Schemas
 
-`src/core/validation.ts` imports the CALM meta-schemas from the `@finos/calm-schema` npm package,
-and the build inlines them. The root `package.json` sets the version. A new schema release comes in
-through the PR that updates `@finos/calm-schema`. Documents that the extension writes take the
+`src/core/calm-schemas.ts` inlines every released CALM meta-schema from the root
+`calm-schema-<major.minor>` aliases, and selects one by the `$schema` of a document.
+A new release comes in through the PR that adds its alias and updates
+`@finos/calm-schema`. Documents that the extension writes take the
 release in their `$schema` and `$ref` URLs from `src/core/calm-schema-release.ts`, which reads the
 version of that package. Do not write a release number into these URLs.
 

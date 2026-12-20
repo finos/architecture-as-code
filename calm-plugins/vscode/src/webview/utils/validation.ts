@@ -78,7 +78,7 @@ export function validateControls(
 }
 
 /**
- * Full canvas validation: CALM 1.2 meta-schema + semantic rules (via calm-core)
+ * Full canvas validation: CALM meta-schema + semantic rules (via calm-core)
  * combined with the control-requirement checks. calm-core owns
  * structural validation (missing unique-id/name, dangling refs, duplicates, …).
  */
