@@ -34,6 +34,7 @@ public class StarterArchitectureService {
 
     static final String NAME = "my-architecture";
     static final String VERSION = "1.0.0";
+    private static final String API_INTERFACE = "calm-hub-api-https";
     static final String SCHEMA_VERSIONS = "META-INF/calm-schemas/versions.txt";
 
     private final PersonalNamespacesConfig config;
@@ -115,7 +116,9 @@ public class StarterArchitectureService {
         nodes.add(node(actorId, "actor", principal, "You, working with CALM"));
         nodes.add(node("calm-cli", "service", "CALM CLI", "Command-line tool to validate, generate and push CALM documents"));
         nodes.add(node("calm-hub-ui", "webclient", "CALM Hub UI", "Web interface to browse and view CALM documents"));
-        nodes.add(node("calm-hub-api", "service", "CALM Hub API", "Stores and serves CALM documents"));
+        ObjectNode api = node("calm-hub-api", "service", "CALM Hub API", "Stores and serves CALM documents");
+        api.putArray("interfaces").addObject().put("unique-id", API_INTERFACE).put("protocol", "HTTPS");
+        nodes.add(api);
 
         ArrayNode relationships = doc.putArray("relationships");
         relationships.add(interacts("user-uses-cli", actorId, "calm-cli", "You use the CLI"));
@@ -206,8 +209,7 @@ public class StarterArchitectureService {
         rel.put("description", description);
         ObjectNode connects = rel.putObject("relationship-type").putObject("connects");
         connects.putObject("source").put("node", source);
-        connects.putObject("destination").put("node", destination);
-        rel.put("protocol", "HTTPS");
+        connects.putObject("destination").put("node", destination).putArray("interfaces").add(API_INTERFACE);
         return rel;
     }
 }
