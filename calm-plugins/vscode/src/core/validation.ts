@@ -20,14 +20,7 @@ import addFormats from 'ajv-formats';
 import type { CalmArchitecture, CalmRelationship } from './types.js';
 import { getRelationshipVariant, getReferencedNodeIds } from './helpers.js';
 
-import calmSchema from '@finos/calm-schema/schema/calm.json' with { type: 'json' };
-import coreSchema from '@finos/calm-schema/schema/core.json' with { type: 'json' };
-import controlSchema from '@finos/calm-schema/schema/control.json' with { type: 'json' };
-import controlRequirementSchema from '@finos/calm-schema/schema/control-requirement.json' with { type: 'json' };
-import interfaceSchema from '@finos/calm-schema/schema/interface.json' with { type: 'json' };
-import flowSchema from '@finos/calm-schema/schema/flow.json' with { type: 'json' };
-import evidenceSchema from '@finos/calm-schema/schema/evidence.json' with { type: 'json' };
-import unitsSchema from '@finos/calm-schema/schema/units.json' with { type: 'json' };
+import { CALM_SCHEMAS, selectCalmRelease } from './calm-schemas.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,30 +39,16 @@ export interface ValidationIssue {
 
 const ajv = new Ajv2020({ allErrors: true, strict: false, allowUnionTypes: true });
 addFormats.default(ajv);
-for (const s of [
-	coreSchema,
-	controlSchema,
-	controlRequirementSchema,
-	interfaceSchema,
-	flowSchema,
-	evidenceSchema,
-	unitsSchema,
-	calmSchema,
-]) {
-	ajv.addSchema(s as object);
+for (const schema of [...CALM_SCHEMAS.values()].flat()) {
+	ajv.addSchema(schema);
 }
 
-/**
- * Returns the compiled CALM root validator (`calm.json`).
- * Compiled lazily so dynamic-import + tree-shaking remain friendly.
- */
-function getCalmValidator() {
-	const v = ajv.getSchema((calmSchema as { $id?: string }).$id ?? '');
-	if (!v) throw new Error('CALM root schema not registered with Ajv');
+/** The root validator (`calm.json`) of a release. Ajv compiles it on first use and caches it. */
+function getCalmValidator(release: string) {
+	const v = ajv.getSchema(`https://calm.finos.org/release/${release}/meta/calm.json`);
+	if (!v) throw new Error(`CALM ${release} root schema not registered with Ajv`);
 	return v;
 }
-
-const validateSchema = getCalmValidator();
 
 // ─── Main validation function ─────────────────────────────────────────────────
 
@@ -80,7 +59,16 @@ const validateSchema = getCalmValidator();
 export function validateCalmArchitecture(arch: CalmArchitecture): ValidationIssue[] {
 	const issues: ValidationIssue[] = [];
 
-	// 1. JSON Schema validation against the CALM meta-schema
+	// 1. JSON Schema validation against the release that the document declares
+	const { release, unknown } = selectCalmRelease((arch as Record<string, unknown>).$schema);
+	if (unknown !== undefined) {
+		issues.push({
+			severity: 'warning',
+			message: `Unknown $schema "${unknown}". Validated against CALM ${release}.`,
+			path: '/$schema',
+		});
+	}
+	const validateSchema = getCalmValidator(release);
 	const valid = validateSchema(arch);
 	if (!valid && validateSchema.errors) {
 		for (const err of validateSchema.errors) {

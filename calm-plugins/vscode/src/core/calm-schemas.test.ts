@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { CALM_SCHEMA_RELEASE } from './calm-schema-release';
+import { CALM_SCHEMAS, selectCalmRelease } from './calm-schemas';
+import { validateCalmArchitecture } from './validation';
+
+const { devDependencies } = JSON.parse(
+    readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'),
+) as { devDependencies: Record<string, string> };
+const aliases = Object.keys(devDependencies)
+    .filter((name) => name.startsWith('calm-schema-'))
+    .map((name) => name.slice('calm-schema-'.length));
+
+const url = (release: string, file = 'calm.json') => `https://calm.finos.org/release/${release}/meta/${file}`;
+
+/** `gRPC` is outside the protocol enum, which 1.4 removed. */
+const grpc = ($schema?: string) => ({
+    ...($schema === undefined ? {} : { $schema }),
+    nodes: ['a', 'b'].map((id) => ({ 'unique-id': id, 'node-type': 'service', name: id, description: id })),
+    relationships: [{
+        'unique-id': 'r',
+        'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } },
+        protocol: 'gRPC',
+    }],
+});
+
+describe('bundled CALM schemas', () => {
+    it('bundles every release that the root package.json pins', () => {
+        expect([...CALM_SCHEMAS.keys()].sort()).toEqual(aliases.sort());
+        expect(CALM_SCHEMAS.has(CALM_SCHEMA_RELEASE)).toBe(true);
+    });
+
+    it.each(aliases)('compiles and validates against %s', (release) => {
+        const issues = validateCalmArchitecture({ ...grpc(url(release)), relationships: [] });
+        expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
+    });
+});
+
+describe('selectCalmRelease', () => {
+    it('takes the release from any meta-schema URL', () => {
+        expect(selectCalmRelease(url('1.1'))).toEqual({ release: '1.1' });
+        expect(selectCalmRelease(`${url('1.0', 'core.json')}#`)).toEqual({ release: '1.0' });
+    });
+
+    it('uses the latest release for a document with no $schema', () => {
+        expect(selectCalmRelease(undefined)).toEqual({ release: CALM_SCHEMA_RELEASE });
+    });
+
+    it.each([url('9.9'), 'https://calm.finos.org/draft/2025-03/meta/calm.json', './my.pattern.json', 42])(
+        'reports %s as unknown',
+        (schema) => {
+            expect(selectCalmRelease(schema)).toEqual({ release: CALM_SCHEMA_RELEASE, unknown: String(schema) });
+        },
+    );
+});
+
+describe('validation by declared release', () => {
+    it('applies the protocol enum of the declared release', () => {
+        expect(validateCalmArchitecture(grpc(url('1.3'))).some((i) => i.path === '/relationships/0/protocol')).toBe(true);
+        expect(validateCalmArchitecture(grpc(url('1.4'))).filter((i) => i.severity === 'error')).toEqual([]);
+    });
+
+    it.each([{ toString: null }, null, ['x'], 42])('keeps the schema errors when the declared schema is %j', (schema) => {
+        const issues = validateCalmArchitecture({ $schema: schema, nodes: [{ 'unique-id': 'a' }] } as never);
+
+        expect(issues).toContainEqual(expect.objectContaining({ severity: 'warning', path: '/$schema' }));
+        expect(issues.filter((i) => i.severity === 'error').length).toBeGreaterThan(0);
+    });
+
+    it('warns about an unknown $schema', () => {
+        expect(validateCalmArchitecture(grpc(url('9.9')))).toContainEqual(
+            expect.objectContaining({ severity: 'warning', path: '/$schema' }),
+        );
+    });
+});
