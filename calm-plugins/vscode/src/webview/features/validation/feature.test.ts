@@ -54,4 +54,26 @@ describe('Validate action', () => {
         expect(useCanvasStore.getState().validationIssues.filter((i) => i.severity !== 'info')).toEqual([]);
         setLastParsedArch(null);
     });
+
+    it('discards the result of a request that a newer one has replaced', async () => {
+        let finishFirst!: (release: string) => void;
+        patternSchema.mockReturnValueOnce(new Promise<string>((done) => { finishFirst = done; }));
+        patternSchema.mockResolvedValueOnce('https://calm.finos.org/release/1.2/meta/calm.json');
+        const runtime = () => ({ getCurrentNodes: () => [], getCurrentEdges: () => [], setNodes: vi.fn() });
+        const [first, second] = [runtime(), runtime()];
+
+        setLastParsedArch({ $schema: './first.pattern.json' });
+        validationFeature.toolbarActions![0].execute!(first as unknown as CanvasFeatureRuntime);
+        setLastParsedArch({ $schema: './second.pattern.json' });
+        validationFeature.toolbarActions![0].execute!(second as unknown as CanvasFeatureRuntime);
+        await vi.waitFor(() => expect(second.setNodes).toHaveBeenCalled());
+        const afterSecond = useCanvasStore.getState().validationIssues;
+
+        finishFirst('https://calm.finos.org/release/1.2/meta/calm.json');
+        await new Promise((done) => setTimeout(done, 0));
+
+        expect(first.setNodes).not.toHaveBeenCalled();
+        expect(useCanvasStore.getState().validationIssues).toBe(afterSecond);
+        setLastParsedArch(null);
+    });
 });

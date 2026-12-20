@@ -23,14 +23,20 @@ function resolveRequirement(control: ControlEntry): Promise<void> {
     }, control.hubIdentity));
 }
 
+let latestRequest = 0;
+
 /** Writes results to shared state; it never changes the document. */
 async function validate(runtime: CanvasFeatureRuntime): Promise<void> {
+    const request = ++latestRequest;
     const standardNodes = () => useCanvasStore.getState().standardNodes as StandardNodeControls[];
     const ref = getDocumentSchema();
     const [patternSchema] = await Promise.all([
         namesPattern(ref) ? requestPatternSchema(ref) : undefined,
         ...inheritedControlsOf(runtime.getCurrentNodes(), standardNodes()).map(resolveRequirement),
     ]);
+
+    // A newer request, for this or another document, has its own result.
+    if (request !== latestRequest) return;
 
     const store = useCanvasStore.getState();
     const issues = validateCanvas({
