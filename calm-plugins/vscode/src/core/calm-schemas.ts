@@ -29,5 +29,5 @@ export function selectCalmRelease(schema: unknown): { release: string; unknown?:
     const release = typeof schema === 'string' ? META_SCHEMA_URL.exec(schema)?.[1] : undefined;
     return release && CALM_SCHEMAS.has(release)
         ? { release }
-        : { release: CALM_SCHEMA_RELEASE, unknown: String(schema) };
+        : { release: CALM_SCHEMA_RELEASE, unknown: typeof schema === 'string' ? schema : JSON.stringify(schema) };
 }

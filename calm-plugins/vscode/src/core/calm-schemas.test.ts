@@ -60,6 +60,13 @@ describe('validation by declared release', () => {
         expect(validateCalmArchitecture(grpc(url('1.4'))).filter((i) => i.severity === 'error')).toEqual([]);
     });
 
+    it.each([{ toString: null }, null, ['x'], 42])('keeps the schema errors when the declared schema is %j', (schema) => {
+        const issues = validateCalmArchitecture({ $schema: schema, nodes: [{ 'unique-id': 'a' }] } as never);
+
+        expect(issues).toContainEqual(expect.objectContaining({ severity: 'warning', path: '/$schema' }));
+        expect(issues.filter((i) => i.severity === 'error').length).toBeGreaterThan(0);
+    });
+
     it('warns about an unknown $schema', () => {
         expect(validateCalmArchitecture(grpc(url('9.9')))).toContainEqual(
             expect.objectContaining({ severity: 'warning', path: '/$schema' }),
