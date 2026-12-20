@@ -12,6 +12,7 @@ const domain = 'demo-common-cloud-controls';
 const schemaCount = 3;
 
 type MockHub = { domains: string[]; controls: { id: string; name: string }[]; versions: string[];
+    schemas: { 'framework-mappings': { framework: string; 'requirement-id': string }[] }[];
     requests: { method: string; url: string; authorization?: string; remoteUser?: string }[]; failWith?: number };
 
 let server: Server;
@@ -19,7 +20,7 @@ let hub: MockHub;
 let hubUrl: string;
 
 beforeEach(async () => {
-    hub = { domains: [], controls: [], versions: ['1.0.0'], requests: [] };
+    hub = { domains: [], controls: [], versions: ['1.0.0'], schemas: [], requests: [] };
     server = createServer((request, response) => {
         let body = '';
         request.on('data', chunk => { body += chunk; });
@@ -45,6 +46,7 @@ beforeEach(async () => {
                 if (typeof request.requirementJson !== 'string') return send(400, {});
                 const control = { id: String(hub.controls.length + 1), name: request.name };
                 hub.controls.push(control);
+                hub.schemas.push(JSON.parse(request.requirementJson));
                 return send(201, control);
             }
             if (url.endsWith('/requirement/versions')) return send(200, { values: hub.versions });
@@ -68,14 +70,26 @@ describe('publishDemoControls', () => {
 
         expect(hub.domains).toEqual([domain]);
         expect(hub.controls).toHaveLength(schemaCount);
+        const requirementIds = hub.schemas.flatMap(schema => schema['framework-mappings']
+            .filter(mapping => mapping.framework === 'FINOS CCC')
+            .map(mapping => mapping['requirement-id']));
+        expect(requirementIds).toEqual(['CCC.Core.CN04.AR01', 'CCC.Core.CN02.AR01', 'CCC.Core.CN01.AR01']);
+        expect(requirementIds).not.toContain('CCC.Core.CN15.AR01');
         expect(Object.keys(urlMap)).toContain('https://controls.example.com/encryption-at-rest.requirement.json');
         for (const hubSchemaUrl of Object.values(urlMap)) {
             expect(hubSchemaUrl).toMatch(new RegExp(`^${hubUrl}/api/calm/domains/${domain}/controls/\\d+/requirement/versions/1\\.0\\.0$`));
         }
-        const payments = await readFile(new URL('payments-api.architecture.json', outDir), 'utf8');
-        expect(payments).not.toContain('controls.example.com');
-        expect(payments).toContain(urlMap['https://controls.example.com/encryption-at-rest.requirement.json']);
-        expect((await readdir(outDir)).length).toBe((await readdir(new URL('architecture/', fixtures))).length);
+        const architectureDir = new URL('architecture/', fixtures);
+        const files = await readdir(architectureDir);
+        expect(await readdir(outDir)).toEqual(files);
+        for (const file of files) {
+            const source = await readFile(new URL(file, architectureDir), 'utf8');
+            const rewritten = await readFile(new URL(file, outDir), 'utf8');
+            expect(rewritten).not.toContain('controls.example.com');
+            for (const [logical, published] of Object.entries(urlMap)) {
+                if (source.includes(logical)) expect(rewritten).toContain(published);
+            }
+        }
     });
 
     it('creates nothing on a second run', async () => {

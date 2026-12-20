@@ -38,7 +38,7 @@ requirement ID. Expect five compliant and two non-compliant results.
 
 | Fixture | Use |
 | --- | --- |
-| `fixtures/controls-req-framework/` | Demo control requirement schemas. Each declares its FINOS CCC requirement ID in `framework-mappings`. `url-mapping.json` maps their logical URLs to these files for offline tests. |
+| `fixtures/controls-req-framework/` | The demo requirement schemas for offline tests and Hub setup. They declare `CCC.Core.CN01.AR01`, `CCC.Core.CN02.AR01`, and `CCC.Core.CN04.AR01`. The set leaves rate limiting (`CCC.Core.CN15.AR01`) uncovered. |
 | `fixtures/mappings/finos-ccc-threat-control-objectives-v2026.11.json` | CCC threats and their control objectives for release 2026.11. Source: [FINOS CCC catalogs](https://ccc.finos.org/catalogs). |
 | `fixtures/threat-model/stride-to-ccc.yaml` | STRIDE categories linked to CCC threats. |
 | `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Databases that are inapplicable or missing a classification, for the not-applicable and undetermined cases. |
@@ -55,6 +55,9 @@ npm run setup-demo-hub --workspace calm-hub-extensions/compliance
 The script keeps Hub running at `http://127.0.0.1:8080`. Set `COMPLIANCE_HUB_PORT` to use another
 port. Send `Remote-User: compliance-writer` for write access. Use `compliance-reader` for
 read access or `compliance-denied` to check a denied request.
+The script publishes the demo requirement schemas to `demo-common-cloud-controls` and loads
+architectures with versioned Hub URLs for these schemas. The source fixtures use logical URLs
+that `fixtures/url-mapping.json` resolves for offline use.
 Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
 
 ### Browse the demo in Chrome with no-auth
