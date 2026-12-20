@@ -426,7 +426,7 @@ Each workflow pushes different tags for a merge and for a release:
 
 | Run | Tags |
 |:----|:-----|
-| Push to `main` (path filter: `calm-hub/**` excl. `calm-hub/ec2/**`, `calm-hub-ui/**`, `calm-models/**`, `calm-diagram/src/layout/**`, `calm-diagram/package.json`, `calm-diagram/tsup.config.ts`, `package.json`, `package-lock.json`, `scripts/copy-calm-schemas.mjs`), or `workflow_dispatch` from `main` | `main<suffix>`, `sha-<short><suffix>` |
+| Push to `main` (path filter: `calm-hub/**` excl. `calm-hub/ec2/**`, `calm-hub-ui/**`, `calm-models/**`, `calm-diagram/src/layout/**`, `calm-diagram/src/packs/**`, `calm-diagram/package.json`, `calm-diagram/tsup.config.ts`, `package.json`, `package-lock.json`, `scripts/copy-calm-schemas.mjs`), or `workflow_dispatch` from `main` | `main<suffix>`, `sha-<short><suffix>` |
 | `workflow_call` from `automated-release-calm-hub.yml` | `<version><suffix>`, `<major.minor><suffix>`, `latest<suffix>` |
 
 A version tag is pushed once. `scripts/check-calm-hub-release.sh` fails the release if the tag is
