@@ -56,7 +56,7 @@ public class GitHubPatternStore extends AbstractReadOnlyGitHubStore implements P
     public List<NamespaceResourceSummary> getPatternsForNamespace(String namespace, PageRequest page) throws NamespaceNotFoundException {
         verifyNamespace(namespace);
         List<RegistryEntry> entries = registryService.listByType(namespace, RegistryResourceType.PATTERN);
-        return entries.stream()
+        return page.apply(entries).stream()
                 .map(e -> new NamespaceResourceSummary(e.name(), null, Tags.of(e.path(), e.variant()), e.stem(), 0))
                 .toList();
     }
