@@ -1,4 +1,5 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from './rule-mapper.js';
 
 export type PublishOptions = {
@@ -37,13 +38,23 @@ async function hub(options: PublishOptions, method: string, path: string, body?:
     return text ? JSON.parse(text) : undefined;
 }
 
-async function latestVersion(options: PublishOptions, controlId: string): Promise<string> {
-    const entries = values(await hub(options, 'GET',
-        `/domains/${options.domain}/controls/${controlId}/requirement/versions`));
+async function latestVersion(options: PublishOptions, controlId: string, base: string): Promise<string> {
+    const entries = values(await hub(options, 'GET', base));
     const versions = entries.map(entry => (isRecord(entry) ? entry.version : entry))
         .filter((version): version is string => typeof version === 'string');
     if (versions.length === 0) throw new Error(`Control ${controlId} has no requirement versions.`);
     return versions.sort(compareVersions)[versions.length - 1];
+}
+
+function nextMinor(version: string): string {
+    const match = /^(\d+)\.(\d+)\.\d+$/.exec(version);
+    if (!match) throw new Error(`Cannot increment version ${version}: expected major.minor.patch.`);
+    return `${match[1]}.${Number(match[2]) + 1}.0`;
+}
+
+// Hub may add fields to a stored requirement, so every fixture key must match and extra keys are ignored.
+function storedMatches(stored: unknown, fixture: Record<string, unknown>): boolean {
+    return isRecord(stored) && Object.entries(fixture).every(([key, value]) => isDeepStrictEqual(stored[key], value));
 }
 
 /** Publishes the demo schemas and returns a map of each logical schema URL to its Hub URL. */
@@ -78,7 +89,15 @@ export async function publishDemoControls(input: Omit<PublishOptions, 'hubUrl'> 
             }
             id = created.id;
         }
-        const version = await latestVersion(options, id);
+        const base = `/domains/${domain}/controls/${id}/requirement/versions`;
+        let version = await latestVersion(options, id, base);
+        // A rerun after a fixture edit publishes a new version, so the saved architectures link the current schema.
+        if (!storedMatches(await hub(options, 'GET', `${base}/${version}`), schema)) {
+            version = nextMinor(version);
+            await hub(options, 'POST', `${base}/${version}`, {
+                name: schema.title, description: schema.description, requirementJson: text
+            });
+        }
         urlMap[schema.$id] = `${options.hubUrl}/api/calm/domains/${domain}/controls/${id}/requirement/versions/${version}`;
     }
 

@@ -66,7 +66,8 @@ port. Send `Remote-User: compliance-writer` for write access. Use `compliance-re
 read access or `compliance-denied` to check a denied request.
 The script publishes the demo requirement schemas to `demo-common-cloud-controls` and loads
 architectures with versioned Hub URLs for these schemas. The source fixtures use logical URLs
-that `fixtures/url-mapping.json` resolves for offline use.
+that `fixtures/url-mapping.json` resolves for offline use. After you edit a requirement fixture, run
+`setup-demo-hub` again to publish it as a new version.
 Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
 
 ### Expected outcomes for the mapper fixtures
@@ -146,7 +147,8 @@ docker compose -f calm-hub/local-dev/docker-compose.yml stop mongodb
 ### Publish the demo schemas to an existing Hub
 
 The schemas are not part of Hub's seed data. Publish them to a writable Hub with a script. Creating the
-domain needs `global_admin`. The script skips controls that exist, so you can run it again.
+domain needs `global_admin`. You can run it again. It leaves a control unchanged when Hub already holds the fixture. If you edited a
+fixture, it publishes a new minor version of that control, and the architectures link that version.
 
 ```sh
 CALM_HUB_TOKEN=<token> npm run publish-demo-controls --workspace calm-hub-extensions/compliance -- \

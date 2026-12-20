@@ -11,16 +11,17 @@ const fixtures = new URL('../fixtures/', import.meta.url);
 const domain = 'demo-common-cloud-controls';
 const schemaCount = 3;
 
-type MockHub = { domains: string[]; controls: { id: string; name: string }[]; versions: string[];
-    schemas: { 'framework-mappings': { framework: string; 'requirement-id': string }[] }[];
-    requests: { method: string; url: string; authorization?: string; remoteUser?: string }[]; failWith?: number };
+type Requirement = { title: string; 'framework-mappings': { framework: string; 'requirement-id': string }[] };
+type MockHub = { domains: string[]; controls: { id: string; name: string }[]; versions: Record<string, Record<string, Requirement>>;
+    schemas: Requirement[];
+    requests: { method: string; url: string; authorization?: string; remoteUser?: string }[]; failWith?: number; hideVersions?: boolean };
 
 let server: Server;
 let hub: MockHub;
 let hubUrl: string;
 
 beforeEach(async () => {
-    hub = { domains: [], controls: [], versions: ['1.0.0'], schemas: [], requests: [] };
+    hub = { domains: [], controls: [], versions: {}, schemas: [], requests: [] };
     server = createServer((request, response) => {
         let body = '';
         request.on('data', chunk => { body += chunk; });
@@ -47,9 +48,20 @@ beforeEach(async () => {
                 const control = { id: String(hub.controls.length + 1), name: request.name };
                 hub.controls.push(control);
                 hub.schemas.push(JSON.parse(request.requirementJson));
+                hub.versions[control.id] = { '1.0.0': JSON.parse(request.requirementJson) };
                 return send(201, control);
             }
-            if (url.endsWith('/requirement/versions')) return send(200, { values: hub.versions });
+            const versionRoute = /\/controls\/(\d+)\/requirement\/versions(?:\/([^/]+))?$/.exec(url);
+            if (versionRoute) {
+                const [, id, version] = versionRoute;
+                const stored = hub.versions[id];
+                if (!version && method === 'GET') return send(200, { values: hub.hideVersions ? [] : Object.keys(stored ?? {}) });
+                if (version && method === 'GET') return stored?.[version] ? send(200, stored[version]) : send(404, {});
+                if (version && method === 'POST' && stored && !stored[version]) {
+                    stored[version] = JSON.parse(JSON.parse(body).requirementJson);
+                    return send(201);
+                }
+            }
             send(404, {});
         });
     });
@@ -119,10 +131,46 @@ describe('publishDemoControls', () => {
     });
 
     it('links the latest version of each control', async () => {
-        hub.versions = ['1.2.0', '1.10.0', '1.9.0'];
-        const urlMap = await publishDemoControls({ hubUrl, domain, fixtures, outDir: await outputDirectory() });
+        const outDir = await outputDirectory();
+        await publishDemoControls({ hubUrl, domain, fixtures, outDir });
+        for (const stored of Object.values(hub.versions)) {
+            stored['1.10.0'] = stored['1.0.0'];
+            stored['1.9.0'] = stored['1.0.0'];
+        }
+        const urlMap = await publishDemoControls({ hubUrl, domain, fixtures, outDir });
 
         for (const hubSchemaUrl of Object.values(urlMap)) expect(hubSchemaUrl).toMatch(/\/versions\/1\.10\.0$/);
+    });
+
+    it('publishes a new version when the stored requirement differs from the fixture', async () => {
+        const outDir = await outputDirectory();
+        const first = await publishDemoControls({ hubUrl, domain, fixtures, outDir });
+        hub.versions['1'] = { '1.0.0': { ...hub.versions['1']['1.0.0'], description: 'stale' } as Requirement };
+        const second = await publishDemoControls({ hubUrl, domain, fixtures, outDir });
+
+        expect(Object.keys(hub.versions['1'])).toEqual(['1.0.0', '1.1.0']);
+        expect(Object.keys(hub.versions['2'])).toEqual(['1.0.0']);
+        const [changed] = Object.keys(first);
+        expect(second[changed]).toMatch(/\/controls\/1\/requirement\/versions\/1\.1\.0$/);
+        const architectures = await Promise.all((await readdir(outDir)).map(file => readFile(new URL(file, outDir), 'utf8')));
+        expect(architectures.join('')).toContain(second[changed]);
+    });
+
+    it('ignores extra fields that Hub adds to a stored requirement', async () => {
+        const outDir = await outputDirectory();
+        await publishDemoControls({ hubUrl, domain, fixtures, outDir });
+        for (const stored of Object.values(hub.versions)) stored['1.0.0'] = { ...stored['1.0.0'], hubField: 1 } as Requirement;
+        await publishDemoControls({ hubUrl, domain, fixtures, outDir });
+
+        expect(Object.values(hub.versions).every(stored => Object.keys(stored).length === 1)).toBe(true);
+    });
+
+    it('refuses to increment a version that is not major.minor.patch', async () => {
+        const outDir = await outputDirectory();
+        await publishDemoControls({ hubUrl, domain, fixtures, outDir });
+        hub.versions['1'] = { '1.0.0-rc1': { ...hub.versions['1']['1.0.0'], description: 'stale' } as Requirement };
+
+        await expect(publishDemoControls({ hubUrl, domain, fixtures, outDir })).rejects.toThrow('Cannot increment version 1.0.0-rc1');
     });
 
     it('sends the bearer token on every request', async () => {
@@ -142,7 +190,7 @@ describe('publishDemoControls', () => {
     });
 
     it('rejects a control with no requirement versions', async () => {
-        hub.versions = [];
+        hub.hideVersions = true;
 
         await expect(publishDemoControls({ hubUrl, domain, fixtures, outDir: await outputDirectory() }))
             .rejects.toThrow('has no requirement versions');
