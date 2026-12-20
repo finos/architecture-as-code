@@ -75,6 +75,8 @@ describe('publishDemoControls', () => {
             .map(mapping => mapping['requirement-id']));
         expect(requirementIds).toEqual(['CCC.Core.CN04.AR01', 'CCC.Core.CN02.AR01', 'CCC.Core.CN01.AR01']);
         expect(requirementIds).not.toContain('CCC.Core.CN15.AR01');
+        const applicability = await readFile(new URL('4017-compliance-example-applicability.architecture.json', outDir), 'utf8');
+        expect(applicability).toContain('https://example.invalid/requirements/storage-encryption.json');
         expect(Object.keys(urlMap)).toContain('https://controls.example.com/encryption-at-rest.requirement.json');
         for (const hubSchemaUrl of Object.values(urlMap)) {
             expect(hubSchemaUrl).toMatch(new RegExp(`^${hubUrl}/api/calm/domains/${domain}/controls/\\d+/requirement/versions/1\\.0\\.0$`));

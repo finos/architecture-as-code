@@ -183,7 +183,13 @@ await startHub('proxy-auth', async exited => {
     ]);
     await seedArchitecture('Record Audit Event', [
         ['1.0.0', '4017-compliance-example.architecture.json', 'record-audit-event.decorator.json'],
+        ['1.1.0', '4017-compliance-example-applicability.architecture.json', 'record-audit-event-applicability.decorator.json'],
     ]);
+    for (const [user, expected] of [[writer, ['write']], [reader, ['read']], [denied, []]]) {
+        const grants = await (await request('GET', '/api/calm/user-access/current', { user })).json();
+        assert.deepEqual(grants.filter(grant => grant.namespace === namespace).map(grant => grant.permission),
+            expected, `Unexpected demo namespace grants for ${user}`);
+    }
     for (const user of [writer, reader]) await request('GET', `${demo}/architectures`, { user });
     await request('GET', `${demo}/architectures`, { user: denied, status: 403 });
     console.log(`Demo Hub ready at ${hub}. Send Remote-User: ${writer} for write access. Press Ctrl+C to stop Hub.`);

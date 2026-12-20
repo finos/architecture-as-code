@@ -43,7 +43,8 @@ requirement ID. Expect five compliant and two non-compliant results.
 | `fixtures/threat-model/stride-to-ccc.yaml` | STRIDE categories linked to CCC threats. |
 | `fixtures/ccc-rules/4017-ccc-alternative-mapping-rules.yaml` | Three declaration-only rules that provide the starting point for the reviewed MVP rule set. |
 | `fixtures/legacy/4017-ccc-mapping-rules.yaml` | Inline configuration checks used by the legacy demo reports. |
-| `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Databases that are inapplicable or missing a classification, for the not-applicable and undetermined cases. |
+| `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Record Audit Event 1.1.0, with controls and applicability metadata for the cases below. |
+| `fixtures/follow-up/` | The rate-limiting schema and control for a later rerun. |
 
 The candidate mapping comes from `threats.yaml` and `controls.yaml` in Core and eleven service catalogs
 at their `v2026.11` tags in FINOS Common Cloud Controls. The MVP pins Core to `core/core/v2026.11`
@@ -67,6 +68,35 @@ The script publishes the demo requirement schemas to `demo-common-cloud-controls
 architectures with versioned Hub URLs for these schemas. The source fixtures use logical URLs
 that `fixtures/url-mapping.json` resolves for offline use.
 Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
+
+### Expected outcomes for the mapper fixtures
+
+Record Audit Event 1.1.0 has separate threats for `CCC.Core.CN01.AR01` (records in transit) and
+`CCC.Core.CN02.AR01` (records in storage). The table gives the expected results once the reviewed
+rules are in place. For each threat, evaluate every affected element in its assessment.
+
+| Version and threat | Affected element | Expected outcome |
+| --- | --- | --- |
+| Record Audit Event 1.1.0, in transit | `customer-api-to-audit-api` | **Declared** on the relationship. |
+| Same | `audit-api-to-audit-db` | **Reuse existing**. The TLS control on the `audit-api` node is outside the required relationship scope. |
+| Same | `customer-api-to-customer-db` | **Undetermined**. `metadata.traffic-type` is missing. |
+| Same | `audit-api-to-scratch-db` | **Undetermined**. `metadata.port-exposed` is missing. |
+| Same | `audit-api-to-reporting-db` | **Not applicable**. `metadata.port-exposed` is `false`. |
+| Record Audit Event 1.1.0, in storage | `customer-db` | **Declared** on the database. |
+| Same | `audit-db` | **Reuse existing**. The declared URL is unrecognized, and Hub has a matching schema. |
+| Same | `scratch-db` | **Undetermined**. `metadata.data-classification` is missing, even though another database has a matching control. |
+| Same | `reporting-db` | **Not applicable**. The classification is `public`. |
+| Record Audit Event 1.1.0, `scratch-data-retained` | `scratch-db` | **Unmapped**. Leave this threat without a rule in the demo rule set. |
+| Submit Payment 1.1.0, `t-submit-flood` | `api-gateway` | **Define new** for `CCC.Core.CN15.AR01`. Baseline setup leaves that requirement unpublished. |
+
+For the rate-limiting follow-up, publish `fixtures/follow-up/rate-limiting.requirement.json` to
+`demo-common-cloud-controls`. Attach `fixtures/follow-up/rate-limiting.control.json` as `rate-limiting`
+on `api-gateway` in a new copy of Submit Payment 1.1.0. Replace the logical requirement URL with the
+versioned Hub URL and link the same assessment to the new version. The same threat, element and
+requirement should become **Declared** with the same rule set. The demo setup only loads the baseline.
+
+The writer and reader can open the fixture versions. The writer can run compliance analysis when the
+extension is available. The reader has read access only, and the denied user has no demo namespace access.
 
 ### Browse the demo in Chrome with no-auth
 
