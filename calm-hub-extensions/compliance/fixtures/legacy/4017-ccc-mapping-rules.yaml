@@ -1,11 +1,4 @@
-# Parked: configuration-value checks are outside the MVP, which only checks that a control exists.
-# Phase 1 of the compliance plan retires this file. The base rules are
-# 4017-ccc-alternative-mapping-rules.yaml.
-#
-# Example rule set for identifying missing CALM control declarations.
-# The requirement URLs are placeholders. Configuration checks read only the
-# matched requirement entry's inline config and assess declared evidence.
-# A missing applicability field means applicability is undetermined.
+# Legacy demo rules for checking declared controls and their inline configuration.
 framework: FINOS CCC
 catalog-release: v2026.11
 rule-set-version: '1.0.0'

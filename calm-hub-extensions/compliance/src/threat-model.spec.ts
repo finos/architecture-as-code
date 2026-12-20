@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { expect, it } from 'vitest';
-import { configurationRuleFile, loadRules } from './demo-report.js';
+import { configurationRuleFile, declarationRuleFile, loadRules } from './demo-report.js';
 import { architectureInput } from './inputs.js';
 import { threatModelReport } from './threat-model.js';
 
@@ -12,7 +12,7 @@ const mappingFile = new URL('threat-model/record-audit-event.mappings.yaml', fix
 
 async function sample() {
     const [declarations, checks] = await Promise.all([
-        loadRules(fixtures, '4017-ccc-alternative-mapping-rules.yaml'),
+        loadRules(fixtures, declarationRuleFile),
         loadRules(fixtures, configurationRuleFile)
     ]);
     const fixture = {

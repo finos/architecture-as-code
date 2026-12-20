@@ -4,10 +4,11 @@ import { architectureInput, ruleSetInput } from './inputs.js';
 import { evaluate, type Result, type RuleSet } from './rule-mapper.js';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 
-export const configurationRuleFile = '4017-ccc-mapping-rules.yaml';
+export const configurationRuleFile = 'legacy/4017-ccc-mapping-rules.yaml';
+export const declarationRuleFile = 'ccc-rules/4017-ccc-alternative-mapping-rules.yaml';
 
 export async function loadRules(fixtures: URL, ruleFile: string): Promise<RuleSet> {
-    return ruleSetInput(load(await readFile(new URL(`ccc-rules/${ruleFile}`, fixtures), 'utf8')));
+    return ruleSetInput(load(await readFile(new URL(ruleFile, fixtures), 'utf8')));
 }
 
 export async function runDemo(

@@ -39,9 +39,17 @@ requirement ID. Expect five compliant and two non-compliant results.
 | Fixture | Use |
 | --- | --- |
 | `fixtures/controls-req-framework/` | The demo requirement schemas for offline tests and Hub setup. They declare `CCC.Core.CN01.AR01`, `CCC.Core.CN02.AR01`, and `CCC.Core.CN04.AR01`. The set leaves rate limiting (`CCC.Core.CN15.AR01`) uncovered. |
-| `fixtures/mappings/finos-ccc-threat-control-objectives-v2026.11.json` | CCC threats and their control objectives for release 2026.11. Source: [FINOS CCC catalogs](https://ccc.finos.org/catalogs). |
+| `fixtures/mappings/finos-ccc-threat-control-objectives-v2026.11.json` | Candidate CCC threat-to-objective links from the FINOS CCC `v2026.11` catalog releases. |
 | `fixtures/threat-model/stride-to-ccc.yaml` | STRIDE categories linked to CCC threats. |
+| `fixtures/ccc-rules/4017-ccc-alternative-mapping-rules.yaml` | Three declaration-only rules that provide the starting point for the reviewed MVP rule set. |
+| `fixtures/legacy/4017-ccc-mapping-rules.yaml` | Inline configuration checks used by the legacy demo reports. |
 | `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Databases that are inapplicable or missing a classification, for the not-applicable and undetermined cases. |
+
+The candidate mapping comes from `threats.yaml` and `controls.yaml` in Core and eleven service catalogs
+at their `v2026.11` tags in FINOS Common Cloud Controls. The MVP pins Core to `core/core/v2026.11`
+at commit `56a388a965f66df1319b544ee8630308ddc450c5`. Phase 1 reviews the links and selects the
+requirements for rule set `0.1.0`. [Core release](https://github.com/finos/common-cloud-controls/releases/tag/core/core/v2026.11) ·
+[Catalog release tags](https://github.com/finos/common-cloud-controls/tags)
 
 ### Start the local demo Hub
 
