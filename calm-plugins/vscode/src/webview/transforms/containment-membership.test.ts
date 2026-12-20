@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Node } from 'reactflow';
+import { flowToCalm, setLastParsedArch, type CalmArchitecture, type ContainmentType } from './calm-editor-transformer';
+import { parseCALMData } from './calm-parser';
+import { markComposed, membershipOf } from './containment-membership';
+
+const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
+const rel = (id: string, type: ContainmentType, nodes: string[], extra: Record<string, unknown> = {}) =>
+    ({ 'unique-id': id, ...extra, 'relationship-type': { [type]: { container: 'c', nodes } } });
+const doc = (...relationships: object[]) =>
+    ({ nodes: ['c', 'a', 'b'].map(node), relationships }) as CalmArchitecture;
+
+const open = (arch: CalmArchitecture) => {
+    setLastParsedArch(arch);
+    return parseCALMData(arch);
+};
+const choose = (nodes: Node[], id: string, type: ContainmentType) =>
+    nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, membershipChoice: { c: type } } } : n));
+const written = (arch: CalmArchitecture) => (arch.relationships ?? []).map((r) => {
+    const [[type, body]] = Object.entries(r['relationship-type'] as Record<string, { nodes: string[] }>);
+    return [r['unique-id'], type, body.nodes];
+});
+const shown = (nodes: Node[], id: string) => membershipOf(nodes.find((n) => n.id === id)!, nodes.find((n) => n.id === 'c')!);
+
+describe('the type of each member of a container', () => {
+    beforeEach(() => setLastParsedArch(null));
+
+    it('is read per member from a container with both types, and written back unchanged', () => {
+        const arch = doc(rel('r1', 'deployed-in', ['a']), rel('r2', 'composed-of', ['b']));
+        const { nodes, edges } = open(arch);
+
+        expect([shown(nodes, 'a'), shown(nodes, 'b')]).toEqual(['deployed-in', 'composed-of']);
+        expect(written(flowToCalm(nodes, edges))).toEqual([['r1', 'deployed-in', ['a']], ['r2', 'composed-of', ['b']]]);
+    });
+
+    it('moves a member to the relationship of the chosen type', () => {
+        const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a']), rel('r2', 'composed-of', ['b'])));
+
+        const out = flowToCalm(choose(nodes, 'a', 'composed-of'), edges);
+
+        expect(written(out)).toEqual([['r2', 'composed-of', ['b', 'a']]]);
+    });
+
+    it('adds a relationship of the chosen type when the container has none', () => {
+        const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a', 'b'])));
+
+        const out = flowToCalm(choose(nodes, 'b', 'composed-of'), edges);
+
+        expect(written(out)).toEqual([['r1', 'deployed-in', ['a']], ['containment-c', 'composed-of', ['b']]]);
+    });
+
+    it('changes the type of a relationship when all its members change, and keeps its fields', () => {
+        const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a'], { description: 'runs here' })));
+
+        const out = flowToCalm(choose(nodes, 'a', 'composed-of'), edges);
+
+        expect(written(out)).toEqual([['r1', 'composed-of', ['a']]]);
+        expect(out.relationships![0]!.description).toBe('runs here');
+    });
+
+    it('does not reuse the id of a relationship that exists', () => {
+        const { nodes, edges } = open(doc(rel('containment-c', 'deployed-in', ['a', 'b'])));
+
+        const out = flowToCalm(choose(nodes, 'b', 'composed-of'), edges);
+
+        expect(written(out).map(([id]) => id)).toEqual(['containment-c', 'containment-c-composed-of']);
+    });
+
+    it('can end the membership of one type for a member of both', () => {
+        const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a', 'b']), rel('r2', 'composed-of', ['a'])));
+        expect(shown(nodes, 'a')).toBe('both');
+
+        const out = flowToCalm(choose(nodes, 'a', 'deployed-in'), edges);
+
+        expect(written(out)).toEqual([['r1', 'deployed-in', ['a', 'b']]]);
+    });
+
+    it('marks only the members that are part of their container', () => {
+        const { nodes } = open(doc(rel('r1', 'deployed-in', ['a']), rel('r2', 'composed-of', ['b'])));
+
+        expect(markComposed(nodes).filter((n) => n.className === 'calm-composed-member').map((n) => n.id)).toEqual(['b']);
+    });
+
+    it('gives a new member the type of the first relationship of the container', () => {
+        const { nodes } = open(doc(rel('r1', 'composed-of', ['a']), rel('r2', 'deployed-in', ['b'])));
+        const added: Node = { id: 'd', parentId: 'c', position: { x: 0, y: 0 }, data: { calmId: 'd' } };
+
+        expect(membershipOf(added, nodes.find((n) => n.id === 'c')!)).toBe('composed-of');
+    });
+});

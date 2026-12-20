@@ -134,37 +134,68 @@ export function flowToCalm(
     }
 
     // Write each containment relationship back with its id, place and fields, so the drawing that keeps
-    // the CALM id is the same after a reload. New memberships go to the container's first relationship.
+    // the CALM id is the same after a reload. A member whose type the user chose goes to a relationship
+    // of that type, and other new memberships to the container's first relationship.
+    const choices = new Map(nodes.map((n) => [
+        toCalmId(n.id),
+        (n.data as { membershipChoice?: Record<string, ContainmentType> } | undefined)?.membershipChoice,
+    ]));
     const written = new Map<string, Set<string>>();
-    const firstRelOf = new Map<string, Record<string, unknown>>();
+    const relsOf = new Map<string, Record<string, unknown>[]>();
+    const variantOf = (rel: Record<string, unknown>) =>
+        Object.keys(rel['relationship-type'] as object)[0] as ContainmentType;
+    const membersIn = (rel: Record<string, unknown>) =>
+        Object.values(rel['relationship-type'] as Record<string, { nodes: string[] }>)[0]!.nodes;
     for (const rel of lastParsedArch?.relationships ?? []) {
         const rt = rel['relationship-type'] as Record<string, unknown> | undefined;
         const variant = rt?.['deployed-in'] ? 'deployed-in' : rt?.['composed-of'] ? 'composed-of' : undefined;
         if (!variant) continue;
         const containment = rt![variant] as { container: string; nodes?: string[] };
         const members = membersOf.get(containment.container) ?? [];
-        const kept = (containment.nodes ?? []).filter((c) => members.includes(c));
+        const kept = (containment.nodes ?? []).filter((c) =>
+            members.includes(c) && (choices.get(c)?.[containment.container] ?? variant) === variant);
         const done = written.get(containment.container) ?? new Set<string>();
         kept.forEach((c) => done.add(c));
         written.set(containment.container, done);
         const out = applyCanvasFields(rel, { 'relationship-type': { [variant]: { ...containment, nodes: kept } } });
-        if (!firstRelOf.has(containment.container)) firstRelOf.set(containment.container, out);
+        relsOf.set(containment.container, [...(relsOf.get(containment.container) ?? []), out]);
         calmRelationships.push(out);
     }
+    const takenIds = new Set((lastParsedArch?.relationships ?? []).map((r) => r['unique-id']));
     for (const [containerId, members] of membersOf) {
         const added = members.filter((c) => !written.get(containerId)?.has(c));
-        const existing = firstRelOf.get(containerId);
-        if (existing) {
-            const rt = existing['relationship-type'] as Record<string, { nodes: string[] }>;
-            Object.values(rt)[0].nodes.push(...added);
-            continue;
-        }
+        const rels = relsOf.get(containerId) ?? [];
         const containerNode = nodes.find((n) => toCalmId(n.id) === containerId);
-        const variant = ((containerNode?.data as Record<string, unknown>)?.containmentType as string) ?? 'deployed-in';
-        calmRelationships.push({
-            'unique-id': `containment-${containerId}`,
-            'relationship-type': { [variant]: { container: containerId, nodes: added } },
-        });
+        const fallback = rels[0]
+            ? variantOf(rels[0])
+            : ((containerNode?.data as Record<string, unknown>)?.containmentType as ContainmentType) ?? 'deployed-in';
+        const byVariant = new Map<ContainmentType, string[]>();
+        for (const child of added) {
+            const variant = choices.get(child)?.[containerId] ?? fallback;
+            byVariant.set(variant, [...(byVariant.get(variant) ?? []), child]);
+        }
+        for (const [variant, children] of byVariant) {
+            const target = rels.find((r) => variantOf(r) === variant);
+            if (target) {
+                membersIn(target).push(...children);
+                continue;
+            }
+            // A relationship with no member left changes type, so that its id and fields stay
+            const emptied = rels.find((r) => membersIn(r).length === 0);
+            if (emptied) {
+                const body = Object.values(emptied['relationship-type'] as object)[0] as object;
+                emptied['relationship-type'] = { [variant]: { ...body, nodes: children } };
+                continue;
+            }
+            const base = `containment-${containerId}`;
+            const rel = {
+                'unique-id': takenIds.has(base) ? `${base}-${variant}` : base,
+                'relationship-type': { [variant]: { container: containerId, nodes: children } },
+            };
+            takenIds.add(rel['unique-id']);
+            rels.push(rel);
+            calmRelationships.push(rel);
+        }
     }
 
     // A containment relationship needs a member. The layout records a container that has none.

@@ -92,6 +92,8 @@ export function pastedNode(src: Node, newId: string): Node {
     delete data.validationErrors;
     delete data.validationWarnings;
     delete data.otherParents;
+    delete data.memberships;
+    delete data.membershipChoice;
 
     const isContainer = src.type === 'container';
     return {
