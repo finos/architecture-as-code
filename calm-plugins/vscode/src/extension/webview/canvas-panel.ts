@@ -25,6 +25,7 @@ import {
 import { resolveLocalPath, resolveSafeWritePath } from '../services/path-resolver';
 import { buildArchitecturePattern } from '../services/pattern-export';
 import { loadPatternSchema } from '../services/pattern-schema';
+import { loadLocalSchemas } from '../services/local-schemas';
 import type {
     ExtToWebviewMessage,
     StandardIdentity,
@@ -355,8 +356,8 @@ export class CanvasPanel {
                     message
                 );
                 break;
-            case 'requestPatternSchema':
-                void this.handlePatternSchema(message.requestId, message.ref);
+            case 'requestSchemas':
+                void this.handleSchemas(message.requestId, message.patternRef);
                 break;
             case 'requestControlResolve':
                 void this.handleControlResolve(
@@ -1184,25 +1185,30 @@ export class CanvasPanel {
         }
     }
 
-    private async handlePatternSchema(requestId: string, ref: string): Promise<void> {
-        // A read-only drill-down does not change the current document.
-        const shown = (this.currentReadonly && this.readonlyPath) || this.currentDocument?.uri.fsPath;
-        let schema: string | undefined;
-        try {
-            if (!shown) throw new Error('No document is open');
-            const externalAssets = vscode.workspace.getConfiguration('calm').get<string>('externalAssetsPath')?.trim();
-            schema = await loadPatternSchema(ref, {
-                baseDir: nodePath.dirname(shown),
-                roots: [
-                    ...(vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
-                    ...(externalAssets ? [externalAssets] : []),
-                ],
-                hub: this.hubClient,
-            });
-        } catch (err) {
-            this.log.appendLine(`[CanvasPanel] Cannot load pattern '${ref}': ${describeError(err)}`);
+    private async handleSchemas(requestId: string, patternRef?: string): Promise<void> {
+        const log = (message: string) => this.log.appendLine(`[CanvasPanel] ${message}`);
+        const configuration = vscode.workspace.getConfiguration('calm');
+        const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+        const folders = configuration.get<string[]>('schemas.additionalFolders') ?? [];
+        const localSchemas = await loadLocalSchemas(folders, workspaceRoots, log);
+
+        let patternSchema: string | undefined;
+        if (patternRef) {
+            // A read-only drill-down does not change the current document.
+            const shown = (this.currentReadonly && this.readonlyPath) || this.currentDocument?.uri.fsPath;
+            try {
+                if (!shown) throw new Error('No document is open');
+                const externalAssets = configuration.get<string>('externalAssetsPath')?.trim();
+                patternSchema = await loadPatternSchema(patternRef, {
+                    baseDir: nodePath.dirname(shown),
+                    roots: [...workspaceRoots, ...(externalAssets ? [externalAssets] : [])],
+                    hub: this.hubClient,
+                });
+            } catch (err) {
+                log(`Cannot load pattern '${patternRef}': ${describeError(err)}`);
+            }
         }
-        this.postMessage({ type: 'patternSchemaResult', requestId, schema });
+        this.postMessage({ type: 'schemasResult', requestId, patternSchema, localSchemas });
     }
 
     private handleCanvasChanged(json: string): void {

@@ -20,7 +20,9 @@ import addFormats from 'ajv-formats';
 import type { CalmArchitecture, CalmRelationship } from './types.js';
 import { getRelationshipVariant, getReferencedNodeIds } from './helpers.js';
 
-import { CALM_SCHEMAS, selectCalmRelease } from './calm-schemas.js';
+import { CALM_SCHEMAS, rootSchemaId, selectCalmRelease } from './calm-schemas.js';
+import { CALM_SCHEMA_RELEASE } from './calm-schema-release.js';
+import type { LocalSchema } from './local-schema.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -37,30 +39,68 @@ export interface ValidationIssue {
 
 // ─── Ajv setup (CALM meta-schemas from @finos/calm-schema) ───────────────────
 
-const ajv = new Ajv2020({ allErrors: true, strict: false, allowUnionTypes: true });
-addFormats.default(ajv);
-for (const schema of [...CALM_SCHEMAS.values()].flat()) {
-	ajv.addSchema(schema);
+interface SchemaSet {
+	ajv: Ajv2020;
+	/** Local schemas that Ajv does not accept. */
+	errors: string[];
+}
+
+/** The bundled schemas, where a local schema replaces the one with the same `$id`. */
+function createSchemaSet(localSchemas: LocalSchema[]): SchemaSet {
+	const ajv = new Ajv2020({ allErrors: true, strict: false, allowUnionTypes: true });
+	addFormats.default(ajv);
+	const schemas = new Map([...CALM_SCHEMAS.values()].flat().map((s) => [s.$id, s]));
+	for (const schema of localSchemas) schemas.set(schema.$id, schema);
+	const errors: string[] = [];
+	for (const schema of schemas.values()) {
+		try {
+			ajv.addSchema(schema);
+		} catch (err) {
+			errors.push(`Cannot use local schema "${schema.$id}": ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+	return { ajv, errors };
+}
+
+const bundled = createSchemaSet([]);
+const localSets = new WeakMap<LocalSchema[], SchemaSet>();
+
+function schemaSetFor(localSchemas: LocalSchema[]): SchemaSet {
+	if (localSchemas.length === 0) return bundled;
+	let set = localSets.get(localSchemas);
+	if (!set) {
+		set = createSchemaSet(localSchemas);
+		localSets.set(localSchemas, set);
+	}
+	return set;
 }
 
 /** The root validator (`calm.json`) of a release. Ajv compiles it on first use and caches it. */
-function getCalmValidator(release: string) {
-	const v = ajv.getSchema(`https://calm.finos.org/release/${release}/meta/calm.json`);
+function getCalmValidator({ ajv }: SchemaSet, release: string) {
+	const v = ajv.getSchema(rootSchemaId(release));
 	if (!v) throw new Error(`CALM ${release} root schema not registered with Ajv`);
 	return v;
 }
 
 // ─── Main validation function ─────────────────────────────────────────────────
 
+export interface SchemaOptions {
+	/** The `$schema` of the pattern that the document's `$schema` names. */
+	patternSchema?: string;
+	/** The schemas from `calm.schemas.additionalFolders`. */
+	localSchemas?: LocalSchema[];
+}
+
 /**
  * Validate a CalmArchitecture and return all issues found.
  * Issues are sorted by severity: errors first, then warnings, then info.
  */
-export function validateCalmArchitecture(arch: CalmArchitecture, patternSchema?: string): ValidationIssue[] {
+export function validateCalmArchitecture(arch: CalmArchitecture, options: SchemaOptions = {}): ValidationIssue[] {
+	const { patternSchema, localSchemas = [] } = options;
 	const issues: ValidationIssue[] = [];
 
 	// 1. JSON Schema validation against the release that the document declares
-	const { release, unknown } = selectCalmRelease((arch as Record<string, unknown>).$schema, patternSchema);
+	const { release, unknown } = selectCalmRelease((arch as Record<string, unknown>).$schema, patternSchema, localSchemas);
 	if (unknown !== undefined) {
 		issues.push({
 			severity: 'warning',
@@ -68,7 +108,20 @@ export function validateCalmArchitecture(arch: CalmArchitecture, patternSchema?:
 			path: '/$schema',
 		});
 	}
-	const validateSchema = getCalmValidator(release);
+	const set = schemaSetFor(localSchemas);
+	for (const message of set.errors) issues.push({ severity: 'warning', message });
+	let validateSchema;
+	try {
+		validateSchema = getCalmValidator(set, release);
+	} catch (err) {
+		// A local schema can refer to one that is not there.
+		const fallback = CALM_SCHEMAS.has(release) ? release : CALM_SCHEMA_RELEASE;
+		issues.push({
+			severity: 'warning',
+			message: `Cannot compile CALM ${release} with the local schemas: ${err instanceof Error ? err.message : String(err)}. Validated against the bundled CALM ${fallback}.`,
+		});
+		validateSchema = getCalmValidator(bundled, fallback);
+	}
 	const valid = validateSchema(arch);
 	if (!valid && validateSchema.errors) {
 		for (const err of validateSchema.errors) {

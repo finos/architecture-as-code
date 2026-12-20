@@ -6,8 +6,8 @@ import { validationFeature } from './feature';
 import { setLastParsedArch } from '../../transforms/calm-editor-transformer';
 
 const resolve = vi.hoisted(() => vi.fn());
-const patternSchema = vi.hoisted(() => vi.fn());
-vi.mock('../../stores/sync-bridge', () => ({ requestControlResolve: resolve, requestPatternSchema: patternSchema }));
+const schemas = vi.hoisted(() => vi.fn());
+vi.mock('../../stores/sync-bridge', () => ({ requestControlResolve: resolve, requestSchemas: schemas }));
 
 const drawing = (id: string): Node => ({
     id, type: 'service', position: { x: 0, y: 0 },
@@ -20,6 +20,7 @@ describe('Validate action', () => {
             documentControls: {}, flows: [], resolvedRequirements: {}, validationIssues: [],
             standardNodes: [{ id: 'std', controls: { gw: { description: 'Gateway', requirements: [{ 'requirement-url': './gw.json', config: {} }] } } }],
         });
+        schemas.mockResolvedValue({ localSchemas: [] });
         resolve.mockImplementation((_ref, callback) => callback({
             ok: true,
             parsed: { identity: { controlId: 'gw', name: 'Gateway', description: '' }, properties: {}, schema: { type: 'object', required: ['gateway'] } },
@@ -44,21 +45,22 @@ describe('Validate action', () => {
 
     it('validates against the release of the pattern that $schema names', async () => {
         setLastParsedArch({ $schema: './my.pattern.json' });
-        patternSchema.mockResolvedValue('https://calm.finos.org/release/1.2/meta/calm.json');
+        schemas.mockResolvedValue({ patternSchema: 'https://calm.finos.org/release/1.2/meta/calm.json', localSchemas: [] });
         const runtime = { getCurrentNodes: () => [], getCurrentEdges: () => [], setNodes: vi.fn() } as unknown as CanvasFeatureRuntime;
 
         validationFeature.toolbarActions![0].execute!(runtime);
 
         await vi.waitFor(() => expect(useCanvasStore.getState().validationIssues).not.toEqual([]));
-        expect(patternSchema).toHaveBeenCalledWith('./my.pattern.json');
+        expect(schemas).toHaveBeenCalledWith('./my.pattern.json');
         expect(useCanvasStore.getState().validationIssues.filter((i) => i.severity !== 'info')).toEqual([]);
         setLastParsedArch(null);
     });
 
     it('discards the result of a request that a newer one has replaced', async () => {
-        let finishFirst!: (release: string) => void;
-        patternSchema.mockReturnValueOnce(new Promise<string>((done) => { finishFirst = done; }));
-        patternSchema.mockResolvedValueOnce('https://calm.finos.org/release/1.2/meta/calm.json');
+        let finishFirst!: () => void;
+        const release = 'https://calm.finos.org/release/1.2/meta/calm.json';
+        schemas.mockReturnValueOnce(new Promise((done) => { finishFirst = () => done({ patternSchema: release, localSchemas: [] }); }));
+        schemas.mockResolvedValueOnce({ patternSchema: release, localSchemas: [] });
         const runtime = () => ({ getCurrentNodes: () => [], getCurrentEdges: () => [], setNodes: vi.fn() });
         const [first, second] = [runtime(), runtime()];
 
@@ -69,7 +71,7 @@ describe('Validate action', () => {
         await vi.waitFor(() => expect(second.setNodes).toHaveBeenCalled());
         const afterSecond = useCanvasStore.getState().validationIssues;
 
-        finishFirst('https://calm.finos.org/release/1.2/meta/calm.json');
+        finishFirst();
         await new Promise((done) => setTimeout(done, 0));
 
         expect(first.setNodes).not.toHaveBeenCalled();

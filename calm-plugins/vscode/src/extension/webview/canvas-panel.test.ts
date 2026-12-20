@@ -859,18 +859,18 @@ describe('CanvasPanel pattern $schema', () => {
             log: { appendLine: vi.fn() },
             postMessage: vi.fn(),
         };
-        await Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handlePatternSchema'), harness, ['req-1', 'my.pattern.json']);
+        await Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleSchemas'), harness, ['req-1', 'my.pattern.json']);
         return harness;
     }
 
     it('resolves the pattern from the folder of a read-only drilled document', async () => {
         const { postMessage } = await request(true);
-        expect(postMessage).toHaveBeenCalledWith({ type: 'patternSchemaResult', requestId: 'req-1', schema: SCHEMA });
+        expect(postMessage).toHaveBeenCalledWith({ type: 'schemasResult', requestId: 'req-1', patternSchema: SCHEMA, localSchemas: [] });
     });
 
     it('replies with no schema and logs why when the pattern cannot load', async () => {
         const { postMessage, log } = await request(false);
-        expect(postMessage).toHaveBeenCalledWith({ type: 'patternSchemaResult', requestId: 'req-1', schema: undefined });
+        expect(postMessage).toHaveBeenCalledWith({ type: 'schemasResult', requestId: 'req-1', patternSchema: undefined, localSchemas: [] });
         expect(log.appendLine).toHaveBeenCalledWith(expect.stringContaining('my.pattern.json'));
     });
 });

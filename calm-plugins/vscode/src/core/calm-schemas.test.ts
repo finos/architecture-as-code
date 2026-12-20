@@ -69,6 +69,38 @@ describe('a $schema that names a pattern', () => {
     });
 });
 
+describe('local schemas', () => {
+    const draft = 'https://calm.finos.org/draft/2099-01/meta/calm.json';
+    const requiring = ($id: string, key: string) => ({ $id, type: 'object', required: [key] });
+    const messages = (schema: string, localSchemas: { $id: string }[]) =>
+        validateCalmArchitecture(grpc(schema), { localSchemas }).map((i) => i.message);
+
+    it('replaces the bundled schema with the same $id', () => {
+        expect(messages(url('1.4'), [requiring(url('1.4'), 'owner')])).toContainEqual(expect.stringContaining('owner'));
+        expect(messages(url('1.3'), [requiring(url('1.4'), 'owner')])).not.toContainEqual(expect.stringContaining('owner'));
+    });
+
+    it('adds a release that is not bundled', () => {
+        const found = messages(draft, [requiring(draft, 'owner')]);
+        expect(found).toContainEqual(expect.stringContaining('owner'));
+        expect(found).not.toContainEqual(expect.stringContaining('Cannot'));
+    });
+
+    it('warns and uses the bundled schemas when a local schema does not compile', () => {
+        const broken = { $id: url('1.3'), $ref: 'missing.json' };
+        const found = validateCalmArchitecture(grpc(url('1.3')), { localSchemas: [broken] });
+        expect(found).toContainEqual(expect.objectContaining({
+            severity: 'warning', message: expect.stringContaining('Cannot compile CALM 1.3'),
+        }));
+        expect(found.some((i) => i.path === '/relationships/0/protocol')).toBe(true);
+    });
+
+    it('warns about a local schema that Ajv does not accept', () => {
+        expect(messages(url('1.4'), [{ $id: 'urn:bad', type: 42 } as never]))
+            .toContainEqual(expect.stringContaining('Cannot use local schema "urn:bad"'));
+    });
+});
+
 describe('validation by declared release', () => {
     it('applies the protocol enum of the declared release', () => {
         expect(validateCalmArchitecture(grpc(url('1.3'))).some((i) => i.path === '/relationships/0/protocol')).toBe(true);

@@ -1,5 +1,6 @@
 import type { Edge, Node } from 'reactflow';
 import type { CalmFlow } from '../../../core/types';
+import type { SchemaOptions } from '../../../core/validation';
 import { flowToCalm } from '../../transforms/calm-editor-transformer';
 import type { ControlEntry } from '../../panels/control-metadata';
 import { validateArchitecture, type ResolvedRequirements } from '../../utils/validation';
@@ -10,15 +11,13 @@ export interface StandardNodeControls {
     controls?: Record<string, unknown>;
 }
 
-interface ValidateCanvasInput {
+interface ValidateCanvasInput extends SchemaOptions {
     nodes: Node[];
     edges: Edge[];
     documentControls: Record<string, unknown>;
     flows: CalmFlow[];
     standardNodes: StandardNodeControls[];
     resolvedRequirements?: ResolvedRequirements;
-    /** The `$schema` of the pattern that the document's `$schema` names. */
-    patternSchema?: string;
 }
 
 /** The standard node's controls, for a node that names one and has no controls of its own. */
@@ -35,7 +34,7 @@ export function inheritedControlsOf(nodes: Node[], standardNodes: StandardNodeCo
 }
 
 /** Read-only: inherited controls are used for the check and are never added to the canvas. */
-export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements, patternSchema }: ValidateCanvasInput): ValidationIssue[] {
+export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements, patternSchema, localSchemas }: ValidateCanvasInput): ValidationIssue[] {
     const checkedNodes = nodes.map((node) => {
         const controls = inheritedControls(node, standardNodes);
         return controls ? { ...node, data: { ...(node.data as Record<string, unknown>), controls } } : node;
@@ -43,7 +42,7 @@ export function validateCanvas({ nodes, edges, documentControls, flows, standard
 
     const architecture = flowToCalm(checkedNodes, edges, documentControls, flows);
     const architectureNodes = architecture.nodes ?? [];
-    const issues = validateArchitecture(architecture, resolvedRequirements, patternSchema);
+    const issues = validateArchitecture(architecture, resolvedRequirements, { patternSchema, localSchemas });
     let controlCount = Object.keys((architecture.controls as Record<string, unknown>) ?? {}).length;
     for (const node of architectureNodes) {
         const controls = node.controls as Record<string, unknown> | undefined;

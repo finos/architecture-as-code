@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { CALM_SCHEMA_RELEASE } from './calm-schema-release';
+import type { LocalSchema } from './local-schema';
 
 /**
  * Every released CALM meta-schema, from the root package.json `calm-schema-<major.minor>` aliases.
@@ -18,7 +19,13 @@ for (const [path, schema] of Object.entries(files)) {
     CALM_SCHEMAS.set(release, [...(CALM_SCHEMAS.get(release) ?? []), schema]);
 }
 
-const META_SCHEMA_URL = /^https:\/\/calm\.finos\.org\/release\/([^/]+)\/meta\/[^/]+\.json#?$/;
+const META_SCHEMA_URL = /^https:\/\/calm\.finos\.org\/(?:release\/([^/]+)|(draft\/[^/]+))\/meta\/[^/]+\.json#?$/;
+
+/** The `$id` of the root schema of a release, such as `1.4`, or of a draft, such as `draft/2026-03`. */
+export function rootSchemaId(release: string): string {
+    const folder = release.startsWith('draft/') ? release : `release/${release}`;
+    return `https://calm.finos.org/${folder}/meta/calm.json`;
+}
 
 /** A `$schema` that is not a CALM meta-schema can name a pattern, which declares the release. */
 export function namesPattern(schema: unknown): schema is string {
@@ -26,16 +33,22 @@ export function namesPattern(schema: unknown): schema is string {
 }
 
 /**
- * The bundled release to validate a document against. A document with no `$schema` gets the latest
- * one. `unknown` is a `$schema` that leads to no bundled release, which also gets the latest.
+ * The release to validate a document against: a bundled one, or one that the local schemas add. A
+ * document with no `$schema` gets the latest one. `unknown` is a `$schema` that leads to no known
+ * release, which also gets the latest.
  *
  * @param patternSchema the `$schema` of the pattern that `schema` names
  */
-export function selectCalmRelease(schema: unknown, patternSchema?: string): { release: string; unknown?: string } {
+export function selectCalmRelease(
+    schema: unknown,
+    patternSchema?: string,
+    localSchemas: LocalSchema[] = [],
+): { release: string; unknown?: string } {
     if (schema === undefined) return { release: CALM_SCHEMA_RELEASE };
     const declared = namesPattern(schema) ? patternSchema : schema;
-    const release = typeof declared === 'string' ? META_SCHEMA_URL.exec(declared)?.[1] : undefined;
-    return release && CALM_SCHEMAS.has(release)
+    const match = typeof declared === 'string' ? META_SCHEMA_URL.exec(declared) : null;
+    const release = match?.[1] ?? match?.[2];
+    return release && (CALM_SCHEMAS.has(release) || localSchemas.some((s) => s.$id === rootSchemaId(release)))
         ? { release }
         : { release: CALM_SCHEMA_RELEASE, unknown: typeof schema === 'string' ? schema : JSON.stringify(schema) };
 }

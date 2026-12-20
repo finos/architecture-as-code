@@ -39,7 +39,8 @@ src/
 - Command: `calm.openCanvas` (**CALM: View in CALM Canvas**).
 - Supported document suffixes: `.calm.json`, `.architecture.json`.
 - Settings: `calm.externalAssetsPath`, `calm.packs.enabled`,
-  `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`.
+  `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`,
+  `calm.schemas.additionalFolders`.
 
 The editor title, context menus, keybinding, and CodeLens open the same canvas.
 
