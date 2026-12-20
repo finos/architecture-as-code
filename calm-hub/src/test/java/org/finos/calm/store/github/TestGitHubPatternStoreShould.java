@@ -77,6 +77,29 @@ class TestGitHubPatternStoreShould {
     }
 
     @Test
+    void apply_page_request_when_listing_patterns() throws NamespaceNotFoundException {
+        RegistryEntry first = new RegistryEntry("pattern-a", Path.of("patterns/pattern-a.json"),
+                RegistryResourceType.PATTERN, "Pattern A", Instant.now());
+        RegistryEntry second = new RegistryEntry("pattern-b", Path.of("patterns/pattern-b.json"),
+                RegistryResourceType.PATTERN, "Pattern B", Instant.now());
+        RegistryEntry third = new RegistryEntry("pattern-c", Path.of("patterns/pattern-c.json"),
+                RegistryResourceType.PATTERN, "Pattern C", Instant.now());
+
+        List<RegistryEntry> entries = List.of(first, second, third);
+        when(registryService.getSnapshot()).thenReturn(new RegistrySnapshot(Map.of("finos", entries)));
+        when(registryService.listByType("finos", RegistryResourceType.PATTERN)).thenReturn(entries);
+
+        List<NamespaceResourceSummary> result = store.getPatternsForNamespace("finos", new PageRequest(1, 1));
+
+        assertThat(result, hasSize(1));
+        assertThat(result.get(0).getName(), equalTo("Pattern B"));
+
+        List<NamespaceResourceSummary> afterOffset = store.getPatternsForNamespace("finos", new PageRequest(null, 1));
+
+        assertThat(afterOffset.stream().map(NamespaceResourceSummary::getName).toList(), equalTo(List.of("Pattern B", "Pattern C")));
+    }
+
+    @Test
     void throw_namespace_not_found_when_namespace_missing() {
         when(registryService.getSnapshot()).thenReturn(RegistrySnapshot.EMPTY);
 
