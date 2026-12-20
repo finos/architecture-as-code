@@ -66,7 +66,7 @@ import { persistedStandardIdentity } from '../extension/services/standard-identi
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
-import { makeContainment, getAbsolutePosition, containerAt } from './utils/containment';
+import { makeContainment, getAbsolutePosition, dropTargetAt } from './utils/containment';
 import { createPaletteNodeFromDrop, resolveFlowNodeType } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
@@ -661,7 +661,7 @@ function CanvasApp() {
             return;
         }
 
-        const container = containerAt(getAbsolutePosition(draggedNode, nodes), nodes);
+        const container = dropTargetAt(getAbsolutePosition(draggedNode, nodes), nodes, draggedNode);
         if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds));
         // A new member of a container with several drawings is drawn in each after a rebuild
         if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);

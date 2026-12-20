@@ -3,6 +3,9 @@ import type { ContainmentType } from '../transforms/calm-editor-transformer';
 import { typeOfMembers } from '../transforms/containment-membership';
 import { calmIdOf } from '../transforms/node-instances';
 
+const NEW_CONTAINER_SIZE = { width: 400, height: 300 };
+const PLAIN_NODE_SIZE = { width: 100, height: 40 };
+
 export function makeContainment(parentId: string, childId: string, nodes: Node[]): Node[] {
     let depth = 1;
     let currentId: string | undefined = parentId;
@@ -25,7 +28,17 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
 
     return nodes.map((node) => {
         if (node.id === parentId && node.type !== 'container') {
-            return { ...node, type: 'container', width: (node as any).width ?? 400, height: (node as any).height ?? 300 };
+            // A plain node is small, so it grows to the size of a new container
+            const width = Math.max(node.width ?? 0, NEW_CONTAINER_SIZE.width);
+            const height = Math.max(node.height ?? 0, NEW_CONTAINER_SIZE.height);
+            return {
+                ...node,
+                type: 'container',
+                width,
+                height,
+                style: { ...node.style, width, height },
+                data: { ...node.data, containmentType: 'deployed-in' },
+            };
         }
         if (node.id === childId) {
             const parentNode = nodes.find((n) => n.id === parentId);
@@ -80,6 +93,22 @@ export function containerAt(point: { x: number; y: number }, nodes: Node[]): Nod
         if (isInsideBounds(point, bounds) && (n.zIndex ?? 0) >= (found?.zIndex ?? 0)) found = n;
     }
     return found;
+}
+
+/**
+ * Where a node dropped at `point` goes: the container drawn there, or a plain node drawn there, which
+ * then becomes a container. A plain node is drawn above a container. A drawing that is not the first of
+ * its node is not a target, because its node has other parents.
+ */
+export function dropTargetAt(point: { x: number; y: number }, nodes: Node[], dragged: Node): Node | undefined {
+    let plain: Node | undefined;
+    for (const n of nodes) {
+        if (n.type === 'container' || n.id === dragged.id || n.id !== ((n.data as { calmId?: string })?.calmId ?? n.id)) continue;
+        const { x, y } = getAbsolutePosition(n, nodes);
+        const bounds = { x, y, width: n.width ?? PLAIN_NODE_SIZE.width, height: n.height ?? PLAIN_NODE_SIZE.height };
+        if (isInsideBounds(point, bounds) && (n.zIndex ?? 0) >= (plain?.zIndex ?? 0)) plain = n;
+    }
+    return plain ?? containerAt(point, nodes);
 }
 
 export function getAbsolutePosition(node: Node, allNodes: Node[]): { x: number; y: number } {
