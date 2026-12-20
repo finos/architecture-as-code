@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatFieldName, getNodeIcon, extractAigf, getExtraProperties } from './sidebar-utils.js';
-import { User, Globe, Box, Cog, Database, Network, Users, Globe2, FileText } from 'lucide-react';
+import { formatFieldName, extractAigf, getExtraProperties } from './sidebar-utils.js';
 
 describe('formatFieldName', () => {
     it('capitalises each word separated by hyphens', () => {
@@ -13,35 +12,6 @@ describe('formatFieldName', () => {
 
     it('handles multiple hyphens', () => {
         expect(formatFieldName('some-long-field-name')).toBe('Some Long Field Name');
-    });
-});
-
-describe('getNodeIcon', () => {
-    it.each([
-        ['actor', User],
-        ['ecosystem', Globe],
-        ['system', Box],
-        ['service', Cog],
-        ['database', Database],
-        ['datastore', Database],
-        ['data-store', Database],
-        ['network', Network],
-        ['ldap', Users],
-        ['webclient', Globe2],
-        ['data-asset', FileText],
-        ['interface', Network],
-        ['external-service', Globe2],
-    ])('returns correct icon for %s', (nodeType, expectedIcon) => {
-        expect(getNodeIcon(nodeType)).toBe(expectedIcon);
-    });
-
-    it('is case-insensitive', () => {
-        expect(getNodeIcon('Actor')).toBe(User);
-        expect(getNodeIcon('DATABASE')).toBe(Database);
-    });
-
-    it('returns Box as default for unknown types', () => {
-        expect(getNodeIcon('unknown-type')).toBe(Box);
     });
 });
 

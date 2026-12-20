@@ -32,9 +32,6 @@ export const THEME = {
         border: colors.border.default,
         borderDark: colors.border.dark,
 
-        // Node type colors
-        nodeTypes: colors.nodeTypes,
-
         // Risk level colors
         risk: colors.risk,
 

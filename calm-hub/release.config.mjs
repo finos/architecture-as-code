@@ -14,6 +14,7 @@ export default releaseConfig({
         ':(top)package-lock.json',
         ':(top)calm-models',
         ':(top)calm-diagram/src/layout',
+        ':(top)calm-diagram/src/packs',
         ':(top)calm-diagram/package.json',
         ':(top)calm-diagram/tsup.config.ts',
         ':(top)scripts/copy-calm-schemas.mjs',

@@ -178,7 +178,9 @@ hidden tab falls back to `diagram`. An unknown tab id is also dropped from the U
 `ArchitectureGraph` lays out the CALM diagram with ELK (`layoutWithElk()` in `reactflow/utils/elkLayout.ts`), in the
 shared web worker (`src/utils/elk.ts`). The layout and the routing rules come from `@finos/calm-diagram/layout`
 (`layoutGraph()`, `connectorsFor()`, `finishRoutes()`, `nameAreas()`), which the docs site's SVG renderer also uses, so
-change them there. `layoutWithElk()` gives it the card sizes and padding, and `routeJob()` runs its routing in the
+change them there. `CustomNode` takes the icon and colour of a card from `nodeTypeStyle()` in
+`@finos/calm-diagram/packs`, as the SVG renderer does, and `getNodeTypeColor()` reads the same colour. `cardSize()` wraps
+the label with `labelLines()` from the shared layout, and makes room for the node type under it. `layoutWithElk()` gives it the card sizes and padding, and `routeJob()` runs its routing in the
 reroute workers. With one top-level container or none, one layered pass lays out the whole
 hierarchy. With more, each top-level container, and the nodes outside every container as one block that is not
 drawn, gets its own layered pass, and `rectpacking` packs the blocks into a near-square. Each block follows the block

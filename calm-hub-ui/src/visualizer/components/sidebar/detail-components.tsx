@@ -1,10 +1,11 @@
 import { ReactNode } from 'react';
 import { AlertTriangle, AlertCircle, Shield, ArrowRight, type LucideIcon } from 'lucide-react';
 import { getRiskLevelColor } from '../../../theme/helpers.js';
+import { textColourFor } from '../../../components/navbar/text-colour.js';
 import type { RiskItem, MitigationItem, ControlItem } from '../../contracts/contracts.js';
 import { formatFieldName } from './sidebar-utils.js';
 
-export { formatFieldName, getNodeIcon, extractAigf, getExtraProperties } from './sidebar-utils.js';
+export { formatFieldName, extractAigf, getExtraProperties } from './sidebar-utils.js';
 export type { AigfData } from './sidebar-utils.js';
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -16,13 +17,22 @@ export function Section({ title, children }: { title: string; children: ReactNod
     );
 }
 
-export function Badge({ icon: Icon, label, color }: { icon: LucideIcon; label: string; color: string }) {
+// A string icon is SVG markup from the node packs, the same icon the diagram card draws.
+export function Badge({ icon: Icon, label, color }: { icon: LucideIcon | string; label: string; color: string }) {
     return (
         <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white"
-            style={{ backgroundColor: color }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+            style={{ backgroundColor: color, color: textColourFor(color) }}
         >
-            <Icon className="w-3.5 h-3.5" />
+            {typeof Icon === 'string' ? (
+                <span
+                    className="w-3.5 h-3.5 flex"
+                    data-testid="badge-pack-icon"
+                    dangerouslySetInnerHTML={{ __html: Icon.replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"') }}
+                />
+            ) : (
+                <Icon className="w-3.5 h-3.5" />
+            )}
             {label}
         </span>
     );

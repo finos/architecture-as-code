@@ -11,6 +11,7 @@ export {
   resetRegistry,
 } from './registry.js';
 export { corePack } from './definitions/core.js';
+export { nodeTypeStyle, type NodeTypeStyle } from './style.js';
 export { awsPack } from './definitions/aws.js';
 export { gcpPack } from './definitions/gcp.js';
 export { azurePack } from './definitions/azure.js';

@@ -93,10 +93,47 @@ describe('renderELKDiagram', () => {
     const svg = await renderELKDiagram(awsArch, { theme: 'light' });
     expect(svg).toContain('<svg');
     expect(svg).toContain('<rect');
-    // AWS pack color should appear (compute color bg or stroke)
-    expect(svg).toContain('#fff3e0'); // AWS compute bg OR
-    // At least it should have node rects
+    // The card's border and icon take the AWS pack's colour.
+    expect(svg).toContain('stroke="#ec7211"');
+    expect(svg).toContain('style="color:#ec7211"');
     expect(svg).toContain('</svg>');
+  });
+
+  it('draws the node type under the name, and a taller card for a name on two lines', async () => {
+    const arch = {
+      nodes: [
+        { 'unique-id': 'short', 'node-type': 'service', name: 'Orders', description: '' },
+        { 'unique-id': 'long', 'node-type': 'service', name: 'Payments Gateway Service', description: '' },
+      ],
+      relationships: [],
+    } as unknown as CalmArchitecture;
+    const svg = await renderELKDiagram(arch);
+    const card = (id: string) => svg.slice(svg.indexOf(`data-node-id="${id}"`)).split('</g>')[0]!;
+    const height = (id: string) => Number(card(id).match(/<rect[^>]*height="([\d.]+)"/)![1]);
+    expect(card('short')).toMatch(/fill="#64748b"><title>service<\/title>service<\/text>/);
+    expect(card('long').match(/font-weight="600"/g)).toHaveLength(2);
+    expect(height('long') - height('short')).toBe(21);
+  });
+
+  it('keeps a long node type and a long container name inside their boxes, in full in the title', async () => {
+    const arch = {
+      nodes: [
+        { 'unique-id': 'sys', 'node-type': 'system', name: 'Non-CALM Hub Repo with Authentication', description: '' },
+        { 'unique-id': 'n', 'node-type': 'messaging:notification-service', name: 'API', description: '' },
+      ],
+      relationships: [{ 'unique-id': 'c', 'relationship-type': { 'composed-of': { container: 'sys', nodes: ['n'] } } }],
+    } as unknown as CalmArchitecture;
+    const svg = await renderELKDiagram(arch);
+    expect(svg).toContain('<title>messaging:notification-service</title>messaging:notif');
+    expect(svg).toMatch(/<title>messaging:notification-service<\/title>[^<]*…<\/text>/);
+    expect(svg).toMatch(/<title>Non-CALM Hub Repo with Authentication<\/title>[^<]*…<\/text>/);
+  });
+
+  it('draws the cards in CALM Hub\'s dark colours with the dark theme', async () => {
+    const svg = await renderELKDiagram(coreTypesArch as unknown as CalmArchitecture, { theme: 'dark' });
+    expect(svg).toContain('style="background:#0f172a"');
+    expect(svg).toContain('fill="#1e293b" stroke="#8b5cf6"');
+    expect(svg).not.toContain('fill="#ffffff"');
   });
 
   it('Test 2: returns SVG with edge polylines/paths connecting source to destination', async () => {
@@ -261,11 +298,10 @@ describe('renderELKDiagram', () => {
     }
   });
 
-  it('Test 6: renders core node types with distinct colors', async () => {
+  it('Test 6: draws each core node type in its colour from the core pack', async () => {
     const svg = await renderELKDiagram(coreTypesArch);
-    // Actor is blue (#4A90D9), database is purple (#9B59B6), etc.
-    expect(svg).toContain('#4A90D9'); // actor
-    expect(svg).toContain('#9B59B6'); // database
+    expect(svg).toContain('stroke="#8b5cf6"'); // actor
+    expect(svg).toContain('stroke="#10b981"'); // database
     expect(svg).toContain('</svg>');
   });
 });

@@ -51,22 +51,6 @@ export const colors = {
         dark: 'var(--calm-border-dark)',
     },
 
-    // Node type colors for architecture visualization
-    nodeTypes: {
-        actor: '#8b5cf6', // violet-500
-        ecosystem: '#0ea5e9', // sky-500
-        system: '#3b82f6', // blue-500
-        service: '#06b6d4', // cyan-500
-        database: '#10b981', // emerald-500
-        network: '#f59e0b', // amber-500
-        ldap: '#a855f7', // purple-500
-        webclient: '#0891b2', // cyan-600
-        'data-asset': '#14b8a6', // teal-500
-        interface: '#d946ef', // fuchsia-500
-        'external-service': '#ec4899', // pink-500
-        default: '#64748b', // slate-500
-    },
-
     // Risk level colors
     risk: {
         critical: '#dc2626', // red-600
