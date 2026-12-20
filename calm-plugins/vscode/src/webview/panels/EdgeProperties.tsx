@@ -5,8 +5,11 @@ import { CustomMetadata } from './CustomMetadata';
 import { ProtocolField, protocolText } from './ProtocolField';
 import { useCanvasStore } from '../stores/canvas-store';
 
-/** `options` holds decisions, which the canvas cannot edit, so it is not offered. */
-const RELATIONSHIP_TYPES: string[] = ['connects', 'interacts', 'deployed-in', 'composed-of'];
+/**
+ * The types that are drawn as a line. The canvas draws `deployed-in` and `composed-of` as one node
+ * inside another, and drops a line of those types. It cannot edit the decisions of `options`.
+ */
+const RELATIONSHIP_TYPES: string[] = ['connects', 'interacts'];
 const PROTOCOL_TYPES = ['connects', 'interacts'];
 const DIRECTION_OPTIONS: { value: EdgeDirection; label: string }[] = [
     { value: 'source-to-target', label: 'Source → Target' },
