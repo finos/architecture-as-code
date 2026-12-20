@@ -1,3 +1,4 @@
+import { schemaErrors } from '../../core/validation';
 import { describe, it, expect } from 'vitest';
 import {
     buildStandardNodeDoc,
@@ -50,7 +51,7 @@ describe('buildStandardNodeDoc', () => {
         expect(doc.relationships).toEqual([]);
     });
 
-    it('emits a Hub CURIE control as a slim reference (no config or metadata)', () => {
+    it('emits a Hub CURIE control as a slim reference (empty config, no metadata)', () => {
         const controls: AttachedControl[] = [
             { ref: 'security:controls:micro-segmentation@1.0.0', parsed },
         ];
@@ -62,11 +63,11 @@ describe('buildStandardNodeDoc', () => {
         });
         const map = JSON.parse(json).nodes[0].controls;
         const control = map['security--micro-segmentation'];
-        expect(control.description).toBeUndefined();
+        expect(control.description).toBe('Prevent lateral movement');
         expect(control.requirements[0]['requirement-url']).toBe(
             'security:controls:micro-segmentation@1.0.0'
         );
-        expect(control.requirements[0].config).toBeUndefined();
+        expect(control.requirements[0].config).toEqual({});
         expect(control.metadata).toBeUndefined();
     });
 
@@ -105,5 +106,11 @@ describe('buildStandardNodeDoc', () => {
         expect(map['micro-segmentation'].requirements[0]['requirement-url']).toBe(
             'controls/micro-segmentation.requirement.json'
         );
+    });
+
+    it('writes a document with a control that passes the schema', () => {
+        const parsed = { identity: { controlId: 'gw', name: 'Gateway', description: 'Uses a gateway' }, properties: {}, schema: {} };
+        const { json } = buildStandardNodeDoc({ name: 'S', nodeType: 'service', description: 'd', controls: [{ ref: './gw.json', parsed }] });
+        expect(schemaErrors(JSON.parse(json))).toEqual([]);
     });
 });
