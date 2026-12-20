@@ -46,6 +46,8 @@ Best for: Quick documentation, prototyping, small teams
 
 You can add any properties you need — `unique-id` is required, everything else is flexible.
 
+In CALM 1.4, a relationship has no `protocol` property, so an interface is the place for the protocol.
+
 #### Approach 2: External Interface Definition (Formal)
 
 Best for: Organization-wide standards, reusable interface schemas

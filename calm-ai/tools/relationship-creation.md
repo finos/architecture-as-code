@@ -8,6 +8,15 @@
 
 Relationships connect nodes in your architecture and define how they interact or are organized.
 
+## `protocol` and the schema version
+
+Check the schema version of the document (`$schema`) before you write `protocol`:
+
+| Version | Rule |
+|---|---|
+| 1.0–1.3 | `protocol` is optional. The value must be in the enum below |
+| 1.4+ | Do not add `protocol`. Give the destination node an interface that has the protocol, and name it in `destination.interfaces`. Keep an existing value |
+
 ## Official JSON Schema Definition
 
 The complete relationship schema from the FINOS CALM v1.3 specification:
@@ -183,7 +192,7 @@ destination node names, but be very clear as to the directionality.  Examples:
 - "Sends transactions to" (e.g. one service sending to another via a message queue)
 - "Reviews trade summaries using" (e.g. a human interacting with a UI)
 
-### Available Protocol Values
+### Available Protocol Values (1.0–1.3)
 
 When using the optional `protocol` property, it must be from this enum:
 `HTTP`, `HTTPS`, `FTP`, `SFTP`, `JDBC`, `WebSocket`, `SocketIO`, `LDAP`, `AMQP`, `TLS`, `mTLS`, `TCP`
@@ -249,11 +258,11 @@ Composition relationships:
 ## Optional Properties
 
 - `description` - Human-readable description (string)
-- `protocol` - Communication protocol from allowed enum values above
+- `protocol` - 1.0–1.3 only. Communication protocol from the enum values above
 - `metadata` - Additional information (see metadata creation tool for details)
 - `controls` - Compliance controls (see control creation tool for details)
 
-## Example Relationship
+## Example Relationship (1.0–1.3)
 
 ```json
 {
@@ -273,13 +282,35 @@ Composition relationships:
 }
 ```
 
+## Example Relationship (1.4+)
+
+The `attendees-store` node has the interface `{ "unique-id": "attendees-store-jdbc", "protocol": "JDBC" }`.
+
+```json
+{
+    "unique-id": "attendees-attendees-store",
+    "description": "Stores and requests attendee details in",
+    "relationship-type": {
+        "connects": {
+            "source": {
+                "node": "attendees"
+            },
+            "destination": {
+                "node": "attendees-store",
+                "interfaces": ["attendees-store-jdbc"]
+            }
+        }
+    }
+}
+```
+
 ## Schema Validation Rules
 
 1. **Required Properties**: Must include `unique-id` and `relationship-type`
 2. **OneOf Constraint**: relationship-type must contain exactly ONE of: `interacts`, `connects`, `deployed-in`, `composed-of`, or `options`
 3. **Node References**: Must reference existing node unique-id values
 4. **Interface References**: Must exist on the referenced node (for connects type)
-5. **Protocol Enum**: Must be from the allowed protocol values if specified
+5. **Protocol**: In 1.0–1.3, must be from the allowed values if specified. In 1.4+, use an interface
 6. **Array Constraints**: `nodes` arrays must have minimum 1 item
 7. **Additional Properties**: Schema allows additional properties at relationship level (`"additionalProperties": true`)
 8. **Metadata**: Can be array or object (see metadata creation tool)
