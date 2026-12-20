@@ -258,18 +258,16 @@
       { "properties": { "unique-id": { "const": "trading-ui" },
                         "node-type": { "const": "webclient" } } },
       { "properties": { "unique-id": { "const": "trading-api" },
-                        "node-type": { "const": "service" } } }
-    ]
-  },
-  "relationships": {
-    "prefixItems": [
-      { "properties": { "protocol": { "const": "HTTPS" } } }
+                        "node-type": { "const": "service" },
+                        "interfaces": { "minItems": 1,
+                          "items": { "required": ["protocol"],
+                                     "properties": { "protocol": { "const": "HTTPS" } } } } } }
     ]
   }
 }`}</code></pre>
   <aside className="notes">
     The `const` keyword fixes structural identifiers. `prefixItems` + `minItems/maxItems` enforces exact counts.
-    This pattern requires exactly 3 nodes, the first two being specific IDs and types, with HTTPS on all relationships.
+    This pattern requires exactly 3 nodes, the first two being specific IDs and types, and every interface on the trading API node must use HTTPS.
     Any architecture that doesn't match fails `calm validate`.
   </aside>
 </section>
