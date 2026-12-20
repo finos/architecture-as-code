@@ -121,6 +121,7 @@ export const TOOLS = {
 export const EXCLUDED_WORKSPACES = {
     'calm-ai': 'has no tests',
     'calm-hub-extensions/ea-layers': 'has no CALM dependencies',
+    'calm-hub-extensions/compliance': 'joins the extension build matrix when the sidecar is added',
     docs: 'uses the schema only through calm-docusaurus-plugin, which calm-diagram tests',
 };
 

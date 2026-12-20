@@ -6,7 +6,8 @@ From the monorepo root with Node 26:
 npm ci
 npm run demo --workspace calm-hub-extensions/compliance
 npm run typecheck --workspace calm-hub-extensions/compliance
-npm test --workspace calm-hub-extensions/compliance
+npm run lint --workspace calm-hub-extensions/compliance
+npm test --workspace calm-hub-extensions/compliance -- --coverage
 ```
 
 The report evaluates declared evidence against three bundled mapping rules. Expect

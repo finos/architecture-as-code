@@ -1,7 +1,7 @@
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { isRecord, version, type RuleSet } from './rule-mapper.js';
 
-type DemoArchitecture = CalmArchitectureSchema & { "unique-id": string };
+type DemoArchitecture = CalmArchitectureSchema & { 'unique-id': string };
 
 function requireShape(condition: unknown, path: string): asserts condition {
     if (!condition) throw new Error(`Invalid input at ${path}`);

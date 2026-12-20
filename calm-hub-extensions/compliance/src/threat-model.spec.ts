@@ -38,18 +38,18 @@ it.each([
 ] as const)('rejects an invalid %s reference', async (field, value, error) => {
     const { decorator, report } = await sample();
     switch (field) {
-        case 'target':
-            decorator.target = [value];
-            break;
-        case 'flow':
-            decorator.data.flow = value;
-            break;
-        case 'element':
-            decorator['applies-to'].push(value);
-            break;
-        case 'sequence number':
-            decorator.data.threats[0]['sequence-numbers'] = [value];
-            break;
+    case 'target':
+        decorator.target = [value];
+        break;
+    case 'flow':
+        decorator.data.flow = value;
+        break;
+    case 'element':
+        decorator['applies-to'].push(value);
+        break;
+    case 'sequence number':
+        decorator.data.threats[0]['sequence-numbers'] = [value];
+        break;
     }
     expect(report).toThrow(error);
 });

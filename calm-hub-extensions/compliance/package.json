@@ -1,11 +1,12 @@
 {
-    "name": "@finos/calm-compliance",
+    "name": "@finos/calm-hub-compliance",
     "version": "0.0.0",
     "private": true,
     "type": "module",
     "scripts": {
         "build": "tsc",
         "typecheck": "tsc --noEmit",
+        "lint": "eslint src",
         "test": "npm run build && vitest run",
         "demo": "npm --prefix ../../calm-models run build && npm run build && node dist/demo.js",
         "demo2": "npm --prefix ../../calm-models run build && npm run build && node dist/demo2.js",
