@@ -622,7 +622,7 @@ Based on real CALM patterns, patterns should include:
 
 ### Detailed Relationships
 
-- **Protocol specification**: Include `protocol` property with values like "HTTPS", "JDBC", "mTLS"
+- **Protocol specification**: In 1.0–1.3, include a `protocol` property with values like "HTTPS", "JDBC", "mTLS". In 1.4+, constrain the `protocol` of an interface
 - **Relationship types**: Use `connects` and `deployed-in` appropriately
 - **Required fields**: Always include `"required": ["description"]`
 
