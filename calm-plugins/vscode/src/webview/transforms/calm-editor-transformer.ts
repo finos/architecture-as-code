@@ -5,7 +5,15 @@ import { calmIdOf, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
-export interface LayoutEntry { x: number; y: number; w?: number; h?: number }
+export interface LayoutEntry {
+    x: number;
+    y: number;
+    w?: number;
+    h?: number;
+    /** Set on a container with no members, which no relationship can record. */
+    container?: ContainmentType;
+}
+export type ContainmentType = 'deployed-in' | 'composed-of';
 export type LayoutMap = Record<string, LayoutEntry>;
 
 export interface CalmArchitecture {
@@ -29,6 +37,11 @@ export function getDocumentSchema(): unknown {
 
 export function buildLayoutMap(nodes: Node[]): LayoutMap {
     const layout: LayoutMap = {};
+    const calmIds = new Map(nodes.map((n) => [n.id, calmIdOf(n)]));
+    const occupied = new Set(nodes.flatMap((n) => [
+        ...(n.parentId ? [calmIds.get(n.parentId)] : []),
+        ...(((n.data as Record<string, unknown> | undefined)?.otherParents as string[] | undefined) ?? []),
+    ]));
     for (const n of nodes) {
         const width = n.width ?? (n as any).measured?.width;
         const height = n.height ?? (n as any).measured?.height;
@@ -39,6 +52,9 @@ export function buildLayoutMap(nodes: Node[]): LayoutMap {
             x: Math.round(n.position.x),
             y: Math.round(n.position.y),
             ...size,
+            ...(n.type === 'container' && !occupied.has(calmIdOf(n))
+                ? { container: ((n.data as Record<string, unknown> | undefined)?.containmentType as ContainmentType) ?? 'deployed-in' }
+                : {}),
         };
     }
     return layout;
@@ -155,15 +171,10 @@ export function flowToCalm(
         });
     }
 
-    // A containment relationship needs a member. An empty one stays only as the one relationship of a drawn container.
-    const emptyKept = new Set<string>();
+    // A containment relationship needs a member. The layout records a container that has none.
     for (const rel of calmRelationships.splice(0)) {
-        const { container, nodes: members } = Object.values(rel['relationship-type'] as Record<string, { container: string; nodes: string[] }>)[0];
-        if (members.length === 0) {
-            if (!drawnCalmIds.has(container) || (membersOf.get(container)?.length ?? 0) > 0 || emptyKept.has(container)) continue;
-            emptyKept.add(container);
-        }
-        calmRelationships.push(rel);
+        const [{ nodes: members }] = Object.values(rel['relationship-type'] as Record<string, { nodes: string[] }>);
+        if (members.length > 0) calmRelationships.push(rel);
     }
 
     // Build edge relationships — group interacts edges by calmRelId
@@ -280,7 +291,7 @@ export function relayoutByPath(arch: CalmArchitecture, nodes: Node[]): LayoutMap
         .sort((a, b) => (fileOrder.get(calmIdOf(a)) ?? 0) - (fileOrder.get(calmIdOf(b)) ?? 0))
         .flatMap((n) => {
             const before = byPath.get(pathOf(n, reloadedById));
-            return before ? [{ ...before, id: n.id }] : [];
+            return before ? [{ ...before, id: n.id, parentId: n.parentId }] : [];
         }));
 }
 
@@ -365,8 +376,8 @@ function stripResolvedNoise(controls: Record<string, unknown>): Record<string, u
     for (const [key, value] of Object.entries(controls)) {
         const ctrl = value as Record<string, unknown> | undefined;
         if (!ctrl) continue;
-        const clean: Record<string, unknown> = {};
-        if (ctrl.description) clean.description = ctrl.description;
+        // The schema requires both fields, also when they are empty.
+        const clean: Record<string, unknown> = { description: ctrl.description ?? '', requirements: [] };
         if (ctrl.requirements && Array.isArray(ctrl.requirements)) {
             clean.requirements = (ctrl.requirements as Array<Record<string, unknown>>).map((req) => {
                 const r: Record<string, unknown> = {};
@@ -376,9 +387,7 @@ function stripResolvedNoise(controls: Record<string, unknown>): Record<string, u
                 return r;
             });
         }
-        if (Object.keys(clean).length > 0) {
-            stripped[key] = clean;
-        }
+        stripped[key] = clean;
     }
     return stripped;
 }

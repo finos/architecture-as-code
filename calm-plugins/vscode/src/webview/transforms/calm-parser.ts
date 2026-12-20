@@ -1,3 +1,4 @@
+import type { LayoutMap } from './calm-editor-transformer';
 import type { Node, Edge } from 'reactflow';
 import { MarkerType } from 'reactflow';
 import dagre from '@dagrejs/dagre';
@@ -68,6 +69,16 @@ export function parseCALMData(
                 deployedIn ? 'deployed-in' : 'composed-of'
             );
             for (const childId of containment.nodes ?? []) containments.push([childId, containment.container]);
+        }
+    }
+
+    // A container with no members has no relationship. The layout records it.
+    const layout = (arch.metadata as { _layout?: LayoutMap } | undefined)?._layout;
+    for (const [id, entry] of Object.entries(layout ?? {})) {
+        const variant = entry?.container;
+        if (!containerIds.has(id) && (variant === 'deployed-in' || variant === 'composed-of')) {
+            containerIds.add(id);
+            containerVariant.set(id, variant);
         }
     }
 

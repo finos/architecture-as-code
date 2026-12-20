@@ -73,8 +73,8 @@ describe('deleteDrawings', () => {
         // The edge is on the drawing that keeps the CALM id, in b
         const edit = deleteDrawings(nodes, edges, [byId(nodes, 'n')]);
         const out = flowToCalm(edit.nodes, edit.edges);
-        // b is still drawn, so it keeps its relationship, empty, as on main
-        expect(containment(out)).toEqual([['r1', ['n']], ['r2', []]]);
+        // b has no member left, and a containment relationship needs one
+        expect(containment(out)).toEqual([['r1', ['n']]]);
         expect(relIds(out)).toContain('c1');
     });
 
@@ -107,7 +107,7 @@ describe('unparentDrawing', () => {
         const edit = unparentDrawing(nodes, edges, copy.id);
         const out = flowToCalm(edit.nodes, edit.edges);
         expect(nodeIds(out)).toContain('svc');
-        expect(containment(out)).toEqual([['r1', ['ns']], ['r2', ['ns']], ['r3', []]]);
+        expect(containment(out)).toEqual([['r1', ['ns']], ['r2', ['ns']]]);
         expect(relIds(out)).toContain('c1');
         expect(edit.reload).toBe(true);
     });

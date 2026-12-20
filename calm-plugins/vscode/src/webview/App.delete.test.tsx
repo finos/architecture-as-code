@@ -209,7 +209,8 @@ describe('App: edits on a canvas with copies', () => {
 
         const saved = lastSave();
         expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toContain('svc');
-        expect(containment(saved)).toContainEqual(['r3', []]);
+        // r3 had no other member, and a containment relationship needs one.
+        expect(containment(saved).map(([id]: [string]) => id)).not.toContain('r3');
         expect(flow.nodes.filter((n) => n.data.calmId === 'svc')).toHaveLength(1);
     });
 
@@ -297,7 +298,7 @@ describe('App: edits on a canvas with copies', () => {
             act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove from Container')!.click());
             act(() => vi.runAllTimers());
         };
-        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)['relationship-type']['deployed-in'].nodes;
+        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)?.['relationship-type']['deployed-in'].nodes ?? [];
         open({
             nodes: [node('P1'), node('P2'), node('C'), node('D'), node('N'), node('z')],
             relationships: [deployedIn('r1', 'P1', ['C']), deployedIn('r2', 'P2', ['C']), deployedIn('r3', 'C', ['N']), deployedIn('r4', 'D', ['N'])],
@@ -320,7 +321,7 @@ describe('App: edits on a canvas with copies', () => {
 
         act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove from Container')!.click());
         act(() => vi.runAllTimers());
-        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)['relationship-type']['deployed-in'].nodes;
+        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)?.['relationship-type']['deployed-in'].nodes ?? [];
         expect([r('r1'), r('r2')]).toEqual([[], ['N']]);
     });
 

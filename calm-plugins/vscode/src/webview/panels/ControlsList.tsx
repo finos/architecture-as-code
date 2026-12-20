@@ -10,6 +10,7 @@ import {
     getResolvedRequirement,
     setPropertyValue,
     hasConfigUrl,
+    newControl,
 } from './control-metadata';
 
 interface ControlsListProps {
@@ -103,7 +104,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     };
     const handleAdd = () => {
         const key = `custom-control-${Date.now()}`;
-        onUpdate({ ...(controls ?? {}), [key]: { description: '', requirements: [{ 'requirement-url': '' }] } });
+        onUpdate({ ...(controls ?? {}), [key]: newControl() });
         setExpandedControls(new Set([...expandedControls, key]));
         setSectionExpanded(true);
     };
