@@ -39,6 +39,7 @@ left unreviewed in each selected objective.
 | `fixtures/ccc-rules/4017-ccc-alternative-mapping-rules.yaml` | Reference for the original declaration-only rules. The mapper uses the reviewed rule set. |
 | `fixtures/legacy/4017-ccc-mapping-rules.yaml` | Archived inline configuration checks. No code uses this file. |
 | `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Record Audit Event 1.1.0, with controls and applicability metadata for the cases below. |
+| `fixtures/reports/` | Sample mapper reports, one per threat decorator: `record-audit-event-applicability.report.json` and `submit-payment.report.json`. |
 | `fixtures/follow-up/` | The rate-limiting schema and control for a later rerun. |
 
 The candidate mapping comes from `threats.yaml` and `controls.yaml` in Core and eleven service catalogs
