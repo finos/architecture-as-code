@@ -246,8 +246,10 @@
 .react-flow__node.calm-composed-member::after {
     content: '◆ part of';
     position: absolute;
-    top: -7px;
-    right: 6px;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
     padding: 0 4px;
     font-size: 9px;
     color: var(--calm-fg-muted);
