@@ -9,14 +9,24 @@
         "lint": "eslint src",
         "test": "npm run build && vitest run",
         "setup-demo-hub": "npm run build && node setup-demo-hub.mjs",
-        "demo": "npm --prefix ../../calm-models run build && npm run build && node dist/demo.js",
-        "demo2": "npm --prefix ../../calm-models run build && npm run build && node dist/demo2.js",
+        "demo": "npm run build && node dist/demo.js",
+        "demo2": "npm run build && node dist/demo2.js",
         "publish-demo-controls": "npm run build && node dist/publish-demo-controls-cli.js"
     },
     "dependencies": {
         "js-yaml": "^4.3.2"
     },
     "devDependencies": {
-        "@finos/calm-models": "file:../../calm-models"
+        "@finos/calm-models": "file:../../calm-models",
+        "@finos/calm-schema": "*",
+        "@types/js-yaml": "^4.0.9",
+        "@types/node": "^26",
+        "ajv": "^8.18.0",
+        "eslint": "^10.0.0",
+        "typescript": "^6.0.0",
+        "vitest": "^5.0.5"
+    },
+    "engines": {
+        "node": ">=22.12.0 <26 || >=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
     }
 }
