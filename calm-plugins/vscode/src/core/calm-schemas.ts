@@ -20,13 +20,21 @@ for (const [path, schema] of Object.entries(files)) {
 
 const META_SCHEMA_URL = /^https:\/\/calm\.finos\.org\/release\/([^/]+)\/meta\/[^/]+\.json#?$/;
 
+/** A `$schema` that is not a CALM meta-schema can name a pattern, which declares the release. */
+export function namesPattern(schema: unknown): schema is string {
+    return typeof schema === 'string' && !/^https:\/\/calm\.finos\.org\/(release|draft)\/[^/]+\/meta\//.test(schema);
+}
+
 /**
  * The bundled release to validate a document against. A document with no `$schema` gets the latest
- * one. `unknown` is a `$schema` that names no bundled release, which also gets the latest.
+ * one. `unknown` is a `$schema` that leads to no bundled release, which also gets the latest.
+ *
+ * @param patternSchema the `$schema` of the pattern that `schema` names
  */
-export function selectCalmRelease(schema: unknown): { release: string; unknown?: string } {
+export function selectCalmRelease(schema: unknown, patternSchema?: string): { release: string; unknown?: string } {
     if (schema === undefined) return { release: CALM_SCHEMA_RELEASE };
-    const release = typeof schema === 'string' ? META_SCHEMA_URL.exec(schema)?.[1] : undefined;
+    const declared = namesPattern(schema) ? patternSchema : schema;
+    const release = typeof declared === 'string' ? META_SCHEMA_URL.exec(declared)?.[1] : undefined;
     return release && CALM_SCHEMAS.has(release)
         ? { release }
         : { release: CALM_SCHEMA_RELEASE, unknown: typeof schema === 'string' ? schema : JSON.stringify(schema) };

@@ -60,6 +60,9 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   their data when an architecture is edited or serialized.
 - Webview validation uses `src/webview/utils/validation.ts` and the schema and
   semantic checks in `src/core/validation.ts`. Results appear in the canvas.
+- When a document's `$schema` names a pattern, **Validate** asks the host for the
+  pattern's `$schema` (`src/extension/services/pattern-schema.ts`). The reference
+  comes from the document, so keep its folder and host limits.
 - SVG export is implemented in
   `src/webview/features/import-export/useSvgExport.ts` and saved by
   `DiagramExportService`.

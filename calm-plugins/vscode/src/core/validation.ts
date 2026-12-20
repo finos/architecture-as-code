@@ -56,15 +56,15 @@ function getCalmValidator(release: string) {
  * Validate a CalmArchitecture and return all issues found.
  * Issues are sorted by severity: errors first, then warnings, then info.
  */
-export function validateCalmArchitecture(arch: CalmArchitecture): ValidationIssue[] {
+export function validateCalmArchitecture(arch: CalmArchitecture, patternSchema?: string): ValidationIssue[] {
 	const issues: ValidationIssue[] = [];
 
 	// 1. JSON Schema validation against the release that the document declares
-	const { release, unknown } = selectCalmRelease((arch as Record<string, unknown>).$schema);
+	const { release, unknown } = selectCalmRelease((arch as Record<string, unknown>).$schema, patternSchema);
 	if (unknown !== undefined) {
 		issues.push({
 			severity: 'warning',
-			message: `Unknown $schema "${unknown}". Validated against CALM ${release}.`,
+			message: `Cannot get a CALM release from $schema "${unknown}". Validated against CALM ${release}.`,
 			path: '/$schema',
 		});
 	}

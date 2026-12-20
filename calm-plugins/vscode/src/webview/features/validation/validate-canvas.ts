@@ -17,6 +17,8 @@ interface ValidateCanvasInput {
     flows: CalmFlow[];
     standardNodes: StandardNodeControls[];
     resolvedRequirements?: ResolvedRequirements;
+    /** The `$schema` of the pattern that the document's `$schema` names. */
+    patternSchema?: string;
 }
 
 /** The standard node's controls, for a node that names one and has no controls of its own. */
@@ -33,7 +35,7 @@ export function inheritedControlsOf(nodes: Node[], standardNodes: StandardNodeCo
 }
 
 /** Read-only: inherited controls are used for the check and are never added to the canvas. */
-export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements }: ValidateCanvasInput): ValidationIssue[] {
+export function validateCanvas({ nodes, edges, documentControls, flows, standardNodes, resolvedRequirements, patternSchema }: ValidateCanvasInput): ValidationIssue[] {
     const checkedNodes = nodes.map((node) => {
         const controls = inheritedControls(node, standardNodes);
         return controls ? { ...node, data: { ...(node.data as Record<string, unknown>), controls } } : node;
@@ -41,7 +43,7 @@ export function validateCanvas({ nodes, edges, documentControls, flows, standard
 
     const architecture = flowToCalm(checkedNodes, edges, documentControls, flows);
     const architectureNodes = architecture.nodes ?? [];
-    const issues = validateArchitecture(architecture, resolvedRequirements);
+    const issues = validateArchitecture(architecture, resolvedRequirements, patternSchema);
     let controlCount = Object.keys((architecture.controls as Record<string, unknown>) ?? {}).length;
     for (const node of architectureNodes) {
         const controls = node.controls as Record<string, unknown> | undefined;

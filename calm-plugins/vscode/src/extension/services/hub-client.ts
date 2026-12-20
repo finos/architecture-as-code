@@ -318,6 +318,11 @@ export class HubClient {
         return this.unwrapValues<number>(data);
     }
 
+    /** A document by its CALM Hub path, such as `/calm/namespaces/a/patterns/1/versions/1.0.0`. */
+    async getDocument(path: string): Promise<unknown> {
+        return (await this.authenticatedFetch(path)).json();
+    }
+
     private idQuery(tags?: Tags): string {
         const params = new URLSearchParams();
         if (tags?.path !== undefined) params.set('path', tags.path);

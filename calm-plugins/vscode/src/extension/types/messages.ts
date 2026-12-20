@@ -89,11 +89,13 @@ export type ExtToWebviewMessage =
       }
     | { type: 'controlResolveResult'; requestId: string; ok: false; error: string }
     | { type: 'saveControlResult'; requestId: string; ok: true }
-    | { type: 'saveControlResult'; requestId: string; ok: false; error: string };
+    | { type: 'saveControlResult'; requestId: string; ok: false; error: string }
+    | { type: 'patternSchemaResult'; requestId: string; schema?: string };
 
 export type WebviewToExtMessage =
     | { type: 'ready' }
     | { type: 'canvasChanged'; json: string }
+    | { type: 'requestPatternSchema'; requestId: string; ref: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
     | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }
     | { type: 'requestGenerateSpec' }
