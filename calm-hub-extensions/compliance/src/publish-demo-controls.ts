@@ -58,6 +58,17 @@ function storedMatches(stored: unknown, fixture: Record<string, unknown>): boole
     return isRecord(stored) && Object.entries(fixture).every(([key, value]) => isDeepStrictEqual(stored[key], value));
 }
 
+/** Replaces only `requirement-url` values that equal a logical URL, so other text is never rewritten. */
+function rewriteRequirementUrls(node: unknown, urlMap: Record<string, string>): unknown {
+    if (Array.isArray(node)) return node.map(item => rewriteRequirementUrls(item, urlMap));
+    if (!isRecord(node)) return node;
+    return Object.fromEntries(Object.entries(node).map(([key, value]) => [
+        key,
+        key === 'requirement-url' && typeof value === 'string' && Object.hasOwn(urlMap, value)
+            ? urlMap[value] : rewriteRequirementUrls(value, urlMap),
+    ]));
+}
+
 /** Publishes the demo schemas and returns a map of each logical schema URL to its Hub URL. */
 export async function publishDemoControls(input: Omit<PublishOptions, 'hubUrl'> & { hubUrl: string }): Promise<Record<string, string>> {
     const options = { ...input, hubUrl: input.hubUrl.replace(/\/$/, '') };
@@ -105,9 +116,8 @@ export async function publishDemoControls(input: Omit<PublishOptions, 'hubUrl'> 
     const architectureDir = new URL('architecture/', fixtures);
     await mkdir(outDir, { recursive: true });
     for (const file of (await readdir(architectureDir)).filter(name => name.endsWith('.json'))) {
-        let text = await readFile(new URL(file, architectureDir), 'utf8');
-        for (const [logical, real] of Object.entries(urlMap)) text = text.replaceAll(logical, real);
-        await writeFile(new URL(file, outDir), text);
+        const architecture: unknown = JSON.parse(await readFile(new URL(file, architectureDir), 'utf8'));
+        await writeFile(new URL(file, outDir), `${JSON.stringify(rewriteRequirementUrls(architecture, urlMap), null, 4)}\n`);
     }
     return urlMap;
 }

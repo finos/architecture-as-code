@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdtemp, readFile, readdir } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -104,6 +104,24 @@ describe('publishDemoControls', () => {
                 if (source.includes(logical)) expect(rewritten).toContain(published);
             }
         }
+    });
+
+    it('rewrites only requirement-url values', async () => {
+        const fixtureDir = await mkdtemp(join(tmpdir(), 'compliance-fixtures-'));
+        const logical = 'https://controls.example.com/encryption-at-rest.requirement.json';
+        await cp(new URL('controls-req-framework/', fixtures), join(fixtureDir, 'controls-req-framework'), { recursive: true });
+        await mkdir(join(fixtureDir, 'architecture'));
+        await writeFile(join(fixtureDir, 'architecture', 'a.architecture.json'), JSON.stringify({
+            description: `Mentions ${logical} in text`,
+            controls: { c: { 'requirement-url': logical }, d: { 'requirement-url': 'https://example.invalid/other.json' } },
+        }));
+        const outDir = await outputDirectory();
+        const urlMap = await publishDemoControls({ hubUrl, domain, fixtures: pathToFileURL(`${fixtureDir}/`), outDir });
+
+        const rewritten = JSON.parse(await readFile(new URL('a.architecture.json', outDir), 'utf8'));
+        expect(rewritten.description).toBe(`Mentions ${logical} in text`);
+        expect(rewritten.controls.c['requirement-url']).toBe(urlMap[logical]);
+        expect(rewritten.controls.d['requirement-url']).toBe('https://example.invalid/other.json');
     });
 
     it('creates nothing on a second run', async () => {
