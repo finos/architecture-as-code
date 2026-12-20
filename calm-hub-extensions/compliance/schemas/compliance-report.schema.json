@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Compliance report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "assessmentId",
+    "assessmentRevision",
+    "flowId",
+    "catalog",
+    "mapperVersion",
+    "ruleSetVersion",
+    "notes",
+    "findings"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "assessmentId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "assessmentRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "flowId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "catalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "release",
+        "commit",
+        "url"
+      ],
+      "properties": {
+        "release": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^https?://[^\\s/]+(?:/[^\\s]*)?$"
+        }
+      }
+    },
+    "mapperVersion": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "ruleSetVersion": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "minItems": 2,
+      "uniqueItems": true
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threatId",
+          "name",
+          "cccThreatIds",
+          "elements"
+        ],
+        "properties": {
+          "threatId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "cccThreatIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^CCC\\.Core\\.TH\\d+$"
+            },
+            "uniqueItems": true
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/element"
+            },
+            "minItems": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scope",
+        "requirements"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "scope": {
+          "enum": [
+            "node",
+            "relationship"
+          ]
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/requirementResult"
+          }
+        },
+        "outcome": {
+          "const": "Unmapped"
+        }
+      },
+      "if": {
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "requirements": {
+            "type": "array",
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "requirements": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "requirementResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ruleId",
+        "requirementId",
+        "requirementName",
+        "objectiveId",
+        "objectiveName",
+        "outcome",
+        "scope",
+        "guidance",
+        "signals"
+      ],
+      "properties": {
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "requirementId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^CCC\\.Core\\.CN\\d+\\.AR\\d+$"
+        },
+        "requirementName": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "objectiveId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^CCC\\.Core\\.CN\\d+$"
+        },
+        "objectiveName": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "outcome": {
+          "enum": [
+            "Declared",
+            "Reuse existing",
+            "Define new",
+            "Undetermined",
+            "Not applicable"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "node",
+            "relationship"
+          ]
+        },
+        "guidance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "configuration",
+            "evidence",
+            "drafting"
+          ],
+          "properties": {
+            "configuration": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "evidence": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "drafting": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "value"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "missingFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "matchedControls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "url",
+              "domain",
+              "control",
+              "version",
+              "controlId"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^https?://[^\\s/]+(?:/[^\\s]*)?$"
+              },
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "control": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "controlId": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "matchedSchemas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "url",
+              "domain",
+              "control",
+              "version"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^https?://[^\\s/]+(?:/[^\\s]*)?$"
+              },
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "control": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "preferredSchemaUrl": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^https?://[^\\s/]+(?:/[^\\s]*)?$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "Undetermined"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "missingFields"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "missingFields"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "Declared"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "matchedControls"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "matchedControls"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "Reuse existing"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "matchedSchemas"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "matchedSchemas"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

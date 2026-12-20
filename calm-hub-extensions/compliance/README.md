@@ -1,38 +1,32 @@
-# CALM-to-CCC mapping demo
+# CALM Hub Compliance
 
-From the monorepo root with Node 26:
+Run the mapper from the repository root with Node 26:
 
 ```sh
-npm ci
-npm run demo --workspace calm-hub-extensions/compliance
-npm run typecheck --workspace calm-hub-extensions/compliance
+npm run --silent offline-report --workspace calm-hub-extensions/compliance -- record-audit-event-applicability.decorator.json
 npm run lint --workspace calm-hub-extensions/compliance
 npm test --workspace calm-hub-extensions/compliance -- --coverage
 ```
 
-The report evaluates declared evidence against three bundled mapping rules. Expect
-three compliant and four non-compliant results. Each row identifies the CALM
-element and CCC requirement. Findings explain missing controls, unavailable
-inline configuration, and failed checks.
+The offline runner prints indented report JSON and needs no Hub or AI. It accepts the name of a
+fixture assessment and, optionally, an absolute path to a different rule-set JSON file.
+The [report schema](schemas/compliance-report.schema.json) defines format version 1.
 
-Validate the sample and its local control references separately:
+The mapper matches existing assessment classifications by exact `scheme` and `value` pairs.
+The rule set selects CCC objectives and requirements. The mapper checks element scope, type, and
+metadata before looking for a declared control. A threat can match more than one requirement.
 
-```sh
-npm run build:cli
-node cli/dist/index.js validate \
-  -a calm-hub-extensions/compliance/fixtures/architecture/4017-compliance-example.architecture.json \
-  -u calm-hub-extensions/compliance/fixtures/url-mapping.json
-```
-
-Run the mapping-only demo from the monorepo root:
+To draft candidate mappings for review, download
+[`controls.yaml`](https://github.com/finos/common-cloud-controls/blob/56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac/catalogs/core/core/controls.yaml)
+from the pinned release commit and pass its absolute path:
 
 ```sh
-npm run demo2 --workspace calm-hub-extensions/compliance
+npm run --silent draft-rule-set --workspace calm-hub-extensions/compliance -- "$PWD/sandbox/controls.yaml"
 ```
 
-A control on the same element must use a URL accepted by the YAML rule.
-The local requirement file for that URL must also declare the rule's FINOS CCC
-requirement ID. Expect five compliant and two non-compliant results.
+The draft lists the candidates from STRIDE and the pinned catalog. The reviewer selects the
+requirements and records why they skipped others. The rule-set validator warns about requirements
+left unreviewed in each selected objective.
 
 ## Fixtures
 
@@ -41,15 +35,15 @@ requirement ID. Expect five compliant and two non-compliant results.
 | `fixtures/controls-req-framework/` | The demo requirement schemas for offline tests and Hub setup. They declare `CCC.Core.CN01.AR01`, `CCC.Core.CN02.AR01`, and `CCC.Core.CN04.AR01`. The set leaves rate limiting (`CCC.Core.CN15.AR01`) uncovered. |
 | `fixtures/mappings/finos-ccc-threat-control-objectives-v2026.11.json` | Candidate CCC threat-to-objective links from the FINOS CCC `v2026.11` catalog releases. |
 | `fixtures/threat-model/stride-to-ccc.yaml` | STRIDE categories linked to CCC threats. |
-| `fixtures/ccc-rules/4017-ccc-alternative-mapping-rules.yaml` | Three declaration-only rules that provide the starting point for the reviewed MVP rule set. |
-| `fixtures/legacy/4017-ccc-mapping-rules.yaml` | Inline configuration checks used by the legacy demo reports. |
+| `fixtures/ccc-rules/0.1.0.rule-set.json` | The reviewed rule set. The requirement index in the same folder lists requirement IDs from the pinned catalog. |
+| `fixtures/ccc-rules/4017-ccc-alternative-mapping-rules.yaml` | Reference for the original declaration-only rules. The mapper uses the reviewed rule set. |
+| `fixtures/legacy/4017-ccc-mapping-rules.yaml` | Archived inline configuration checks. No code uses this file. |
 | `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Record Audit Event 1.1.0, with controls and applicability metadata for the cases below. |
 | `fixtures/follow-up/` | The rate-limiting schema and control for a later rerun. |
 
 The candidate mapping comes from `threats.yaml` and `controls.yaml` in Core and eleven service catalogs
 at their `v2026.11` tags in FINOS Common Cloud Controls. The MVP pins Core to `core/core/v2026.11`
-at commit `56a388a965f66df1319b544ee8630308ddc450c5`. Phase 1 reviews the links and selects the
-requirements for rule set `0.1.0`. [Core release](https://github.com/finos/common-cloud-controls/releases/tag/core/core/v2026.11) ·
+at commit `56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac`. Rule set `0.1.0` records the reviewed selections. [Core release](https://github.com/finos/common-cloud-controls/releases/tag/core/core/v2026.11) ·
 [Catalog release tags](https://github.com/finos/common-cloud-controls/tags)
 
 ### Start the local demo Hub
@@ -72,9 +66,9 @@ Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
 
 ### Expected outcomes for the mapper fixtures
 
-Record Audit Event 1.1.0 has separate threats for `CCC.Core.CN01.AR01` (records in transit) and
-`CCC.Core.CN02.AR01` (records in storage). The table gives the expected results once the reviewed
-rules are in place. For each threat, evaluate every affected element in its assessment.
+Record Audit Event 1.1.0 contains information-disclosure threats. That classification selects both
+encryption requirements. The table shows the outcome for the requirement whose scope matches the
+element. The other requirement is **Not applicable**.
 
 | Version and threat | Affected element | Expected outcome |
 | --- | --- | --- |
@@ -87,7 +81,8 @@ rules are in place. For each threat, evaluate every affected element in its asse
 | Same | `audit-db` | **Reuse existing**. The declared URL is unrecognized, and Hub has a matching schema. |
 | Same | `scratch-db` | **Undetermined**. `metadata.data-classification` is missing, even though another database has a matching control. |
 | Same | `reporting-db` | **Not applicable**. The classification is `public`. |
-| Record Audit Event 1.1.0, `scratch-data-retained` | `scratch-db` | **Unmapped**. Leave this threat without a rule in the demo rule set. |
+| Record Audit Event 1.1.0, `scratch-data-retained` | `scratch-db` | **Undetermined** for storage encryption. `metadata.data-classification` is missing. |
+| Submit Payment 1.0.0 and 1.1.0, `t-token-replay` | `mobile-app-to-api-gateway` and `api-gateway` | **Unmapped**. The rule set has no match for `STRIDE / spoofing`. |
 | Submit Payment 1.1.0, `t-submit-flood` | `api-gateway` | **Define new** for `CCC.Core.CN15.AR01`. Baseline setup leaves that requirement unpublished. |
 
 For the rate-limiting follow-up, publish `fixtures/follow-up/rate-limiting.requirement.json` to
@@ -157,13 +152,3 @@ CALM_HUB_TOKEN=<token> npm run publish-demo-controls --workspace calm-hub-extens
 
 It uses the domain `demo-common-cloud-controls` (change it with `--domain`). It also writes copies of the
 architectures with Hub URLs to `sandbox/compliance-hub-ready/` in the repository root.
-
-The **Threat model** section follows the mapping-only report. The local STRIDE decorator
-assesses the **Record audit event** flow. A YAML fixture links each assessed threat and
-affected element to a CCC rule. The report shows the CCC requirement and CALM requirement
-URL for review.
-
-| Threat | Finding |
-| --- | --- |
-| Audit records exposed in transit | The connection from the Customer API to the Audit API declares encryption in transit. Its inline configuration fails both TLS checks. |
-| Audit records exposed in storage | The audit database needs an encryption-at-rest control declaration. |

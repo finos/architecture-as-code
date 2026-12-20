@@ -6,7 +6,7 @@
         "architecture"
     ],
     "target": [
-        "payments-api.architecture.json"
+        "../architecture/payments-api.architecture.json"
     ],
     "applies-to": [
         "flow-submit-payment",

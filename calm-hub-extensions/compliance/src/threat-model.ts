@@ -1,10 +1,20 @@
-import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { load } from 'js-yaml';
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
-import { configurationRuleFile, loadRules } from './demo-report.js';
-import { validateFrameworkMappings } from './framework-mappings.js';
-import { evaluate, isRecord, type RuleSet } from './rule-mapper.js';
+import { isRecord } from './inputs.js';
+import type { Classification } from './rule-set.js';
+
+export interface Assessment {
+    readonly id: string;
+    readonly revision: number;
+    readonly flowId: string;
+    readonly threats: ReadonlyMap<string, AssessedThreat>;
+}
+
+interface AssessedThreat {
+    readonly name: string;
+    readonly elements: readonly string[];
+    readonly classifications: readonly Classification[];
+}
 
 function requireInput(condition: unknown, message: string): asserts condition {
     if (!condition) throw new Error(message);
@@ -14,17 +24,25 @@ function isId(value: unknown): value is string {
     return typeof value === 'string' && value.trim().length > 0;
 }
 
+function isClassification(value: unknown): value is Classification {
+    return isRecord(value) && isId(value.scheme) && isId(value.value);
+}
+
 function isIdList(value: unknown): value is string[] {
     return Array.isArray(value) && value.length > 0 && value.every(isId)
         && new Set(value).size === value.length;
 }
 
-function readAssessment(architecture: CalmArchitectureSchema, decorator: unknown, decoratorFile: URL, architectureFile: URL) {
+export function readAssessment(
+    architecture: CalmArchitectureSchema, decorator: unknown, decoratorFile: URL, architectureFile: URL, revision = 1
+): Assessment {
     requireInput(isRecord(decorator) && decorator.type === 'threat-model'
         && isDeepStrictEqual(decorator['target-type'], ['architecture'])
         && isIdList(decorator.target) && decorator.target.length === 1
         && new URL(decorator.target[0], decoratorFile).href === architectureFile.href,
     'Threat model must target the demo architecture.');
+    requireInput(isId(decorator['unique-id']), 'Missing threat model unique-id.');
+    requireInput(Number.isSafeInteger(revision) && revision > 0, 'Invalid assessment revision.');
     const data = decorator.data;
     requireInput(isRecord(data) && isId(data.flow) && data.methodology === 'STRIDE'
         && Array.isArray(data.threats) && isIdList(decorator['applies-to']),
@@ -54,7 +72,7 @@ function readAssessment(architecture: CalmArchitectureSchema, decorator: unknown
         }
     }
     const sequenceNumbers = new Set(flow.transitions.map(transition => transition['sequence-number']));
-    const threats = new Map<string, { name: string; elements: string[] }>();
+    const threats = new Map<string, AssessedThreat>();
     for (const threat of data.threats) {
         requireInput(isRecord(threat) && isId(threat['unique-id']) && isId(threat.name)
             && isIdList(threat['applies-to']), 'Invalid threat in threat model.');
@@ -67,82 +85,15 @@ function readAssessment(architecture: CalmArchitectureSchema, decorator: unknown
         requireInput(steps === undefined || (Array.isArray(steps) && steps.length > 0
             && new Set(steps).size === steps.length && steps.every(step => sequenceNumbers.has(step))),
         `Invalid transition sequence number on threat ${id}.`);
-        threats.set(id, { name: threat.name, elements: threat['applies-to'] });
+        const classifications = threat.classification;
+        requireInput(Array.isArray(classifications) && classifications.every(isClassification),
+            `Invalid classification on threat ${id}.`);
+        requireInput(classifications.some(entry => entry.scheme === 'STRIDE'), `Missing STRIDE classification on threat ${id}.`);
+        threats.set(id, {
+            name: threat.name,
+            elements: [...threat['applies-to']],
+            classifications: classifications.map(({ scheme, value }) => ({ scheme, value })),
+        });
     }
-    return { flow, threats };
-}
-
-export function threatModelReport(
-    architecture: CalmArchitectureSchema,
-    decorator: unknown,
-    mapping: unknown,
-    mappingRules: RuleSet,
-    configurationRules: RuleSet,
-    decoratorFile: URL,
-    architectureFile: URL
-): string[] {
-    const { flow, threats } = readAssessment(architecture, decorator, decoratorFile, architectureFile);
-    requireInput(isRecord(mapping) && Array.isArray(mapping.mappings), 'Invalid threat-to-CCC mappings.');
-    requireInput(mappingRules['catalog-release'] === configurationRules['catalog-release'],
-        'Declaration and configuration rules must use the same CCC catalog release.');
-    const seen = new Set<string>();
-    const findings = new Map<string, string[]>();
-    for (const entry of mapping.mappings) {
-        requireInput(isRecord(entry) && isId(entry['threat-id']) && isId(entry['element-id']) && isId(entry['rule-id']),
-            'Invalid threat-to-CCC mapping entry.');
-        const { 'threat-id': threatId, 'element-id': elementId, 'rule-id': ruleId } = entry;
-        const threat = threats.get(threatId);
-        requireInput(threat, `Unknown threat ${threatId} in CCC mapping.`);
-        requireInput(threat.elements.includes(elementId), `Element ${elementId} is outside the scope of threat ${threatId}.`);
-        const key = JSON.stringify([threatId, elementId, ruleId]);
-        requireInput(!seen.has(key), `Duplicate CCC mapping for ${threatId}, ${elementId}, and ${ruleId}.`);
-        seen.add(key);
-        const declarationRules = mappingRules.rules.filter(rule => rule.id === ruleId);
-        const checkRules = configurationRules.rules.filter(rule => rule.id === ruleId);
-        requireInput(declarationRules.length === 1, `Expected one declaration rule for ${ruleId}.`);
-        requireInput(checkRules.length === 1, `Expected one configuration rule for ${ruleId}.`);
-        const [declarationRule] = declarationRules;
-        const [checkRule] = checkRules;
-        requireInput(declarationRule['configuration-checks'].length === 0 && checkRule['configuration-checks'].length > 0
-            && declarationRule['ccc-requirement-id'] === checkRule['ccc-requirement-id']
-            && isDeepStrictEqual(declarationRule['applies-to'], checkRule['applies-to'])
-            && isDeepStrictEqual(declarationRule['required-control'], checkRule['required-control']),
-        `Inconsistent declaration and configuration rules for ${ruleId}.`);
-        const declaration = evaluate(architecture, [declarationRule]).find(result => result.elementId === elementId);
-        const configuration = declaration?.status === 'Compliant'
-            ? evaluate(architecture, [checkRule]).find(result => result.elementId === elementId)
-            : undefined;
-        const rows = findings.get(threatId) ?? [];
-        rows.push(
-            `    ${elementId} · ${declarationRule['ccc-requirement-id']}`,
-            ...declarationRule['required-control']['accepted-requirement-urls'].map(url => `      CALM requirement  ${url}`),
-            `      Control declaration  ${declaration?.status ?? 'Not applicable to this element'}`,
-            `      Configuration check  ${configuration?.status ?? 'Not evaluated'}`,
-            ...((configuration ?? declaration)?.reasons ?? []).map(reason => `        • ${reason}`)
-        );
-        findings.set(threatId, rows);
-    }
-    return [
-        'THREAT MODEL',
-        `Flow  ${flow.name} · ${flow['unique-id']}`,
-        ...Array.from(threats, ([id, threat]) => [
-            '',
-            `  ${threat.name} · ${id}`,
-            ...(findings.get(id) ?? ['    No CCC mapping configured'])
-        ]).flat()
-    ];
-}
-
-export async function loadThreatModelReport(
-    architecture: CalmArchitectureSchema, rules: RuleSet, architectureFile: URL, fixtures: URL
-): Promise<string[]> {
-    const decoratorFile = new URL('threat-model/record-audit-event.decorator.json', fixtures);
-    const [decorator, mapping, configurationRules] = await Promise.all([
-        readFile(decoratorFile, 'utf8'),
-        readFile(new URL('threat-model/record-audit-event.mappings.yaml', fixtures), 'utf8'),
-        loadRules(fixtures, configurationRuleFile),
-        validateFrameworkMappings(rules, fixtures)
-    ]);
-    return threatModelReport(architecture, JSON.parse(decorator), load(mapping), rules, configurationRules,
-        decoratorFile, architectureFile);
+    return { id: decorator['unique-id'], revision, flowId: data.flow, threats };
 }

@@ -1,89 +1,57 @@
 import { readFileSync } from 'node:fs';
-import { load } from 'js-yaml';
 import { expect, it } from 'vitest';
-import { configurationRuleFile, declarationRuleFile, loadRules } from './demo-report.js';
+import { fixtures } from './fixtures.js';
 import { architectureInput } from './inputs.js';
-import { threatModelReport } from './threat-model.js';
+import { readAssessment } from './threat-model.js';
 
-const fixtures = new URL('../fixtures/', import.meta.url);
 const architectureFile = new URL('architecture/4017-compliance-example.architecture.json', fixtures);
 const decoratorFile = new URL('threat-model/record-audit-event.decorator.json', fixtures);
-const mappingFile = new URL('threat-model/record-audit-event.mappings.yaml', fixtures);
 
-async function sample() {
-    const [declarations, checks] = await Promise.all([
-        loadRules(fixtures, declarationRuleFile),
-        loadRules(fixtures, configurationRuleFile)
-    ]);
-    const fixture = {
-        architecture: architectureInput(JSON.parse(readFileSync(architectureFile, 'utf8'))),
-        decorator: JSON.parse(readFileSync(decoratorFile, 'utf8')),
-        mapping: load(readFileSync(mappingFile, 'utf8')) as {
-            mappings: Record<'threat-id' | 'element-id' | 'rule-id', string>[];
-        }
-    };
-    return {
-        ...fixture,
-        checks,
-        report: () => threatModelReport(fixture.architecture, fixture.decorator, fixture.mapping, declarations,
-            checks, decoratorFile, architectureFile).join('\n')
+interface AssessmentFixture {
+    'unique-id'?: string;
+    target: string[];
+    'applies-to': string[];
+    data: {
+        flow: string;
+        'trust-boundaries': unknown;
+        threats: { 'applies-to': string[]; 'sequence-numbers'?: number[]; classification: unknown[] }[];
     };
 }
 
-it.each([
-    ['target', 'other.architecture.json', 'Threat model must target'],
-    ['flow', 'other-flow', 'Unknown threat model flow'],
-    ['element', 'other-element', 'Unknown threat model element'],
-    ['sequence number', 9, 'Invalid transition sequence number']
-] as const)('rejects an invalid %s reference', async (field, value, error) => {
-    const { decorator, report } = await sample();
-    switch (field) {
-    case 'target':
-        decorator.target = [value];
-        break;
-    case 'flow':
-        decorator.data.flow = value;
-        break;
-    case 'element':
-        decorator['applies-to'].push(value);
-        break;
-    case 'sequence number':
-        decorator.data.threats[0]['sequence-numbers'] = [value];
-        break;
-    }
-    expect(report).toThrow(error);
+function sample() {
+    const architecture = architectureInput(JSON.parse(readFileSync(architectureFile, 'utf8')));
+    const decorator = JSON.parse(readFileSync(decoratorFile, 'utf8')) as AssessmentFixture;
+    return { decorator, read: () => readAssessment(architecture, decorator, decoratorFile, architectureFile, 2) };
+}
+
+it('keeps the identity, revision, flow, elements and original classifications', () => {
+    const assessment = sample().read();
+    expect(assessment).toMatchObject({
+        id: 'record-audit-event-threat-model', revision: 2, flowId: 'flow-record-audit-event',
+    });
+    expect(assessment.threats.get('audit-records-exposed-in-transit')).toMatchObject({
+        elements: ['customer-api-to-audit-api'],
+        classifications: [{ scheme: 'STRIDE', value: 'information-disclosure' }],
+    });
 });
 
 it.each([
-    ['threat-id', 'unknown-threat', 'Unknown threat'],
-    ['element-id', 'audit-db', 'outside the scope of threat'],
-    ['rule-id', 'unknown-rule', 'Expected one declaration rule']
-] as const)('rejects an invalid mapping %s', async (field, value, error) => {
-    const { mapping, report } = await sample();
-    mapping.mappings[0][field] = value;
-    expect(report).toThrow(error);
-});
-
-it('rejects duplicate mappings', async () => {
-    const { mapping, report } = await sample();
-    mapping.mappings.push(mapping.mappings[0]);
-    expect(report).toThrow('Duplicate CCC mapping');
-});
-
-it('rejects configuration rules that disagree with the declaration rules', async () => {
-    const { checks, report } = await sample();
-    checks.rules.find(rule => rule.id === 'restricted-database-encryption')!['ccc-requirement-id'] = 'other-requirement';
-    expect(report).toThrow('Inconsistent declaration and configuration rules for restricted-database-encryption');
-});
-
-it('distinguishes threats without mappings, selector mismatches, and missing metadata', async () => {
-    const { architecture, mapping, report } = await sample();
-    mapping.mappings.pop();
-    const link = architecture.relationships!.find(relationship => relationship['unique-id'] === 'customer-api-to-audit-api')!;
-    link.metadata = { 'port-exposed': false, 'traffic-type': 'non-ssh' };
-    expect(report()).toContain('Control declaration  Not applicable to this element');
-    expect(report()).toContain('No CCC mapping configured');
-    link.metadata = { 'traffic-type': 'non-ssh' };
-    expect(report()).toContain('Control declaration  Undetermined');
-    expect(report()).toContain('Missing applicability metadata port-exposed.');
+    [d => { d.target = ['other.architecture.json']; }, 'Threat model must target'],
+    [d => { delete d['unique-id']; }, 'Missing threat model unique-id'],
+    [d => { d.data.flow = 'other-flow'; }, 'Unknown threat model flow'],
+    [d => { d['applies-to'].shift(); }, 'must include flow'],
+    [d => { d['applies-to'].push('other-element'); }, 'Unknown threat model element'],
+    [d => { d.data['trust-boundaries'] = 5; }, 'Invalid threat model trust boundaries'],
+    [d => { d.data['trust-boundaries'] = [{}]; }, 'Invalid threat model trust boundary'],
+    [d => { d.data['trust-boundaries'] = [{ 'unique-id': 'x', name: 'x', elements: ['missing'] }]; },
+        'Invalid trust boundary element'],
+    [d => { d.data.threats[0]['applies-to'] = ['other-element']; }, 'Invalid element'],
+    [d => { d.data.threats.push(d.data.threats[0]); }, 'Duplicate threat'],
+    [d => { d.data.threats[0]['sequence-numbers'] = [9]; }, 'Invalid transition sequence number'],
+    [d => { d.data.threats[0].classification = [{ scheme: 'STRIDE' }]; }, 'Invalid classification'],
+    [d => { d.data.threats[0].classification = [{ scheme: 'CWE', value: 'CWE-639' }]; }, 'Missing STRIDE'],
+] satisfies [(decorator: AssessmentFixture) => void, string][])('rejects malformed assessment input (%s)', (edit, error) => {
+    const { decorator, read } = sample();
+    edit(decorator);
+    expect(read).toThrow(error);
 });

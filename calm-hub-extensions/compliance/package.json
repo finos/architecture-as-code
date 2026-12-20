@@ -9,11 +9,12 @@
         "lint": "eslint src",
         "test": "npm run build && vitest run",
         "setup-demo-hub": "npm run build && node setup-demo-hub.mjs",
-        "demo": "npm run build && node dist/demo.js",
-        "demo2": "npm run build && node dist/demo2.js",
-        "publish-demo-controls": "npm run build && node dist/publish-demo-controls-cli.js"
+        "publish-demo-controls": "npm run build && node dist/publish-demo-controls-cli.js",
+        "offline-report": "npm run --silent build && node dist/offline-report-cli.js",
+        "draft-rule-set": "npm run --silent build && node dist/draft-rule-set-cli.js"
     },
     "dependencies": {
+        "ajv": "^8.18.0",
         "js-yaml": "^4.3.2"
     },
     "devDependencies": {
@@ -21,7 +22,6 @@
         "@finos/calm-schema": "*",
         "@types/js-yaml": "^4.0.9",
         "@types/node": "^26",
-        "ajv": "^8.18.0",
         "eslint": "^10.0.0",
         "typescript": "^6.0.0",
         "vitest": "^5.0.5"

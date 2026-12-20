@@ -1,7 +1,0 @@
-mappings:
-  - threat-id: audit-records-exposed-in-transit
-    element-id: customer-api-to-audit-api
-    rule-id: exposed-connection-encryption-in-transit
-  - threat-id: audit-records-exposed-in-storage
-    element-id: audit-db
-    rule-id: restricted-database-encryption

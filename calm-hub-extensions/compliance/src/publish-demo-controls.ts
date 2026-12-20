@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { isRecord } from './rule-mapper.js';
+import { isRecord } from './inputs.js';
 
 export type PublishOptions = {
     hubUrl: string;
