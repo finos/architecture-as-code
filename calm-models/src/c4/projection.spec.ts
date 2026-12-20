@@ -272,6 +272,21 @@ describe('projectC4', () => {
     });
 });
 
+describe('projectC4 relationship protocol', () => {
+    const project = (protocol: unknown) => projectC4({
+        nodes: [node('a', 'system'), node('b', 'system')],
+        relationships: [{ ...connects('a', 'b'), protocol }],
+    }, defaultC4Mapping()).relationships[0];
+
+    it('uses a string as the technology, with no list of permitted values', () => {
+        expect(project('gRPC').technology).toBe('gRPC');
+    });
+
+    it('ignores a value that is not a string', () => {
+        expect(project({ name: 'gRPC' }).technology).toBeUndefined();
+    });
+});
+
 describe('c4View', () => {
     // Two systems with containers, a person, and a container of another team inside the shop.
     const otherTeam = 'https://hub.example.com/calm/namespaces/payments/architectures/7/versions/1.0.0';
