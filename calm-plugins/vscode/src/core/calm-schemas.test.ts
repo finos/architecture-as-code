@@ -54,6 +54,21 @@ describe('selectCalmRelease', () => {
     );
 });
 
+describe('a $schema that names a pattern', () => {
+    it('uses the release that the pattern declares', () => {
+        expect(selectCalmRelease('./my.pattern.json', url('1.1'))).toEqual({ release: '1.1' });
+    });
+
+    it('is unknown when the pattern declares no bundled release', () => {
+        expect(selectCalmRelease('./my.pattern.json', url('9.9')))
+            .toEqual({ release: CALM_SCHEMA_RELEASE, unknown: './my.pattern.json' });
+    });
+
+    it('does not let a pattern replace the release of a meta-schema URL', () => {
+        expect(selectCalmRelease(url('1.0'), url('1.3'))).toEqual({ release: '1.0' });
+    });
+});
+
 describe('validation by declared release', () => {
     it('applies the protocol enum of the declared release', () => {
         expect(validateCalmArchitecture(grpc(url('1.3'))).some((i) => i.path === '/relationships/0/protocol')).toBe(true);

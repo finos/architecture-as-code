@@ -22,6 +22,11 @@ export function setLastParsedArch(arch: CalmArchitecture | null): void {
     lastParsedArch = arch && typeof arch === 'object' && !Array.isArray(arch) ? arch : null;
 }
 
+/** The `$schema` of the loaded document. */
+export function getDocumentSchema(): unknown {
+    return lastParsedArch?.$schema;
+}
+
 export function buildLayoutMap(nodes: Node[]): LayoutMap {
     const layout: LayoutMap = {};
     for (const n of nodes) {

@@ -160,6 +160,7 @@ export function initBridge(): void {
                 case 'controlVersionsResult':
                 case 'controlResolveResult':
                 case 'saveControlResult':
+                case 'patternSchemaResult':
                     settlePending(msg.requestId, msg);
                     break;
             }
@@ -167,6 +168,19 @@ export function initBridge(): void {
     );
 
     postMessage({ type: 'ready' });
+}
+
+/** The `$schema` of the pattern that `ref` names, or undefined when the host cannot load it. */
+export function requestPatternSchema(ref: string): Promise<string | undefined> {
+    const requestId = nextRequestId();
+    return new Promise((resolve) => {
+        registerPending(
+            requestId,
+            (msg) => resolve(msg.type === 'patternSchemaResult' ? msg.schema : undefined),
+            () => resolve(undefined),
+        );
+        postMessage({ type: 'requestPatternSchema', requestId, ref });
+    });
 }
 
 export function notifyCanvasChanged(json: string): void {

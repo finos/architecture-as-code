@@ -84,12 +84,13 @@ export function validateControls(
  */
 export function validateArchitecture(
     arch: CalmArchitecture,
-    resolved: ResolvedRequirements = {}
+    resolved: ResolvedRequirements = {},
+    patternSchema?: string
 ): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
     try {
         issues.push(
-            ...(validateCalmArchitecture(arch as any) as ValidationIssue[])
+            ...(validateCalmArchitecture(arch as any, patternSchema) as ValidationIssue[])
         );
     } catch {
         // calm-core threw on malformed input — the control checks below still run.

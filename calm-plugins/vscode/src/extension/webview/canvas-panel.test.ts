@@ -837,3 +837,40 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         });
     });
 });
+
+describe('CanvasPanel pattern $schema', () => {
+    const SCHEMA = 'https://calm.finos.org/release/1.2/meta/calm.json';
+    let dir: string;
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-pattern-'));
+        fs.mkdirSync(path.join(dir, 'drilled'));
+        fs.writeFileSync(path.join(dir, 'drilled', 'my.pattern.json'), JSON.stringify({ $schema: SCHEMA }));
+    });
+
+    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    async function request(currentReadonly: boolean) {
+        const harness = {
+            currentDocument: { uri: vscode.Uri.file(path.join(dir, 'root.calm.json')) },
+            currentReadonly,
+            readonlyPath: path.join(dir, 'drilled', 'child.calm.json'),
+            hubClient: undefined,
+            log: { appendLine: vi.fn() },
+            postMessage: vi.fn(),
+        };
+        await Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handlePatternSchema'), harness, ['req-1', 'my.pattern.json']);
+        return harness;
+    }
+
+    it('resolves the pattern from the folder of a read-only drilled document', async () => {
+        const { postMessage } = await request(true);
+        expect(postMessage).toHaveBeenCalledWith({ type: 'patternSchemaResult', requestId: 'req-1', schema: SCHEMA });
+    });
+
+    it('replies with no schema and logs why when the pattern cannot load', async () => {
+        const { postMessage, log } = await request(false);
+        expect(postMessage).toHaveBeenCalledWith({ type: 'patternSchemaResult', requestId: 'req-1', schema: undefined });
+        expect(log.appendLine).toHaveBeenCalledWith(expect.stringContaining('my.pattern.json'));
+    });
+});

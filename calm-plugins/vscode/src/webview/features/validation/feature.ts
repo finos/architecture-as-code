@@ -1,7 +1,9 @@
 import type { CanvasFeatureDefinition } from '../types';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { inheritedControlsOf, validateCanvas, type StandardNodeControls } from './validate-canvas';
-import { requestControlResolve } from '../../stores/sync-bridge';
+import { requestControlResolve, requestPatternSchema } from '../../stores/sync-bridge';
+import { getDocumentSchema } from '../../transforms/calm-editor-transformer';
+import { namesPattern } from '../../../core/calm-schemas';
 import { getRequirementUrl, needsEnrichment, requirementCacheKey, type ControlEntry } from '../../panels/control-metadata';
 import { withIssueCounts } from '../../transforms/canvas-edits';
 import { isControlRef, isLocalControlPath } from '../../../extension/services/control-curie';
@@ -24,7 +26,11 @@ function resolveRequirement(control: ControlEntry): Promise<void> {
 /** Writes results to shared state; it never changes the document. */
 async function validate(runtime: CanvasFeatureRuntime): Promise<void> {
     const standardNodes = () => useCanvasStore.getState().standardNodes as StandardNodeControls[];
-    await Promise.all(inheritedControlsOf(runtime.getCurrentNodes(), standardNodes()).map(resolveRequirement));
+    const ref = getDocumentSchema();
+    const [patternSchema] = await Promise.all([
+        namesPattern(ref) ? requestPatternSchema(ref) : undefined,
+        ...inheritedControlsOf(runtime.getCurrentNodes(), standardNodes()).map(resolveRequirement),
+    ]);
 
     const store = useCanvasStore.getState();
     const issues = validateCanvas({
@@ -34,6 +40,8 @@ async function validate(runtime: CanvasFeatureRuntime): Promise<void> {
         flows: store.flows,
         resolvedRequirements: store.resolvedRequirements,
         standardNodes: standardNodes(),
+        // Another document can be loaded while the host reads the pattern.
+        patternSchema: getDocumentSchema() === ref ? patternSchema : undefined,
     });
     store.setValidationIssues(issues);
     store.setShowValidation(true);
