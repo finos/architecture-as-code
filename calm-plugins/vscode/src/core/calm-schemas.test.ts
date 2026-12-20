@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CALM_SCHEMA_RELEASE } from './calm-schema-release';
-import { CALM_SCHEMAS, selectCalmRelease } from './calm-schemas';
+import { CALM_SCHEMAS, protocolValues, selectCalmRelease } from './calm-schemas';
 import { validateCalmArchitecture } from './validation';
 
 const { devDependencies } = JSON.parse(
@@ -118,5 +118,24 @@ describe('validation by declared release', () => {
         expect(validateCalmArchitecture(grpc(url('9.9')))).toContainEqual(
             expect.objectContaining({ severity: 'warning', path: '/$schema' }),
         );
+    });
+});
+
+describe('protocolValues', () => {
+    it.each(['1.0', '1.1', '1.2', '1.3'])('is the enum of release %s', (release) => {
+        expect(protocolValues(release)).toContain('HTTPS');
+        expect(protocolValues(release)).not.toContain('gRPC');
+    });
+
+    it('is undefined for a release with no protocol on a relationship', () => {
+        expect(protocolValues('1.4')).toBeUndefined();
+    });
+
+    it('reads a local core schema', () => {
+        const core = {
+            $id: url('1.4', 'core.json'),
+            defs: { relationship: { properties: { protocol: { type: 'string' } } } },
+        };
+        expect(protocolValues('1.4', [core])).toEqual([]);
     });
 });

@@ -42,6 +42,9 @@ Feature IDs are build-specific and are not listed in the extension manifest.
   standard nodes with breadcrumb navigation.
 - **Layout:** choose top-to-bottom or left-to-right automatic layout from the
   canvas toolbar.
+- **Protocol:** a relationship offers the protocols of the document's release. A
+  release with no protocol on a relationship (1.4) offers none, and keeps and
+  shows an existing value.
 - **Validation:** click **Validate** to check the model against the semantic rules
   and the CALM schema release that its `$schema` declares. When `$schema` names a
   pattern, the release comes from the pattern's `$schema`; the canvas reads the

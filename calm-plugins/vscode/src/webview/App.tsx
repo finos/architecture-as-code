@@ -41,6 +41,7 @@ import {
     applyLayoutFromMetadata,
     type CalmArchitecture,
 } from './transforms/calm-editor-transformer';
+import { refreshDocumentSchemas } from './stores/document-schemas';
 import { parseCALMData } from './transforms/calm-parser';
 import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
@@ -246,6 +247,7 @@ function CanvasApp() {
         // stale nodes would linger).
         if (!json || json.trim() === '') {
             setNodes([]); setEdges([]); setLastParsedArch(null);
+            void refreshDocumentSchemas();
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setFlows([]);
             lastEmittedJson.current = json;
@@ -257,12 +259,14 @@ function CanvasApp() {
                 // Keep the document, so that the first node added does not remove its other fields
                 setNodes([]); setEdges([]);
                 setLastParsedArch(arch);
+                void refreshDocumentSchemas();
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
                 lastEmittedJson.current = json;
                 return;
             }
             setLastParsedArch(arch);
+            void refreshDocumentSchemas();
 
             const { nodes: parsedNodes, edges: parsedEdges, copiesLimited } = parseCALMData(arch);
             useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>).controls as Record<string, unknown> ?? {}, copiesLimited });
