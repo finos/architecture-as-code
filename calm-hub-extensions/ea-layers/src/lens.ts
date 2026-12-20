@@ -11,7 +11,7 @@ export interface CalmNode {
 export interface CalmRelationship {
     'unique-id': string;
     description?: string;
-    protocol?: string;
+    protocol?: unknown;
     'relationship-type': {
         connects?: { source: { node: string }; destination: { node: string } };
         interacts?: { actor: string; nodes: string[] };
@@ -177,7 +177,7 @@ export function layersLensReply(architecture: CalmArchitecture, view: View): Len
         edges.set(id, {
             id, source, target, tags: [tag], calm: [relationship['unique-id']],
             ...(relationship.description && { label: relationship.description }),
-            ...(relationship.protocol && { technology: relationship.protocol }),
+            ...(typeof relationship.protocol === 'string' && relationship.protocol && { technology: relationship.protocol }),
         });
     };
 
