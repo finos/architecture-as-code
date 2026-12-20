@@ -15,7 +15,7 @@ Check the schema version of the document (`$schema`) before you write `protocol`
 | Version | Rule |
 |---|---|
 | 1.0–1.3 | `protocol` is optional. The value must be in the enum below |
-| 1.4+ | Do not add `protocol`. Give the destination node an interface that has the protocol, and name it in `destination.interfaces`. Keep an existing value |
+| 1.4+ | Do not add `protocol`. For `connects`, give the destination node an interface that has the protocol, and name it in `destination.interfaces`. An `interacts` relationship has no interface to name, so omit `protocol`. Keep an existing value |
 
 ## Official JSON Schema Definition
 
@@ -310,7 +310,7 @@ The `attendees-store` node has the interface `{ "unique-id": "attendees-store-jd
 2. **OneOf Constraint**: relationship-type must contain exactly ONE of: `interacts`, `connects`, `deployed-in`, `composed-of`, or `options`
 3. **Node References**: Must reference existing node unique-id values
 4. **Interface References**: Must exist on the referenced node (for connects type)
-5. **Protocol**: In 1.0–1.3, must be from the allowed values if specified. In 1.4+, use an interface
+5. **Protocol**: In 1.0–1.3, must be from the allowed values if specified. In 1.4+, use an interface for `connects`, and omit it for `interacts`
 6. **Array Constraints**: `nodes` arrays must have minimum 1 item
 7. **Additional Properties**: Schema allows additional properties at relationship level (`"additionalProperties": true`)
 8. **Metadata**: Can be array or object (see metadata creation tool)
