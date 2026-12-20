@@ -165,12 +165,16 @@ describe('publishDemoControls', () => {
         expect(Object.values(hub.versions).every(stored => Object.keys(stored).length === 1)).toBe(true);
     });
 
-    it('refuses to increment a version that is not major.minor.patch', async () => {
+    it('refuses a version that is not major.minor.patch and writes nothing', async () => {
         const outDir = await outputDirectory();
         await publishDemoControls({ hubUrl, domain, fixtures, outDir });
-        hub.versions['1'] = { '1.0.0-rc1': { ...hub.versions['1']['1.0.0'], description: 'stale' } as Requirement };
+        hub.versions['1']['1.1.0-rc1'] = hub.versions['1']['1.0.0'];
+        const writes = () => hub.requests.filter(request => request.method === 'POST').length;
+        const before = writes();
 
-        await expect(publishDemoControls({ hubUrl, domain, fixtures, outDir })).rejects.toThrow('Cannot increment version 1.0.0-rc1');
+        await expect(publishDemoControls({ hubUrl, domain, fixtures, outDir }))
+            .rejects.toThrow('Unsupported version 1.1.0-rc1: expected major.minor.patch.');
+        expect(writes()).toBe(before);
     });
 
     it('sends the bearer token on every request', async () => {

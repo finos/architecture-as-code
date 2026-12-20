@@ -16,13 +16,15 @@ type ControlSummary = { id: string; name: string };
 const values = (response: unknown): unknown[] =>
     isRecord(response) && Array.isArray(response.values) ? response.values : [];
 
+function parseVersion(version: string): [number, number, number] {
+    const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+    if (!match) throw new Error(`Unsupported version ${version}: expected major.minor.patch.`);
+    return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
 function compareVersions(a: string, b: string): number {
-    const [x, y] = [a, b].map(version => version.split(/[.-]/).map(Number));
-    for (let i = 0; i < Math.max(x.length, y.length); i++) {
-        const difference = (x[i] ?? 0) - (y[i] ?? 0);
-        if (difference !== 0) return difference;
-    }
-    return 0;
+    const [x, y] = [parseVersion(a), parseVersion(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 }
 
 async function hub(options: PublishOptions, method: string, path: string, body?: unknown): Promise<unknown> {
@@ -47,9 +49,8 @@ async function latestVersion(options: PublishOptions, controlId: string, base: s
 }
 
 function nextMinor(version: string): string {
-    const match = /^(\d+)\.(\d+)\.\d+$/.exec(version);
-    if (!match) throw new Error(`Cannot increment version ${version}: expected major.minor.patch.`);
-    return `${match[1]}.${Number(match[2]) + 1}.0`;
+    const [major, minor] = parseVersion(version);
+    return `${major}.${minor + 1}.0`;
 }
 
 // Hub may add fields to a stored requirement, so every fixture key must match and extra keys are ignored.
