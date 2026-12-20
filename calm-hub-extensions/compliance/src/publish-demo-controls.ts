@@ -5,6 +5,7 @@ export type PublishOptions = {
     hubUrl: string;
     domain: string;
     token?: string;
+    remoteUser?: string;
     fixtures: URL;
     outDir: URL;
 };
@@ -26,6 +27,7 @@ function compareVersions(a: string, b: string): number {
 async function hub(options: PublishOptions, method: string, path: string, body?: unknown): Promise<unknown> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (options.token) headers.Authorization = `Bearer ${options.token}`;
+    if (options.remoteUser) headers['Remote-User'] = options.remoteUser;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(`${options.hubUrl}/api/calm${path}`, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body)

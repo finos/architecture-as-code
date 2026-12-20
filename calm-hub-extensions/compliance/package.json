@@ -8,6 +8,7 @@
         "typecheck": "tsc --noEmit",
         "lint": "eslint src",
         "test": "npm run build && vitest run",
+        "setup-demo-hub": "npm run build && node setup-demo-hub.mjs",
         "demo": "npm --prefix ../../calm-models run build && npm run build && node dist/demo.js",
         "demo2": "npm --prefix ../../calm-models run build && npm run build && node dist/demo2.js",
         "publish-demo-controls": "npm run build && node dist/publish-demo-controls-cli.js"

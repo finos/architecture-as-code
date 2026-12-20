@@ -43,7 +43,66 @@ requirement ID. Expect five compliant and two non-compliant results.
 | `fixtures/threat-model/stride-to-ccc.yaml` | STRIDE categories linked to CCC threats. |
 | `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Databases that are inapplicable or missing a classification, for the not-applicable and undetermined cases. |
 
-### Publish the demo schemas to a Hub
+### Start the local demo Hub
+
+To start the local MongoDB-backed demo Hub and load the controls, architectures and assessments,
+run from the repository root with Docker, Java 21 and the repository's Node version:
+
+```sh
+npm run setup-demo-hub --workspace calm-hub-extensions/compliance
+```
+
+The script keeps Hub running at `http://127.0.0.1:8080`. Set `COMPLIANCE_HUB_PORT` to use another
+port. Send `Remote-User: compliance-writer` for write access. Use `compliance-reader` for
+read access or `compliance-denied` to check a denied request.
+Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
+
+### Browse the demo in Chrome with no-auth
+
+Run the setup script first to load the demo fixtures and build the browser assets. When it prints
+`Demo Hub ready`, press **Ctrl+C** to stop Hub. Leave MongoDB running. From the repository root:
+
+```sh
+./mvnw -pl calm-hub -am -Pserver-only package \
+  -DskipTests -Dquarkus.profile=no-auth
+
+java -Dquarkus.profile=no-auth \
+  -Dquarkus.http.host=127.0.0.1 \
+  -Dquarkus.http.port=8080 \
+  -Dquarkus.mongodb.database=calmComplianceDemo \
+  -jar calm-hub/target/quarkus-app/quarkus-run.jar
+```
+
+Open `http://127.0.0.1:8080` in Chrome. This Hub uses the same seeded demo database and
+opens without a `Remote-User` header.
+
+For curl checks of permissions or writer identity, press **Ctrl+C** to stop this Hub and rerun
+`npm run setup-demo-hub --workspace calm-hub-extensions/compliance` to start Hub in `proxy-auth`.
+
+### Stop the demo Hub
+
+1. Press **Ctrl+C** in the terminal running `setup-demo-hub` to stop Hub.
+2. From the repository root, stop MongoDB:
+
+   ```sh
+   docker compose -f calm-hub/local-dev/docker-compose.yml stop mongodb
+   ```
+
+The stop command preserves the `calmComplianceDemo` database for the next run.
+
+#### Delete the demo database
+
+After stopping Hub, run these commands from the repository root to delete the demo database and
+stop MongoDB. The setup script recreates the database and reloads the fixtures on the next run.
+
+```sh
+docker compose -f calm-hub/local-dev/docker-compose.yml up -d mongodb
+docker compose -f calm-hub/local-dev/docker-compose.yml exec -T mongodb \
+  mongosh --quiet calmComplianceDemo --eval 'db.dropDatabase()'
+docker compose -f calm-hub/local-dev/docker-compose.yml stop mongodb
+```
+
+### Publish the demo schemas to an existing Hub
 
 The schemas are not part of Hub's seed data. Publish them to a writable Hub with a script. Creating the
 domain needs `global_admin`. The script skips controls that exist, so you can run it again.

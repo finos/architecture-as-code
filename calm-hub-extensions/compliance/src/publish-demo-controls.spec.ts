@@ -12,7 +12,7 @@ const domain = 'demo-common-cloud-controls';
 const schemaCount = 3;
 
 type MockHub = { domains: string[]; controls: { id: string; name: string }[]; versions: string[];
-    requests: { method: string; url: string; authorization?: string }[]; failWith?: number };
+    requests: { method: string; url: string; authorization?: string; remoteUser?: string }[]; failWith?: number };
 
 let server: Server;
 let hub: MockHub;
@@ -25,7 +25,10 @@ beforeEach(async () => {
         request.on('data', chunk => { body += chunk; });
         request.on('end', () => {
             const { method = '', url = '' } = request;
-            hub.requests.push({ method, url, authorization: request.headers.authorization });
+            hub.requests.push({
+                method, url, authorization: request.headers.authorization,
+                remoteUser: request.headers['remote-user'] as string | undefined,
+            });
             const send = (status: number, payload?: unknown) => {
                 response.writeHead(status, { 'Content-Type': 'application/json' });
                 response.end(payload === undefined ? '' : JSON.stringify(payload));
@@ -89,6 +92,14 @@ describe('publishDemoControls', () => {
         await publishDemoControls({ hubUrl, domain, fixtures, outDir: await outputDirectory() });
 
         expect(hub.requests.some(request => request.method === 'POST' && request.url === '/api/calm/domains')).toBe(false);
+    });
+
+    it('sends the configured local proxy identity to Hub', async () => {
+        await publishDemoControls({
+            hubUrl, domain, fixtures, outDir: await outputDirectory(), remoteUser: 'compliance-admin',
+        });
+
+        expect(hub.requests.every(request => request.remoteUser === 'compliance-admin')).toBe(true);
     });
 
     it('links the latest version of each control', async () => {
