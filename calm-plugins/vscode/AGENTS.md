@@ -96,6 +96,7 @@ npm run build --workspace calm-plugins/vscode
 npm run watch --workspace calm-plugins/vscode
 npm test --workspace calm-plugins/vscode
 npm run lint --workspace calm-plugins/vscode
+npm run typecheck --workspace calm-plugins/vscode
 npm run package --workspace calm-plugins/vscode
 ```
 

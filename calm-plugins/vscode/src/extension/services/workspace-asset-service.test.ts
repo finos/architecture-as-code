@@ -62,6 +62,27 @@ describe('WorkspaceAssetService.scanPatterns', () => {
     });
 });
 
+describe('WorkspaceAssetService.scanStandardNodes', () => {
+    it('keeps the description of the node in the file', async () => {
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => undefined });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { pattern?: string } | string) =>
+            String((glob as { pattern?: string }).pattern ?? glob).startsWith('standard-nodes/')
+                ? [{ fsPath: '/ws/standard-nodes/gateway.calm.json', path: '/ws/standard-nodes/gateway.calm.json' }]
+                : []);
+        (vscode.workspace as any).fs = {
+            readFile: vi.fn(async () => encode(JSON.stringify({
+                nodes: [{ 'unique-id': 'gw', name: 'Gateway', 'node-type': 'service', description: 'Routes requests' }],
+            }))),
+        };
+
+        const svc = new WorkspaceAssetService('/ws');
+        await (svc as any).scanStandardNodes();
+
+        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ id: 'gateway', description: 'Routes requests' })]);
+    });
+});
+
 describe('WorkspaceAssetService.scanControls', () => {
     const requirement = (id: string) =>
         JSON.stringify({

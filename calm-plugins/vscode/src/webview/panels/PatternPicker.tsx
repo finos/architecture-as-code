@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { StandardNodeDef } from '../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../core/asset-types';
 import { useCanvasStore } from '../stores/canvas-store';
 import { instantiateFromPattern } from './pattern-instantiation';
 

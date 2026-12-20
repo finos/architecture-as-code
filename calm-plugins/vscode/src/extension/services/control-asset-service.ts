@@ -1,7 +1,7 @@
 import { HubClient, describeHubError, type Tags } from './hub-client';
 import { buildControlCurie } from './control-curie';
 import { humanize } from './hub-asset-service';
-import type { LocalControlDef } from './workspace-asset-service';
+import type { LocalControlDef } from '../../core/asset-types';
 
 export interface ControlBrowseEntry {
     source: 'hub' | 'local';

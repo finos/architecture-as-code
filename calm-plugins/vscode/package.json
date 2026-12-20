@@ -176,6 +176,7 @@
     "vscode:prepublish": "npm run build",
     "test": "vitest run",
     "lint": "eslint src/",
+    "typecheck": "tsc -p tsconfig.extension.json && tsc -p tsconfig.webview.json",
     "changelog": "node ../../scripts/vscode-changelog.mjs"
   },
   "dependencies": {

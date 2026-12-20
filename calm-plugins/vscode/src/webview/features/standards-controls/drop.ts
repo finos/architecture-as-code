@@ -3,7 +3,7 @@ import { applyStandardToNode } from '../../utils/standard-drop';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { resolveFlowNodeType } from '../../canvas/node-drop';
 import { findStandardNode, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
-import type { StandardNodeDef } from '../../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../../core/asset-types';
 import type { StandardIdentity } from '../../../extension/types/messages';
 import type { CanvasFeatureDropContext } from '../types';
 
