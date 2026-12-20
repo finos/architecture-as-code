@@ -1,6 +1,7 @@
 import type { ControlIdentity, ExtToWebviewMessage } from '../../extension/types/messages';
 import type { ControlBrowseGroup } from '../../extension/services/control-asset-service';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
+import type { LocalSchema } from '../../core/local-schema';
 import { postMessage } from '../vscode-api';
 
 // --- Correlated request/response result shapes (mirror the discriminated
@@ -160,7 +161,7 @@ export function initBridge(): void {
                 case 'controlVersionsResult':
                 case 'controlResolveResult':
                 case 'saveControlResult':
-                case 'patternSchemaResult':
+                case 'schemasResult':
                     settlePending(msg.requestId, msg);
                     break;
             }
@@ -170,16 +171,23 @@ export function initBridge(): void {
     postMessage({ type: 'ready' });
 }
 
-/** The `$schema` of the pattern that `ref` names, or undefined when the host cannot load it. */
-export function requestPatternSchema(ref: string): Promise<string | undefined> {
+export interface HostSchemas {
+    /** The `$schema` of the pattern, or undefined when the host cannot load it. */
+    patternSchema?: string;
+    /** The schemas from `calm.schemas.additionalFolders`. */
+    localSchemas: LocalSchema[];
+}
+
+/** What only the host can read to validate a document: its pattern and the local schemas. */
+export function requestSchemas(patternRef?: string): Promise<HostSchemas> {
     const requestId = nextRequestId();
     return new Promise((resolve) => {
         registerPending(
             requestId,
-            (msg) => resolve(msg.type === 'patternSchemaResult' ? msg.schema : undefined),
-            () => resolve(undefined),
+            (msg) => resolve(msg.type === 'schemasResult' ? msg : { localSchemas: [] }),
+            () => resolve({ localSchemas: [] }),
         );
-        postMessage({ type: 'requestPatternSchema', requestId, ref });
+        postMessage({ type: 'requestSchemas', requestId, patternRef });
     });
 }
 

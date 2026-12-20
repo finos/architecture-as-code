@@ -1,7 +1,7 @@
 import type { CanvasFeatureDefinition } from '../types';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { inheritedControlsOf, validateCanvas, type StandardNodeControls } from './validate-canvas';
-import { requestControlResolve, requestPatternSchema } from '../../stores/sync-bridge';
+import { requestControlResolve, requestSchemas } from '../../stores/sync-bridge';
 import { getDocumentSchema } from '../../transforms/calm-editor-transformer';
 import { namesPattern } from '../../../core/calm-schemas';
 import { getRequirementUrl, needsEnrichment, requirementCacheKey, type ControlEntry } from '../../panels/control-metadata';
@@ -30,8 +30,8 @@ async function validate(runtime: CanvasFeatureRuntime): Promise<void> {
     const request = ++latestRequest;
     const standardNodes = () => useCanvasStore.getState().standardNodes as StandardNodeControls[];
     const ref = getDocumentSchema();
-    const [patternSchema] = await Promise.all([
-        namesPattern(ref) ? requestPatternSchema(ref) : undefined,
+    const [{ patternSchema, localSchemas }] = await Promise.all([
+        requestSchemas(namesPattern(ref) ? ref : undefined),
         ...inheritedControlsOf(runtime.getCurrentNodes(), standardNodes()).map(resolveRequirement),
     ]);
 
@@ -48,6 +48,7 @@ async function validate(runtime: CanvasFeatureRuntime): Promise<void> {
         standardNodes: standardNodes(),
         // Another document can be loaded while the host reads the pattern.
         patternSchema: getDocumentSchema() === ref ? patternSchema : undefined,
+        localSchemas,
     });
     store.setValidationIssues(issues);
     store.setShowValidation(true);

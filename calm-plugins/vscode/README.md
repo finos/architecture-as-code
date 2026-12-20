@@ -146,6 +146,7 @@ workspace or user settings:
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `calm.externalAssetsPath` | Absolute path to an additional shared assets folder. | `""` |
+| `calm.schemas.additionalFolders` | Folders with CALM schemas to validate against. A schema replaces the bundled one with the same `$id`, or adds a release or draft. Read on each **Validate**. | `[]` |
 | `calm.packs.enabled` | Palette pack IDs to show; an empty list shows all packs. | `[]` |
 | `calm.packs.excludeNodes` | Node IDs to hide, in `packId:nodeType` format. | `[]` |
 | `calm.canvas.enabledFeatures` | Optional feature IDs to enable. IDs are discovered from bundled feature folders and are not listed in the manifest. | All bundled features |
