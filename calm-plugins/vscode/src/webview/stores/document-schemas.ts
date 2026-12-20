@@ -12,10 +12,14 @@ export async function refreshDocumentSchemas(): Promise<void> {
     const ref = getDocumentSchema();
     const apply = (patternSchema?: string, localSchemas: LocalSchema[] = []) => {
         const { release } = selectCalmRelease(ref, patternSchema, localSchemas);
-        useCanvasStore.setState({ protocols: { release, values: protocolValues(release, localSchemas) } });
+        useCanvasStore.setState({
+            protocols: { release, values: protocolValues(release, localSchemas) },
+            schemaOptions: { ref, patternSchema, localSchemas },
+        });
     };
-    // The bundled schemas answer at once, so the panel does not wait for the host.
-    apply();
+    // Answer at once from what is known, so the panel does not wait for the host.
+    const known = useCanvasStore.getState().schemaOptions;
+    apply(known.ref === ref ? known.patternSchema : undefined, known.localSchemas);
     const { patternSchema, localSchemas } = await requestSchemas(namesPattern(ref) ? ref : undefined);
     // Two documents can name the same pattern file, and each folder holds its own file
     if (request === latestRequest && getDocumentSchema() === ref) apply(patternSchema, localSchemas);

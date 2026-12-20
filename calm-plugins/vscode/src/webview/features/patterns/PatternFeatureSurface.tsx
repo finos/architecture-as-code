@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { flowToCalm } from '../../transforms/calm-editor-transformer';
 import { notifyCanvasChanged } from '../../stores/sync-bridge';
+import { acceptEdit } from '../../stores/schema-guard';
 import type { CanvasFeatureRuntime } from '../types';
 import { PatternPicker } from '../../panels/PatternPicker';
 import { openPatternPicker } from './commands';
@@ -14,14 +15,15 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
     useEffect(() => openPatternPicker.subscribe(setMode), []);
 
     const handleApply = (architecture: any, patternId?: string) => {
+        const current = flowToCalm(
+            runtime.nodes,
+            runtime.edges,
+            useCanvasStore.getState().documentControls,
+            useCanvasStore.getState().flows,
+        ) as Record<string, unknown>;
+        const before = JSON.stringify(current);
         if (mode === 'apply' && patternId) {
             // Merge only new IDs so applying a pattern does not overwrite existing architecture data.
-            const current = flowToCalm(
-                runtime.nodes,
-                runtime.edges,
-                useCanvasStore.getState().documentControls,
-                useCanvasStore.getState().flows,
-            ) as Record<string, unknown>;
             const incomingNodes = (architecture.nodes ?? []) as Array<Record<string, unknown>>;
             const incomingRelationships = (architecture.relationships ?? []) as Array<Record<string, unknown>>;
             const incomingFlows = (architecture.flows ?? []) as Array<Record<string, unknown>>;
@@ -50,8 +52,10 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
         }
 
         const json = JSON.stringify(architecture, null, 2);
-        runtime.loadArchitecture(json);
-        notifyCanvasChanged(json);
+        if (acceptEdit(before, json)) {
+            runtime.loadArchitecture(json);
+            notifyCanvasChanged(json);
+        }
         setMode(null);
     };
 

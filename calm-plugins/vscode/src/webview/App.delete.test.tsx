@@ -16,6 +16,7 @@ type FlowProps = {
     onNodeClick: (event: unknown, node: Node) => void;
     onDrop: (event: unknown) => void;
     onNodeDragStop: (event: unknown, node: Node) => void;
+    onConnect: (connection: { source: string; target: string }) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -644,5 +645,38 @@ describe('App: keyboard shortcuts', () => {
             expectIgnored(el);
             el.remove();
         }
+    });
+});
+
+describe('App: an edit that would fail the schema', () => {
+    const $schema = 'https://calm.finos.org/release/1.4/meta/calm.json';
+    // A local schema that allows no relationship, so that connecting two nodes breaks a valid document
+    const noRelationships = { $id: $schema, type: 'object', properties: { relationships: { maxItems: 0 } } };
+    const connect = () => {
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        act(() => vi.runAllTimers());
+    };
+    const openWithLocalSchema = (arch: object) => {
+        open(arch);
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noRelationships] } }));
+    };
+
+    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null }));
+
+    it('is not written, is removed from the canvas, and says why', () => {
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [] });
+        connect();
+
+        expect(saves()).toHaveLength(0);
+        expect(flow.edges).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    it('is written when the document already fails the schema', () => {
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [connects('c', 'a', 'b')] });
+        connect();
+
+        expect(saves()).toHaveLength(1);
+        expect(document.querySelector('[role="alert"]')).toBeNull();
     });
 });

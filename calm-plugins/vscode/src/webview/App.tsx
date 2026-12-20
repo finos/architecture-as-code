@@ -42,6 +42,8 @@ import {
     type CalmArchitecture,
 } from './transforms/calm-editor-transformer';
 import { refreshDocumentSchemas } from './stores/document-schemas';
+import { acceptEdit } from './stores/schema-guard';
+import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { parseCALMData } from './transforms/calm-parser';
 import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
@@ -139,6 +141,14 @@ function CanvasApp() {
     const clipboardNode = useRef<Node | null>(null);
 
 
+    const loadArchitectureRef = useRef<((json: string) => void) | null>(null);
+    /** Draws the document again as it was, without the edit that was refused. */
+    const restoreDocument = useCallback(() => {
+        setSelectedNode(null); setSelectedEdge(null);
+        useCanvasStore.getState().selectNode(null); useCanvasStore.getState().selectEdge(null);
+        loadArchitectureRef.current?.(lastEmittedJson.current ?? '');
+    }, []);
+
     // --- Core: emit change ---
     const emitChange = useCallback((immediate = false, forReload = false) => {
         if (syncingRef.current || store.readonlyMode || undoingOrRedoing.current) return;
@@ -149,18 +159,22 @@ function CanvasApp() {
             if (generation !== loadGeneration.current) return;
             const currentState = useCanvasStore.getState();
             if (currentState.readonlyMode) return;
-            // Push undo state
-            if (lastEmittedJson.current !== null) {
-                undoStack.current.push(lastEmittedJson.current);
-                if (undoStack.current.length > 50) undoStack.current.shift();
-                redoStack.current = [];
-            }
             const currentNodes = pendingNodesRef.current ?? nodesRef.current;
             pendingNodesRef.current = null;
             const currentEdges = edgesRef.current;
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
             if (forReload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
             const json = JSON.stringify(arch, null, 2);
+            if (!acceptEdit(lastEmittedJson.current, json)) {
+                restoreDocument();
+                return;
+            }
+            // Push undo state
+            if (lastEmittedJson.current !== null) {
+                undoStack.current.push(lastEmittedJson.current);
+                if (undoStack.current.length > 50) undoStack.current.shift();
+                redoStack.current = [];
+            }
             lastEmittedJson.current = json;
             notifyCanvasChanged(json);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
@@ -168,7 +182,7 @@ function CanvasApp() {
 
         if (immediate) flush();
         else debounceTimer.current = setTimeout(flush, 300);
-    }, [store.readonlyMode]);
+    }, [store.readonlyMode, restoreDocument]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -301,6 +315,7 @@ function CanvasApp() {
             console.error('[CALM Canvas] Failed to load architecture:', err);
         }
     }, [setNodes, setEdges, enrichAllControls]);
+    useEffect(() => { loadArchitectureRef.current = loadArchitecture; }, [loadArchitecture]);
 
     // After an edit that changes which drawings a node has, rebuild the canvas from the file,
     // so every drawing of a container shows the same members
@@ -321,6 +336,7 @@ function CanvasApp() {
                     debounceTimer.current = null;
                 }
             }
+            useCanvasStore.setState({ rejectedEdit: null });
             loadArchitecture(json);
             setInitialized(true);
         });
@@ -885,6 +901,8 @@ function CanvasApp() {
             {/* Banners */}
             {store.readonlyMode && <div style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px', fontWeight: 600 }}>Standard Node — Read Only</div>}
             {store.copiesLimited && <div role="status" style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px' }}>This diagram is too large to draw a node in each of its containers. Each node is drawn in one container only.</div>}
+
+            <RejectedEditNotice />
 
             {/* Main area */}
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>

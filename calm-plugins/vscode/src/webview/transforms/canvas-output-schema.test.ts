@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Edge, Node } from 'reactflow';
 import { CALM_SCHEMAS } from '../../core/calm-schemas';
-import { validateCalmArchitecture } from '../../core/validation';
+import { schemaErrors } from '../../core/validation';
 import { createPaletteNodeFromDrop } from '../canvas/node-drop';
 import { newControl } from '../panels/control-metadata';
 import { instantiateFromPattern } from '../panels/pattern-instantiation';
@@ -16,12 +16,9 @@ const withData = (n: Node, data: Record<string, unknown>): Node => ({ ...n, data
 const edge = (data: Record<string, unknown> = {}): Edge =>
     ({ id: 'r', source: 'a', target: 'b', data: { calmVariant: 'connects', description: '', ...data } });
 
-/** Schema errors only: the canvas's own checks have no `path`. */
-function schemaErrors(arch: unknown, release: string): string[] {
+function errorsIn(arch: unknown, release: string): string[] {
     const $schema = `https://calm.finos.org/release/${release}/meta/calm.json`;
-    return validateCalmArchitecture({ ...(arch as CalmArchitecture), $schema } as never)
-        .filter((i) => i.severity === 'error' && i.path !== undefined)
-        .map((i) => i.message);
+    return schemaErrors({ ...(arch as CalmArchitecture), $schema } as never);
 }
 
 describe.each(releases)('canvas output against CALM %s', (release) => {
@@ -45,7 +42,7 @@ describe.each(releases)('canvas output against CALM %s', (release) => {
     ];
 
     it.each(actions)('%s', (_, act) => {
-        expect(schemaErrors(act(), release)).toEqual([]);
+        expect(errorsIn(act(), release)).toEqual([]);
     });
 });
 

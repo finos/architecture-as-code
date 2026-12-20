@@ -82,24 +82,12 @@ function getCalmValidator({ ajv }: SchemaSet, release: string) {
 	return v;
 }
 
-// ─── Main validation function ─────────────────────────────────────────────────
+// ─── Schema validation ───────────────────────────────────────────────────────
 
-export interface SchemaOptions {
-	/** The `$schema` of the pattern that the document's `$schema` names. */
-	patternSchema?: string;
-	/** The schemas from `calm.schemas.additionalFolders`. */
-	localSchemas?: LocalSchema[];
-}
-
-/**
- * Validate a CalmArchitecture and return all issues found.
- * Issues are sorted by severity: errors first, then warnings, then info.
- */
-export function validateCalmArchitecture(arch: CalmArchitecture, options: SchemaOptions = {}): ValidationIssue[] {
+/** The JSON Schema errors, and warnings about which schema was used. */
+function schemaIssues(arch: CalmArchitecture, options: SchemaOptions): ValidationIssue[] {
 	const { patternSchema, localSchemas = [] } = options;
 	const issues: ValidationIssue[] = [];
-
-	// 1. JSON Schema validation against the release that the document declares
 	const { release, unknown } = selectCalmRelease((arch as Record<string, unknown>).$schema, patternSchema, localSchemas);
 	if (unknown !== undefined) {
 		issues.push({
@@ -128,6 +116,33 @@ export function validateCalmArchitecture(arch: CalmArchitecture, options: Schema
 			issues.push(schemaErrorToIssue(err, arch));
 		}
 	}
+
+	return issues;
+}
+
+/** Only the schema errors, without the canvas's own checks. */
+export function schemaErrors(arch: CalmArchitecture, options: SchemaOptions = {}): string[] {
+	return schemaIssues(arch, options).filter((i) => i.severity === 'error').map((i) => i.message);
+}
+
+// ─── Main validation function ─────────────────────────────────────────────────
+
+export interface SchemaOptions {
+	/** The `$schema` of the pattern that the document's `$schema` names. */
+	patternSchema?: string;
+	/** The schemas from `calm.schemas.additionalFolders`. */
+	localSchemas?: LocalSchema[];
+}
+
+/**
+ * Validate a CalmArchitecture and return all issues found.
+ * Issues are sorted by severity: errors first, then warnings, then info.
+ */
+export function validateCalmArchitecture(arch: CalmArchitecture, options: SchemaOptions = {}): ValidationIssue[] {
+	const issues: ValidationIssue[] = [];
+
+	// 1. JSON Schema validation against the release that the document declares
+	issues.push(...schemaIssues(arch, options));
 
 	// 2. Semantic validation (only if basic structure is valid enough to traverse)
 	// relationships is optional in the schema, so a document with no key still gets these checks

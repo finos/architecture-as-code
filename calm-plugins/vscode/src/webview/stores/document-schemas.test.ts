@@ -10,7 +10,10 @@ const url = (release: string) => `https://calm.finos.org/release/${release}/meta
 const protocols = () => useCanvasStore.getState().protocols;
 
 describe('refreshDocumentSchemas', () => {
-    afterEach(() => setLastParsedArch(null));
+    afterEach(() => {
+        setLastParsedArch(null);
+        useCanvasStore.setState({ schemaOptions: { localSchemas: [] } });
+    });
 
     it('takes the protocol values from the declared release', async () => {
         host.mockResolvedValue({ localSchemas: [] });
