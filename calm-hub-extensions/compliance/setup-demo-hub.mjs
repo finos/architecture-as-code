@@ -137,7 +137,7 @@ async function seedControls() {
     const versions = await (await request('GET', base)).json();
     if (!versions.values.includes('1.1.0')) {
         await request('POST', `${base}/1.1.0`, {
-            body: { name: schema.name, description: schema.description, requirementJson },
+            body: { name: schema.title, description: schema.description, requirementJson },
         });
     }
     for (const version of ['1.0.0', '1.1.0']) {
