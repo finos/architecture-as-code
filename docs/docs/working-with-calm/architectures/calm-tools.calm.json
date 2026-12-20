@@ -1,5 +1,5 @@
 {
-    "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+    "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
     "nodes": [
         {
             "unique-id": "architect",
@@ -34,12 +34,14 @@
                 {
                     "unique-id": "calm-hub-rest-api",
                     "type": "api",
-                    "description": "REST API under /api/calm"
+                    "description": "REST API under /api/calm",
+                    "protocol": "HTTPS"
                 },
                 {
                     "unique-id": "calm-hub-mcp",
                     "type": "api",
-                    "description": "Experimental MCP endpoint at /mcp"
+                    "description": "Experimental MCP endpoint at /mcp",
+                    "protocol": "HTTPS"
                 }
             ]
         },
@@ -52,7 +54,8 @@
                 {
                     "unique-id": "calm-server-validate",
                     "type": "api",
-                    "description": "POST /calm/validate"
+                    "description": "POST /calm/validate",
+                    "protocol": "HTTP"
                 }
             ]
         },
@@ -87,8 +90,7 @@
                         "interfaces": ["calm-hub-mcp"]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "cli-to-hub",
@@ -103,8 +105,7 @@
                         "interfaces": ["calm-hub-rest-api"]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "vscode-to-hub",
@@ -119,8 +120,7 @@
                         "interfaces": ["calm-hub-rest-api"]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "application-to-calm-server",
@@ -135,8 +135,7 @@
                         "interfaces": ["calm-server-validate"]
                     }
                 }
-            },
-            "protocol": "HTTP"
+            }
         },
         {
             "unique-id": "calm-server-to-hub",
@@ -151,8 +150,7 @@
                         "interfaces": ["calm-hub-rest-api"]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         }
     ]
 }

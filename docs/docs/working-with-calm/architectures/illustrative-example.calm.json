@@ -1,5 +1,5 @@
 {
-    "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+    "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
     "unique-id": "direct-url-authentication-example",
     "name": "Direct URL Authentication Example",
     "description": "Illustrative architecture for obtaining an authorization header through a DirectUrlAuthPlugin and retrieving a protected CALM document.",
@@ -26,7 +26,13 @@
             "unique-id": "authenticated-calm-repository",
             "node-type": "system",
             "name": "Authenticated CALM Repository",
-            "description": "The authenticated repository that provides protected CALM documents."
+            "description": "The authenticated repository that provides protected CALM documents.",
+            "interfaces": [
+                {
+                    "unique-id": "authenticated-calm-repository-https",
+                    "protocol": "HTTPS"
+                }
+            ]
         },
         {
             "unique-id": "local-execution-environment",
@@ -44,13 +50,25 @@
             "unique-id": "vault-kv-v2",
             "node-type": "service",
             "name": "Vault KV v2",
-            "description": "HashiCorp Vault KV v2 secret store containing the OAuth client secret."
+            "description": "HashiCorp Vault KV v2 secret store containing the OAuth client secret.",
+            "interfaces": [
+                {
+                    "unique-id": "vault-kv-v2-https",
+                    "protocol": "HTTPS"
+                }
+            ]
         },
         {
             "unique-id": "oauth-token-endpoint",
             "node-type": "service",
             "name": "OAuth token endpoint",
-            "description": "The OAuth endpoint that exchanges client credentials for an access token and expiry duration."
+            "description": "The OAuth endpoint that exchanges client credentials for an access token and expiry duration.",
+            "interfaces": [
+                {
+                    "unique-id": "oauth-token-endpoint-https",
+                    "protocol": "HTTPS"
+                }
+            ]
         },
         {
             "unique-id": "protected-document-service",
@@ -97,11 +115,13 @@
                         "node": "direct-url-auth-plugin"
                     },
                     "destination": {
-                        "node": "vault-kv-v2"
+                        "node": "vault-kv-v2",
+                        "interfaces": [
+                            "vault-kv-v2-https"
+                        ]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "plugin-requests-oauth-token",
@@ -112,11 +132,13 @@
                         "node": "direct-url-auth-plugin"
                     },
                     "destination": {
-                        "node": "oauth-token-endpoint"
+                        "node": "oauth-token-endpoint",
+                        "interfaces": [
+                            "oauth-token-endpoint-https"
+                        ]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "cli-requests-protected-document",
@@ -127,11 +149,13 @@
                         "node": "calm-cli"
                     },
                     "destination": {
-                        "node": "authenticated-calm-repository"
+                        "node": "authenticated-calm-repository",
+                        "interfaces": [
+                            "authenticated-calm-repository-https"
+                        ]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "authenticated-calm-repository-composed-of",
