@@ -34,11 +34,11 @@ jobs:
             - name: Lint VS Code Extension
               run: npm run lint --workspace=calm-plugins/vscode
 
-            - name: Typecheck VS Code Extension
-              run: npm run typecheck --workspace=calm-plugins/vscode
-
             - name: Build and Test VS Code Extension
               run: npm run test:vscode
+
+            - name: Typecheck VS Code Extension
+              run: npm run typecheck --workspace=calm-plugins/vscode
 
     package:
         name: Package VS Code Extension
