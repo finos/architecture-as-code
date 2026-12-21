@@ -1,5 +1,5 @@
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
-import type { StandardNodeDef } from '../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../core/asset-types';
 
 export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[]): any {
     const p = schema as any;

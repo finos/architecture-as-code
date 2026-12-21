@@ -57,6 +57,7 @@ export function getEnabledNodeTypes(
     const overrides: NodeTypes = {};
     for (const feature of definitions.filter((candidate) => enabled.has(candidate.id))) {
         for (const [nodeType, renderer] of Object.entries(feature.nodeTypes ?? {})) {
+            if (!renderer) continue;
             const previousFeature = contributed[nodeType];
             if (previousFeature) {
                 throw new Error(`Node renderer collision for "${nodeType}" between features "${previousFeature}" and "${feature.id}"`);

@@ -136,7 +136,7 @@ export class HubClient {
     async getAuthConfig(): Promise<HubAuthConfig> {
         const res = await fetch(`${this.baseUrl}/api/calm/auth/config`);
         if (!res.ok) throw new Error(`Auth config failed: ${res.status}`);
-        const raw: RawAuthConfigResponse = await res.json();
+        const raw = (await res.json()) as RawAuthConfigResponse;
         return {
             authEnabled: raw.oidc?.enabled ?? false,
             oidcAuthority: raw.oidc?.authority,

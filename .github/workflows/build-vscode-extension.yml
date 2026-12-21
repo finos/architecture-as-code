@@ -37,6 +37,9 @@ jobs:
             - name: Build and Test VS Code Extension
               run: npm run test:vscode
 
+            - name: Typecheck VS Code Extension
+              run: npm run typecheck --workspace=calm-plugins/vscode
+
     package:
         name: Package VS Code Extension
         runs-on: ubuntu-latest

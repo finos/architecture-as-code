@@ -1,52 +1,13 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { parseRequirementSchema } from './requirement-parser';
+import type { StandardNodeDef, LocalControlDef, PatternEntry } from '../../core/asset-types';
 
-export interface StandardNodeDef {
-    id: string;
-    name: string;
-    behaviour: string;
-    controls: Record<string, unknown>;
-    category?: string;
-    categoryPath?: string[];
-    nodeType?: string;
-    /** Hub namespace — present when this node was fetched from a remote CalmHub. */
-    namespace?: string;
-    /** Latest version string — present when this node was fetched from a remote CalmHub. */
-    sha?: string;
-    /** All versions reported by the Hub, so a saved CURIE can still identify its resource. */
-    versions?: string[];
-    /** Hub string resource ID, used for version and definition API calls. */
-    hubId?: string;
-    /** Folder path and variant that disambiguate same-named GitHub resources. */
-    tags?: { path?: string; variant?: string };
-}
+export type { StandardNodeDef, LocalControlDef, PatternEntry };
 
-/** A locally-authored standalone control requirement discovered under `controls/`. */
-export interface LocalControlDef {
-    /** File stem, e.g. "micro-segmentation". */
-    id: string;
-    /** `properties.control-id.const` from the requirement schema. */
-    controlId: string;
-    /** `properties.name.const`. */
-    name: string;
-    /** `properties.description.const`. */
-    description: string;
-    /** Absolute path on disk. */
-    filePath: string;
-    /** Normalized workspace-relative path — used for local file resolution. */
-    relativePath: string;
-    /** Domain derived from the first subdirectory under `controls/`, if any. */
-    domain?: string;
-}
-
-export interface PatternEntry {
-    id: string;
-    name: string;
-    description: string;
-    category: string;
-    schema: unknown;
-    sha?: string;
+// A file can hold any JSON, and the palettes call string methods on these fields
+function textOr(value: unknown, fallback: string): string {
+    return typeof value === 'string' ? value : fallback;
 }
 
 export class WorkspaceAssetService {
@@ -221,7 +182,7 @@ export class WorkspaceAssetService {
 
                             nodes.push({
                                 id,
-                                name: node.name ?? id,
+                                name: textOr(node.name, id),
                                 behaviour:
                                     metadata['standard-node-behaviour'] ===
                                     'apply-controls-on-drop'
@@ -230,7 +191,8 @@ export class WorkspaceAssetService {
                                 controls: node.controls ?? {},
                                 category,
                                 categoryPath: categoryPath.length > 0 ? categoryPath : undefined,
-                                nodeType: node['node-type'] ?? 'system',
+                                nodeType: textOr(node['node-type'], 'system'),
+                                description: typeof node.description === 'string' ? node.description : undefined,
                             });
                         }
                     } catch {
@@ -290,10 +252,9 @@ export class WorkspaceAssetService {
                     seen.add(id);
                     patterns.push({
                         id,
-                        name: json.title ?? id,
-                        description: json.description ?? '',
-                        category:
-                            json.category ?? json['x-category'] ?? 'general',
+                        name: textOr(json.title, id),
+                        description: textOr(json.description, ''),
+                        category: textOr(json.category ?? json['x-category'], 'general'),
                         schema: json,
                     });
                 } catch {
