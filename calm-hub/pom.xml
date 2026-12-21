@@ -20,6 +20,10 @@
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
         <!-- Defined so that <skip>${skip.npm}</skip> below always resolves. -->
         <skip.npm>false</skip.npm>
+        <!-- -DskipUnitTests skips only the unit tests, so that a build can run only the integration
+             tests. -DskipTests still skips both. -->
+        <skipTests>false</skipTests>
+        <skipUnitTests>${skipTests}</skipUnitTests>
     </properties>
 
     <!-- dependencyManagement overrides for native-image compatibility.
@@ -264,6 +268,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${surefire-plugin.version}</version>
                 <configuration>
+                    <skipTests>${skipUnitTests}</skipTests>
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                     </systemPropertyVariables>
