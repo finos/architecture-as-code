@@ -43,6 +43,8 @@ describe('EdgeProperties', () => {
     it('offers no type that the canvas writes invalidly', () => {
         const html = render(edge('r1', 'a', 'b'), false);
         expect(html).not.toContain('value="options"');
+        expect(html).not.toContain('value="deployed-in"');
+        expect(html).not.toContain('value="composed-of"');
         expect(html).not.toContain('Custom...');
     });
 
