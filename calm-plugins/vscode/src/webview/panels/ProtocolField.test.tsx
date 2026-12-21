@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { ProtocolField } from './ProtocolField';
+import { ProtocolField, protocolText } from './ProtocolField';
 
 describe('ProtocolField', () => {
     const render = (value: string, values: string[] | undefined, extra: { relationshipType?: string; readonly?: boolean } = {}) =>
@@ -42,5 +42,13 @@ describe('ProtocolField', () => {
     it('only shows the value when read-only', () => {
         expect(render('gRPC', ['HTTPS'], { readonly: true })).toContain('gRPC');
         expect(render('', ['HTTPS'], { readonly: true })).toContain('—');
+    });
+});
+
+describe('protocolText', () => {
+    it.each([
+        [undefined, ''], [null, ''], ['HTTPS', 'HTTPS'], ['', ''], [false, 'false'], [0, '0'], [{ toString: null }, '{"toString":null}'],
+    ])('shows %j as %j, without throwing', (value, text) => {
+        expect(protocolText(value)).toBe(text);
     });
 });

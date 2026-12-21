@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import type { Edge } from 'reactflow';
 import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/TooltipEdge';
 import { CustomMetadata } from './CustomMetadata';
-import { ProtocolField } from './ProtocolField';
+import { ProtocolField, protocolText } from './ProtocolField';
 import { useCanvasStore } from '../stores/canvas-store';
 
 const RELATIONSHIP_TYPES = ['connects', 'interacts', 'deployed-in', 'composed-of', 'options'] as const;
@@ -126,7 +126,7 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
             {showProtocol && (
                 <Field label="Protocol">
                     <ProtocolField
-                        value={String(data.protocol ?? '')}
+                        value={protocolText(data.protocol)}
                         values={protocols.values}
                         release={protocols.release}
                         relationshipType={relType}

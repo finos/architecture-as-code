@@ -11,6 +11,12 @@ interface ProtocolFieldProps {
     style: React.CSSProperties;
 }
 
+/** A stored protocol as text. The file can hold any JSON value, and `String()` throws for some objects. */
+export function protocolText(value: unknown): string {
+    if (value === undefined || value === null) return '';
+    return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
 /** An existing value is always shown, also one that the release does not allow or define. */
 export function ProtocolField({ value, values, release, relationshipType, readonly, onChange, style }: ProtocolFieldProps) {
     if (readonly) return <span style={{ fontSize: '12px' }}>{value || '—'}</span>;
