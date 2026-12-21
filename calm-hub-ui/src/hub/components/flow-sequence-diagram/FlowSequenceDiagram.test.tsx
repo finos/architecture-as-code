@@ -62,4 +62,37 @@ describe('FlowSequenceDiagram motion', () => {
 
         expect(container.querySelectorAll('animate')).toHaveLength(0);
     });
+
+    it('renders messages in sequence-number order even when transitions JSON is unsorted', () => {
+        mockMotion('reduced');
+        const unsortedFlow = {
+            transitions: [
+                {
+                    'relationship-unique-id': 'rel-2',
+                    'sequence-number': 2,
+                    description: 'Second step',
+                    direction: 'source-to-destination',
+                },
+                {
+                    'relationship-unique-id': 'rel-1',
+                    'sequence-number': 1,
+                    description: 'First step',
+                    direction: 'source-to-destination',
+                },
+                {
+                    'relationship-unique-id': 'rel-3',
+                    'sequence-number': 1,
+                    description: 'First parallel step',
+                    direction: 'source-to-destination',
+                },
+            ],
+        } as unknown as Partial<CalmFlowSchema>;
+
+        const { container } = render(<FlowSequenceDiagram flowJson={unsortedFlow} architecture={null} />);
+        const svgTexts = Array.from(container.querySelectorAll('svg text'));
+        const yOf = (label: string) => Number(svgTexts.find(el => el.textContent?.includes(label))?.getAttribute('y'));
+
+        expect(yOf('First step')).toBeLessThan(yOf('First parallel step'));
+        expect(yOf('First parallel step')).toBeLessThan(yOf('Second step'));
+    });
 });
