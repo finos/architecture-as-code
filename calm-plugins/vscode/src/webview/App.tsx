@@ -128,6 +128,7 @@ function CanvasApp() {
     // with a remove change for each deleted drawing. A delete that reloads the canvas saves the file itself,
     // and the drawings it keeps must not be removed.
     const reloadPending = useRef(false);
+    const [dropReady, setDropReady] = useState(false);
     const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
@@ -653,7 +654,21 @@ function CanvasApp() {
     }, [store]);
 
     // --- Node drag stop (containment detection) ---
+    // The node under the pointer is the target, not the node that the corner of the dragged node is over.
+    // The cursor and the drop both use this, so the cursor shows what the drop will do.
+    const dropTargetFor = useCallback((event: React.MouseEvent, draggedNode: Node): Node | undefined => {
+        if (draggedNode.type === 'container' || draggedNode.parentId) return undefined;
+        const pointer = pointerOf(event);
+        const point = pointer ? reactFlowInstance.screenToFlowPosition(pointer) : getAbsolutePosition(draggedNode, nodes);
+        return dropTargetAt(point, nodes, draggedNode);
+    }, [nodes, reactFlowInstance]);
+
+    const handleNodeDrag = useCallback((event: React.MouseEvent, draggedNode: Node) => {
+        setDropReady(!store.readonlyMode && dropTargetFor(event, draggedNode) !== undefined);
+    }, [dropTargetFor, store.readonlyMode]);
+
     const handleNodeDragStop = useCallback((event: React.MouseEvent, draggedNode: Node) => {
+        setDropReady(false);
         if (store.readonlyMode) return;
         if (draggedNode.type === 'container' || draggedNode.parentId) {
             if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
@@ -661,15 +676,12 @@ function CanvasApp() {
             return;
         }
 
-        // The node under the pointer is the target, not the node that the corner of the dragged node is over
-        const pointer = pointerOf(event);
-        const point = pointer ? reactFlowInstance.screenToFlowPosition(pointer) : getAbsolutePosition(draggedNode, nodes);
-        const container = dropTargetAt(point, nodes, draggedNode);
+        const container = dropTargetFor(event, draggedNode);
         if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds));
         // A new member of a container with several drawings is drawn in each after a rebuild
         if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
         positionDebounceTimer.current = setTimeout(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
-    }, [nodes, setNodes, emitChange, emitAndReload, reactFlowInstance, store.readonlyMode]);
+    }, [nodes, setNodes, emitChange, emitAndReload, dropTargetFor, store.readonlyMode]);
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {
@@ -964,7 +976,8 @@ function CanvasApp() {
                             edgeUpdaterRadius={20}
                             onNodeClick={handleNodeClick} onNodeDoubleClick={handleNodeDoubleClick}
                             onEdgeClick={handleEdgeClick}
-                            onPaneClick={handlePaneClick} onNodeDragStop={handleNodeDragStop}
+                            onPaneClick={handlePaneClick} onNodeDrag={handleNodeDrag} onNodeDragStop={handleNodeDragStop}
+                            className={dropReady ? 'calm-drop-ready' : undefined}
                             onDragOver={handleDragOver} onDrop={handleDrop}
                             fitView minZoom={0.1} maxZoom={4} panOnDrag
                             connectionMode={'loose' as any}

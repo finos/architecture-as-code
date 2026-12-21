@@ -258,3 +258,10 @@
     border-radius: 3px;
     pointer-events: none;
 }
+
+/* A dragged node that would go into the node under the pointer: the cursor says so. ReactFlow sets its own cursors, so this needs !important. */
+.calm-drop-ready,
+.calm-drop-ready .react-flow__node,
+.calm-drop-ready .react-flow__pane {
+    cursor: copy !important;
+}

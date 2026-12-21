@@ -16,6 +16,8 @@ type FlowProps = {
     onNodeClick: (event: unknown, node: Node) => void;
     onDrop: (event: unknown) => void;
     onNodeDragStop: (event: unknown, node: Node) => void;
+    onNodeDrag: (event: unknown, node: Node) => void;
+    className?: string;
     onConnect: (connection: { source: string; target: string }) => void;
 };
 let flow: FlowProps;
@@ -639,6 +641,54 @@ describe('App: the node under the pointer is the drop target', () => {
 
         expect(parents()).toEqual([]);
         expect(lastSave().relationships ?? []).toEqual([]);
+    });
+});
+
+describe('App: the cursor while a node is dragged', () => {
+    const arch = {
+        nodes: [node('K'), node('a'), node('b'), node('c'), { ...node('who'), 'node-type': 'actor' }],
+        relationships: [deployedIn('r1', 'K', ['a'])],
+    };
+    const at = (id: string) => {
+        const n = flow.nodes.find((m) => m.id === id)!;
+        const parent = n.parentId ? flow.nodes.find((m) => m.id === n.parentId)! : undefined;
+        return { clientX: (parent?.position.x ?? 0) + n.position.x + 10, clientY: (parent?.position.y ?? 0) + n.position.y + 10 };
+    };
+    const drag = (id: string, pointer: { clientX: number; clientY: number }) =>
+        act(() => flow.onNodeDrag(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
+
+    it('is the copy cursor over a node or container that would take the dragged node, and not elsewhere', () => {
+        open(arch);
+
+        drag('c', at('b'));
+        expect(flow.className).toBe('calm-drop-ready');
+        drag('c', at('K'));
+        expect(flow.className).toBe('calm-drop-ready');
+        drag('c', { clientX: 4000, clientY: 4000 });
+        expect(flow.className).toBeUndefined();
+    });
+
+    it('is not the copy cursor over an actor, over a node that is dragged, or for a node in a container', () => {
+        open(arch);
+
+        drag('c', at('who'));
+        expect(flow.className).toBeUndefined();
+        drag('c', at('c'));
+        expect(flow.className).toBeUndefined();
+        drag('a', at('b'));
+        expect(flow.className).toBeUndefined();
+    });
+
+    it('goes when the node is dropped, and shows what the drop does', () => {
+        open(arch);
+        drag('c', at('b'));
+        expect(flow.className).toBe('calm-drop-ready');
+
+        act(() => flow.onNodeDragStop(at('b'), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => vi.runAllTimers());
+
+        expect(flow.className).toBeUndefined();
+        expect(flow.nodes.find((n) => n.id === 'c')!.parentId).toBe('b');
     });
 });
 
