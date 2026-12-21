@@ -33,12 +33,14 @@ jobs:
         runs-on: ubuntu-latest
         # The branch filter matches the head branch of the triggering run, which a pull
         # request from a fork can also call main, so pull request runs are excluded. A failed
-        # push, scheduled or manual scan of main all start the fix.
+        # push, scheduled or manual scan of main all start the fix. Forks do not have the
+        # release app secrets, so the job runs only in finos/architecture-as-code.
         if: >-
-            github.event_name == 'workflow_dispatch' ||
+            github.repository == 'finos/architecture-as-code' &&
+            (github.event_name == 'workflow_dispatch' ||
             (github.event.workflow_run.conclusion == 'failure' &&
             github.event.workflow_run.event != 'pull_request' &&
-            github.event.workflow_run.head_repository.full_name == github.repository)
+            github.event.workflow_run.head_repository.full_name == github.repository))
         steps:
             - name: Harden Runner
               uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2
