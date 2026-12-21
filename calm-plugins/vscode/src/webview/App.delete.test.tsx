@@ -16,6 +16,7 @@ type FlowProps = {
     onNodeClick: (event: unknown, node: Node) => void;
     onDrop: (event: unknown) => void;
     onNodeDragStop: (event: unknown, node: Node) => void;
+    onConnect: (connection: { source: string; target: string }) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -39,6 +40,13 @@ vi.mock('reactflow', async () => {
     };
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
+let applyPattern: (pattern: unknown, id: string) => void;
+vi.mock('./panels/PatternPicker', () => ({
+    PatternPicker: (props: { onApply: typeof applyPattern }) => {
+        applyPattern = props.onApply;
+        return null;
+    },
+}));
 let attachControl: (ref: string, parsed: unknown) => void;
 vi.mock('./panels/ControlPicker', () => ({
     ControlPicker: (props: { onAttach: typeof attachControl }) => {
@@ -47,11 +55,20 @@ vi.mock('./panels/ControlPicker', () => ({
     },
 }));
 
-const posted: { type: string; json?: string }[] = [];
-vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: (m: { type: string }) => posted.push(m), getState: () => undefined, setState: () => undefined }));
+const posted: { type: string; json?: string; requestId?: string }[] = [];
+const schemaRequests: { requestId: string }[] = [];
+vi.stubGlobal('acquireVsCodeApi', () => ({
+    postMessage: (m: { type: string; requestId?: string }) => {
+        posted.push(m);
+        if (m.type === 'requestSchemas') schemaRequests.push({ requestId: m.requestId! });
+    },
+    getState: () => undefined,
+    setState: () => undefined,
+}));
 
 const { App } = await import('./App');
 const { useStandardsControlsUi } = await import('./features/standards-controls/state');
+const { openPatternPicker } = await import('./features/patterns/commands');
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -644,5 +661,126 @@ describe('App: keyboard shortcuts', () => {
             expectIgnored(el);
             el.remove();
         }
+    });
+});
+
+describe('App: an edit that would fail the schema', () => {
+    const $schema = 'https://calm.finos.org/release/1.4/meta/calm.json';
+    // A local schema that allows no relationship, so that connecting two nodes breaks a valid document
+    const noRelationships = { $id: $schema, type: 'object', properties: { relationships: { maxItems: 0 } } };
+    const connect = () => {
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        act(() => vi.runAllTimers());
+    };
+    const openWithLocalSchema = (arch: object) => {
+        open(arch);
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noRelationships] } }));
+    };
+
+    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null }));
+
+    it('is not written, is removed from the canvas, and says why', () => {
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [] });
+        connect();
+
+        expect(saves()).toHaveLength(0);
+        expect(flow.edges).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    // The host has not answered the request for the schemas of the document
+    const openAwaitingSchemas = (arch: object) => {
+        (window as unknown as { __INITIAL_CALM_JSON__?: string }).__INITIAL_CALM_JSON__ = JSON.stringify(arch);
+        schemaRequests.length = 0;
+        const el = document.body.appendChild(document.createElement('div'));
+        act(() => { root = createRoot(el); root.render(<App />); });
+        // Not all timers: the host has a time limit, and the reply is still to come
+        act(() => vi.advanceTimersByTime(100));
+        posted.length = 0;
+    };
+    const reply = async (request: number, schemas: object = { localSchemas: [noRelationships] }) => {
+        await act(async () => {
+            window.dispatchEvent(new MessageEvent('message', { data: {
+                type: 'schemasResult', requestId: schemaRequests[request]!.requestId, patternSchema: $schema, ...schemas,
+            } }));
+        });
+        act(() => vi.advanceTimersByTime(400));
+    };
+
+    it('waits for the schemas of the document, then is checked against them', async () => {
+        openAwaitingSchemas({ $schema: './p.pattern.json', nodes: [node('a'), node('b')], relationships: [] });
+
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        act(() => vi.advanceTimersByTime(400));
+        expect(saves()).toHaveLength(0);
+
+        // The pattern is a CALM 1.4 document and a local schema of 1.4 allows no relationship
+        await reply(0);
+
+        expect(saves()).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    it('draws the canvas again after a write that waited for the schemas', async () => {
+        const shared = {
+            $schema: './p.pattern.json',
+            nodes: [node('cluster-a'), node('cluster-b'), node('ns'), node('svc'), node('client')],
+            relationships: [deployedIn('r1', 'cluster-a', ['ns']), deployedIn('r2', 'cluster-b', ['ns']), deployedIn('r3', 'ns', ['svc'])],
+        };
+        openAwaitingSchemas(shared);
+        const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+        const ns = flow.nodes.find((n) => n.data.calmId === 'ns')!;
+        const parent = byId.get(ns.parentId!)!;
+        const at = { x: parent.position.x + ns.position.x + 5, y: parent.position.y + ns.position.y + 5 };
+
+        act(() => flow.onNodeDragStop({}, { ...flow.nodes.find((n) => n.id === 'client')!, position: at }));
+        act(() => vi.advanceTimersByTime(400));
+        expect(saves()).toHaveLength(0);
+
+        await reply(0, { localSchemas: [] });
+
+        expect(saves()).toHaveLength(1);
+        // Rebuilt from the saved file: client is drawn in each copy of ns
+        expect(flow.nodes.filter((n) => n.data.calmId === 'client').map((n) => n.parentId).sort()).toEqual(['ns', 'ns__in__cluster-a']);
+    });
+
+    it('drops a pattern applied before the schemas arrived when the document reloads', async () => {
+        const pattern = { nodes: [node('from-pattern')], relationships: [] };
+        openAwaitingSchemas({ $schema: './p.pattern.json', nodes: [node('a')], relationships: [] });
+
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern(pattern, 'p1'));
+        // The user edits the file in the text editor
+        act(() => window.dispatchEvent(new MessageEvent('message', { data: {
+            type: 'modelUpdated', source: 'file', json: JSON.stringify({ $schema: './p.pattern.json', nodes: [node('a'), node('typed')], relationships: [] }),
+        } })));
+        await reply(0, { localSchemas: [] });
+        await reply(1, { localSchemas: [] });
+
+        expect(saves()).toHaveLength(0);
+        expect(flow.nodes.map((n) => n.id).sort()).toEqual(['a', 'typed']);
+    });
+
+    it('applies a pattern to the canvas as it is when the schemas arrive', async () => {
+        const pattern = { nodes: [node('from-pattern')], relationships: [] };
+        openAwaitingSchemas({ $schema: './p.pattern.json', nodes: [node('a'), node('b')], relationships: [] });
+
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern(pattern, 'p1'));
+        // The user draws a connection while the host reads the schemas
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        await reply(0, { localSchemas: [] });
+
+        const last = lastSave();
+        expect(last.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(['a', 'b', 'from-pattern']);
+        expect(last.relationships).toHaveLength(1);
+    });
+
+    it('is written when the document already fails the schema', () => {
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [connects('c', 'a', 'b')] });
+        connect();
+
+        expect(saves()).toHaveLength(1);
+        expect(document.querySelector('[role="alert"]')).toBeNull();
     });
 });

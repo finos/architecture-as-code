@@ -179,13 +179,18 @@ export interface HostSchemas {
 }
 
 /** What only the host can read to validate a document: its pattern and the local schemas. */
-export function requestSchemas(patternRef?: string): Promise<HostSchemas> {
+export function requestSchemas(patternRef?: string, onReply?: (schemas: HostSchemas) => void): Promise<HostSchemas> {
     const requestId = nextRequestId();
     return new Promise((resolve) => {
+        // `onReply` runs when the reply or the time limit comes, before any promise callback
+        const settle = (schemas: HostSchemas) => {
+            onReply?.(schemas);
+            resolve(schemas);
+        };
         registerPending(
             requestId,
-            (msg) => resolve(msg.type === 'schemasResult' ? msg : { localSchemas: [] }),
-            () => resolve({ localSchemas: [] }),
+            (msg) => settle(msg.type === 'schemasResult' ? msg : { localSchemas: [] }),
+            () => settle({ localSchemas: [] }),
         );
         postMessage({ type: 'requestSchemas', requestId, patternRef });
     });

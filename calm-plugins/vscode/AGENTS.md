@@ -54,6 +54,9 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   member, so `metadata._layout` records a new container that has none. A container
   that an edit empties is an ordinary node again, with no record. Add each new
   canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
+- `acceptEdit` (`src/webview/stores/schema-guard.ts`) refuses a canvas write that
+  would make a valid document fail the schema. Call it for each new write path.
+  It never blocks a document that already fails, or a VS Code save.
 - `SyncCoordinator` suppresses the echo of a canvas write to prevent a sync loop.
   File watchers and save events send file changes back to the canvas.
 - `WorkspaceAssetService` scans workspace roots and `calm.externalAssetsPath`

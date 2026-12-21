@@ -31,9 +31,9 @@ export { generateId };
 
 /**
  * Build a CALM document (plus its target file name) for a governed building
- * block. Each attached control is emitted as a slim reference — just
- * `requirement-url` (CURIE or local path) and description. Config is filled
- * in when the standard node is instantiated on a node.
+ * block. Each attached control is emitted as a slim reference: the description,
+ * the `requirement-url` (CURIE or local path) and an empty `config`, which is
+ * filled in when the standard node is instantiated on a node.
  */
 export function buildStandardNodeDoc(
     input: StandardNodeInput
@@ -43,8 +43,10 @@ export function buildStandardNodeDoc(
 
     for (const ctrl of input.controls) {
         const key = makeControlMapKey(ctrl.ref, ctrl.identity);
+        // The schema requires both. The values are filled in on the node that uses this one.
         controlsObj[key] = {
-            requirements: [{ 'requirement-url': ctrl.ref }],
+            description: ctrl.parsed.identity.description,
+            requirements: [{ 'requirement-url': ctrl.ref, config: {} }],
         };
     }
 
