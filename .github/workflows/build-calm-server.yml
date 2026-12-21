@@ -8,6 +8,21 @@ on:
         branches:
             - 'main'
             - 'release*'
+        # The files that the build reads. scripts/build-workflow-paths.test.mjs checks the list.
+        paths:
+            - 'calm-server/**'
+            - 'shared/**'
+            - 'calm-models/**'
+            - 'calm-widgets/**'
+            - 'scripts/copy-calm-schemas.mjs'
+            - 'package.json'
+            - 'package-lock.json'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
+            - '.github/workflows/build-calm-server.yml'
+    # A push runs the build for every change, so a path that the pull_request list misses fails on main.
     push:
         branches:
             - 'main'
