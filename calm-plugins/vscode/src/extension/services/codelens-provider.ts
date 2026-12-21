@@ -12,17 +12,12 @@ export class CalmCanvasCodeLensProvider implements vscode.CodeLensProvider {
         const text = document.getText();
         if (!isCalmDocument(document)) return [];
 
-        let parsed: {
-            nodes?: Array<Record<string, unknown>>;
-            relationships?: unknown[];
-        };
+        let parsed: { nodes?: unknown };
         try {
-            parsed = JSON.parse(text);
+            parsed = Object(JSON.parse(text));
         } catch {
             return [];
         }
-
-        if (!parsed.nodes && !parsed.relationships) return [];
 
         const lenses: vscode.CodeLens[] = [];
         const topRange = new vscode.Range(0, 0, 0, 0);
@@ -35,10 +30,10 @@ export class CalmCanvasCodeLensProvider implements vscode.CodeLensProvider {
             })
         );
 
-        if (parsed.nodes) {
+        if (Array.isArray(parsed.nodes)) {
             for (const node of parsed.nodes) {
-                const uniqueId = node['unique-id'] as string | undefined;
-                if (!uniqueId) continue;
+                const uniqueId = node?.['unique-id'];
+                if (typeof uniqueId !== 'string') continue;
                 const match = text.indexOf(`"unique-id": "${uniqueId}"`);
                 if (match < 0) continue;
                 const pos = document.positionAt(match);

@@ -92,12 +92,17 @@ export function trackCalmDocuments(context: vscode.ExtensionContext, onFirstFoun
     const unwatch = () => watchers.forEach((watcher) => watcher.dispose());
     const watch = () => {
         unwatch();
-        watchers = calmFileGlobs().map((glob) => {
-            const watcher = vscode.workspace.createFileSystemWatcher(glob, false, true, false);
-            watcher.onDidCreate(() => void scan());
-            watcher.onDidDelete(() => void scan());
-            return watcher;
-        });
+        // VS Code matches a plain string against the absolute path, so `models/*.json` would
+        // never match. A RelativePattern resolves it from the folder, as `findFiles` does.
+        watchers = (vscode.workspace.workspaceFolders ?? []).flatMap((folder) =>
+            calmFileGlobs().map((glob) => {
+                const pattern = new vscode.RelativePattern(folder, glob);
+                const watcher = vscode.workspace.createFileSystemWatcher(pattern, false, true, false);
+                watcher.onDidCreate(() => void scan());
+                watcher.onDidDelete(() => void scan());
+                return watcher;
+            })
+        );
         void scan();
     };
 
@@ -110,6 +115,9 @@ export function trackCalmDocuments(context: vscode.ExtensionContext, onFirstFoun
         vscode.workspace.onDidChangeConfiguration((event) => {
             if (event.affectsConfiguration('calm.files.globs')) watch();
         }),
+        vscode.workspace.onDidChangeWorkspaceFolders(watch),
+        // A folder rename moves files without a create or delete event for each
+        vscode.workspace.onDidRenameFiles(() => void scan()),
         { dispose: unwatch }
     );
 }

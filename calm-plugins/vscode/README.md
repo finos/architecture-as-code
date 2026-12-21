@@ -10,7 +10,8 @@ Use VS Code 1.88 or newer and the
 
 1. Open a CALM architecture: a `.json` file that `calm.files.globs` matches, or one
    with CALM content. The Explorer context menu cannot read content, so it offers
-   only matching and open files.
+   only matching and open files. In a project with no `*.calm.json` or
+   `*.architecture.json` file, the extension starts when you open a JSON file.
 2. Run **CALM: View in CALM Canvas** from the Command Palette, or use the editor
    title, editor context, or Explorer context menu.
 3. You can also use **Ctrl+Shift+K** on Windows/Linux or **Cmd+Shift+K** on macOS,

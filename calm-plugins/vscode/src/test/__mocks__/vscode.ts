@@ -112,6 +112,8 @@ export const workspace: {
     onDidCloseTextDocument: (listener?: unknown) => { dispose: () => void };
     textDocuments: unknown[];
     onDidChangeConfiguration: (listener?: unknown) => { dispose: () => void };
+    onDidChangeWorkspaceFolders: (listener: () => void) => { dispose: () => void };
+    onDidRenameFiles: (listener: () => void) => { dispose: () => void };
 } = {
     workspaceFolders: [],
     fs: {
@@ -143,6 +145,8 @@ export const workspace: {
     onDidCloseTextDocument: () => ({ dispose: () => {} }),
     textDocuments: [],
     onDidChangeConfiguration: () => ({ dispose: () => {} }),
+    onDidChangeWorkspaceFolders: () => ({ dispose: () => {} }),
+    onDidRenameFiles: () => ({ dispose: () => {} }),
 };
 
 export interface StatusBarItem {
