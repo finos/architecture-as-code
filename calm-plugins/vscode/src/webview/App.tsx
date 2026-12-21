@@ -846,7 +846,7 @@ function CanvasApp() {
     }, [setEdges, emitChange, store.readonlyMode]);
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
-    const displayNodes = markComposed(canvasView.nodes);
+    const displayNodes = useMemo(() => markComposed(canvasView.nodes), [canvasView.nodes]);
     const displayEdges = canvasView.edges;
 
     // --- Clear canvas ---
