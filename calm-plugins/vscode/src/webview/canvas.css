@@ -261,16 +261,14 @@
 
 /* A dragged node that would go into the node under the pointer. The icon shows the type of the membership:
    a box with an arrow for deployed-in, a tile of parts for composed-of. Shift swaps them.
-   ReactFlow sets its own cursors, so these need !important. */
+   ReactFlow and the nodes set their own cursors, also on elements inside a node, so every element needs this with !important. */
 .calm-drop-deployed-in,
-.calm-drop-deployed-in .react-flow__node,
-.calm-drop-deployed-in .react-flow__pane {
+.calm-drop-deployed-in * {
     cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M3 2 V21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z%22 fill=%22white%22 stroke=%22%231e1e1e%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22/%3E%3Cg transform=%22translate(17 17)%22%3E%3Crect x=%220.7%22 y=%220.7%22 width=%2213%22 height=%2213%22 rx=%222%22 fill=%22%23dbeafe%22 stroke=%22%231d4ed8%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M7.2 3.5 V9.3 M4.6 7 L7.2 9.7 L9.8 7%22 fill=%22none%22 stroke=%22%231d4ed8%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E") 3 2, copy !important;
 }
 
 .calm-drop-composed-of,
-.calm-drop-composed-of .react-flow__node,
-.calm-drop-composed-of .react-flow__pane {
+.calm-drop-composed-of * {
     cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M3 2 V21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z%22 fill=%22white%22 stroke=%22%231e1e1e%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22/%3E%3Cg transform=%22translate(17 17)%22%3E%3Crect x=%220.7%22 y=%220.7%22 width=%2213%22 height=%2213%22 rx=%222%22 fill=%22%23ffedd5%22 stroke=%22%23c2410c%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M7.2 0.7 V13.7 M0.7 7.2 H13.7%22 stroke=%22%23c2410c%22 stroke-width=%221.2%22/%3E%3Crect x=%221.4%22 y=%221.4%22 width=%225.2%22 height=%225.2%22 fill=%22%23c2410c%22/%3E%3Crect x=%227.9%22 y=%227.9%22 width=%225.2%22 height=%225.2%22 fill=%22%23c2410c%22/%3E%3C/g%3E%3C/svg%3E") 3 2, copy !important;
 }
 
