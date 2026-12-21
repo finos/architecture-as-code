@@ -143,6 +143,7 @@ export function flowToCalm(
     ]));
     const written = new Map<string, Set<string>>();
     const relsOf = new Map<string, Record<string, unknown>[]>();
+    const formerMembers = new Map<Record<string, unknown>, string[]>();
     const variantOf = (rel: Record<string, unknown>) =>
         Object.keys(rel['relationship-type'] as object)[0] as ContainmentType;
     const membersIn = (rel: Record<string, unknown>) =>
@@ -159,6 +160,7 @@ export function flowToCalm(
         kept.forEach((c) => done.add(c));
         written.set(containment.container, done);
         const out = applyCanvasFields(rel, { 'relationship-type': { [variant]: { ...containment, nodes: kept } } });
+        formerMembers.set(out, containment.nodes ?? []);
         relsOf.set(containment.container, [...(relsOf.get(containment.container) ?? []), out]);
         calmRelationships.push(out);
     }
@@ -183,6 +185,20 @@ export function flowToCalm(
         for (const child of added) {
             const variant = choices.get(child)?.[containerId] ?? fallback;
             byVariant.set(variant, [...(byVariant.get(variant) ?? []), child]);
+        }
+        // A relationship whose members all moved to one other type follows them, with its id and fields,
+        // so that a member that joined later does not take them over.
+        for (const rel of rels) {
+            if (membersIn(rel).length > 0) continue;
+            const former = (formerMembers.get(rel) ?? []).filter((c) => added.includes(c));
+            const types = new Set(former.map((c) => choices.get(c)?.[containerId] ?? fallback));
+            const [type] = types;
+            if (!type || types.size !== 1 || rels.some((r) => r !== rel && variantOf(r) === type)) continue;
+            const body = Object.values(rel['relationship-type'] as object)[0] as object;
+            rel['relationship-type'] = { [type]: { ...body, nodes: former } };
+            const rest = (byVariant.get(type) ?? []).filter((c) => !former.includes(c));
+            if (rest.length > 0) byVariant.set(type, rest);
+            else byVariant.delete(type);
         }
         for (const [variant, children] of byVariant) {
             const target = rels.find((r) => variantOf(r) === variant);
