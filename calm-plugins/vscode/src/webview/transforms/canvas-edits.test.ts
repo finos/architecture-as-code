@@ -193,6 +193,31 @@ describe('pastedNode', () => {
         expect(pasted.data.otherParents).toBeUndefined();
         expect(pasted.data['definition-id']).toBeUndefined();
     });
+
+    it('gives pasted interfaces fresh unique-ids while keeping their other fields', () => {
+        const { nodes } = load({
+            nodes: [{
+                'unique-id': 'svc',
+                'node-type': 'service',
+                name: 'Service',
+                description: 'Service',
+                interfaces: [
+                    { 'unique-id': 'svc-https', protocol: 'HTTPS', port: 443 },
+                    { 'unique-id': 'svc-grpc', protocol: 'gRPC' },
+                ],
+            } as unknown as CalmArchitecture['nodes'][number]],
+        });
+        const src = byId(nodes, 'svc');
+        const pasted = pastedNode(src, 'svc-2');
+        const interfaces = pasted.data.interfaces as Array<Record<string, unknown>>;
+
+        expect(interfaces).toEqual([
+            { 'unique-id': 'svc-2-interface-1', protocol: 'HTTPS', port: 443 },
+            { 'unique-id': 'svc-2-interface-2', protocol: 'gRPC' },
+        ]);
+        // Original node interfaces stay unchanged
+        expect((src.data.interfaces as Array<Record<string, unknown>>).map((i) => i['unique-id'])).toEqual(['svc-https', 'svc-grpc']);
+    });
 });
 
 describe('originalsOf', () => {

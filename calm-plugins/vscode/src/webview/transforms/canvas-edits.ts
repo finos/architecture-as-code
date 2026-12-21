@@ -95,6 +95,14 @@ export function pastedNode(src: Node, newId: string): Node {
     delete data.memberships;
     delete data.membershipChoice;
 
+    if (Array.isArray(data.interfaces)) {
+        data.interfaces = data.interfaces.map((iface, idx) =>
+            iface && typeof iface === 'object'
+                ? { ...(iface as Record<string, unknown>), 'unique-id': `${newId}-interface-${idx + 1}` }
+                : iface,
+        );
+    }
+
     const isContainer = src.type === 'container';
     return {
         id: newId,
