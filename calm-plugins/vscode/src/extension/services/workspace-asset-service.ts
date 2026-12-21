@@ -5,6 +5,11 @@ import type { StandardNodeDef, LocalControlDef, PatternEntry } from '../../core/
 
 export type { StandardNodeDef, LocalControlDef, PatternEntry };
 
+// A file can hold any JSON, and the palettes call string methods on these fields
+function textOr(value: unknown, fallback: string): string {
+    return typeof value === 'string' ? value : fallback;
+}
+
 export class WorkspaceAssetService {
     private standardNodes: StandardNodeDef[] = [];
     private patterns: PatternEntry[] = [];
@@ -177,7 +182,7 @@ export class WorkspaceAssetService {
 
                             nodes.push({
                                 id,
-                                name: node.name ?? id,
+                                name: textOr(node.name, id),
                                 behaviour:
                                     metadata['standard-node-behaviour'] ===
                                     'apply-controls-on-drop'
@@ -186,8 +191,8 @@ export class WorkspaceAssetService {
                                 controls: node.controls ?? {},
                                 category,
                                 categoryPath: categoryPath.length > 0 ? categoryPath : undefined,
-                                nodeType: node['node-type'] ?? 'system',
-                                description: node.description,
+                                nodeType: textOr(node['node-type'], 'system'),
+                                description: typeof node.description === 'string' ? node.description : undefined,
                             });
                         }
                     } catch {
@@ -247,10 +252,9 @@ export class WorkspaceAssetService {
                     seen.add(id);
                     patterns.push({
                         id,
-                        name: json.title ?? id,
-                        description: json.description ?? '',
-                        category:
-                            json.category ?? json['x-category'] ?? 'general',
+                        name: textOr(json.title, id),
+                        description: textOr(json.description, ''),
+                        category: textOr(json.category ?? json['x-category'], 'general'),
                         schema: json,
                     });
                 } catch {
