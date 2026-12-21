@@ -1,0 +1,115 @@
+import * as vscode from 'vscode';
+
+const CALM_META_SCHEMA = /^https:\/\/calm\.finos\.org\/.+\/meta\/calm\.json#?$/;
+
+/** The same default as `calm.files.globs` in package.json. */
+const DEFAULT_GLOBS = ['**/*.calm.json', '**/*.architecture.json'];
+
+function calmFileGlobs(): string[] {
+    const globs = vscode.workspace.getConfiguration('calm').get<unknown>('files.globs', DEFAULT_GLOBS);
+    // Workspace settings are hand-written, so the value can have any shape
+    return Array.isArray(globs) ? globs.filter((glob) => typeof glob === 'string') : DEFAULT_GLOBS;
+}
+
+function matchesCalmGlobs(document: vscode.TextDocument): boolean {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    return calmFileGlobs().some((glob) =>
+        // The plain string covers files outside the workspace
+        [glob, ...folders.map((folder) => new vscode.RelativePattern(folder, glob))].some(
+            (pattern) => vscode.languages.match({ pattern }, document) > 0
+        )
+    );
+}
+
+/**
+ * Entries must have a `unique-id`, because other JSON formats also have `nodes`.
+ * A pattern can name the meta-schema too, but it is a JSON Schema with `properties`.
+ */
+export function hasCalmContent(text: string): boolean {
+    let document: Record<string, unknown>;
+    try {
+        document = Object(JSON.parse(text));
+    } catch {
+        return false;
+    }
+
+    const hasElements = ['nodes', 'relationships', 'flows'].some((key) => {
+        const elements = document[key];
+        return Array.isArray(elements) && elements.some((element) => !!element?.['unique-id']);
+    });
+    const schema = document['$schema'];
+    return (
+        hasElements ||
+        (typeof schema === 'string' && CALM_META_SCHEMA.test(schema) && !document['properties'])
+    );
+}
+
+/** True for a `.json` file that `calm.files.globs` names, or that has CALM content. */
+export function isCalmDocument(document: vscode.TextDocument): boolean {
+    return (
+        document.uri.fsPath.endsWith('.json') &&
+        (matchesCalmGlobs(document) || hasCalmContent(document.getText()))
+    );
+}
+
+/** Context key with the paths of the known CALM documents, for the `when` clauses in package.json. */
+export const CALM_DOCUMENTS_CONTEXT_KEY = 'calm.documentPaths';
+
+/**
+ * Publishes the known CALM documents to the menus: the open ones, and the files that
+ * `calm.files.globs` names, because the Explorer menu cannot read a file.
+ * Calls `onFirstFound` once, when there is at least one.
+ */
+export function trackCalmDocuments(context: vscode.ExtensionContext, onFirstFound: () => void): void {
+    let workspaceFiles: string[] = [];
+    let watchers: vscode.FileSystemWatcher[] = [];
+    let found = false;
+    let latestScan = 0;
+
+    const publish = () => {
+        const open = vscode.workspace.textDocuments.filter(isCalmDocument).map((d) => d.uri.fsPath);
+        const paths = [...new Set([...workspaceFiles, ...open])];
+        void vscode.commands.executeCommand('setContext', CALM_DOCUMENTS_CONTEXT_KEY, paths);
+        if (!found && paths.length > 0) {
+            found = true;
+            onFirstFound();
+        }
+    };
+
+    const scan = async () => {
+        const thisScan = ++latestScan;
+        const results = await Promise.all(
+            calmFileGlobs().map((glob) => vscode.workspace.findFiles(glob, '**/node_modules/**'))
+        );
+        if (thisScan !== latestScan) return;
+        workspaceFiles = results
+            .flat()
+            .map((uri) => uri.fsPath)
+            .filter((fsPath) => fsPath.endsWith('.json'));
+        publish();
+    };
+
+    const unwatch = () => watchers.forEach((watcher) => watcher.dispose());
+    const watch = () => {
+        unwatch();
+        watchers = calmFileGlobs().map((glob) => {
+            const watcher = vscode.workspace.createFileSystemWatcher(glob, false, true, false);
+            watcher.onDidCreate(() => void scan());
+            watcher.onDidDelete(() => void scan());
+            return watcher;
+        });
+        void scan();
+    };
+
+    publish();
+    watch();
+    context.subscriptions.push(
+        vscode.workspace.onDidOpenTextDocument(publish),
+        vscode.workspace.onDidSaveTextDocument(publish),
+        vscode.workspace.onDidCloseTextDocument(publish),
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('calm.files.globs')) watch();
+        }),
+        { dispose: unwatch }
+    );
+}

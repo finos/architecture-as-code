@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as vscode from 'vscode';
+import { hasCalmContent, isCalmDocument } from './calm-document';
+
+const metaSchema = 'https://calm.finos.org/release/1.2/meta/calm.json';
+const element = { 'unique-id': 'a' };
+
+function textDocument(fsPath: string, text = ''): vscode.TextDocument {
+    return { uri: vscode.Uri.file(fsPath), getText: () => text } as unknown as vscode.TextDocument;
+}
+
+describe('hasCalmContent', () => {
+    it.each([
+        ['nodes', { nodes: [element] }],
+        ['relationships', { relationships: [element] }],
+        ['flows', { flows: [element] }],
+        ['the CALM meta-schema', { $schema: metaSchema }],
+    ])('accepts a document with %s', (_reason, content) => {
+        expect(hasCalmContent(JSON.stringify(content))).toBe(true);
+    });
+
+    it.each([
+        ['invalid JSON', '{ nope'],
+        ['null', 'null'],
+        ['a package manifest', '{"name":"app"}'],
+        ['another graph format', '{"nodes":[{"id":"a"},null]}'],
+        ['a pattern', JSON.stringify({ $schema: metaSchema, properties: { nodes: {} } })],
+        ['another meta-schema', '{"$schema":"https://json-schema.org/draft/2020-12/schema"}'],
+    ])('rejects %s', (_reason, text) => {
+        expect(hasCalmContent(text)).toBe(false);
+    });
+});
+
+describe('isCalmDocument', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each(['/w/a.calm.json', '/w/deep/a.architecture.json'])('accepts %s by default', (fsPath) => {
+        expect(isCalmDocument(textDocument(fsPath))).toBe(true);
+    });
+
+    it.each([{ value: 'a string' }, { value: null }])('uses the defaults for the setting $value', ({ value }) => {
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: () => value } as never);
+
+        expect(isCalmDocument(textDocument('/w/a.calm.json'))).toBe(true);
+    });
+
+    it('rejects a file that is not .json', () => {
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: () => ['**/*', 1] } as never);
+
+        expect(isCalmDocument(textDocument('/w/README.md'))).toBe(false);
+    });
+
+    it('rejects other files without CALM content', () => {
+        expect(isCalmDocument(textDocument('/w/a.json', '{}'))).toBe(false);
+    });
+
+    it('accepts the files that calm.files.globs names', () => {
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+            get: () => ['**/models/*.json'],
+        } as never);
+
+        expect(isCalmDocument(textDocument('/w/models/a.json'))).toBe(true);
+        expect(isCalmDocument(textDocument('/w/a.calm.json'))).toBe(false);
+    });
+});

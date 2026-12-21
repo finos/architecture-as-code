@@ -2,6 +2,8 @@
 // Only the surface touched by the code under test is implemented; tests may
 // reassign the mutable `workspace.*` members to control behaviour.
 
+import { matchesGlob } from 'node:path';
+
 export class Uri {
     private constructor(public readonly fsPath: string) {}
     static file(p: string): Uri {
@@ -99,13 +101,17 @@ export const workspace: {
     findFiles: (...args: unknown[]) => Promise<Uri[]>;
     applyEdit: (edit: WorkspaceEdit) => Promise<boolean>;
     openTextDocument: (uri: Uri) => Promise<unknown>;
-    createFileSystemWatcher: () => {
+    createFileSystemWatcher: (...args: unknown[]) => {
         onDidChange: () => { dispose: () => void };
         onDidCreate: () => { dispose: () => void };
         onDidDelete: () => { dispose: () => void };
         dispose: () => void;
     };
-    onDidSaveTextDocument: () => { dispose: () => void };
+    onDidSaveTextDocument: (listener?: unknown) => { dispose: () => void };
+    onDidOpenTextDocument: (listener?: unknown) => { dispose: () => void };
+    onDidCloseTextDocument: (listener?: unknown) => { dispose: () => void };
+    textDocuments: unknown[];
+    onDidChangeConfiguration: (listener?: unknown) => { dispose: () => void };
 } = {
     workspaceFolders: [],
     fs: {
@@ -133,6 +139,10 @@ export const workspace: {
         dispose: () => {},
     }),
     onDidSaveTextDocument: () => ({ dispose: () => {} }),
+    onDidOpenTextDocument: () => ({ dispose: () => {} }),
+    onDidCloseTextDocument: () => ({ dispose: () => {} }),
+    textDocuments: [],
+    onDidChangeConfiguration: () => ({ dispose: () => {} }),
 };
 
 export interface StatusBarItem {
@@ -200,7 +210,30 @@ export const commands = {
     executeCommand: async () => undefined,
 };
 
+export class MarkdownString {
+    value = '';
+    appendText(text: string): this {
+        this.value += text;
+        return this;
+    }
+}
+
+export class Hover {
+    constructor(
+        public readonly contents: unknown,
+        public readonly range?: unknown
+    ) {}
+}
+
 export const languages = {
+    match: (selector: { pattern: string | RelativePattern }, document: { uri: Uri }): number => {
+        const { pattern } = selector;
+        const glob = typeof pattern === 'string' ? pattern : pattern.pattern;
+        return matchesGlob(document.uri.fsPath, glob) ? 10 : 0;
+    },
+    registerHoverProvider: (_selector: unknown, _provider: unknown) => ({
+        dispose: () => {},
+    }),
     registerCodeLensProvider: (_selector: unknown, _provider: unknown) => ({
         dispose: () => {},
     }),

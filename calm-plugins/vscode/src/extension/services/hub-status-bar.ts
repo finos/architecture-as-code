@@ -18,6 +18,9 @@ export class HubStatusBar {
         );
         this.statusBarItem.command = 'calm.connectToHub';
         this.update();
+    }
+
+    show(): void {
         this.statusBarItem.show();
     }
 

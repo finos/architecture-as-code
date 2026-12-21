@@ -37,8 +37,9 @@ src/
 `package.json` is the source of truth for the public surface:
 
 - Command: `calm.openCanvas` (**CALM: View in CALM Canvas**).
-- Supported document suffixes: `.calm.json`, `.architecture.json`.
-- Settings: `calm.externalAssetsPath`, `calm.packs.enabled`,
+- CALM documents: files that `calm.files.globs` matches, and other JSON files that
+  `src/extension/services/calm-document.ts` identifies from their content.
+- Settings: `calm.files.globs`, `calm.externalAssetsPath`, `calm.packs.enabled`,
   `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`,
   `calm.schemas.additionalFolders`.
 
