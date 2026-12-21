@@ -48,8 +48,16 @@ vi.mock('./panels/ControlPicker', () => ({
     },
 }));
 
-const posted: { type: string; json?: string }[] = [];
-vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: (m: { type: string }) => posted.push(m), getState: () => undefined, setState: () => undefined }));
+const posted: { type: string; json?: string; requestId?: string }[] = [];
+const schemaRequests: { requestId: string }[] = [];
+vi.stubGlobal('acquireVsCodeApi', () => ({
+    postMessage: (m: { type: string; requestId?: string }) => {
+        posted.push(m);
+        if (m.type === 'requestSchemas') schemaRequests.push({ requestId: m.requestId! });
+    },
+    getState: () => undefined,
+    setState: () => undefined,
+}));
 
 const { App } = await import('./App');
 const { useStandardsControlsUi } = await import('./features/standards-controls/state');
@@ -669,6 +677,32 @@ describe('App: an edit that would fail the schema', () => {
 
         expect(saves()).toHaveLength(0);
         expect(flow.edges).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    it('waits for the schemas of the document, then is checked against them', async () => {
+        const arch = { $schema: './p.pattern.json', nodes: [node('a'), node('b')], relationships: [] };
+        (window as unknown as { __INITIAL_CALM_JSON__?: string }).__INITIAL_CALM_JSON__ = JSON.stringify(arch);
+        schemaRequests.length = 0;
+        const el = document.body.appendChild(document.createElement('div'));
+        act(() => { root = createRoot(el); root.render(<App />); });
+        // Not all timers: the host has a time limit, and the reply is still to come
+        act(() => vi.advanceTimersByTime(100));
+        posted.length = 0;
+
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        act(() => vi.advanceTimersByTime(400));
+        expect(saves()).toHaveLength(0);
+
+        // The pattern is a CALM 1.4 document and a local schema of 1.4 allows no relationship
+        await act(async () => {
+            window.dispatchEvent(new MessageEvent('message', { data: {
+                type: 'schemasResult', requestId: schemaRequests[0]!.requestId, patternSchema: $schema, localSchemas: [noRelationships],
+            } }));
+        });
+        act(() => vi.advanceTimersByTime(400));
+
+        expect(saves()).toHaveLength(0);
         expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
     });
 

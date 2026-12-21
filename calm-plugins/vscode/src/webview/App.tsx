@@ -41,7 +41,7 @@ import {
     applyLayoutFromMetadata,
     type CalmArchitecture,
 } from './transforms/calm-editor-transformer';
-import { refreshDocumentSchemas } from './stores/document-schemas';
+import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { acceptEdit } from './stores/schema-guard';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { parseCALMData } from './transforms/calm-parser';
@@ -126,6 +126,7 @@ function CanvasApp() {
     // with a remove change for each deleted drawing. A delete that reloads the canvas saves the file itself,
     // and the drawings it keeps must not be removed.
     const reloadPending = useRef(false);
+    const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
 
@@ -155,15 +156,30 @@ function CanvasApp() {
         if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
         const generation = loadGeneration.current;
-        const flush = () => {
+        const flush = (reload = forReload) => {
             if (generation !== loadGeneration.current) return;
+            // The guard needs the schemas of the document. One write follows the reply, from the latest state.
+            const schemas = whenSchemasKnown();
+            if (schemas) {
+                if (writeAfterSchemas.current?.generation === generation) {
+                    writeAfterSchemas.current.reload ||= reload;
+                    return;
+                }
+                const queued = { generation, reload };
+                writeAfterSchemas.current = queued;
+                void schemas.then(() => {
+                    if (writeAfterSchemas.current === queued) writeAfterSchemas.current = null;
+                    flush(queued.reload);
+                });
+                return;
+            }
             const currentState = useCanvasStore.getState();
             if (currentState.readonlyMode) return;
             const currentNodes = pendingNodesRef.current ?? nodesRef.current;
             pendingNodesRef.current = null;
             const currentEdges = edgesRef.current;
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
-            if (forReload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
+            if (reload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
             const json = JSON.stringify(arch, null, 2);
             if (!acceptEdit(lastEmittedJson.current, json)) {
                 restoreDocument();
@@ -181,7 +197,7 @@ function CanvasApp() {
         };
 
         if (immediate) flush();
-        else debounceTimer.current = setTimeout(flush, 300);
+        else debounceTimer.current = setTimeout(() => flush(), 300);
     }, [store.readonlyMode, restoreDocument]);
 
     // --- Control enrichment (webview-driven) ---
