@@ -112,7 +112,7 @@ export const TOOLS = {
         workflow: 'build-calm-hub.yml',
         workspaces: [],
         directory: 'calm-hub',
-        commands: ['mvn -P integration clean verify'],
+        commands: ['mvn clean verify', 'mvn -P integration clean verify -DskipUnitTests -Djacoco.skip=true -Dquarkus.jacoco.enabled=false'],
         note: 'The integration profile needs Docker.',
     },
 };

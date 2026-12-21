@@ -759,7 +759,14 @@ If coverage drops below 90% for a class you've modified, add tests for uncovered
 ### Integration Tests
 ```bash
 ../mvnw -P integration verify  # Requires Docker running
+# Only the integration tests, without coverage data:
+../mvnw -P integration verify -DskipUnitTests -Djacoco.skip=true -Dquarkus.jacoco.enabled=false
 ```
+
+CI runs the unit tests and the integration tests as two parallel jobs in `build-calm-hub.yml`.
+The integration tests write to the same JaCoCo data as the unit tests, through the JaCoCo agent and
+the `quarkus-jacoco` extension. The integration job turns off both, so only the unit tests count for
+the coverage check.
 
 ### Test Structure
 - `src/test/java/` - Unit tests (fast, no containers)
