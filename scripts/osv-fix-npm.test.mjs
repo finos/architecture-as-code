@@ -137,11 +137,13 @@ describe('osv-threshold.sh', () => {
 describe('osv-scan.sh', () => {
     let scanArgsFile;
     let scanCallsFile;
+    let scanAllArgsFile;
     let sleepsFile;
 
     beforeEach(() => {
         scanArgsFile = join(root, 'scan-args.txt');
         scanCallsFile = join(root, 'scan-calls.txt');
+        scanAllArgsFile = join(root, 'scan-all-args.txt');
         sleepsFile = join(root, 'sleeps.txt');
         // A stub ./osv-scanner records its arguments and exits with the next status in
         // SCAN_STATUSES, repeating the last one. A stub sleep records its delay and returns at once.
@@ -151,6 +153,7 @@ describe('osv-scan.sh', () => {
             [
                 '#!/usr/bin/env bash',
                 'printf \'%s\\n\' "$@" > "$SCAN_ARGS_FILE"',
+                'printf \'%s\\n\' "$*" >> "$SCAN_ALL_ARGS_FILE"',
                 'echo call >> "$SCAN_CALLS_FILE"',
                 'read -ra statuses <<< "$SCAN_STATUSES"',
                 'n=$(wc -l < "$SCAN_CALLS_FILE")',
@@ -169,6 +172,7 @@ describe('osv-scan.sh', () => {
         run(SCAN_SCRIPT, 'osv-results.json', {
             SCAN_ARGS_FILE: scanArgsFile,
             SCAN_CALLS_FILE: scanCallsFile,
+            SCAN_ALL_ARGS_FILE: scanAllArgsFile,
             SCAN_STATUSES: statuses.join(' '),
             SLEEPS_FILE: sleepsFile,
         });
@@ -191,6 +195,15 @@ describe('osv-scan.sh', () => {
         assert.equal(result.status, 0, result.stdout);
         assert.equal(lines(scanCallsFile).length, 3);
         assert.deepEqual(lines(sleepsFile), ['20', '40']);
+    });
+
+    it('reads POMs from the Google mirror on every attempt', () => {
+        scan('127', '0');
+
+        const mirror = /--data-source native --maven-registry https:\/\/maven-central\.storage-download\.googleapis\.com\/maven2 /;
+        const calls = lines(scanAllArgsFile);
+        assert.equal(calls.length, 2);
+        for (const call of calls) assert.match(call, mirror);
     });
 
     it('fails with the scanner exit code when every attempt is a scan error', () => {

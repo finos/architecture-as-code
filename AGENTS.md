@@ -228,6 +228,12 @@ Maven Central limits the request rate of the GitHub runners (HTTP 429). Before y
 
 - `.mvn/maven.config` sets the retry limit under two property names, for Maven 3.10 and for older
   releases. Keep both.
+- Each workflow that runs Maven sets `MAVEN_ARGS: -gs .../.mvn/ci-settings.xml`. The file mirrors
+  Central to Google's Central mirror. It applies to CI only: local builds, with or without a corporate
+  mirror, use their own settings. A new workflow that runs Maven, directly or through a script, needs
+  the same `env` entry. A mirror does not fall back to Central: an artifact that the mirror lacks fails
+  the build. `-gs` replaces Maven's global settings, so the file repeats the default HTTP blocker. Keep
+  it. `scripts/osv-scan.sh` passes the same mirror to osv-scanner (`OSV_MAVEN_MIRROR` overrides it).
 - Read the comments on the `Cache Maven Dependencies` steps. Do not give each Maven build its own
   cache: the repository has a 10 GB limit for all caches.
 
