@@ -14,7 +14,7 @@ const node = (id: string, isContainer = false): Node =>
     createPaletteNodeFromDrop({ nodeType: isContainer ? 'system' : 'service', nodeLabel: id, isContainer, position, id });
 const withData = (n: Node, data: Record<string, unknown>): Node => ({ ...n, data: { ...n.data, ...data } });
 const edge = (data: Record<string, unknown> = {}): Edge =>
-    ({ id: 'r', source: 'a', target: 'b', data: { calmVariant: 'connects', protocol: '', description: '', ...data } });
+    ({ id: 'r', source: 'a', target: 'b', data: { calmVariant: 'connects', description: '', ...data } });
 
 /** Schema errors only: the canvas's own checks have no `path`. */
 function schemaErrors(arch: unknown, release: string): string[] {
