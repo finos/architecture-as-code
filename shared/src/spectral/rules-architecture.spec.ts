@@ -12,4 +12,15 @@ describe('architecture rules', () => {
         const res = (await sp.run(new Document(JSON.stringify(doc), Json))).filter(r=>r.code==='containers-must-not-be-actors-in-architecture');
         expect(res.map(r=>r.path.join('/'))).toEqual(['relationships/0/relationship-type/composed-of/container','relationships/1/relationship-type/deployed-in/container']);
     });
+
+    it('containers-must-not-be-actors-in-architecture does not throw when nodes holds a null entry', async () => {
+        const doc = {
+            nodes: [null, { 'unique-id': 's', 'node-type': 'system' }],
+            relationships: [{ 'unique-id': 'r', 'relationship-type': { 'composed-of': { container: 's', nodes: ['s'] } } }],
+        };
+        const sp = new Spectral();
+        sp.setRuleset(rules);
+        const res = await sp.run(new Document(JSON.stringify(doc), Json));
+        expect(res.filter(r => r.code === 'containers-must-not-be-actors-in-architecture')).toEqual([]);
+    });
 });

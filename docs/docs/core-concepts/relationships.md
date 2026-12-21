@@ -20,8 +20,8 @@ Relationships in CALM have several properties that capture the nature and specif
 - **relationship-type**: Specifies the type of interaction, such as:
   - **interacts**: Defines an interaction between nodes, often representing a direct communication or service call.
   - **connects**: Illustrates a connection between interfaces, such as a network link or API call.
-  - **deployed-in**: Indicates deployment relationships, showing where a node is hosted or run.
-  - **composed-of**: Describes hierarchical relationships, showing how one node is composed of other sub-nodes.
+  - **deployed-in**: Indicates deployment relationships, showing where a node is hosted or run. An actor cannot be the container, but it can be a member.
+  - **composed-of**: Describes hierarchical relationships, showing how one node is composed of other sub-nodes. An actor cannot be the container, but it can be a member.
 - **description**: Provides additional context about the nature of the relationship.
 - **protocol**: Defines the protocol used in the connection, such as HTTP, HTTPS, or WebSocket.
 - **controls**: Optional policies or constraints that apply to the relationship, such as encryption requirements.

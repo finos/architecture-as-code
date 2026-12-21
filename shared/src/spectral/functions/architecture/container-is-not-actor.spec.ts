@@ -23,6 +23,17 @@ describe('containerIsNotActor', () => {
         expect(containerIsNotActor('missing', null, asContext({ document }))).toEqual([]);
     });
 
+    it('ignores entries in nodes that are not objects', () => {
+        const withNull = { data: { nodes: [null, 'text', { 'unique-id': 'user', 'node-type': 'actor' }] } };
+        expect(containerIsNotActor('user', null, asContext({ document: withNull, path: [] }))).toHaveLength(1);
+        expect(containerIsNotActor('system', null, asContext({ document: withNull, path: [] }))).toEqual([]);
+    });
+
+    it('returns no results when nodes is missing or not an array', () => {
+        expect(containerIsNotActor('user', null, asContext({ document: { data: {} } }))).toEqual([]);
+        expect(containerIsNotActor('user', null, asContext({ document: { data: { nodes: 'x' } } }))).toEqual([]);
+    });
+
     it('returns a message when the container is an actor', () => {
         const path = ['relationships', 0, 'relationship-type', 'composed-of', 'container'];
         const result = containerIsNotActor('user', null, asContext({ document, path }));

@@ -1,4 +1,3 @@
-import { JSONPath } from 'jsonpath-plus';
 import { IFunctionResult, RulesetFunctionContext } from '@stoplight/spectral-core';
 
 /**
@@ -9,12 +8,12 @@ export function containerIsNotActor(input: unknown, _: unknown, context: Ruleset
     if (!input) {
         return [];
     }
-    const actorIds = JSONPath({
-        path: '$.nodes[?(@["node-type"] === "actor")]["unique-id"]',
-        json: context.document.data as object,
-    });
+    const nodes = (context.document.data as { nodes?: unknown })?.nodes;
+    const isActorContainer = Array.isArray(nodes) && nodes.some(
+        node => node?.['node-type'] === 'actor' && node['unique-id'] === input
+    );
 
-    if (!actorIds.includes(input)) {
+    if (!isActorContainer) {
         return [];
     }
     return [{
