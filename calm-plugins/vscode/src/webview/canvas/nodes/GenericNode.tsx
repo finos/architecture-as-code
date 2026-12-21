@@ -5,9 +5,10 @@ import { theme, blockBorder, readableTextOn } from '../theme-colors';
 import { ValidationBadge } from './ValidationBadge';
 
 export function GenericNode({ id, data, selected }: NodeProps) {
-    const width = useStore((state) => state.nodeInternals.get(id)?.width ?? 100);
-    const height = useStore((state) => state.nodeInternals.get(id)?.height ?? 40);
-    const iconOnly = width <= 48 || height <= 48;
+    // Only a size that the user set makes a node small. The measured size would hide the label of a node that
+    // fits its label, and the node would then never grow back.
+    const sized = useStore((state) => state.nodeInternals.get(id)?.style);
+    const iconOnly = Number.parseFloat(String(sized?.width)) <= 48 || Number.parseFloat(String(sized?.height)) <= 48;
     const isBlock = isStandardNode(data as Record<string, unknown>);
     const override = getNodeStyleOverride(data as Record<string, unknown>);
     const text = override.text ?? readableTextOn(override.background);
@@ -56,7 +57,7 @@ const selectedStyle: React.CSSProperties = {
 };
 const iconStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', flexShrink: 0 };
 const labelStyle: React.CSSProperties = {
-    minWidth: 0, flex: 1, fontSize: '10px', fontWeight: 600, color: theme.text,
+    minWidth: 0, flex: '0 1 auto', fontSize: '10px', fontWeight: 600, color: theme.text,
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
 };
 const labelBlockStyle: React.CSSProperties = { color: theme.badgeFg };
