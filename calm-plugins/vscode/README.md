@@ -45,8 +45,11 @@ Feature IDs are build-specific and are not listed in the extension manifest.
 - **Schema safety:** the canvas does not make a change that would cause a valid
   document to fail its CALM schema, and says why. It does not block changes to a
   document that already fails.
-- **Containers:** drop a node on another node to make that node a container. Select a node in a container to choose whether it is deployed in
-  the container or part of it (`composed-of`). The canvas marks each node that is
+- **Containers:** drop a node on another node to make that node a container. While you drag, the node
+  under the pointer is outlined, and the cursor shows how the dropped node will join it: a box with an
+  arrow for deployed in, a tile of parts for part of (`composed-of`). It takes the type that the
+  container's members have. Hold **Shift** to get the other type. An actor is never made a container.
+  Select a node in a container to change its type later. The canvas marks each node that is
   part of its container.
 - **Protocol:** a relationship offers the protocols of the document's release. A
   release with no protocol on a relationship (1.4) offers none, and keeps and
