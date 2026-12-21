@@ -675,12 +675,38 @@ describe('App: the cursor while a node is dragged', () => {
     it('shows the other type while Shift is held, also when only the key changes', () => {
         open(arch);
 
-        drag('c', at('K', { shiftKey: true }));
-        expect(flow.className).toBe('calm-drop-composed-of');
+        shift('keydown');
         drag('c', at('K'));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        shift('keyup');
+        expect(flow.className).toBe('calm-drop-deployed-in');
         shift('keydown');
         expect(flow.className).toBe('calm-drop-composed-of');
         shift('keyup');
+    });
+
+    it('keeps the type while the canvas pans, when the mouse event that is sent again has an old Shift state', () => {
+        open(arch);
+
+        drag('c', at('K'));
+        shift('keydown');
+        drag('c', at('K', { shiftKey: false }));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        act(() => flow.onNodeDragStop(at('K', { shiftKey: false }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => vi.runAllTimers());
+        shift('keyup');
+
+        const types = lastSave().relationships.map((r: Record<string, any>) => Object.keys(r['relationship-type'])[0] + ':' + Object.values<any>(r['relationship-type'])[0].nodes.join(','));
+        expect(types).toContain('composed-of:c');
+    });
+
+    it('forgets Shift when the window loses focus, because the key release is not seen', () => {
+        open(arch);
+
+        shift('keydown');
+        drag('c', at('K'));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        act(() => { window.dispatchEvent(new Event('blur')); });
         expect(flow.className).toBe('calm-drop-deployed-in');
     });
 
@@ -690,8 +716,9 @@ describe('App: the cursor while a node is dragged', () => {
 
         drag('c', at('K'));
         expect(marked()).toEqual(['K:calm-drop-target-deployed-in']);
-        drag('c', at('K', { shiftKey: true }));
+        shift('keydown');
         expect(marked()).toEqual(['K:calm-drop-target-composed-of']);
+        shift('keyup');
         drag('c', at('b'));
         expect(marked()).toEqual(['b:calm-drop-target-deployed-in']);
         drag('c', { clientX: 4000, clientY: 4000 });
@@ -726,8 +753,10 @@ describe('App: the cursor while a node is dragged', () => {
     it('makes the other type when Shift is held at the drop', () => {
         open(arch);
 
+        shift('keydown');
         act(() => flow.onNodeDragStop(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
         act(() => vi.runAllTimers());
+        shift('keyup');
 
         const types = lastSave().relationships.map((r: Record<string, any>) => Object.keys(r['relationship-type'])[0] + ':' + Object.values<any>(r['relationship-type'])[0].nodes.join(','));
         expect(types).toContain('composed-of:c');

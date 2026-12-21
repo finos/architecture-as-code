@@ -133,6 +133,8 @@ function CanvasApp() {
     const [drop, setDrop] = useState<{ type: ContainmentType; targetId: string } | null>(null);
     const dropType = drop?.type ?? null;
     const lastDrag = useRef<{ event: React.MouseEvent; node: Node } | null>(null);
+    // From key events only: while the canvas pans, ReactFlow sends the last mouse event again, with its old Shift state
+    const shiftHeld = useRef(false);
     const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
@@ -680,18 +682,22 @@ function CanvasApp() {
 
     const handleNodeDrag = useCallback((event: React.MouseEvent, draggedNode: Node) => {
         lastDrag.current = { event, node: draggedNode };
-        showDropType(event, draggedNode, event.shiftKey);
+        showDropType(event, draggedNode, shiftHeld.current);
     }, [showDropType]);
 
     // The cursor follows Shift while the pointer is still
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key !== 'Shift' || !lastDrag.current) return;
-            showDropType(lastDrag.current.event, lastDrag.current.node, e.type === 'keydown');
+        const setShift = (held: boolean) => {
+            shiftHeld.current = held;
+            if (lastDrag.current) showDropType(lastDrag.current.event, lastDrag.current.node, held);
         };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Shift') setShift(e.type === 'keydown'); };
+        // A key that is released while the window is not focused sends no keyup
+        const onBlur = () => setShift(false);
         window.addEventListener('keydown', onKey);
         window.addEventListener('keyup', onKey);
-        return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); };
+        window.addEventListener('blur', onBlur);
+        return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); };
     }, [showDropType]);
 
     const handleNodeDragStop = useCallback((event: React.MouseEvent, draggedNode: Node) => {
@@ -705,7 +711,7 @@ function CanvasApp() {
         }
 
         const container = dropTargetFor(event, draggedNode);
-        if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds, dropTypeFor(container, event.shiftKey)));
+        if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds, dropTypeFor(container, shiftHeld.current)));
         // A new member of a container with several drawings is drawn in each after a rebuild
         if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
         positionDebounceTimer.current = setTimeout(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
