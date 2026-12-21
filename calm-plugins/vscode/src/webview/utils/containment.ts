@@ -5,6 +5,8 @@ import { calmIdOf } from '../transforms/node-instances';
 
 const NEW_CONTAINER_SIZE = { width: 400, height: 300 };
 const PLAIN_NODE_SIZE = { width: 100, height: 40 };
+/** A node of these types is never made a container by a drop. */
+const CANNOT_CONTAIN = new Set(['actor']);
 
 export function makeContainment(parentId: string, childId: string, nodes: Node[]): Node[] {
     let depth = 1;
@@ -98,12 +100,14 @@ export function containerAt(point: { x: number; y: number }, nodes: Node[]): Nod
 /**
  * Where a node dropped at `point` goes: the container drawn there, or a plain node drawn there, which
  * then becomes a container. A plain node is drawn above a container. A drawing that is not the first of
- * its node is not a target, because its node has other parents.
+ * its node is not a target, because its node has other parents. An actor is not a target either.
  */
 export function dropTargetAt(point: { x: number; y: number }, nodes: Node[], dragged: Node): Node | undefined {
     let plain: Node | undefined;
     for (const n of nodes) {
-        if (n.type === 'container' || n.id === dragged.id || n.id !== ((n.data as { calmId?: string })?.calmId ?? n.id)) continue;
+        const data = (n.data ?? {}) as { calmId?: string; calmType?: string };
+        if (n.type === 'container' || n.id === dragged.id || n.id !== (data.calmId ?? n.id)) continue;
+        if (CANNOT_CONTAIN.has(data.calmType ?? '')) continue;
         const { x, y } = getAbsolutePosition(n, nodes);
         const bounds = { x, y, width: n.width ?? PLAIN_NODE_SIZE.width, height: n.height ?? PLAIN_NODE_SIZE.height };
         if (isInsideBounds(point, bounds) && (n.zIndex ?? 0) >= (plain?.zIndex ?? 0)) plain = n;

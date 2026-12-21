@@ -43,6 +43,20 @@ describe('dropTargetAt', () => {
         expect(dropTargetAt({ x: 10, y: 10 }, nodes, dragged)?.id).toBe('C');
     });
 
+    it('does not make an actor a container, and gives the container under it instead', () => {
+        const actor = plain('actor', 100, 100, { data: { calmType: 'actor' } });
+        const held = plain('actor', 100, 100, { parentId: 'C', zIndex: 1, data: { calmType: 'actor' } });
+
+        expect(dropTargetAt({ x: 110, y: 110 }, [actor, dragged], dragged)).toBeUndefined();
+        expect(dropTargetAt({ x: 110, y: 110 }, [container('C', 0, 0, { width: 300, height: 300 }), held, dragged], dragged)?.id).toBe('C');
+    });
+
+    it('still makes a node of another type a container', () => {
+        const system = plain('s', 100, 100, { data: { calmType: 'system' } });
+
+        expect(dropTargetAt({ x: 110, y: 110 }, [system, dragged], dragged)?.id).toBe('s');
+    });
+
     it('never gives the dragged node, or a drawing that is not the first of its node', () => {
         const copy = plain('b-copy', 100, 100, { data: { calmId: 'b' } });
 
