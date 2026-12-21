@@ -136,31 +136,69 @@ describe('osv-threshold.sh', () => {
 
 describe('osv-scan.sh', () => {
     let scanArgsFile;
+    let scanCallsFile;
+    let sleepsFile;
 
     beforeEach(() => {
         scanArgsFile = join(root, 'scan-args.txt');
-        // A stub ./osv-scanner records its arguments and exits with the requested status.
+        scanCallsFile = join(root, 'scan-calls.txt');
+        sleepsFile = join(root, 'sleeps.txt');
+        // A stub ./osv-scanner records its arguments and exits with the next status in
+        // SCAN_STATUSES, repeating the last one. A stub sleep records its delay and returns at once.
         const stubScanner = join(root, 'osv-scanner');
-        writeFileSync(stubScanner, '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "$SCAN_ARGS_FILE"\nexit "$SCAN_STATUS"\n');
+        writeFileSync(
+            stubScanner,
+            [
+                '#!/usr/bin/env bash',
+                'printf \'%s\\n\' "$@" > "$SCAN_ARGS_FILE"',
+                'echo call >> "$SCAN_CALLS_FILE"',
+                'read -ra statuses <<< "$SCAN_STATUSES"',
+                'n=$(wc -l < "$SCAN_CALLS_FILE")',
+                'i=$((n - 1)); [ "$i" -ge "${#statuses[@]}" ] && i=$((${#statuses[@]} - 1))',
+                'exit "${statuses[$i]}"',
+                '',
+            ].join('\n'),
+        );
         chmodSync(stubScanner, 0o755);
+        const stubSleep = join(root, 'sleep');
+        writeFileSync(stubSleep, '#!/usr/bin/env bash\necho "$1" >> "$SLEEPS_FILE"\n');
+        chmodSync(stubSleep, 0o755);
     });
 
-    const scan = (status) => run(SCAN_SCRIPT, 'osv-results.json', { SCAN_ARGS_FILE: scanArgsFile, SCAN_STATUS: status });
+    const scan = (...statuses) =>
+        run(SCAN_SCRIPT, 'osv-results.json', {
+            SCAN_ARGS_FILE: scanArgsFile,
+            SCAN_CALLS_FILE: scanCallsFile,
+            SCAN_STATUSES: statuses.join(' '),
+            SLEEPS_FILE: sleepsFile,
+        });
+    const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []);
 
     it('scans the npm lockfile and the Maven projects, and passes when vulnerabilities are found', () => {
         const result = scan('1');
 
         assert.equal(result.status, 0, result.stdout);
-        const args = readFileSync(scanArgsFile, 'utf8').trim().split('\n');
+        const args = lines(scanArgsFile);
         const lockfiles = args.filter((_, i) => args[i - 1] === '--lockfile');
         assert.deepEqual(lockfiles, ['package-lock.json', 'calm-hub/pom.xml', 'calm-models/pom.xml']);
         assert.equal(args[args.indexOf('--output-file') + 1], 'osv-results.json');
+        assert.equal(lines(scanCallsFile).length, 1);
     });
 
-    it('fails with the scanner exit code on a scan error', () => {
+    it('retries a scan error and passes when a later attempt succeeds', () => {
+        const result = scan('127', '127', '1');
+
+        assert.equal(result.status, 0, result.stdout);
+        assert.equal(lines(scanCallsFile).length, 3);
+        assert.deepEqual(lines(sleepsFile), ['20', '40']);
+    });
+
+    it('fails with the scanner exit code when every attempt is a scan error', () => {
         const result = scan('127');
 
         assert.equal(result.status, 127);
         assert.match(result.stdout, /osv-scanner failed with exit code 127/);
+        assert.equal(lines(scanCallsFile).length, 4);
+        assert.deepEqual(lines(sleepsFile), ['20', '40', '60']);
     });
 });
