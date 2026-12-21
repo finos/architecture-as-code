@@ -102,6 +102,11 @@ artifacts:
             .toEqual(['a.json', 'b.md']);
     });
 
+    it('strips YAML comments before removing quoted filenames', () => {
+        expect(extractMarkdownReferences('---\ncalm-file: "payment.json" # main\n---\n'))
+            .toEqual(['payment.json']);
+    });
+
     it('handles path fields with long whitespace', () => {
         const whitespace = ' '.repeat(100_000);
         const content = `---\npath:${whitespace}\npath:a.json${whitespace}\n---`;
@@ -259,6 +264,15 @@ describe('runExportCommandSimple', () => {
             .rejects.toThrow('reserved manifest.json');
     });
 
+    it('rejects a root-level manifest referenced by an index', async () => {
+        const project = write('indexed-project/index.md', '---\ncalm-file: manifest.json\n---\n');
+        write('indexed-project/manifest.json', '{}');
+        const archive = new MemoryArchive();
+
+        await expect(runExportCommandSimple(options(project), archive, logger))
+            .rejects.toThrow('reserved manifest.json');
+    });
+
     it('rejects symbolic input directories and non-index files', async () => {
         const project = path.join(tempDir, 'project');
         fs.mkdirSync(project);
@@ -280,7 +294,7 @@ describe('runExportCommand', () => {
 
         await runExportCommand(
             options(path.join(tempDir, 'project')),
-            () => archive as never,
+            () => archive,
             logger
         );
 

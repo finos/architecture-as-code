@@ -84,6 +84,17 @@ describe('runImportCommand', () => {
         expect(fs.existsSync(path.join(outputDir, 'bundle', 'manifest.json'))).toBe(true);
     });
 
+    it('rejects a non-empty destination without overwriting existing files', () => {
+        const archivePath = createArchive('project.zip');
+        const destinationPath = path.join(tempDir, 'project');
+        fs.mkdirSync(destinationPath);
+        fs.writeFileSync(path.join(destinationPath, 'index.md'), '# Local edits');
+
+        expect(() => runImportCommand({ inputPath: archivePath, verbose: false }))
+            .toThrow(`Import destination is not empty: ${destinationPath}`);
+        expect(fs.readFileSync(path.join(destinationPath, 'index.md'), 'utf8')).toBe('# Local edits');
+    });
+
     it('rejects path traversal entries before extracting', () => {
         expect(() => assertSafeEntryPath('../outside.txt')).toThrow('Unsafe ZIP entry path');
         expect(() => assertSafeEntryPath('/outside.txt')).toThrow('Unsafe ZIP entry path');

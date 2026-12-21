@@ -5,8 +5,14 @@
 import path from 'path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import type { Archiver } from 'archiver';
 import type { Logger } from '../../logger.js';
+
+export interface ArchiveWriter {
+    on(event: 'error', listener: (error: Error) => void): unknown;
+    pipe(destination: NodeJS.WritableStream): unknown;
+    append(data: Buffer | string, options: { name: string }): unknown;
+    finalize(): Promise<void> | void;
+}
 
 export interface ExportCommandOptions {
     /** Path to a project directory or an index.md entry point. */
@@ -48,7 +54,7 @@ function isRemoteOrAnchorReference(target: string): boolean {
 }
 
 function addMarkdownFileReference(refs: string[], value: string): void {
-    const reference = value.trim().replace(/^['"]|['"]$/g, '').replace(/\s+#.*$/, '');
+    const reference = value.trim().replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '').trim();
     if (reference && !isRemoteOrAnchorReference(reference)) {
         refs.push(reference);
     }
@@ -348,6 +354,12 @@ export function computeZipEntryNames(discovery: DiscoveryResult): Map<string, st
     return entryNames;
 }
 
+function assertNoReservedManifestEntry(entryNames: Map<string, string>): void {
+    if ([...entryNames.values()].includes('manifest.json')) {
+        throw new Error('Export files contain a reserved manifest.json');
+    }
+}
+
 /**
  * Bundles a CALM architecture and all of its discoverable OKF documentation,
  * building blocks, and other local assets into a single zip archive. Files are stored
@@ -357,13 +369,14 @@ export function computeZipEntryNames(discovery: DiscoveryResult): Map<string, st
  */
 export async function runExportCommand(
     options: ExportCommandOptions,
-    archiverFactory: (format: 'zip', options: { zlib: { level: number } }) => Archiver,
+    archiverFactory: (format: 'zip', options: { zlib: { level: number } }) => ArchiveWriter,
     logger: Logger
 ): Promise<void> {
     try {
         const { entryPath, discovery } = resolveExportFiles(options, logger);
         const discovered = discovery.files.sort();
         const entryNames = computeZipEntryNames(discovery);
+        assertNoReservedManifestEntry(entryNames);
 
         const outputDir = path.dirname(path.resolve(options.outputPath));
         fs.mkdirSync(outputDir, { recursive: true });
@@ -424,6 +437,7 @@ export async function runExportCommandSimple(
         const { entryPath, discovery } = resolveExportFiles(options, logger);
         const discovered = discovery.files.sort();
         const entryNames = computeZipEntryNames(discovery);
+        assertNoReservedManifestEntry(entryNames);
 
         const outputDir = path.dirname(path.resolve(options.outputPath));
         fs.mkdirSync(outputDir, { recursive: true });
