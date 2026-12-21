@@ -41,6 +41,7 @@ import {
     applyLayoutFromMetadata,
     type CalmArchitecture,
 } from './transforms/calm-editor-transformer';
+import { refreshDocumentSchemas } from './stores/document-schemas';
 import { parseCALMData } from './transforms/calm-parser';
 import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
@@ -246,6 +247,7 @@ function CanvasApp() {
         // stale nodes would linger).
         if (!json || json.trim() === '') {
             setNodes([]); setEdges([]); setLastParsedArch(null);
+            void refreshDocumentSchemas();
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setFlows([]);
             lastEmittedJson.current = json;
@@ -257,12 +259,14 @@ function CanvasApp() {
                 // Keep the document, so that the first node added does not remove its other fields
                 setNodes([]); setEdges([]);
                 setLastParsedArch(arch);
+                void refreshDocumentSchemas();
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
                 lastEmittedJson.current = json;
                 return;
             }
             setLastParsedArch(arch);
+            void refreshDocumentSchemas();
 
             const { nodes: parsedNodes, edges: parsedEdges, copiesLimited } = parseCALMData(arch);
             useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>).controls as Record<string, unknown> ?? {}, copiesLimited });
@@ -510,7 +514,7 @@ function CanvasApp() {
             label: '',
             markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
             style: { strokeWidth: 1.5 },
-            data: { calmRelId: id, calmVariant: 'connects', protocol: '', description: '', direction: 'source-to-target', lineStyle: 'solid' },
+            data: { calmRelId: id, calmVariant: 'connects', description: '', direction: 'source-to-target', lineStyle: 'solid' },
         }, eds));
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange, store.readonlyMode]);
@@ -764,7 +768,8 @@ function CanvasApp() {
             const data = { ...((e.data ?? {}) as Record<string, unknown>) };
             switch (field) {
                 case 'calmVariant': data.calmVariant = value; break;
-                case 'protocol': data.protocol = value; break;
+                // Clearing the field removes the protocol. Any other value, as read from the file, stays.
+                case 'protocol': data.protocol = value === '' ? undefined : value; break;
                 case 'description': data.description = value; break;
                 case 'controls': data.controls = value; break;
                 case 'direction': data.direction = value; break;

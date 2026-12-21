@@ -52,3 +52,21 @@ export function selectCalmRelease(
         ? { release }
         : { release: CALM_SCHEMA_RELEASE, unknown: typeof schema === 'string' ? schema : JSON.stringify(schema) };
 }
+
+interface CoreSchema {
+    defs?: Record<string, { enum?: string[]; properties?: Record<string, { $ref?: string; enum?: string[] }> }>;
+}
+
+/**
+ * The values that a release allows for `protocol` on a relationship: empty for any value, or
+ * undefined when the release has no such property.
+ */
+export function protocolValues(release: string, localSchemas: LocalSchema[] = []): string[] | undefined {
+    const id = rootSchemaId(release).replace(/calm\.json$/, 'core.json');
+    const core = (localSchemas.find((s) => s.$id === id) ?? CALM_SCHEMAS.get(release)?.find((s) => s.$id === id)) as
+        CoreSchema | undefined;
+    const property = core?.defs?.relationship?.properties?.protocol;
+    if (!property) return undefined;
+    const target = property.$ref ? core?.defs?.[property.$ref.replace('#/defs/', '')] : property;
+    return target?.enum ?? [];
+}

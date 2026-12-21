@@ -192,7 +192,7 @@ export function flowToCalm(
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
             'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original),
-            protocol: data.protocol || undefined,
+            protocol: data.protocol,
             description: data.description || undefined,
             controls: data.controls || undefined,
             metadata,
@@ -205,7 +205,7 @@ export function flowToCalm(
             calmRelationships.push(applyCanvasFields(reverseOriginal, {
                 'unique-id': reverseId,
                 'relationship-type': buildRelationshipType(variant, toCalmId(edge.target), toCalmId(edge.source), reverseOriginal),
-                protocol: data.protocol || undefined,
+                protocol: data.protocol,
                 description: data.description || undefined,
                 controls: data.controls || undefined,
                 metadata: buildEdgeMetadata(data, reverseOriginal ?? original, edge),
@@ -222,7 +222,7 @@ export function flowToCalm(
             'relationship-type': {
                 interacts: { ...originalVariant(original, 'interacts'), actor: group.actor, nodes: group.targets },
             },
-            protocol: data.protocol || undefined,
+            protocol: data.protocol,
             description: data.description || undefined,
             controls: data.controls || undefined,
             metadata: buildEdgeMetadata(data, original, group.edge),

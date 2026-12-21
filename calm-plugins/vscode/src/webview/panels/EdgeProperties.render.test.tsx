@@ -35,4 +35,8 @@ describe('EdgeProperties', () => {
         const merged = edge('r1', 'a', 'b', { calmReverseRelId: 'r2', direction: 'source-to-target' });
         expect(render(merged, true)).toContain('value="bidirectional"');
     });
+
+    it('shows a relationship whose protocol is not text', () => {
+        expect(render(edge('r1', 'a', 'b', { protocol: { toString: null } }), false)).toContain('Protocol');
+    });
 });
