@@ -1,7 +1,7 @@
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import { joinEdgeMetadata } from './edge-metadata';
-import { calmIdOf, pathOf } from './node-instances';
+import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
@@ -37,11 +37,7 @@ export function getDocumentSchema(): unknown {
 
 export function buildLayoutMap(nodes: Node[]): LayoutMap {
     const layout: LayoutMap = {};
-    const calmIds = new Map(nodes.map((n) => [n.id, calmIdOf(n)]));
-    const occupied = new Set(nodes.flatMap((n) => [
-        ...(n.parentId ? [calmIds.get(n.parentId)] : []),
-        ...(((n.data as Record<string, unknown> | undefined)?.otherParents as string[] | undefined) ?? []),
-    ]));
+    const occupied = occupiedContainerIds(nodes);
     for (const n of nodes) {
         const width = n.width ?? (n as any).measured?.width;
         const height = n.height ?? (n as any).measured?.height;
