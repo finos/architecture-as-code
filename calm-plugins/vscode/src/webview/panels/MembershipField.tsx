@@ -15,7 +15,7 @@ interface MembershipFieldProps {
 export function MembershipField({ node, nodes, readonly, onChange }: MembershipFieldProps) {
     const container = nodes.find((n) => n.id === node.parentId);
     if (!container) return null;
-    const value = membershipOf(node, container);
+    const value = membershipOf(node, container, nodes.filter((n) => n.parentId === container.id));
     // The label comes from the file, where it can be any value. String() throws for some objects.
     const label = (container.data as { label?: unknown }).label;
     const name = typeof label === 'string' ? label : calmIdOf(container);

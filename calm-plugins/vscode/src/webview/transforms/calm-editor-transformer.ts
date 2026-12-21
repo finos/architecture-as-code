@@ -3,6 +3,7 @@ import type { CalmFlow } from '../../core/types';
 import { joinEdgeMetadata } from './edge-metadata';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
+import { typeOfMembers } from './containment-membership';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
 export interface LayoutEntry {
@@ -161,14 +162,23 @@ export function flowToCalm(
         relsOf.set(containment.container, [...(relsOf.get(containment.container) ?? []), out]);
         calmRelationships.push(out);
     }
-    const takenIds = new Set((lastParsedArch?.relationships ?? []).map((r) => r['unique-id']));
+    // Every ID that the document has or will have. A new one must not match the ID of a relationship
+    // that the file has, or of an edge that the canvas has added.
+    const takenIds = new Set<unknown>([
+        ...(lastParsedArch?.relationships ?? []).map((r) => r['unique-id']),
+        ...edges.map((e) => (e.data as Record<string, unknown> | undefined)?.calmRelId ?? e.id),
+        ...calmNodes.map((n) => n['unique-id']),
+    ]);
     for (const [containerId, members] of membersOf) {
         const added = members.filter((c) => !written.get(containerId)?.has(c));
         const rels = relsOf.get(containerId) ?? [];
         const containerNode = nodes.find((n) => toCalmId(n.id) === containerId);
-        const fallback = rels[0]
-            ? variantOf(rels[0])
-            : ((containerNode?.data as Record<string, unknown>)?.containmentType as ContainmentType) ?? 'deployed-in';
+        // The members as the canvas has them now, then the file, which can be older than the canvas
+        const current = members.flatMap((c) => nodes.find((n) => toCalmId(n.id) === c) ?? []);
+        const fallback = typeOfMembers(containerId, current)
+            ?? (rels[0]
+                ? variantOf(rels[0])
+                : ((containerNode?.data as Record<string, unknown>)?.containmentType as ContainmentType) ?? 'deployed-in');
         const byVariant = new Map<ContainmentType, string[]>();
         for (const child of added) {
             const variant = choices.get(child)?.[containerId] ?? fallback;
@@ -188,8 +198,10 @@ export function flowToCalm(
                 continue;
             }
             const base = `containment-${containerId}`;
+            let id = takenIds.has(base) ? `${base}-${variant}` : base;
+            for (let n = 2; takenIds.has(id); n++) id = `${base}-${variant}-${n}`;
             const rel = {
-                'unique-id': takenIds.has(base) ? `${base}-${variant}` : base,
+                'unique-id': id,
                 'relationship-type': { [variant]: { container: containerId, nodes: children } },
             };
             takenIds.add(rel['unique-id']);

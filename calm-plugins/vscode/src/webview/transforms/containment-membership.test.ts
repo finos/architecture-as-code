@@ -20,7 +20,8 @@ const written = (arch: CalmArchitecture) => (arch.relationships ?? []).map((r) =
     const [[type, body]] = Object.entries(r['relationship-type'] as Record<string, { nodes: string[] }>);
     return [r['unique-id'], type, body.nodes];
 });
-const shown = (nodes: Node[], id: string) => membershipOf(nodes.find((n) => n.id === id)!, nodes.find((n) => n.id === 'c')!);
+const shown = (nodes: Node[], id: string) =>
+    membershipOf(nodes.find((n) => n.id === id)!, nodes.find((n) => n.id === 'c')!, nodes.filter((n) => n.parentId === 'c'));
 
 describe('the type of each member of a container', () => {
     beforeEach(() => setLastParsedArch(null));
@@ -86,5 +87,58 @@ describe('the type of each member of a container', () => {
         const added: Node = { id: 'd', parentId: 'c', position: { x: 0, y: 0 }, data: { calmId: 'd' } };
 
         expect(membershipOf(added, nodes.find((n) => n.id === 'c')!)).toBe('composed-of');
+    });
+
+    describe('after an edit, before the file is read again', () => {
+        const drop = (nodes: Node[], id: string): Node[] =>
+            [...nodes, { id, type: 'system', parentId: 'c', position: { x: 0, y: 0 }, data: { calmId: id, calmType: 'system', label: id } }];
+
+        it('gives a new member the type that the container members have now', () => {
+            const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a'], { description: 'runs here' })));
+            const changed = drop(choose(nodes, 'a', 'composed-of'), 'b');
+
+            const out = flowToCalm(changed, edges);
+
+            expect(written(out)).toEqual([['r1', 'composed-of', ['a', 'b']]]);
+            expect(out.relationships![0]!.description).toBe('runs here');
+            expect(shown(changed, 'b')).toBe('composed-of');
+        });
+
+        it('does not depend on the order of the nodes', () => {
+            const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a'])));
+            const [container, ...rest] = choose(nodes, 'a', 'composed-of');
+            const changed = [container!, ...drop([], 'b'), ...rest];
+
+            const [[id, type, members]] = written(flowToCalm(changed, edges)) as [[string, string, string[]]];
+            expect([id, type, [...members].sort()]).toEqual(['r1', 'composed-of', ['a', 'b']]);
+        });
+
+        it('still follows the file for a container whose members have no type yet', () => {
+            const { nodes, edges } = open(doc(rel('r1', 'composed-of', [])));
+
+            expect(written(flowToCalm(drop(nodes, 'b'), edges))).toEqual([['r1', 'composed-of', ['b']]]);
+        });
+    });
+
+    describe('the id of a new relationship', () => {
+        it('is not the id of a relationship that the file has under either name', () => {
+            const { nodes, edges } = open(doc(rel('containment-c', 'deployed-in', ['a', 'b']), rel('containment-c-composed-of', 'connects', [])));
+
+            const out = flowToCalm(choose(nodes, 'b', 'composed-of'), edges);
+            const ids = written(out).map(([id]) => id);
+
+            expect(new Set(ids).size).toBe(ids.length);
+            expect(ids).toContain('containment-c-composed-of-2');
+        });
+
+        it('is not the id of an edge that the canvas added', () => {
+            const { nodes, edges } = open(doc(rel('r1', 'deployed-in', ['a', 'b'])));
+            const added = { id: 'containment-c', source: 'a', target: 'b', data: { calmVariant: 'connects', calmRelId: 'containment-c' } };
+
+            const out = flowToCalm(choose(nodes, 'b', 'composed-of'), [...edges, added]);
+            const ids = (out.relationships ?? []).map((r) => r['unique-id']);
+
+            expect(new Set(ids).size).toBe(ids.length);
+        });
     });
 });
