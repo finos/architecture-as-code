@@ -348,8 +348,7 @@ docker pull finos/calm-hub:latest-read-only-native
 
 | Workflow | Status |
 |:---------|:-------|
-| Integration tests & coverage | [![Build Calm Hub](https://github.com/finos/architecture-as-code/actions/workflows/build-calm-hub.yml/badge.svg)](https://github.com/finos/architecture-as-code/actions/workflows/build-calm-hub.yml) |
-| Unit test coverage | [![Build Calm Hub Coverage](https://github.com/finos/architecture-as-code/actions/workflows/build-calm-hub-coverage.yml/badge.svg)](https://github.com/finos/architecture-as-code/actions/workflows/build-calm-hub-coverage.yml) |
+| Unit tests, coverage & integration tests | [![Build Calm Hub](https://github.com/finos/architecture-as-code/actions/workflows/build-calm-hub.yml/badge.svg)](https://github.com/finos/architecture-as-code/actions/workflows/build-calm-hub.yml) |
 
 ### Docker Image Publishing
 
