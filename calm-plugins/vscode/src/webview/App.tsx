@@ -191,9 +191,12 @@ function CanvasApp() {
                 if (undoStack.current.length > 50) undoStack.current.shift();
                 redoStack.current = [];
             }
+            const changed = json !== lastEmittedJson.current;
             lastEmittedJson.current = json;
             notifyCanvasChanged(json);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+            // The write can come after the schema reply, so the redraw follows the write and not the call
+            if (reload && changed) loadArchitectureRef.current?.(json);
         };
 
         if (immediate) flush();
@@ -335,11 +338,17 @@ function CanvasApp() {
 
     // After an edit that changes which drawings a node has, rebuild the canvas from the file,
     // so every drawing of a container shows the same members
-    const emitAndReload = useCallback(() => {
-        const before = lastEmittedJson.current;
-        emitChange(true, true);
-        if (lastEmittedJson.current && lastEmittedJson.current !== before) loadArchitecture(lastEmittedJson.current);
-    }, [emitChange, loadArchitecture]);
+    const emitAndReload = useCallback(() => emitChange(true, true), [emitChange]);
+
+    /** Runs `task` once the schemas of the document are known. It does not run if the document reloads first. */
+    const afterSchemas = useCallback((task: () => void) => {
+        const schemas = whenSchemasKnown();
+        if (!schemas) return task();
+        const generation = loadGeneration.current;
+        void schemas.then(() => {
+            if (generation === loadGeneration.current) task();
+        });
+    }, []);
 
     // --- Bridge setup ---
     useEffect(() => {
@@ -703,6 +712,7 @@ function CanvasApp() {
         enrichNodeControls: (nodeList: Node[]) => enrichNodeControls(nodeList, loadGeneration.current),
         enrichAllControls: () => enrichAllControls(reactFlowInstance.getNodes(), loadGeneration.current),
         emitChange,
+        afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
         loadArchitecture,
     };
