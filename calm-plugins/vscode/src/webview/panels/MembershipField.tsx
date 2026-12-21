@@ -16,7 +16,9 @@ export function MembershipField({ node, nodes, readonly, onChange }: MembershipF
     const container = nodes.find((n) => n.id === node.parentId);
     if (!container) return null;
     const value = membershipOf(node, container);
-    const name = String((container.data as { label?: unknown }).label ?? calmIdOf(container));
+    // The label comes from the file, where it can be any value. String() throws for some objects.
+    const label = (container.data as { label?: unknown }).label;
+    const name = typeof label === 'string' ? label : calmIdOf(container);
 
     return (
         <label style={{ display: 'block', marginBottom: '12px', fontSize: '11px' }}>

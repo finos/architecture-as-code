@@ -25,4 +25,13 @@ describe('MembershipField', () => {
     it('is not shown for a node in no container', () => {
         expect(render(node('a'))).toBe('');
     });
+
+    it('names a container whose label is not text by its id', () => {
+        const container = node('cluster', { label: { toString: null } });
+        const child = node('a', {}, 'cluster');
+
+        const html = renderToStaticMarkup(<MembershipField node={child} nodes={[container, child]} readonly={false} onChange={vi.fn()} />);
+
+        expect(html).toContain('In cluster');
+    });
 });
