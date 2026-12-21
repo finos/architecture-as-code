@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Node } from 'reactflow';
-import { containerAt, dropTargetAt, makeContainment, pointerOf } from './containment';
+import { containerAt, dropTargetAt, makeContainment, otherContainmentType, joinTypeOf, pointerOf } from './containment';
 
 const container = (id: string, x: number, y: number, extra: Partial<Node> = {}): Node =>
     ({ id, type: 'container', position: { x, y }, width: 100, height: 100, data: {}, ...extra });
@@ -107,5 +107,24 @@ describe('pointerOf', () => {
         expect(pointerOf({})).toBeUndefined();
         expect(pointerOf(null)).toBeUndefined();
         expect(pointerOf({ clientX: '4', clientY: 5 })).toBeUndefined();
+    });
+});
+
+describe('the type of a new membership', () => {
+    it('is that of the members now, then that of the container, then deployed-in', () => {
+        const member = (type: string) => plain('m', 0, 0, { parentId: 'C', data: { calmId: 'm', membershipChoice: { C: type } } });
+
+        expect(joinTypeOf('C', [container('C', 0, 0), member('composed-of')])).toBe('composed-of');
+        expect(joinTypeOf('C', [container('C', 0, 0, { data: { containmentType: 'composed-of' } })])).toBe('composed-of');
+        expect(joinTypeOf('C', [container('C', 0, 0)])).toBe('deployed-in');
+        expect(otherContainmentType('deployed-in')).toBe('composed-of');
+        expect(otherContainmentType('composed-of')).toBe('deployed-in');
+    });
+
+    it('is the one given, also for a plain node that becomes a container', () => {
+        const [parent, child] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 130, 110)], 'composed-of');
+
+        expect(parent!.data).toMatchObject({ containmentType: 'composed-of' });
+        expect(child!.data).toMatchObject({ membershipChoice: { b: 'composed-of' } });
     });
 });
