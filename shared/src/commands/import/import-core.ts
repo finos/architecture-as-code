@@ -96,6 +96,21 @@ export interface ZipReader {
     getEntries(): ZipEntry[];
 }
 
+function assertImportDestinationAvailable(destination: string): void {
+    if (!fs.existsSync(destination)) {
+        return;
+    }
+    if (fs.lstatSync(destination).isSymbolicLink()) {
+        throw new Error(`Unsafe ZIP extraction destination: ${destination} is a symlink`);
+    }
+    if (!fs.statSync(destination).isDirectory()) {
+        throw new Error(`Import destination is not an empty directory: ${destination}`);
+    }
+    if (fs.readdirSync(destination).length > 0) {
+        throw new Error(`Import destination is not empty: ${destination}`);
+    }
+}
+
 function verifyBundle(entries: ZipEntry[]): Map<string, Buffer> {
     const archiveFiles = new Map<string, ZipEntry>();
     for (const entry of entries) {
@@ -189,6 +204,7 @@ export function runImportCommand(
     for (const entry of entries) {
         ensureWithinDestination(destinationPath, entry.entryName);
     }
+    assertImportDestinationAvailable(destinationPath);
 
     fs.mkdirSync(destinationPath, { recursive: true });
     let fileCount = 0;
