@@ -4,7 +4,9 @@
 [ADR 0016](0016-store-write-seam-and-outbox-for-post-write-events.md), the
 `system` flag and `validation` type in
 [ADR 0017](0017-reserved-decorator-types-and-decorator-history.md),
-a `validation` decorator Standard and changes to calm-server.
+a `validation` decorator Standard and changes to calm-server. The
+`applies-to` sentinel is superseded by
+[ADR 0024](0024-whole-target-decorators-have-no-applies-to.md).
 
 ## Context
 
