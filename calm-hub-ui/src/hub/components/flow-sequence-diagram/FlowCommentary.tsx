@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { IoArrowForward, IoArrowBack, IoListOutline, IoGitBranchOutline } from 'react-icons/io5';
+import { IoArrowForward, IoListOutline, IoGitBranchOutline } from 'react-icons/io5';
 import { FlowSequenceHelper, orientEndpoints } from './flow-sequence-helper.js';
 import { STATUS_COMPLETE } from './flow-step.js';
 import type { Architecture } from '@finos/calm-models/model';
@@ -106,10 +106,10 @@ export function FlowCommentary({ transitions, architecture, currentStep, onStepS
                                     <span className="px-1.5 py-0.5 rounded bg-base-200 font-medium">
                                         {item.from}
                                     </span>
-                                    {item.isReturn
-                                        ? <IoArrowBack size={14} className="text-success shrink-0" />
-                                        : <IoArrowForward size={14} className="text-primary shrink-0" />
-                                    }
+                                    <IoArrowForward
+                                        size={14}
+                                        className={`${item.isReturn ? 'text-success' : 'text-primary'} shrink-0`}
+                                    />
                                     <span className="px-1.5 py-0.5 rounded bg-base-200 font-medium">
                                         {item.to}
                                     </span>
@@ -169,10 +169,7 @@ export function FlowCommentary({ transitions, architecture, currentStep, onStepS
                                                     isActive ? 'text-base-content/60' : 'text-base-content/30',
                                                 ].join(' ')}>
                                                     <span>{item.from}</span>
-                                                    {item.isReturn
-                                                        ? <IoArrowBack size={10} className="shrink-0" />
-                                                        : <IoArrowForward size={10} className="shrink-0" />
-                                                    }
+                                                    <IoArrowForward size={10} className="shrink-0" />
                                                     <span>{item.to}</span>
                                                 </div>
                                             )}
