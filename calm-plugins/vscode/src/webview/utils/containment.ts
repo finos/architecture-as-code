@@ -47,9 +47,13 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
             const parentPos = getAbsolutePosition(parentNode!, nodes);
             const childAbsPos = getAbsolutePosition(node, nodes);
             // The pointer chooses the target, so the corner of the node can be outside it. A member stays inside.
+            // The size that the container has after this edit: a plain node grows to the size of a new one, and keeps a larger size.
+            const size = parentNode?.type === 'container'
+                ? { width: parentNode.width ?? NEW_CONTAINER_SIZE.width, height: parentNode.height ?? NEW_CONTAINER_SIZE.height }
+                : { width: Math.max(parentNode?.width ?? 0, NEW_CONTAINER_SIZE.width), height: Math.max(parentNode?.height ?? 0, NEW_CONTAINER_SIZE.height) };
             const room = {
-                x: Math.max(0, (parentNode?.type === 'container' ? parentNode.width ?? NEW_CONTAINER_SIZE.width : NEW_CONTAINER_SIZE.width) - (node.width ?? PLAIN_NODE_SIZE.width)),
-                y: Math.max(0, (parentNode?.type === 'container' ? parentNode.height ?? NEW_CONTAINER_SIZE.height : NEW_CONTAINER_SIZE.height) - (node.height ?? PLAIN_NODE_SIZE.height)),
+                x: Math.max(0, size.width - (node.width ?? PLAIN_NODE_SIZE.width)),
+                y: Math.max(0, size.height - (node.height ?? PLAIN_NODE_SIZE.height)),
             };
             const relativePos = {
                 x: Math.min(room.x, Math.max(0, childAbsPos.x - parentPos.x)),

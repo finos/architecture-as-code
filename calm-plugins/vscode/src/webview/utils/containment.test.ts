@@ -84,6 +84,15 @@ describe('makeContainment', () => {
         expect(inner).toMatchObject({ position: { x: 200, y: 160 } });
     });
 
+    it('uses the size of a plain node that is larger than a new container, when it keeps the node inside', () => {
+        const big = plain('b', 0, 0, { width: 700, height: 500 });
+        const [, child] = makeContainment('b', 'a', [big, plain('a', 500, 400)]);
+        const [, far] = makeContainment('b', 'a', [big, plain('a', 900, 900)]);
+
+        expect(child).toMatchObject({ position: { x: 500, y: 400 } });
+        expect(far).toMatchObject({ position: { x: 600, y: 460 } });
+    });
+
     it('keeps the size of a container that is larger', () => {
         const big = plain('b', 0, 0, { width: 700, height: 500 });
 
