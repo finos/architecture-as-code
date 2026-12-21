@@ -46,9 +46,14 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
             const parentNode = nodes.find((n) => n.id === parentId);
             const parentPos = getAbsolutePosition(parentNode!, nodes);
             const childAbsPos = getAbsolutePosition(node, nodes);
+            // The pointer chooses the target, so the corner of the node can be outside it. A member stays inside.
+            const room = {
+                x: Math.max(0, (parentNode?.type === 'container' ? parentNode.width ?? NEW_CONTAINER_SIZE.width : NEW_CONTAINER_SIZE.width) - (node.width ?? PLAIN_NODE_SIZE.width)),
+                y: Math.max(0, (parentNode?.type === 'container' ? parentNode.height ?? NEW_CONTAINER_SIZE.height : NEW_CONTAINER_SIZE.height) - (node.height ?? PLAIN_NODE_SIZE.height)),
+            };
             const relativePos = {
-                x: childAbsPos.x - parentPos.x,
-                y: childAbsPos.y - parentPos.y,
+                x: Math.min(room.x, Math.max(0, childAbsPos.x - parentPos.x)),
+                y: Math.min(room.y, Math.max(0, childAbsPos.y - parentPos.y)),
             };
             const data = node.data as { membershipChoice?: Record<string, ContainmentType> } | undefined;
             return {
@@ -113,6 +118,13 @@ export function dropTargetAt(point: { x: number; y: number }, nodes: Node[], dra
         if (isInsideBounds(point, bounds) && (n.zIndex ?? 0) >= (plain?.zIndex ?? 0)) plain = n;
     }
     return plain ?? containerAt(point, nodes);
+}
+
+/** Where the pointer was at the end of a drag, in screen coordinates. A touch has no `clientX`. */
+export function pointerOf(event: unknown): { x: number; y: number } | undefined {
+    const e = event as { clientX?: unknown; clientY?: unknown; changedTouches?: ArrayLike<{ clientX: number; clientY: number }> } | null;
+    const at = typeof e?.clientX === 'number' && typeof e.clientY === 'number' ? e : e?.changedTouches?.[0];
+    return at && typeof at.clientX === 'number' && typeof at.clientY === 'number' ? { x: at.clientX, y: at.clientY } : undefined;
 }
 
 export function getAbsolutePosition(node: Node, allNodes: Node[]): { x: number; y: number } {

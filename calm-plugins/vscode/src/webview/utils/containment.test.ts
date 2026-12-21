@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Node } from 'reactflow';
-import { containerAt, dropTargetAt, makeContainment } from './containment';
+import { containerAt, dropTargetAt, makeContainment, pointerOf } from './containment';
 
 const container = (id: string, x: number, y: number, extra: Partial<Node> = {}): Node =>
     ({ id, type: 'container', position: { x, y }, width: 100, height: 100, data: {}, ...extra });
@@ -74,9 +74,29 @@ describe('makeContainment', () => {
         expect(child).toMatchObject({ parentId: 'b', position: { x: 30, y: 10 } });
     });
 
+    it('puts a node inside the container when its corner was outside', () => {
+        const [, left] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 40, 30)]);
+        const [, right] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 900, 700)]);
+        const [, inner] = makeContainment('C', 'a', [container('C', 0, 0, { width: 300, height: 200 }), plain('a', 290, 190)]);
+
+        expect(left).toMatchObject({ position: { x: 0, y: 0 } });
+        expect(right).toMatchObject({ position: { x: 300, y: 260 } });
+        expect(inner).toMatchObject({ position: { x: 200, y: 160 } });
+    });
+
     it('keeps the size of a container that is larger', () => {
         const big = plain('b', 0, 0, { width: 700, height: 500 });
 
         expect(makeContainment('b', 'a', [big, plain('a', 5, 5)])[0]).toMatchObject({ width: 700, height: 500 });
+    });
+});
+
+describe('pointerOf', () => {
+    it('reads a mouse event and a touch event, and gives nothing for an event without a position', () => {
+        expect(pointerOf({ clientX: 4, clientY: 5 })).toEqual({ x: 4, y: 5 });
+        expect(pointerOf({ changedTouches: [{ clientX: 6, clientY: 7 }] })).toEqual({ x: 6, y: 7 });
+        expect(pointerOf({})).toBeUndefined();
+        expect(pointerOf(null)).toBeUndefined();
+        expect(pointerOf({ clientX: '4', clientY: 5 })).toBeUndefined();
     });
 });
