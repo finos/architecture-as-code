@@ -28,6 +28,8 @@ describe.each(releases)('canvas output against CALM %s', (release) => {
         ['adds a node', () => flowToCalm([node('a')], [])],
         ['adds an empty container', () => flowToCalm([node('c', true)], [])],
         ['puts a node in a container', () => flowToCalm([node('c', true), { ...node('a'), parentId: 'c' }], [])],
+        ['makes a node part of its container', () =>
+            flowToCalm([node('c', true), { ...withData(node('a'), { membershipChoice: { c: 'composed-of' } }), parentId: 'c' }], [])],
         ['connects two nodes', () => flowToCalm([node('a'), node('b')], [edge()])],
         ['makes a relationship bidirectional', () => flowToCalm([node('a'), node('b')], [edge({ direction: 'bidirectional' })])],
         ['changes a relationship to interacts', () => flowToCalm([node('a'), node('b')], [edge({ calmVariant: 'interacts' })])],

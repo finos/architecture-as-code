@@ -42,6 +42,8 @@ import {
     type CalmArchitecture,
 } from './transforms/calm-editor-transformer';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
+import { markComposed } from './transforms/containment-membership';
+import { MembershipField } from './panels/MembershipField';
 import { acceptEdit } from './stores/schema-guard';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { parseCALMData } from './transforms/calm-parser';
@@ -679,6 +681,7 @@ function CanvasApp() {
                     case 'controls': data.controls = value; break;
                     case 'metadata': data.metadata = { ...((data.metadata as Record<string, unknown>) ?? {}), ...(value as Record<string, unknown>) }; break;
                     case 'containerRole': data.containerRole = value; break;
+                    case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
                 }
                 const updated = { ...n, data };
                 if (field === 'node-type') updated.type = resolveFlowNodeType(value as string);
@@ -843,7 +846,7 @@ function CanvasApp() {
     }, [setEdges, emitChange, store.readonlyMode]);
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
-    const displayNodes = canvasView.nodes;
+    const displayNodes = useMemo(() => markComposed(canvasView.nodes), [canvasView.nodes]);
     const displayEdges = canvasView.edges;
 
     // --- Clear canvas ---
@@ -1022,6 +1025,12 @@ function CanvasApp() {
                                             <textarea defaultValue={String(data.description ?? '')} key={`${liveSelectedNode.id}-desc`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'description', e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', minHeight: '60px' }} readOnly={store.readonlyMode} />
                                         </Field>
+                                        <MembershipField
+                                            node={liveSelectedNode}
+                                            nodes={nodes}
+                                            readonly={store.readonlyMode}
+                                            onChange={(choice) => onNodeUpdate(liveSelectedNode.id, 'membership', choice)}
+                                        />
                                         {liveSelectedNode.parentId && !store.readonlyMode && (
                                             <button onClick={() => unparentNode(liveSelectedNode.id)} style={unparentBtnStyle}>Remove from Container</button>
                                         )}

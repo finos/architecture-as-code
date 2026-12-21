@@ -1,4 +1,7 @@
 import type { Node } from 'reactflow';
+import type { ContainmentType } from '../transforms/calm-editor-transformer';
+import { typeOfMembers } from '../transforms/containment-membership';
+import { calmIdOf } from '../transforms/node-instances';
 
 export function makeContainment(parentId: string, childId: string, nodes: Node[]): Node[] {
     let depth = 1;
@@ -13,6 +16,13 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
         }
     }
 
+    const container = nodes.find((n) => n.id === parentId);
+    const containerId = container ? calmIdOf(container) : parentId;
+    // The type that the container has now. It is kept on the member, so that a later change to another
+    // member does not change this one.
+    const joinType: ContainmentType = typeOfMembers(containerId, nodes.filter((n) => n.parentId === parentId))
+        ?? ((container?.data as { containmentType?: ContainmentType } | undefined)?.containmentType ?? 'deployed-in');
+
     return nodes.map((node) => {
         if (node.id === parentId && node.type !== 'container') {
             return { ...node, type: 'container', width: (node as any).width ?? 400, height: (node as any).height ?? 300 };
@@ -25,7 +35,15 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
                 x: childAbsPos.x - parentPos.x,
                 y: childAbsPos.y - parentPos.y,
             };
-            return { ...node, parentId, extent: 'parent' as const, zIndex: depth, position: relativePos };
+            const data = node.data as { membershipChoice?: Record<string, ContainmentType> } | undefined;
+            return {
+                ...node,
+                parentId,
+                extent: 'parent' as const,
+                zIndex: depth,
+                position: relativePos,
+                data: { ...node.data, membershipChoice: { ...data?.membershipChoice, [containerId]: joinType } },
+            };
         }
         return node;
     });
