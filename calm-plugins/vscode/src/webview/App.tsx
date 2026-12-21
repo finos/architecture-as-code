@@ -40,6 +40,7 @@ import {
     setLastParsedArch,
     applyLayoutFromMetadata,
     type CalmArchitecture,
+    type ContainmentType,
 } from './transforms/calm-editor-transformer';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { markComposed } from './transforms/containment-membership';
@@ -66,7 +67,7 @@ import { persistedStandardIdentity } from '../extension/services/standard-identi
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
-import { makeContainment, getAbsolutePosition, dropTargetAt, pointerOf } from './utils/containment';
+import { makeContainment, getAbsolutePosition, dropTargetAt, pointerOf, joinTypeOf, otherContainmentType } from './utils/containment';
 import { createPaletteNodeFromDrop, resolveFlowNodeType } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
@@ -128,7 +129,9 @@ function CanvasApp() {
     // with a remove change for each deleted drawing. A delete that reloads the canvas saves the file itself,
     // and the drawings it keeps must not be removed.
     const reloadPending = useRef(false);
-    const [dropReady, setDropReady] = useState(false);
+    // The type of membership that the dragged node would get, or null when the drop does nothing
+    const [dropType, setDropType] = useState<ContainmentType | null>(null);
+    const lastDrag = useRef<{ event: React.MouseEvent; node: Node } | null>(null);
     const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
@@ -663,12 +666,36 @@ function CanvasApp() {
         return dropTargetAt(point, nodes, draggedNode);
     }, [nodes, reactFlowInstance]);
 
+    // Shift gives the other type than the container takes by default
+    const dropTypeFor = useCallback((container: Node, flip: boolean): ContainmentType => {
+        const type = joinTypeOf(container.id, nodes);
+        return flip ? otherContainmentType(type) : type;
+    }, [nodes]);
+
+    const showDropType = useCallback((event: React.MouseEvent, draggedNode: Node, flip: boolean) => {
+        const target = store.readonlyMode ? undefined : dropTargetFor(event, draggedNode);
+        setDropType(target ? dropTypeFor(target, flip) : null);
+    }, [dropTargetFor, dropTypeFor, store.readonlyMode]);
+
     const handleNodeDrag = useCallback((event: React.MouseEvent, draggedNode: Node) => {
-        setDropReady(!store.readonlyMode && dropTargetFor(event, draggedNode) !== undefined);
-    }, [dropTargetFor, store.readonlyMode]);
+        lastDrag.current = { event, node: draggedNode };
+        showDropType(event, draggedNode, event.shiftKey);
+    }, [showDropType]);
+
+    // The cursor follows Shift while the pointer is still
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Shift' || !lastDrag.current) return;
+            showDropType(lastDrag.current.event, lastDrag.current.node, e.type === 'keydown');
+        };
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('keyup', onKey);
+        return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); };
+    }, [showDropType]);
 
     const handleNodeDragStop = useCallback((event: React.MouseEvent, draggedNode: Node) => {
-        setDropReady(false);
+        lastDrag.current = null;
+        setDropType(null);
         if (store.readonlyMode) return;
         if (draggedNode.type === 'container' || draggedNode.parentId) {
             if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
@@ -677,11 +704,11 @@ function CanvasApp() {
         }
 
         const container = dropTargetFor(event, draggedNode);
-        if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds));
+        if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds, dropTypeFor(container, event.shiftKey)));
         // A new member of a container with several drawings is drawn in each after a rebuild
         if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
         positionDebounceTimer.current = setTimeout(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
-    }, [nodes, setNodes, emitChange, emitAndReload, dropTargetFor, store.readonlyMode]);
+    }, [nodes, setNodes, emitChange, emitAndReload, dropTargetFor, dropTypeFor, store.readonlyMode]);
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {
@@ -977,7 +1004,7 @@ function CanvasApp() {
                             onNodeClick={handleNodeClick} onNodeDoubleClick={handleNodeDoubleClick}
                             onEdgeClick={handleEdgeClick}
                             onPaneClick={handlePaneClick} onNodeDrag={handleNodeDrag} onNodeDragStop={handleNodeDragStop}
-                            className={dropReady ? 'calm-drop-ready' : undefined}
+                            className={dropType ? `calm-drop-${dropType}` : undefined}
                             onDragOver={handleDragOver} onDrop={handleDrop}
                             fitView minZoom={0.1} maxZoom={4} panOnDrag
                             connectionMode={'loose' as any}

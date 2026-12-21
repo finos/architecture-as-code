@@ -8,7 +8,22 @@ const PLAIN_NODE_SIZE = { width: 100, height: 40 };
 /** A node of these types is never made a container by a drop. */
 const CANNOT_CONTAIN = new Set(['actor']);
 
-export function makeContainment(parentId: string, childId: string, nodes: Node[]): Node[] {
+/**
+ * The type that a node dropped into `parentId` takes: that of the members it has now, then the type the
+ * container records, then `deployed-in`.
+ */
+export function joinTypeOf(parentId: string, nodes: Node[]): ContainmentType {
+    const container = nodes.find((n) => n.id === parentId);
+    return typeOfMembers(container ? calmIdOf(container) : parentId, nodes.filter((n) => n.parentId === parentId))
+        ?? (container?.data as { containmentType?: ContainmentType } | undefined)?.containmentType
+        ?? 'deployed-in';
+}
+
+export const otherContainmentType = (type: ContainmentType): ContainmentType =>
+    type === 'deployed-in' ? 'composed-of' : 'deployed-in';
+
+/** `type` is the type of the new membership. It is `joinTypeOf` when not given. */
+export function makeContainment(parentId: string, childId: string, nodes: Node[], type?: ContainmentType): Node[] {
     let depth = 1;
     let currentId: string | undefined = parentId;
     while (currentId) {
@@ -23,10 +38,8 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
 
     const container = nodes.find((n) => n.id === parentId);
     const containerId = container ? calmIdOf(container) : parentId;
-    // The type that the container has now. It is kept on the member, so that a later change to another
-    // member does not change this one.
-    const joinType: ContainmentType = typeOfMembers(containerId, nodes.filter((n) => n.parentId === parentId))
-        ?? ((container?.data as { containmentType?: ContainmentType } | undefined)?.containmentType ?? 'deployed-in');
+    // It is kept on the member, so that a later change to another member does not change this one.
+    const joinType = type ?? joinTypeOf(parentId, nodes);
 
     return nodes.map((node) => {
         if (node.id === parentId && node.type !== 'container') {
@@ -39,7 +52,7 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
                 width,
                 height,
                 style: { ...node.style, width, height },
-                data: { ...node.data, containmentType: 'deployed-in' },
+                data: { ...node.data, containmentType: joinType },
             };
         }
         if (node.id === childId) {

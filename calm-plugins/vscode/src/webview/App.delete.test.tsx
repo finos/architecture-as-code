@@ -645,30 +645,46 @@ describe('App: the node under the pointer is the drop target', () => {
 });
 
 describe('App: the cursor while a node is dragged', () => {
+    const composedOf = (id: string, container: string, nodes: string[]) =>
+        ({ 'unique-id': id, 'relationship-type': { 'composed-of': { container, nodes } } });
     const arch = {
-        nodes: [node('K'), node('a'), node('b'), node('c'), { ...node('who'), 'node-type': 'actor' }],
-        relationships: [deployedIn('r1', 'K', ['a'])],
+        nodes: [node('K'), node('a'), node('P'), node('p'), node('b'), node('c'), { ...node('who'), 'node-type': 'actor' }],
+        relationships: [deployedIn('r1', 'K', ['a']), composedOf('r2', 'P', ['p'])],
     };
-    const at = (id: string) => {
+    const at = (id: string, extra: object = {}) => {
         const n = flow.nodes.find((m) => m.id === id)!;
         const parent = n.parentId ? flow.nodes.find((m) => m.id === n.parentId)! : undefined;
-        return { clientX: (parent?.position.x ?? 0) + n.position.x + 10, clientY: (parent?.position.y ?? 0) + n.position.y + 10 };
+        return { clientX: (parent?.position.x ?? 0) + n.position.x + 10, clientY: (parent?.position.y ?? 0) + n.position.y + 10, ...extra };
     };
-    const drag = (id: string, pointer: { clientX: number; clientY: number }) =>
-        act(() => flow.onNodeDrag(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
+    const drag = (id: string, pointer: object) => act(() => flow.onNodeDrag(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
+    const shift = (type: 'keydown' | 'keyup') => act(() => { window.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey: type === 'keydown' })); });
 
-    it('is the copy cursor over a node or container that would take the dragged node, and not elsewhere', () => {
+    it('shows the type of the membership that the drop would make, and nothing elsewhere', () => {
         open(arch);
 
-        drag('c', at('b'));
-        expect(flow.className).toBe('calm-drop-ready');
         drag('c', at('K'));
-        expect(flow.className).toBe('calm-drop-ready');
+        expect(flow.className).toBe('calm-drop-deployed-in');
+        drag('c', at('P'));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        drag('c', at('b'));
+        expect(flow.className).toBe('calm-drop-deployed-in');
         drag('c', { clientX: 4000, clientY: 4000 });
         expect(flow.className).toBeUndefined();
     });
 
-    it('is not the copy cursor over an actor, over a node that is dragged, or for a node in a container', () => {
+    it('shows the other type while Shift is held, also when only the key changes', () => {
+        open(arch);
+
+        drag('c', at('K', { shiftKey: true }));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        drag('c', at('K'));
+        shift('keydown');
+        expect(flow.className).toBe('calm-drop-composed-of');
+        shift('keyup');
+        expect(flow.className).toBe('calm-drop-deployed-in');
+    });
+
+    it('is not shown over an actor, over a node that is dragged, or for a node in a container', () => {
         open(arch);
 
         drag('c', at('who'));
@@ -679,16 +695,29 @@ describe('App: the cursor while a node is dragged', () => {
         expect(flow.className).toBeUndefined();
     });
 
-    it('goes when the node is dropped, and shows what the drop does', () => {
+    it('goes when the node is dropped, and the drop makes the type that was shown', () => {
         open(arch);
-        drag('c', at('b'));
-        expect(flow.className).toBe('calm-drop-ready');
+        drag('c', at('K'));
+        const drop = (id: string, extra: object = {}) => {
+            act(() => flow.onNodeDragStop(at('K', extra), { ...flow.nodes.find((n) => n.id === id)! }));
+            act(() => vi.runAllTimers());
+        };
 
-        act(() => flow.onNodeDragStop(at('b'), { ...flow.nodes.find((n) => n.id === 'c')! }));
-        act(() => vi.runAllTimers());
+        drop('c');
 
         expect(flow.className).toBeUndefined();
-        expect(flow.nodes.find((n) => n.id === 'c')!.parentId).toBe('b');
+        expect(containment(lastSave()).find(([id]: [string]) => id === 'r1')![1]).toEqual(['a', 'c']);
+    });
+
+    it('makes the other type when Shift is held at the drop', () => {
+        open(arch);
+
+        act(() => flow.onNodeDragStop(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => vi.runAllTimers());
+
+        const types = lastSave().relationships.map((r: Record<string, any>) => Object.keys(r['relationship-type'])[0] + ':' + Object.values<any>(r['relationship-type'])[0].nodes.join(','));
+        expect(types).toContain('composed-of:c');
+        expect(types).toContain('deployed-in:a');
     });
 });
 
