@@ -193,6 +193,14 @@ The root `npm run build` builds the workspaces in the order of the `workspaces` 
 `package.json`, not in dependency order. Keep `calm-diagram`, then `calm-docusaurus-plugin`, before
 `calm-plugins/vscode` and `docs`, because these load the build output of the packages before them.
 
+On a pull request, each `build-*.yml` workflow runs only when a path in its `paths` list changes.
+A push to `main` runs every build except `build-calm-diagram.yml` and `build-calm-lab.yml`, which
+filter pushes too. When a package starts to read a file outside its folder, or
+gets a new dependency, add the path to the list of each build that it changes. The
+`validate-build-paths.yml` check runs `scripts/build-workflow-paths.test.mjs` on every pull request.
+The test finds package.json dependencies and literal `../` paths. Add any other read, such as a path
+that code puts together or a Java path relative to the module, to `inputs` in the test.
+
 ## Testing
 
 **IMPORTANT**: All workspaces use `vitest run` for the test script, which runs tests once and exits.

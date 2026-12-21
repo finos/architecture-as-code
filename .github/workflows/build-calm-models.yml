@@ -8,6 +8,28 @@ on:
         branches:
             - 'main'
             - 'release*'
+        # The files that the build reads. scripts/build-workflow-paths.test.mjs checks the list.
+        paths:
+            - 'calm-models/**'
+            - 'calm/architecture/calm-4.json'
+            - 'calm/architecture/calm-hub-detail.architecture.json'
+            - 'examples/fluxnova/fluxnova-kyc-onboarding.architecture.json'
+            - 'pom.xml'
+            - '.mvn/**'
+            - 'mvnw'
+            - 'calm-hub/pom.xml'
+            - 'cli/pom.xml'
+            - 'calm/pom.xml'
+            - 'docs/pom.xml'
+            - 'shared/pom.xml'
+            - 'package.json'
+            - 'package-lock.json'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
+            - '.github/workflows/build-calm-models.yml'
+    # A push runs the build for every change, so a path that the pull_request list misses fails on main.
     push:
         branches:
             - 'main'

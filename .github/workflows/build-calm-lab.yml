@@ -8,14 +8,20 @@ on:
         branches:
             - 'main'
             - 'release*'
+        # The files that the build reads. scripts/build-workflow-paths.test.mjs checks the list.
         paths:
             - 'calm-lab/**'
             - 'shared/**'
             - 'calm-models/**'
             - 'calm-widgets/**'
+            - 'cli/package.json'
+            - 'docs/src/plugins/remark-section-callouts.js'
             - 'package.json'
             - 'package-lock.json'
-            - 'docs/src/plugins/remark-section-callouts.js'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
             - '.github/workflows/build-calm-lab.yml'
     push:
         branches:
@@ -26,9 +32,14 @@ on:
             - 'shared/**'
             - 'calm-models/**'
             - 'calm-widgets/**'
+            - 'cli/package.json'
+            - 'docs/src/plugins/remark-section-callouts.js'
             - 'package.json'
             - 'package-lock.json'
-            - 'docs/src/plugins/remark-section-callouts.js'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
             - '.github/workflows/build-calm-lab.yml'
 
 jobs:
