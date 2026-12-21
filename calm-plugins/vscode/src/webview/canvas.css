@@ -273,3 +273,43 @@
 .calm-drop-composed-of .react-flow__pane {
     cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M3 2 V21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z%22 fill=%22white%22 stroke=%22%231e1e1e%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22/%3E%3Cg transform=%22translate(17 17)%22%3E%3Crect x=%220.7%22 y=%220.7%22 width=%2213%22 height=%2213%22 rx=%222%22 fill=%22%23ffedd5%22 stroke=%22%23c2410c%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M7.2 0.7 V13.7 M0.7 7.2 H13.7%22 stroke=%22%23c2410c%22 stroke-width=%221.2%22/%3E%3Crect x=%221.4%22 y=%221.4%22 width=%225.2%22 height=%225.2%22 fill=%22%23c2410c%22/%3E%3Crect x=%227.9%22 y=%227.9%22 width=%225.2%22 height=%225.2%22 fill=%22%23c2410c%22/%3E%3C/g%3E%3C/svg%3E") 3 2, copy !important;
 }
+
+/* The node or container that a dragged node would go into, with the type of the membership. */
+.react-flow__node.calm-drop-target-deployed-in,
+.react-flow__node.calm-drop-target-composed-of {
+    outline: 3px solid var(--calm-drop-colour);
+    outline-offset: 3px;
+    border-radius: 10px;
+}
+
+.react-flow__node.calm-drop-target-deployed-in {
+    --calm-drop-colour: #3b82f6;
+}
+
+.react-flow__node.calm-drop-target-composed-of {
+    --calm-drop-colour: #ea580c;
+}
+
+.react-flow__node.calm-drop-target-deployed-in::after,
+.react-flow__node.calm-drop-target-composed-of::after {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    margin-bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--calm-drop-colour);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.react-flow__node.calm-drop-target-deployed-in::after {
+    content: 'Deployed in (Shift: part of)';
+}
+
+.react-flow__node.calm-drop-target-composed-of::after {
+    content: 'Part of (Shift: deployed in)';
+}

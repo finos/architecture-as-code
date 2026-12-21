@@ -130,7 +130,8 @@ function CanvasApp() {
     // and the drawings it keeps must not be removed.
     const reloadPending = useRef(false);
     // The type of membership that the dragged node would get, or null when the drop does nothing
-    const [dropType, setDropType] = useState<ContainmentType | null>(null);
+    const [drop, setDrop] = useState<{ type: ContainmentType; targetId: string } | null>(null);
+    const dropType = drop?.type ?? null;
     const lastDrag = useRef<{ event: React.MouseEvent; node: Node } | null>(null);
     const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
@@ -674,7 +675,7 @@ function CanvasApp() {
 
     const showDropType = useCallback((event: React.MouseEvent, draggedNode: Node, flip: boolean) => {
         const target = store.readonlyMode ? undefined : dropTargetFor(event, draggedNode);
-        setDropType(target ? dropTypeFor(target, flip) : null);
+        setDrop(target ? { type: dropTypeFor(target, flip), targetId: target.id } : null);
     }, [dropTargetFor, dropTypeFor, store.readonlyMode]);
 
     const handleNodeDrag = useCallback((event: React.MouseEvent, draggedNode: Node) => {
@@ -695,7 +696,7 @@ function CanvasApp() {
 
     const handleNodeDragStop = useCallback((event: React.MouseEvent, draggedNode: Node) => {
         lastDrag.current = null;
-        setDropType(null);
+        setDrop(null);
         if (store.readonlyMode) return;
         if (draggedNode.type === 'container' || draggedNode.parentId) {
             if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
@@ -888,7 +889,10 @@ function CanvasApp() {
     }, [setEdges, emitChange, store.readonlyMode]);
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
-    const displayNodes = useMemo(() => markComposed(canvasView.nodes), [canvasView.nodes]);
+    // The node that a dragged node would go into is outlined, with the type of the membership
+    const displayNodes = useMemo(() => markComposed(canvasView.nodes).map((n) => (
+        drop && n.id === drop.targetId ? { ...n, className: [n.className, `calm-drop-target-${drop.type}`].filter(Boolean).join(' ') } : n
+    )), [canvasView.nodes, drop]);
     const displayEdges = canvasView.edges;
 
     // --- Clear canvas ---

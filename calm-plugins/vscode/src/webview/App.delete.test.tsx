@@ -684,6 +684,20 @@ describe('App: the cursor while a node is dragged', () => {
         expect(flow.className).toBe('calm-drop-deployed-in');
     });
 
+    it('outlines the node that would take the dragged node, with its type, and only that node', () => {
+        open(arch);
+        const marked = () => flow.nodes.filter((n) => n.className?.includes('calm-drop-target')).map((n) => `${n.id}:${n.className!.match(/calm-drop-target-[a-z-]+/)![0]}`);
+
+        drag('c', at('K'));
+        expect(marked()).toEqual(['K:calm-drop-target-deployed-in']);
+        drag('c', at('K', { shiftKey: true }));
+        expect(marked()).toEqual(['K:calm-drop-target-composed-of']);
+        drag('c', at('b'));
+        expect(marked()).toEqual(['b:calm-drop-target-deployed-in']);
+        drag('c', { clientX: 4000, clientY: 4000 });
+        expect(marked()).toEqual([]);
+    });
+
     it('is not shown over an actor, over a node that is dragged, or for a node in a container', () => {
         open(arch);
 
