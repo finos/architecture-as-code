@@ -66,7 +66,7 @@ import { persistedStandardIdentity } from '../extension/services/standard-identi
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
-import { makeContainment, getAbsolutePosition, containerAt } from './utils/containment';
+import { makeContainment, getAbsolutePosition, dropTargetAt, pointerOf } from './utils/containment';
 import { createPaletteNodeFromDrop, resolveFlowNodeType } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
@@ -653,7 +653,7 @@ function CanvasApp() {
     }, [store]);
 
     // --- Node drag stop (containment detection) ---
-    const handleNodeDragStop = useCallback((_event: React.MouseEvent, draggedNode: Node) => {
+    const handleNodeDragStop = useCallback((event: React.MouseEvent, draggedNode: Node) => {
         if (store.readonlyMode) return;
         if (draggedNode.type === 'container' || draggedNode.parentId) {
             if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
@@ -661,12 +661,15 @@ function CanvasApp() {
             return;
         }
 
-        const container = containerAt(getAbsolutePosition(draggedNode, nodes), nodes);
+        // The node under the pointer is the target, not the node that the corner of the dragged node is over
+        const pointer = pointerOf(event);
+        const point = pointer ? reactFlowInstance.screenToFlowPosition(pointer) : getAbsolutePosition(draggedNode, nodes);
+        const container = dropTargetAt(point, nodes, draggedNode);
         if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds));
         // A new member of a container with several drawings is drawn in each after a rebuild
         if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
         positionDebounceTimer.current = setTimeout(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
-    }, [nodes, setNodes, emitChange, emitAndReload, store.readonlyMode]);
+    }, [nodes, setNodes, emitChange, emitAndReload, reactFlowInstance, store.readonlyMode]);
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {

@@ -609,6 +609,39 @@ describe('App: edits on a canvas with copies', () => {
 
 const { useCanvasStore } = await import('./stores/canvas-store');
 
+describe('App: the node under the pointer is the drop target', () => {
+    const flat = { nodes: [node('a'), node('b'), node('c')], relationships: [] as object[] };
+    const centre = (id: string) => {
+        const n = flow.nodes.find((m) => m.id === id)!;
+        return { x: n.position.x + 20, y: n.position.y + 10 };
+    };
+    // `corner` is where the dragged node ends. The event has the pointer.
+    const release = (id: string, corner: { x: number; y: number }, pointer: { x: number; y: number }) => {
+        act(() => flow.onNodeDragStop({ clientX: pointer.x, clientY: pointer.y }, { ...flow.nodes.find((n) => n.id === id)!, position: corner }));
+        act(() => vi.runAllTimers());
+    };
+    const parents = () => flow.nodes.filter((n) => n.parentId).map((n) => `${n.id}<${n.parentId}`);
+
+    it('makes a container of the node under the pointer, when the corner of the dragged node is elsewhere', () => {
+        open(flat);
+
+        release('a', { x: 3000, y: 3000 }, centre('b'));
+
+        expect(parents()).toEqual(['a<b']);
+        expect(lastSave().relationships.map((r: Record<string, any>) => r['relationship-type']['deployed-in'].container)).toEqual(['b']);
+    });
+
+    it('does nothing when the corner of the dragged node is over a node and the pointer is not', () => {
+        open(flat);
+        const over = flow.nodes.find((n) => n.id === 'b')!.position;
+
+        release('a', { x: over.x + 5, y: over.y + 5 }, { x: 3000, y: 3000 });
+
+        expect(parents()).toEqual([]);
+        expect(lastSave().relationships ?? []).toEqual([]);
+    });
+});
+
 describe('App: keyboard shortcuts', () => {
     const nested = { nodes: [node('ns'), node('svc')], relationships: [deployedIn('r1', 'ns', ['svc'])] };
     const selectSvc = () => act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === 'svc')!));

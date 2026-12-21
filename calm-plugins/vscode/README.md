@@ -45,7 +45,7 @@ Feature IDs are build-specific and are not listed in the extension manifest.
 - **Schema safety:** the canvas does not make a change that would cause a valid
   document to fail its CALM schema, and says why. It does not block changes to a
   document that already fails.
-- **Containers:** select a node in a container to choose whether it is deployed in
+- **Containers:** drop a node on another node to make that node a container. Select a node in a container to choose whether it is deployed in
   the container or part of it (`composed-of`). The canvas marks each node that is
   part of its container.
 - **Protocol:** a relationship offers the protocols of the document's release. A

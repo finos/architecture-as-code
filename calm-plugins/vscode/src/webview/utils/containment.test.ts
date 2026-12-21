@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Node } from 'reactflow';
-import { containerAt } from './containment';
+import { containerAt, dropTargetAt, makeContainment, pointerOf } from './containment';
 
 const container = (id: string, x: number, y: number, extra: Partial<Node> = {}): Node =>
     ({ id, type: 'container', position: { x, y }, width: 100, height: 100, data: {}, ...extra });
@@ -22,5 +22,90 @@ describe('containerAt', () => {
 
     it('ignores nodes that are not containers', () => {
         expect(containerAt({ x: 10, y: 10 }, [{ ...container('n', 0, 0), type: 'service' }])).toBeUndefined();
+    });
+});
+
+const plain = (id: string, x: number, y: number, extra: Partial<Node> = {}): Node =>
+    ({ id, type: 'service', position: { x, y }, width: 100, height: 40, data: { calmId: id }, ...extra });
+
+describe('dropTargetAt', () => {
+    const dragged = plain('a', 500, 500);
+
+    it('gives a plain node that the point is in', () => {
+        expect(dropTargetAt({ x: 150, y: 120 }, [plain('b', 100, 100), dragged], dragged)?.id).toBe('b');
+        expect(dropTargetAt({ x: 250, y: 120 }, [plain('b', 100, 100), dragged], dragged)).toBeUndefined();
+    });
+
+    it('prefers a plain node over the container that holds it, because it is drawn above', () => {
+        const nodes = [container('C', 0, 0, { width: 300, height: 300 }), plain('b', 100, 100, { parentId: 'C', zIndex: 1 }), dragged];
+
+        expect(dropTargetAt({ x: 110, y: 110 }, nodes, dragged)?.id).toBe('b');
+        expect(dropTargetAt({ x: 10, y: 10 }, nodes, dragged)?.id).toBe('C');
+    });
+
+    it('does not make an actor a container, and gives the container under it instead', () => {
+        const actor = plain('actor', 100, 100, { data: { calmType: 'actor' } });
+        const held = plain('actor', 100, 100, { parentId: 'C', zIndex: 1, data: { calmType: 'actor' } });
+
+        expect(dropTargetAt({ x: 110, y: 110 }, [actor, dragged], dragged)).toBeUndefined();
+        expect(dropTargetAt({ x: 110, y: 110 }, [container('C', 0, 0, { width: 300, height: 300 }), held, dragged], dragged)?.id).toBe('C');
+    });
+
+    it('still makes a node of another type a container', () => {
+        const system = plain('s', 100, 100, { data: { calmType: 'system' } });
+
+        expect(dropTargetAt({ x: 110, y: 110 }, [system, dragged], dragged)?.id).toBe('s');
+    });
+
+    it('never gives the dragged node, or a drawing that is not the first of its node', () => {
+        const copy = plain('b-copy', 100, 100, { data: { calmId: 'b' } });
+
+        expect(dropTargetAt({ x: 520, y: 510 }, [dragged], dragged)).toBeUndefined();
+        expect(dropTargetAt({ x: 110, y: 110 }, [copy, dragged], dragged)).toBeUndefined();
+    });
+});
+
+describe('makeContainment', () => {
+    it('turns a plain node into a container that is large enough, and puts the node in it', () => {
+        const out = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 130, 110)]);
+        const [parent, child] = [out[0]!, out[1]!];
+
+        expect(parent).toMatchObject({ type: 'container', width: 400, height: 300, style: { width: 400, height: 300 }, data: { containmentType: 'deployed-in' } });
+        expect(child).toMatchObject({ parentId: 'b', position: { x: 30, y: 10 } });
+    });
+
+    it('puts a node inside the container when its corner was outside', () => {
+        const [, left] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 40, 30)]);
+        const [, right] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 900, 700)]);
+        const [, inner] = makeContainment('C', 'a', [container('C', 0, 0, { width: 300, height: 200 }), plain('a', 290, 190)]);
+
+        expect(left).toMatchObject({ position: { x: 0, y: 0 } });
+        expect(right).toMatchObject({ position: { x: 300, y: 260 } });
+        expect(inner).toMatchObject({ position: { x: 200, y: 160 } });
+    });
+
+    it('uses the size of a plain node that is larger than a new container, when it keeps the node inside', () => {
+        const big = plain('b', 0, 0, { width: 700, height: 500 });
+        const [, child] = makeContainment('b', 'a', [big, plain('a', 500, 400)]);
+        const [, far] = makeContainment('b', 'a', [big, plain('a', 900, 900)]);
+
+        expect(child).toMatchObject({ position: { x: 500, y: 400 } });
+        expect(far).toMatchObject({ position: { x: 600, y: 460 } });
+    });
+
+    it('keeps the size of a container that is larger', () => {
+        const big = plain('b', 0, 0, { width: 700, height: 500 });
+
+        expect(makeContainment('b', 'a', [big, plain('a', 5, 5)])[0]).toMatchObject({ width: 700, height: 500 });
+    });
+});
+
+describe('pointerOf', () => {
+    it('reads a mouse event and a touch event, and gives nothing for an event without a position', () => {
+        expect(pointerOf({ clientX: 4, clientY: 5 })).toEqual({ x: 4, y: 5 });
+        expect(pointerOf({ changedTouches: [{ clientX: 6, clientY: 7 }] })).toEqual({ x: 6, y: 7 });
+        expect(pointerOf({})).toBeUndefined();
+        expect(pointerOf(null)).toBeUndefined();
+        expect(pointerOf({ clientX: '4', clientY: 5 })).toBeUndefined();
     });
 });
