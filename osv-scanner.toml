@@ -190,3 +190,8 @@ reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semanti
 id = "GHSA-9239-v992-p74f"
 ignoreUntil = 2027-03-31
 reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+ignoreUntil = 2027-03-31
+reason = "parse5 7.3.0 is used only when Docusaurus builds a site, through rehype-raw (hast-util-raw) and cheerio. The flaw needs two consecutive low surrogates in the parsed string. Both paths parse content that was decoded from UTF-8 files, which cannot contain lone surrogates. rehype-raw also runs only for CommonMark (format: md) content. Not part of any published package. Remove when Docusaurus resolves parse5 >= 8.1.1."
