@@ -1,13 +1,33 @@
 import type { Node, Edge } from 'reactflow';
 import type { ValidationIssue } from '../stores/canvas-store';
 import { getAbsolutePosition, removeContainment } from '../utils/containment';
-import { calmIdOf, hasSharedDrawings, planDelete, reattachEdges, sameMembership, withDescendants } from './node-instances';
+import { getDetailNodeVisual } from '../canvas/nodes/nodeVisuals';
+import { resolveFlowNodeType } from '../canvas/node-drop';
+import { calmIdOf, hasSharedDrawings, occupiedContainerIds, planDelete, reattachEdges, sameMembership, withDescendants } from './node-instances';
 
 /** The canvas after an edit. `reload` is true when the canvas must be rebuilt from the saved file. */
 interface CanvasEdit {
     nodes: Node[];
     edges: Edge[];
     reload: boolean;
+}
+
+/**
+ * A container that an edit left with no member is an ordinary node again, with no record of the
+ * containment. A container that was already empty, such as a new one from the palette, stays.
+ */
+function revertEmptied(before: Node[], after: Node[]): Node[] {
+    const hadMembers = occupiedContainerIds(before);
+    const hasMembers = occupiedContainerIds(after);
+    return after.map((n) => {
+        const id = calmIdOf(n);
+        if (n.type !== 'container' || !hadMembers.has(id) || hasMembers.has(id)) return n;
+        const { containmentType: _type, containerRole: _role, ...data } = n.data as Record<string, unknown>;
+        const { style: _style, ...rest } = n;
+        const calmType = (data.calmType as string | undefined) ?? 'system';
+        const { width, height } = getDetailNodeVisual(calmType);
+        return { ...rest, type: resolveFlowNodeType(calmType), width, height, data };
+    });
 }
 
 /**
@@ -23,7 +43,7 @@ export function deleteDrawings(nodes: Node[], edges: Edge[], deletedNodes: Node[
     const touches = (e: Edge) => deletedIds.has(e.source) || deletedIds.has(e.target);
     const removed = nodes.filter((n) => deletedIds.has(n.id));
     return {
-        nodes: remaining,
+        nodes: revertEmptied(nodes, remaining),
         edges: [...edges.filter((e) => !touches(e)), ...reattachEdges(edges.filter(touches), removed, remaining)],
         reload: hasSharedDrawings(nodes),
     };
@@ -36,7 +56,7 @@ export function unparentDrawing(nodes: Node[], edges: Edge[], nodeId: string): C
     const remaining = nodes.filter((n) => !others.has(n.id));
     const touches = (e: Edge) => others.has(e.source) || others.has(e.target);
     return {
-        nodes: removeContainment(nodeId, remaining),
+        nodes: revertEmptied(nodes, removeContainment(nodeId, remaining)),
         edges: [...edges.filter((e) => !touches(e)), ...reattachEdges(edges.filter(touches), nodes.filter((n) => others.has(n.id)), remaining)],
         reload: hasSharedDrawings(nodes),
     };

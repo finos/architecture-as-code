@@ -73,8 +73,8 @@ describe('deleteDrawings', () => {
         // The edge is on the drawing that keeps the CALM id, in b
         const edit = deleteDrawings(nodes, edges, [byId(nodes, 'n')]);
         const out = flowToCalm(edit.nodes, edit.edges);
-        // b is still drawn, so it keeps its relationship, empty, as on main
-        expect(containment(out)).toEqual([['r1', ['n']], ['r2', []]]);
+        // b has no member left, and a containment relationship needs one
+        expect(containment(out)).toEqual([['r1', ['n']]]);
         expect(relIds(out)).toContain('c1');
     });
 
@@ -107,7 +107,7 @@ describe('unparentDrawing', () => {
         const edit = unparentDrawing(nodes, edges, copy.id);
         const out = flowToCalm(edit.nodes, edit.edges);
         expect(nodeIds(out)).toContain('svc');
-        expect(containment(out)).toEqual([['r1', ['ns']], ['r2', ['ns']], ['r3', []]]);
+        expect(containment(out)).toEqual([['r1', ['ns']], ['r2', ['ns']]]);
         expect(relIds(out)).toContain('c1');
         expect(edit.reload).toBe(true);
     });
@@ -117,6 +117,53 @@ describe('unparentDrawing', () => {
         const edit = unparentDrawing(nodes, edges, 'b');
         expect(byId(edit.nodes, 'b').parentId).toBeUndefined();
         expect(edit.reload).toBe(false);
+    });
+});
+
+describe('a container that an edit empties', () => {
+    const layoutOf = (out: CalmArchitecture) => (out.metadata as { _layout: Record<string, { container?: string }> })._layout;
+
+    it('is an ordinary node again after its last member leaves, with no record of the containment', () => {
+        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
+
+        const edit = unparentDrawing(nodes, edges, 'b');
+        const out = flowToCalm(edit.nodes, edit.edges);
+
+        expect(byId(edit.nodes, 'a').type).toBe('system');
+        expect(containment(out)).toEqual([]);
+        expect(layoutOf(out)['a']!.container).toBeUndefined();
+        expect(nodeIds(out)).toEqual(['a', 'b']);
+    });
+
+    it('is an ordinary node again after its last member is deleted', () => {
+        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
+
+        const edit = deleteDrawings(nodes, edges, [byId(nodes, 'b')]);
+        const out = flowToCalm(edit.nodes, edit.edges);
+
+        expect(byId(edit.nodes, 'a').type).toBe('system');
+        expect(layoutOf(out)['a']!.container).toBeUndefined();
+    });
+
+    it('stays a container while it has another member', () => {
+        const { nodes, edges } = load({ nodes: [node('a'), node('b'), node('c')], relationships: [deployedIn('r1', 'a', ['b', 'c'])] });
+
+        const edit = unparentDrawing(nodes, edges, 'b');
+
+        expect(byId(edit.nodes, 'a').type).toBe('container');
+        expect(containment(flowToCalm(edit.nodes, edit.edges))).toEqual([['r1', ['c']]]);
+    });
+
+    it('stays a container when it was empty before the edit', () => {
+        const { nodes, edges } = load({
+            nodes: [node('a'), node('b')],
+            metadata: { _layout: { a: { x: 0, y: 0, container: 'deployed-in' } } },
+        } as CalmArchitecture);
+
+        const edit = deleteDrawings(nodes, edges, [byId(nodes, 'b')]);
+
+        expect(byId(edit.nodes, 'a').type).toBe('container');
+        expect(layoutOf(flowToCalm(edit.nodes, edit.edges))['a']!.container).toBe('deployed-in');
     });
 });
 

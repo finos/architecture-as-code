@@ -134,12 +134,12 @@ describe('instantiateFromPattern', () => {
             expect(ids(arch.relationships)).toEqual(['gateway-connects-queue']);
         });
 
-        it('leaves a relationship that names no node alone', () => {
+        it('skips a relationship that has no type', () => {
             const arch = instantiateFromPattern({
                 properties: { relationships: { prefixItems: [relationship('standalone')] } },
             });
 
-            expect(ids(arch.relationships)).toEqual(['standalone']);
+            expect(ids(arch.relationships)).toEqual([]);
         });
     });
 

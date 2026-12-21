@@ -50,6 +50,10 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   to the webview using the contracts in `src/extension/types/messages.ts`.
 - Canvas edits return as `canvasChanged` messages and are applied with
   `vscode.WorkspaceEdit`. They update the document; they do not save it to disk.
+- What the canvas writes must pass the schema. A containment relationship needs a
+  member, so `metadata._layout` records a new container that has none. A container
+  that an edit empties is an ordinary node again, with no record. Add each new
+  canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
 - `SyncCoordinator` suppresses the echo of a canvas write to prevent a sync loop.
   File watchers and save events send file changes back to the canvas.
 - `WorkspaceAssetService` scans workspace roots and `calm.externalAssetsPath`

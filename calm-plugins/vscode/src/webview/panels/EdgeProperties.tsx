@@ -5,8 +5,8 @@ import { CustomMetadata } from './CustomMetadata';
 import { ProtocolField, protocolText } from './ProtocolField';
 import { useCanvasStore } from '../stores/canvas-store';
 
-const RELATIONSHIP_TYPES = ['connects', 'interacts', 'deployed-in', 'composed-of', 'options'] as const;
-const KNOWN_RELATIONSHIP_SET = new Set<string>(RELATIONSHIP_TYPES);
+/** `options` holds decisions, which the canvas cannot edit, so it is not offered. */
+const RELATIONSHIP_TYPES: string[] = ['connects', 'interacts', 'deployed-in', 'composed-of'];
 const PROTOCOL_TYPES = ['connects', 'interacts'];
 const DIRECTION_OPTIONS: { value: EdgeDirection; label: string }[] = [
     { value: 'source-to-target', label: 'Source → Target' },
@@ -44,13 +44,12 @@ interface EdgePropertiesProps {
 export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = false, onEdgeUpdate }: EdgePropertiesProps) {
     const data = useMemo(() => (edge.data ?? {}) as Record<string, unknown>, [edge.data]);
     const relType = (data.calmVariant as string) ?? 'connects';
-    const isCustomRelType = !KNOWN_RELATIONSHIP_SET.has(relType);
+    // An existing value of another type stays selected.
+    const relTypes = RELATIONSHIP_TYPES.includes(relType) ? RELATIONSHIP_TYPES : [...RELATIONSHIP_TYPES, relType];
     const showProtocol = PROTOCOL_TYPES.includes(relType);
     const protocols = useCanvasStore((state) => state.protocols);
 
     const [localDesc, setLocalDesc] = useState(String(data.description ?? ''));
-    const [showCustomRelType, setShowCustomRelType] = useState(isCustomRelType);
-    const [localRelType, setLocalRelType] = useState(isCustomRelType ? relType : '');
     const descTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const lastEdgeId = useRef<string | null>(null);
 
@@ -63,11 +62,8 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
         if (edge.id !== lastEdgeId.current) {
             lastEdgeId.current = edge.id;
             setLocalDesc(String(data.description ?? ''));
-            const custom = !KNOWN_RELATIONSHIP_SET.has(relType);
-            setShowCustomRelType(custom);
-            setLocalRelType(custom ? relType : '');
         }
-    }, [edge.id, data, relType]);
+    }, [edge.id, data]);
 
     return (
         <div style={{ padding: '12px' }}>
@@ -75,26 +71,9 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
             <Field label="Source → Target"><span style={{ fontSize: '11px', color: 'var(--calm-fg)' }}>{edge.source} → {edge.target}</span></Field>
 
             <Field label="Relationship Type">
-                {readonlyMode ? <span style={{ fontSize: '12px' }}>{relType}</span> : showCustomRelType ? (
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                        <input
-                            type="text"
-                            value={localRelType}
-                            onChange={(e) => setLocalRelType(e.target.value)}
-                            onBlur={() => { if (localRelType.trim()) onEdgeUpdate?.(edge.id, 'calmVariant', localRelType.trim()); }}
-                            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                            placeholder="Custom type name"
-                            style={inputStyle}
-                        />
-                        <button type="button" onClick={() => { setShowCustomRelType(false); setLocalRelType(''); onEdgeUpdate?.(edge.id, 'calmVariant', 'connects'); }} style={{ border: 'none', background: 'transparent', color: 'var(--calm-fg-muted)', cursor: 'pointer', fontSize: '14px', flexShrink: 0 }} title="Switch back to standard types">&times;</button>
-                    </div>
-                ) : (
-                    <select value={relType} onChange={(e) => {
-                        if (e.target.value === '__custom__') { setShowCustomRelType(true); setLocalRelType(''); return; }
-                        onEdgeUpdate?.(edge.id, 'calmVariant', e.target.value);
-                    }} style={selectStyle}>
-                        {RELATIONSHIP_TYPES.map((t) => <option key={t} value={t}>{t.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')}</option>)}
-                        <option value="__custom__">Custom...</option>
+                {readonlyMode ? <span style={{ fontSize: '12px' }}>{relType}</span> : (
+                    <select value={relType} onChange={(e) => onEdgeUpdate?.(edge.id, 'calmVariant', e.target.value)} style={selectStyle}>
+                        {relTypes.map((t) => <option key={t} value={t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</option>)}
                     </select>
                 )}
             </Field>

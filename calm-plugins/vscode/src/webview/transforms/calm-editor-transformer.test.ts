@@ -907,22 +907,21 @@ describe('flowToCalm - nodes with several parents', () => {
         expect(containment(flowToCalm(nodes, parsed.edges))).toEqual([['r1', { container: 'c1', nodes: ['a', 'x'] }]]);
     });
 
-    it('keeps one empty relationship when an edit empties every relationship of a drawn container', () => {
+    it('writes no relationship when an edit empties every relationship of a container', () => {
         const { parsed } = roundTrip({
             nodes: [node('c1'), node('a'), node('b')],
             relationships: [deployedIn('r1', 'c1', ['a']), deployedIn('r2', 'c1', ['b'])],
         });
         const out = flowToCalm(parsed.nodes.filter((n) => n.id === 'c1'), parsed.edges);
-        expect(containment(out)).toEqual([['r1', { container: 'c1', nodes: [] }]]);
+        expect(containment(out)).toEqual([]);
     });
 
-    it('writes a new empty container with the variant it was drawn as', () => {
+    it('records a new empty container and its variant in the layout', () => {
         const { parsed } = roundTrip({ nodes: [node('a')], relationships: [] });
         const box: Node = { id: 'box', type: 'container', position: { x: 0, y: 0 }, data: { calmId: 'box', containmentType: 'composed-of' } };
         const out = flowToCalm([...parsed.nodes, box], parsed.edges);
-        expect(out.relationships).toEqual([
-            { 'unique-id': 'containment-box', 'relationship-type': { 'composed-of': { container: 'box', nodes: [] } } },
-        ]);
+        expect(out.relationships).toEqual([]);
+        expect((out.metadata as { _layout: Record<string, object> })._layout.box).toMatchObject({ container: 'composed-of' });
     });
 
     it('keeps the place in the file of a node with no unique-id', () => {
@@ -942,7 +941,6 @@ describe('flowToCalm - nodes with several parents', () => {
         const nodes = parsed.nodes.filter((n) => !n.id.endsWith('__in__cluster-a'));
         const out = flowToCalm(nodes, parsed.edges);
         expect(containment(out)).toEqual([
-            ['r1', { container: 'cluster-a', nodes: [] }],
             ['r2', { container: 'cluster-b', nodes: ['ns'] }],
             ['r3', { container: 'ns', nodes: ['svc'] }],
         ]);
