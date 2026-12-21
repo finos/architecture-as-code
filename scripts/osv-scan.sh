@@ -8,14 +8,25 @@ set -uo pipefail
 
 OUTPUT="$1"
 
-"${OSV_SCANNER:-./osv-scanner}" scan source \
-  --config osv-scanner.toml \
-  --lockfile package-lock.json \
-  --lockfile calm-hub/pom.xml \
-  --lockfile calm-models/pom.xml \
-  --format json \
-  --output-file "$OUTPUT"
-STATUS=$?
+# Maven Central rate-limits CI runners (HTTP 429) and osv-scanner does not retry the
+# POM downloads, so a scan error is retried with a growing delay.
+ATTEMPTS="${OSV_SCAN_ATTEMPTS:-4}"
+for ATTEMPT in $(seq 1 "$ATTEMPTS"); do
+  "${OSV_SCANNER:-./osv-scanner}" scan source \
+    --config osv-scanner.toml \
+    --lockfile package-lock.json \
+    --lockfile calm-hub/pom.xml \
+    --lockfile calm-models/pom.xml \
+    --format json \
+    --output-file "$OUTPUT"
+  STATUS=$?
+  [ "$STATUS" -le 1 ] && break
+  if [ "$ATTEMPT" -lt "$ATTEMPTS" ]; then
+    DELAY=$((ATTEMPT * 20))
+    echo "⚠️ osv-scanner failed with exit code $STATUS (attempt $ATTEMPT of $ATTEMPTS). Retrying in ${DELAY}s."
+    sleep "$DELAY"
+  fi
+done
 
 # 0 = nothing found, 1 = vulnerabilities found; anything else is a scan error.
 if [ "$STATUS" -gt 1 ]; then
