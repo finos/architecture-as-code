@@ -33,7 +33,7 @@ export function ProtocolField({ value, values, release, relationshipType, readon
     }
 
     if (values.length === 0) {
-        return <input type="text" key={value} defaultValue={value} onBlur={(e) => onChange(e.target.value)} style={style} />;
+        return <input type="text" key={value} defaultValue={value} onBlur={(e) => { if (e.target.value !== value) onChange(e.target.value); }} style={style} />;
     }
 
     const allowed = !value || values.includes(value);

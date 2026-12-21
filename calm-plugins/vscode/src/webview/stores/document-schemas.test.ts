@@ -40,4 +40,19 @@ describe('refreshDocumentSchemas', () => {
         await refreshDocumentSchemas();
         expect(protocols().release).not.toBe('1.2');
     });
+
+    it('discards a late reply for an earlier document that names the same pattern file', async () => {
+        let finishFirst!: () => void;
+        host.mockReturnValueOnce(new Promise((done) => { finishFirst = () => done({ patternSchema: url('1.3'), localSchemas: [] }); }));
+        host.mockResolvedValueOnce({ patternSchema: url('1.4'), localSchemas: [] });
+
+        setLastParsedArch({ $schema: './pattern.json' });
+        const first = refreshDocumentSchemas();
+        setLastParsedArch({ $schema: './pattern.json' });
+        await refreshDocumentSchemas();
+        finishFirst();
+        await first;
+
+        expect(protocols()).toEqual({ release: '1.4', values: undefined });
+    });
 });

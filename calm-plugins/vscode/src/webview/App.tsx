@@ -514,7 +514,7 @@ function CanvasApp() {
             label: '',
             markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
             style: { strokeWidth: 1.5 },
-            data: { calmRelId: id, calmVariant: 'connects', protocol: '', description: '', direction: 'source-to-target', lineStyle: 'solid' },
+            data: { calmRelId: id, calmVariant: 'connects', description: '', direction: 'source-to-target', lineStyle: 'solid' },
         }, eds));
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange, store.readonlyMode]);
@@ -768,7 +768,8 @@ function CanvasApp() {
             const data = { ...((e.data ?? {}) as Record<string, unknown>) };
             switch (field) {
                 case 'calmVariant': data.calmVariant = value; break;
-                case 'protocol': data.protocol = value; break;
+                // Clearing the field removes the protocol. Any other value, as read from the file, stays.
+                case 'protocol': data.protocol = value === '' ? undefined : value; break;
                 case 'description': data.description = value; break;
                 case 'controls': data.controls = value; break;
                 case 'direction': data.direction = value; break;
