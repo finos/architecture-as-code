@@ -36,12 +36,19 @@ export function getDocumentSchema(): unknown {
     return lastParsedArch?.$schema;
 }
 
+function sizeOf(value: unknown): number | undefined {
+    const size = Number.parseFloat(String(value));
+    return Number.isFinite(size) ? size : undefined;
+}
+
 export function buildLayoutMap(nodes: Node[]): LayoutMap {
     const layout: LayoutMap = {};
     const occupied = occupiedContainerIds(nodes);
     for (const n of nodes) {
-        const width = n.width ?? (n as any).measured?.width;
-        const height = n.height ?? (n as any).measured?.height;
+        // A plain node is saved with a size only when the user set one. The measured size is not a choice,
+        // and on reload it would become one and could hide the node's label.
+        const width = n.type === 'container' ? n.width ?? (n as any).measured?.width : sizeOf(n.style?.width);
+        const height = n.type === 'container' ? n.height ?? (n as any).measured?.height : sizeOf(n.style?.height);
         const size = typeof width === 'number' && typeof height === 'number'
             ? { w: Math.round(width), h: Math.round(height) }
             : {};
