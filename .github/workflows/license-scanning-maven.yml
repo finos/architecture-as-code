@@ -14,6 +14,8 @@ on:
 env:
     ALLOW_LICENSES: "'The Apache Software License, Version 2.0' and licenses/license/name!='BSD' and licenses/license/name!='BSD-style license' and licenses/license/name!='Apache License, Version 2.0'"
     REPORT_PATH: 'target/generated-resources/licenses.xml'
+    # Maven resolves Central from Google's mirror in CI only. See "Maven downloads in CI" in AGENTS.md.
+    MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml
 
 jobs:
     scan:

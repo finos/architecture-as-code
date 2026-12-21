@@ -14,6 +14,10 @@ on:
             - '.github/workflows/cli-hub-smoke.yml'
     workflow_dispatch:
 
+env:
+    # Maven resolves Central from Google's mirror in CI only. See "Maven downloads in CI" in AGENTS.md.
+    MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml
+
 jobs:
     cli-hub-smoke:
         name: CLI ↔ CalmHub smoke

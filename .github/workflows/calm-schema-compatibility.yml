@@ -46,6 +46,8 @@ env:
     LABEL: calm-schema-compatibility
     # The cache path is part of the cache version, so restore and save must use the same path.
     PASS_MARKER: .calm-schema-compat-pass
+    # Maven resolves Central from Google's mirror in CI only. See "Maven downloads in CI" in AGENTS.md.
+    MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml
 
 jobs:
     resolve:
