@@ -1,4 +1,4 @@
-name: Build Calm Hub with Integration Tests and Coverage
+name: Build Calm Hub
 
 permissions:
     contents: read

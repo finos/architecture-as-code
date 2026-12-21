@@ -30,8 +30,8 @@ on:
             - 'release*'
 
 jobs:
-    shared:
-        name: Build, Test, and Lint Shared Module
+    calm-hub-ui:
+        name: Build, Test, and Lint CALM Hub UI
         runs-on: ubuntu-latest
 
         steps:
@@ -46,11 +46,11 @@ jobs:
             - name: Install workspace
               run: npm ci
 
-            - name: Lint Shared Module
+            - name: Lint CALM Hub UI
               run: npm run lint --workspace=calm-hub-ui
 
             - name: Build workspace
               run: npm run build:calm-hub-ui
 
-            - name: Run tests for Shared
+            - name: Run tests for CALM Hub UI
               run: npm run test --workspace=calm-hub-ui
