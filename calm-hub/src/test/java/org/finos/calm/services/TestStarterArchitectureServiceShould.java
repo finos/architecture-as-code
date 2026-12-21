@@ -94,7 +94,7 @@ class TestStarterArchitectureServiceShould {
         JsonNode doc = createAndCapture("users.alice", "alice");
 
         assertThat(doc.get("nodes").findValuesAsText("unique-id"),
-                contains("user-alice", "calm-cli", "calm-hub-ui", "calm-hub-api"));
+                contains("user-alice", "calm-cli", "calm-hub-ui", "calm-hub-api", "calm-hub-api-https"));
         assertThat(doc.get("nodes").get(2).get("node-type").asText(), is("webclient"));
 
         JsonNode rels = doc.get("relationships");
@@ -104,7 +104,10 @@ class TestStarterArchitectureServiceShould {
         assertThat(rels.get(2).at("/relationship-type/connects/source/node").asText(), is("calm-cli"));
         assertThat(rels.get(2).at("/relationship-type/connects/destination/node").asText(), is("calm-hub-api"));
         assertThat(rels.get(3).at("/relationship-type/connects/source/node").asText(), is("calm-hub-ui"));
-        assertThat(rels.get(3).get("protocol").asText(), is("HTTPS"));
+        assertThat(rels.get(3).at("/relationship-type/connects/destination/interfaces/0").asText(), is("calm-hub-api-https"));
+        assertThat(doc.get("nodes").get(3).at("/interfaces/0/unique-id").asText(), is("calm-hub-api-https"));
+        assertThat(doc.get("nodes").get(3).at("/interfaces/0/protocol").asText(), is("HTTPS"));
+        assertThat(rels.findValues("protocol").isEmpty(), is(true));
     }
 
     @Test

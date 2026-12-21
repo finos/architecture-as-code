@@ -75,7 +75,7 @@
     <li>📦 <code>composed-of</code> — hierarchical nesting of systems or services</li>
   </ul>
   <p style={{fontSize:'1.65rem', color:'#666', marginTop:'0.3rem'}}>
-    Each relationship has a <code>unique-id</code>, <code>relationship-type</code>, optional <code>protocol</code>, and optional <code>controls</code>.
+    Each relationship has a <code>unique-id</code>, <code>relationship-type</code>, and optional <code>controls</code>. The protocol goes on an interface.
   </p>
   <p style={{fontSize:'1.65rem', color:'#555', marginTop:'0.3rem'}}>
     The tools draw <code>deployed-in</code> and <code>composed-of</code> as nested containers. In CALM Hub, a node can sit in more than one parent.
@@ -95,7 +95,6 @@
   <pre><code className="language-json">{`{
   "unique-id": "service-to-db",
   "description": "Spring Boot service connects to PostgreSQL for persistence",
-  "protocol": "JDBC",
   "relationship-type": {
     "connects": {
       "source": {

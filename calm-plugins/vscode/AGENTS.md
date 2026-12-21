@@ -39,7 +39,8 @@ src/
 - Command: `calm.openCanvas` (**CALM: View in CALM Canvas**).
 - Supported document suffixes: `.calm.json`, `.architecture.json`.
 - Settings: `calm.externalAssetsPath`, `calm.packs.enabled`,
-  `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`.
+  `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`,
+  `calm.schemas.additionalFolders`.
 
 The editor title, context menus, keybinding, and CodeLens open the same canvas.
 
@@ -49,6 +50,13 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   to the webview using the contracts in `src/extension/types/messages.ts`.
 - Canvas edits return as `canvasChanged` messages and are applied with
   `vscode.WorkspaceEdit`. They update the document; they do not save it to disk.
+- What the canvas writes must pass the schema. A containment relationship needs a
+  member, so `metadata._layout` records a new container that has none. A container
+  that an edit empties is an ordinary node again, with no record. Add each new
+  canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
+- `acceptEdit` (`src/webview/stores/schema-guard.ts`) refuses a canvas write that
+  would make a valid document fail the schema. Call it for each new write path.
+  It never blocks a document that already fails, or a VS Code save.
 - `SyncCoordinator` suppresses the echo of a canvas write to prevent a sync loop.
   File watchers and save events send file changes back to the canvas.
 - `WorkspaceAssetService` scans workspace roots and `calm.externalAssetsPath`
@@ -60,6 +68,9 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   their data when an architecture is edited or serialized.
 - Webview validation uses `src/webview/utils/validation.ts` and the schema and
   semantic checks in `src/core/validation.ts`. Results appear in the canvas.
+- When a document's `$schema` names a pattern, **Validate** asks the host for the
+  pattern's `$schema` (`src/extension/services/pattern-schema.ts`). The reference
+  comes from the document, so keep its folder and host limits.
 - SVG export is implemented in
   `src/webview/features/import-export/useSvgExport.ts` and saved by
   `DiagramExportService`.
@@ -126,9 +137,10 @@ file again from the tags.
 
 ## Bundled Schemas
 
-`src/core/validation.ts` imports the CALM meta-schemas from the `@finos/calm-schema` npm package,
-and the build inlines them. The root `package.json` sets the version. A new schema release comes in
-through the PR that updates `@finos/calm-schema`. Documents that the extension writes take the
+`src/core/calm-schemas.ts` inlines every released CALM meta-schema from the root
+`calm-schema-<major.minor>` aliases, and selects one by the `$schema` of a document.
+A new release comes in through the PR that adds its alias and updates
+`@finos/calm-schema`. Documents that the extension writes take the
 release in their `$schema` and `$ref` URLs from `src/core/calm-schema-release.ts`, which reads the
 version of that package. Do not write a release number into these URLs.
 

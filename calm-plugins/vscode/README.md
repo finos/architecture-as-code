@@ -42,8 +42,21 @@ Feature IDs are build-specific and are not listed in the extension manifest.
   standard nodes with breadcrumb navigation.
 - **Layout:** choose top-to-bottom or left-to-right automatic layout from the
   canvas toolbar.
-- **Validation:** click **Validate** to check the model against the bundled CALM
-  schema and semantic rules. Review the results in the canvas validation panel.
+- **Schema safety:** the canvas does not make a change that would cause a valid
+  document to fail its CALM schema, and says why. It does not block changes to a
+  document that already fails.
+- **Containers:** select a node in a container to choose whether it is deployed in
+  the container or part of it (`composed-of`). The canvas marks each node that is
+  part of its container.
+- **Protocol:** a relationship offers the protocols of the document's release. A
+  release with no protocol on a relationship (1.4) offers none, and keeps and
+  shows an existing value.
+- **Validation:** click **Validate** to check the model against the semantic rules
+  and the CALM schema release that its `$schema` declares. When `$schema` names a
+  pattern, the release comes from the pattern's `$schema`; the canvas reads the
+  pattern from the workspace, the configured CALM Hub or `calm.finos.org`, and
+  does not check the pattern's constraints. A document with no `$schema`, or with
+  no bundled release to use, is checked against the latest release. Review the results in the canvas validation panel.
 - **Reusable assets:** load standard nodes, patterns, and controls
   from the workspace, an external assets folder, or CALM Hub.
 - **Generate Spec:** generate an architecture specification from the current
@@ -142,6 +155,7 @@ workspace or user settings:
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `calm.externalAssetsPath` | Absolute path to an additional shared assets folder. | `""` |
+| `calm.schemas.additionalFolders` | Folders with CALM schemas to validate against. A schema replaces the bundled one with the same `$id`, or adds a release or draft. Read on each **Validate**. | `[]` |
 | `calm.packs.enabled` | Palette pack IDs to show; an empty list shows all packs. | `[]` |
 | `calm.packs.excludeNodes` | Node IDs to hide, in `packId:nodeType` format. | `[]` |
 | `calm.canvas.enabledFeatures` | Optional feature IDs to enable. IDs are discovered from bundled feature folders and are not listed in the manifest. | All bundled features |

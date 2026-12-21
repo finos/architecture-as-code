@@ -47,6 +47,11 @@ export function stripValidationMetadata(control: ControlEntry): ControlEntry {
     return result;
 }
 
+/** A control that the user adds by hand. A requirement needs `config` or `config-url`, so it has none yet. */
+export function newControl(): ControlEntry {
+    return { description: '', requirements: [] };
+}
+
 /** The first requirement's `requirement-url`, if any. */
 export function getRequirementUrl(control: ControlEntry): string | undefined {
     return control?.requirements?.[0]?.['requirement-url'];

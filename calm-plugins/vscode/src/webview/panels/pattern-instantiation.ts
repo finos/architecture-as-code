@@ -23,10 +23,10 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
     const built = new Set<string>(nodes.map((n: any) => n['unique-id']));
     const relationships = (p?.properties?.relationships?.prefixItems ?? [])
         .map((entry: any) => firstBuildable(entry, (r) => endpointsOf(r).every((id) => built.has(id))))
-        .filter(Boolean)
+        // A relationship must have a type, and the pattern does not always fix one.
+        .filter((r: any) => Object.keys(r?.['relationship-type'] ?? {}).length > 0)
         .map((r: any) => {
             if (!r['unique-id']) r['unique-id'] = '[[PLACEHOLDER]]';
-            if (!r['relationship-type']) r['relationship-type'] = {};
             return r;
         });
 

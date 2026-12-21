@@ -41,6 +41,11 @@ import {
     applyLayoutFromMetadata,
     type CalmArchitecture,
 } from './transforms/calm-editor-transformer';
+import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
+import { markComposed } from './transforms/containment-membership';
+import { MembershipField } from './panels/MembershipField';
+import { acceptEdit } from './stores/schema-guard';
+import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { parseCALMData } from './transforms/calm-parser';
 import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
@@ -123,6 +128,7 @@ function CanvasApp() {
     // with a remove change for each deleted drawing. A delete that reloads the canvas saves the file itself,
     // and the drawings it keeps must not be removed.
     const reloadPending = useRef(false);
+    const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
 
@@ -138,36 +144,66 @@ function CanvasApp() {
     const clipboardNode = useRef<Node | null>(null);
 
 
+    const loadArchitectureRef = useRef<((json: string) => void) | null>(null);
+    /** Draws the document again as it was, without the edit that was refused. */
+    const restoreDocument = useCallback(() => {
+        setSelectedNode(null); setSelectedEdge(null);
+        useCanvasStore.getState().selectNode(null); useCanvasStore.getState().selectEdge(null);
+        loadArchitectureRef.current?.(lastEmittedJson.current ?? '');
+    }, []);
+
     // --- Core: emit change ---
     const emitChange = useCallback((immediate = false, forReload = false) => {
         if (syncingRef.current || store.readonlyMode || undoingOrRedoing.current) return;
         if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
         const generation = loadGeneration.current;
-        const flush = () => {
+        const flush = (reload = forReload) => {
             if (generation !== loadGeneration.current) return;
+            // The guard needs the schemas of the document. One write follows the reply, from the latest state.
+            const schemas = whenSchemasKnown();
+            if (schemas) {
+                if (writeAfterSchemas.current?.generation === generation) {
+                    writeAfterSchemas.current.reload ||= reload;
+                    return;
+                }
+                const queued = { generation, reload };
+                writeAfterSchemas.current = queued;
+                void schemas.then(() => {
+                    if (writeAfterSchemas.current === queued) writeAfterSchemas.current = null;
+                    flush(queued.reload);
+                });
+                return;
+            }
             const currentState = useCanvasStore.getState();
             if (currentState.readonlyMode) return;
+            const currentNodes = pendingNodesRef.current ?? nodesRef.current;
+            pendingNodesRef.current = null;
+            const currentEdges = edgesRef.current;
+            const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
+            if (reload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
+            const json = JSON.stringify(arch, null, 2);
+            if (!acceptEdit(lastEmittedJson.current, json)) {
+                restoreDocument();
+                return;
+            }
             // Push undo state
             if (lastEmittedJson.current !== null) {
                 undoStack.current.push(lastEmittedJson.current);
                 if (undoStack.current.length > 50) undoStack.current.shift();
                 redoStack.current = [];
             }
-            const currentNodes = pendingNodesRef.current ?? nodesRef.current;
-            pendingNodesRef.current = null;
-            const currentEdges = edgesRef.current;
-            const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
-            if (forReload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
-            const json = JSON.stringify(arch, null, 2);
+            const changed = json !== lastEmittedJson.current;
             lastEmittedJson.current = json;
             notifyCanvasChanged(json);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+            // The write can come after the schema reply, so the redraw follows the write and not the call
+            if (reload && changed) loadArchitectureRef.current?.(json);
         };
 
         if (immediate) flush();
-        else debounceTimer.current = setTimeout(flush, 300);
-    }, [store.readonlyMode]);
+        else debounceTimer.current = setTimeout(() => flush(), 300);
+    }, [store.readonlyMode, restoreDocument]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -246,6 +282,7 @@ function CanvasApp() {
         // stale nodes would linger).
         if (!json || json.trim() === '') {
             setNodes([]); setEdges([]); setLastParsedArch(null);
+            void refreshDocumentSchemas();
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setFlows([]);
             lastEmittedJson.current = json;
@@ -257,12 +294,14 @@ function CanvasApp() {
                 // Keep the document, so that the first node added does not remove its other fields
                 setNodes([]); setEdges([]);
                 setLastParsedArch(arch);
+                void refreshDocumentSchemas();
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
                 lastEmittedJson.current = json;
                 return;
             }
             setLastParsedArch(arch);
+            void refreshDocumentSchemas();
 
             const { nodes: parsedNodes, edges: parsedEdges, copiesLimited } = parseCALMData(arch);
             useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>).controls as Record<string, unknown> ?? {}, copiesLimited });
@@ -297,14 +336,21 @@ function CanvasApp() {
             console.error('[CALM Canvas] Failed to load architecture:', err);
         }
     }, [setNodes, setEdges, enrichAllControls]);
+    useEffect(() => { loadArchitectureRef.current = loadArchitecture; }, [loadArchitecture]);
 
     // After an edit that changes which drawings a node has, rebuild the canvas from the file,
     // so every drawing of a container shows the same members
-    const emitAndReload = useCallback(() => {
-        const before = lastEmittedJson.current;
-        emitChange(true, true);
-        if (lastEmittedJson.current && lastEmittedJson.current !== before) loadArchitecture(lastEmittedJson.current);
-    }, [emitChange, loadArchitecture]);
+    const emitAndReload = useCallback(() => emitChange(true, true), [emitChange]);
+
+    /** Runs `task` once the schemas of the document are known. It does not run if the document reloads first. */
+    const afterSchemas = useCallback((task: () => void) => {
+        const schemas = whenSchemasKnown();
+        if (!schemas) return task();
+        const generation = loadGeneration.current;
+        void schemas.then(() => {
+            if (generation === loadGeneration.current) task();
+        });
+    }, []);
 
     // --- Bridge setup ---
     useEffect(() => {
@@ -317,6 +363,7 @@ function CanvasApp() {
                     debounceTimer.current = null;
                 }
             }
+            useCanvasStore.setState({ rejectedEdit: null });
             loadArchitecture(json);
             setInitialized(true);
         });
@@ -510,7 +557,7 @@ function CanvasApp() {
             label: '',
             markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
             style: { strokeWidth: 1.5 },
-            data: { calmRelId: id, calmVariant: 'connects', protocol: '', description: '', direction: 'source-to-target', lineStyle: 'solid' },
+            data: { calmRelId: id, calmVariant: 'connects', description: '', direction: 'source-to-target', lineStyle: 'solid' },
         }, eds));
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange, store.readonlyMode]);
@@ -634,6 +681,7 @@ function CanvasApp() {
                     case 'controls': data.controls = value; break;
                     case 'metadata': data.metadata = { ...((data.metadata as Record<string, unknown>) ?? {}), ...(value as Record<string, unknown>) }; break;
                     case 'containerRole': data.containerRole = value; break;
+                    case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
                 }
                 const updated = { ...n, data };
                 if (field === 'node-type') updated.type = resolveFlowNodeType(value as string);
@@ -667,6 +715,7 @@ function CanvasApp() {
         enrichNodeControls: (nodeList: Node[]) => enrichNodeControls(nodeList, loadGeneration.current),
         enrichAllControls: () => enrichAllControls(reactFlowInstance.getNodes(), loadGeneration.current),
         emitChange,
+        afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
         loadArchitecture,
     };
@@ -764,7 +813,8 @@ function CanvasApp() {
             const data = { ...((e.data ?? {}) as Record<string, unknown>) };
             switch (field) {
                 case 'calmVariant': data.calmVariant = value; break;
-                case 'protocol': data.protocol = value; break;
+                // Clearing the field removes the protocol. Any other value, as read from the file, stays.
+                case 'protocol': data.protocol = value === '' ? undefined : value; break;
                 case 'description': data.description = value; break;
                 case 'controls': data.controls = value; break;
                 case 'direction': data.direction = value; break;
@@ -796,7 +846,7 @@ function CanvasApp() {
     }, [setEdges, emitChange, store.readonlyMode]);
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
-    const displayNodes = canvasView.nodes;
+    const displayNodes = useMemo(() => markComposed(canvasView.nodes), [canvasView.nodes]);
     const displayEdges = canvasView.edges;
 
     // --- Clear canvas ---
@@ -880,6 +930,8 @@ function CanvasApp() {
             {/* Banners */}
             {store.readonlyMode && <div style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px', fontWeight: 600 }}>Standard Node — Read Only</div>}
             {store.copiesLimited && <div role="status" style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px' }}>This diagram is too large to draw a node in each of its containers. Each node is drawn in one container only.</div>}
+
+            <RejectedEditNotice />
 
             {/* Main area */}
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
@@ -973,6 +1025,12 @@ function CanvasApp() {
                                             <textarea defaultValue={String(data.description ?? '')} key={`${liveSelectedNode.id}-desc`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'description', e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', minHeight: '60px' }} readOnly={store.readonlyMode} />
                                         </Field>
+                                        <MembershipField
+                                            node={liveSelectedNode}
+                                            nodes={nodes}
+                                            readonly={store.readonlyMode}
+                                            onChange={(choice) => onNodeUpdate(liveSelectedNode.id, 'membership', choice)}
+                                        />
                                         {liveSelectedNode.parentId && !store.readonlyMode && (
                                             <button onClick={() => unparentNode(liveSelectedNode.id)} style={unparentBtnStyle}>Remove from Container</button>
                                         )}

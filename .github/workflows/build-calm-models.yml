@@ -13,6 +13,10 @@ on:
             - 'main'
             - 'release*'
 
+env:
+    # Maven resolves Central from Google's mirror in CI only. See "Maven downloads in CI" in AGENTS.md.
+    MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml
+
 jobs:
     shared:
         name: Build, Test, and Lint Calm Models Module

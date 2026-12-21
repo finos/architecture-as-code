@@ -32,6 +32,7 @@ export interface CanvasFeatureRuntime {
     enrichNodeControls: (nodes: Node[]) => void;
     enrichAllControls: () => void;
     emitChange: (immediate?: boolean) => void;
+    afterSchemas: (task: () => void) => void;
     postMessage: (message: unknown) => void;
     loadArchitecture: (json: string) => void;
     paletteSearchQuery?: string;

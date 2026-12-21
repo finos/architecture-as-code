@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Global Maven settings for CI, passed as MAVEN_ARGS=-gs in each workflow that runs Maven.
+     Maven takes everything that it would take from Central from Google's mirror of Central. A
+     mirror does not fall back to Central: an artifact that the mirror lacks, or a mirror outage,
+     fails the build. -gs replaces Maven's own global settings, so the default HTTP blocker of
+     Maven 3.8.1 and later is repeated here. -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+    <mirrors>
+        <mirror>
+            <id>google-central</id>
+            <name>Google mirror of Maven Central</name>
+            <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+            <mirrorOf>central</mirrorOf>
+        </mirror>
+        <mirror>
+            <id>maven-default-http-blocker</id>
+            <mirrorOf>external:http:*</mirrorOf>
+            <name>Pseudo repository to mirror external repositories initially using HTTP.</name>
+            <url>http://0.0.0.0/</url>
+            <blocked>true</blocked>
+        </mirror>
+    </mirrors>
+</settings>

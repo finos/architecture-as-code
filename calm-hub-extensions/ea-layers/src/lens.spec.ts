@@ -140,3 +140,15 @@ describe('the notation', () => {
         expect(['Business Layer', 'Application Layer', 'Technology Layer', 'Application Component', 'Grouping'].filter((tag) => !styled('groups').has(tag))).toEqual([]);
     });
 });
+
+describe('relationship protocol', () => {
+    const edge = (protocol: unknown) => reply('layered', {
+        nodes: [calmNode('a', 'system'), calmNode('b', 'system')],
+        relationships: [{ ...connects('a', 'b'), protocol }],
+    }).graph.edges[0];
+
+    it('shows a string as the technology and ignores other types', () => {
+        expect(JSON.stringify(edge('gRPC'))).toContain('"technology":"gRPC"');
+        expect(JSON.stringify(edge({ name: 'gRPC' }))).not.toContain('technology');
+    });
+});

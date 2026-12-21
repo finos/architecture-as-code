@@ -3,7 +3,7 @@ import { Handle, Position, NodeResizer, useStore, type NodeProps } from 'reactfl
 import { getNodeStyleOverride } from '../../utils/standard-node-style';
 import { theme, tint } from '../theme-colors';
 
-export function ContainerNode({ data, selected }: NodeProps) {
+export function ContainerNode({ id, data, selected }: NodeProps) {
     const role = ((data as any).containerRole as string) || 'default';
     const override = getNodeStyleOverride(data as Record<string, unknown>);
     const zoom = useStore((s) => s.transform[2]);

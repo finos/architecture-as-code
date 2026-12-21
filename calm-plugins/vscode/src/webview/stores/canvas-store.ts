@@ -1,3 +1,6 @@
+import { protocolValues } from '../../core/calm-schemas';
+import type { LocalSchema } from '../../core/local-schema';
+import { CALM_SCHEMA_RELEASE } from '../../core/calm-schema-release';
 import { create } from 'zustand';
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
@@ -37,6 +40,12 @@ export interface CanvasState {
     flows: CalmFlow[];
     /** Resolved control requirements, keyed by `requirement-url`. Not written to the document. */
     resolvedRequirements: Record<string, ParsedRequirement>;
+    /** The protocols of the loaded document's release. See `protocolValues`. */
+    protocols: { release: string; values: string[] | undefined };
+    /** What the host read to validate the loaded document. `ref` is its `$schema`. */
+    schemaOptions: { ref?: unknown; patternSchema?: string; localSchemas: LocalSchema[] };
+    /** Why the last canvas edit was not written. */
+    rejectedEdit: string[] | null;
 
     // Actions
     setNodes: (nodes: Node[]) => void;
@@ -76,6 +85,9 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     hubLoading: false,
     flows: [],
     resolvedRequirements: {},
+    protocols: { release: CALM_SCHEMA_RELEASE, values: protocolValues(CALM_SCHEMA_RELEASE) },
+    schemaOptions: { localSchemas: [] },
+    rejectedEdit: null,
 
     setNodes: (nodes) => set({ nodes }),
     setEdges: (edges) => set({ edges }),

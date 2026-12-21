@@ -4,6 +4,7 @@
  * `visualizer/contracts/editor-contracts.ts` `SolutionMetadata` so the two
  * editors stay protocol-compatible.
  */
+import type { LocalSchema } from '../../core/local-schema';
 import type { ParsedRequirement } from '../services/requirement-parser';
 import type { ControlBrowseGroup } from '../services/control-asset-service';
 
@@ -89,11 +90,13 @@ export type ExtToWebviewMessage =
       }
     | { type: 'controlResolveResult'; requestId: string; ok: false; error: string }
     | { type: 'saveControlResult'; requestId: string; ok: true }
-    | { type: 'saveControlResult'; requestId: string; ok: false; error: string };
+    | { type: 'saveControlResult'; requestId: string; ok: false; error: string }
+    | { type: 'schemasResult'; requestId: string; patternSchema?: string; localSchemas: LocalSchema[] };
 
 export type WebviewToExtMessage =
     | { type: 'ready' }
     | { type: 'canvasChanged'; json: string }
+    | { type: 'requestSchemas'; requestId: string; patternRef?: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
     | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }
     | { type: 'requestGenerateSpec' }

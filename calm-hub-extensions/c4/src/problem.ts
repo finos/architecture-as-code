@@ -29,6 +29,6 @@ export function hasArchitectureShape(value: unknown): boolean {
         && isListOf(value.nodes, (node) => isId(node['unique-id']) && typeof node['node-type'] === 'string'
             && isOptionalText(node.name) && isOptionalText(node.description))
         && isListOf(value.relationships, (relationship) => isId(relationship['unique-id'])
-            && isOptionalText(relationship.description) && isOptionalText(relationship.protocol)
+            && isOptionalText(relationship.description)
             && isRelationshipType(relationship['relationship-type']));
 }

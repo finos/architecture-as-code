@@ -67,7 +67,8 @@ export interface C4ArchitectureInput {
     relationships?: {
         'unique-id': string;
         description?: string;
-        protocol?: string;
+        /** Schema 1.4 does not check the type, so only a string is used. */
+        protocol?: unknown;
         'relationship-type': {
             connects?: { source: { node: string }; destination: { node: string } };
             interacts?: { actor: string; nodes: string[] };
@@ -255,8 +256,9 @@ export function projectC4(
         }
         const label = relationship.description ?? 'Uses';
         const id = relationship['unique-id'];
-        if (type.connects) add(id, type.connects.source.node, type.connects.destination.node, label, relationship.protocol);
-        if (type.interacts) for (const target of type.interacts.nodes) add(id, type.interacts.actor, target, label, relationship.protocol);
+        const technology = typeof relationship.protocol === 'string' ? relationship.protocol : undefined;
+        if (type.connects) add(id, type.connects.source.node, type.connects.destination.node, label, technology);
+        if (type.interacts) for (const target of type.interacts.nodes) add(id, type.interacts.actor, target, label, technology);
     }
 
     return { elements, relationships: [...merged.values()], deployedIn, hasEnterpriseBoundary, conflicts };

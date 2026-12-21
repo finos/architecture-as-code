@@ -242,3 +242,19 @@
 @keyframes spin {
     to { transform: rotate(360deg); }
 }
+/* A node that is part of its container (composed-of), not only deployed in it. */
+.react-flow__node.calm-composed-member::after {
+    content: '◆ part of';
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 0 4px;
+    font-size: 9px;
+    color: var(--calm-fg-muted);
+    background: var(--calm-bg);
+    border: 1px solid var(--calm-border);
+    border-radius: 3px;
+    pointer-events: none;
+}

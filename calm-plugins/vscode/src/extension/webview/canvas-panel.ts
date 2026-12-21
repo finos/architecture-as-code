@@ -24,6 +24,8 @@ import {
 } from '../services/control-curie';
 import { resolveLocalPath, resolveSafeWritePath } from '../services/path-resolver';
 import { buildArchitecturePattern } from '../services/pattern-export';
+import { loadPatternSchema } from '../services/pattern-schema';
+import { loadLocalSchemas } from '../services/local-schemas';
 import type {
     ExtToWebviewMessage,
     StandardIdentity,
@@ -49,6 +51,7 @@ export class CanvasPanel {
     private rootDocument: vscode.TextDocument | undefined;
     private currentDocument: vscode.TextDocument | undefined;
     private currentReadonly = false;
+    private readonlyPath: string | undefined;
     private editorViewColumn: vscode.ViewColumn = vscode.ViewColumn.One;
     private syncCoordinator = new SyncCoordinator();
     private assetService: WorkspaceAssetService | undefined;
@@ -353,6 +356,9 @@ export class CanvasPanel {
                     message
                 );
                 break;
+            case 'requestSchemas':
+                void this.handleSchemas(message.requestId, message.patternRef);
+                break;
             case 'requestControlResolve':
                 void this.handleControlResolve(
                     message.requestId,
@@ -461,6 +467,7 @@ export class CanvasPanel {
                 const content = await vscode.workspace.fs.readFile(uri);
                 json = Buffer.from(content).toString('utf-8');
                 this.currentReadonly = true;
+                this.readonlyPath = filePath;
             } else {
                 const doc = await vscode.workspace.openTextDocument(uri);
                 await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
@@ -548,6 +555,7 @@ export class CanvasPanel {
                 const content = await vscode.workspace.fs.readFile(uri);
                 json = Buffer.from(content).toString('utf-8');
                 this.currentReadonly = true;
+                this.readonlyPath = resolvedPath;
             } else {
                 const doc = await vscode.workspace.openTextDocument(uri);
                 await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
@@ -1175,6 +1183,32 @@ export class CanvasPanel {
         } else {
             this.log.appendLine('[CanvasPanel] Import returned null (cancelled or failed)');
         }
+    }
+
+    private async handleSchemas(requestId: string, patternRef?: string): Promise<void> {
+        const log = (message: string) => this.log.appendLine(`[CanvasPanel] ${message}`);
+        const configuration = vscode.workspace.getConfiguration('calm');
+        const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+        const folders = configuration.get<string[]>('schemas.additionalFolders') ?? [];
+        const localSchemas = await loadLocalSchemas(folders, workspaceRoots, log);
+
+        let patternSchema: string | undefined;
+        if (patternRef) {
+            // A read-only drill-down does not change the current document.
+            const shown = (this.currentReadonly && this.readonlyPath) || this.currentDocument?.uri.fsPath;
+            try {
+                if (!shown) throw new Error('No document is open');
+                const externalAssets = configuration.get<string>('externalAssetsPath')?.trim();
+                patternSchema = await loadPatternSchema(patternRef, {
+                    baseDir: nodePath.dirname(shown),
+                    roots: [...workspaceRoots, ...(externalAssets ? [externalAssets] : [])],
+                    hub: this.hubClient,
+                });
+            } catch (err) {
+                log(`Cannot load pattern '${patternRef}': ${describeError(err)}`);
+            }
+        }
+        this.postMessage({ type: 'schemasResult', requestId, patternSchema, localSchemas });
     }
 
     private handleCanvasChanged(json: string): void {

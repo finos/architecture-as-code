@@ -1,3 +1,5 @@
+import type { ContainmentType, LayoutMap } from './calm-editor-transformer';
+import type { Membership } from './containment-membership';
 import type { Node, Edge } from 'reactflow';
 import { MarkerType } from 'reactflow';
 import dagre from '@dagrejs/dagre';
@@ -45,7 +47,8 @@ export function parseCALMData(
     // Identify containers from relationships
     const containerIds = new Set<string>();
     const containments: [string, string][] = [];
-    const containerVariant = new Map<string, string>();
+    const containerVariant = new Map<string, ContainmentType>();
+    const membershipsOf = new Map<string, Record<string, Membership>>();
 
     for (const rel of arch.relationships ?? []) {
         const rt = rel['relationship-type'] as
@@ -63,11 +66,26 @@ export function parseCALMData(
 
         if (containment) {
             containerIds.add(containment.container);
-            containerVariant.set(
-                containment.container,
-                deployedIn ? 'deployed-in' : 'composed-of'
-            );
-            for (const childId of containment.nodes ?? []) containments.push([childId, containment.container]);
+            const variant = deployedIn ? 'deployed-in' : 'composed-of';
+            // A new member joins the first relationship of the container, so it has that type
+            if (!containerVariant.has(containment.container)) containerVariant.set(containment.container, variant);
+            for (const childId of containment.nodes ?? []) {
+                containments.push([childId, containment.container]);
+                const byContainer = membershipsOf.get(childId) ?? {};
+                const known = byContainer[containment.container];
+                byContainer[containment.container] = known && known !== variant ? 'both' : variant;
+                membershipsOf.set(childId, byContainer);
+            }
+        }
+    }
+
+    // A container with no members has no relationship. The layout records it.
+    const layout = (arch.metadata as { _layout?: LayoutMap } | undefined)?._layout;
+    for (const [id, entry] of Object.entries(layout ?? {})) {
+        const variant = entry?.container;
+        if (!containerIds.has(id) && (variant === 'deployed-in' || variant === 'composed-of')) {
+            containerIds.add(id);
+            containerVariant.set(id, variant);
         }
     }
 
@@ -204,6 +222,7 @@ export function parseCALMData(
                 metadata: n.metadata,
                 'definition-id': n['definition-id'],
                 containmentType: containerVariant.get(id),
+                ...(membershipsOf.has(id) ? { memberships: membershipsOf.get(id) } : {}),
                 ...(otherParentsOf.has(id) ? { otherParents: otherParentsOf.get(id) } : {}),
             },
             ...(parent ? { parentId: parent, extent: 'parent' as const, zIndex: depth } : {}),

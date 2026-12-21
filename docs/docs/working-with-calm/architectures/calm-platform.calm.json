@@ -1,5 +1,5 @@
 {
-    "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+    "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
     "nodes": [
         {
             "unique-id": "calm-user",
@@ -23,7 +23,8 @@
             "interfaces": [
                 {
                     "unique-id": "calm-hub-rest-api",
-                    "type": "api"
+                    "type": "api",
+                    "protocol": "HTTPS"
                 }
             ]
         },
@@ -43,7 +44,8 @@
                 {
                     "unique-id": "mongodb-port",
                     "type": "port-interface",
-                    "port": 27017
+                    "port": 27017,
+                    "protocol": "TCP"
                 }
             ]
         },
@@ -92,8 +94,7 @@
                         "interfaces": ["calm-hub-rest-api"]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "hub-to-db",
@@ -108,8 +109,7 @@
                         "interfaces": ["mongodb-port"]
                     }
                 }
-            },
-            "protocol": "TCP"
+            }
         },
         {
             "unique-id": "hub-ui-to-hub",
@@ -124,8 +124,7 @@
                         "interfaces": ["calm-hub-rest-api"]
                     }
                 }
-            },
-            "protocol": "HTTPS"
+            }
         },
         {
             "unique-id": "hub-system-composition",
