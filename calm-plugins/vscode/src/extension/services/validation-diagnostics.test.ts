@@ -234,6 +234,8 @@ describe('ValidationDiagnostics', () => {
 
         (vscode.window.tabGroups.all as unknown[]).length = 0;
         events.tabs!({ closed: [{ input: new (vscode as any).TabInputText(document.uri) }] });
+        // VS Code removes a document that it closes.
+        (vscode.workspace.textDocuments as unknown[]).length = 0;
         events.close!(document);
         expect(await messages(document)).not.toHaveLength(0);
 

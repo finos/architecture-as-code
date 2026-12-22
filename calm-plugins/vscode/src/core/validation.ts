@@ -322,7 +322,7 @@ function validateRelationshipReferences(
 				issues.push({
 					severity: 'error',
 					message: `Relationship "${relId ?? '?'}" (${variant}) references unknown node "${id}"`,
-					path: pointerToString(rt, id, `${relPath}/relationship-type`),
+					path: referencePointer(rt, id, `${relPath}/relationship-type`),
 					...(relId ? { relationshipId: relId } : {}),
 				});
 			}
@@ -415,13 +415,20 @@ function validateRelationshipReferences(
 	return issues;
 }
 
-/** The JSON pointer to the first string in `value` that equals `text`. */
-function pointerToString(value: unknown, text: string, pointer: string): string | undefined {
-	if (value === text) return pointer;
-	if (!isObject(value)) return undefined;
-	for (const [key, child] of Object.entries(value)) {
-		const found = pointerToString(child, text, `${pointer}/${key}`);
-		if (found) return found;
+/** The JSON pointer to the field of a relationship type that refers to the node `id`. */
+function referencePointer(type: object, id: string, pointer: string): string | undefined {
+	for (const [variant, body] of Object.entries(type)) {
+		if (!isObject(body)) continue;
+		const { source, destination, container, actor, nodes } = body as Record<string, unknown>;
+		const references: Array<[string, unknown]> = [
+			['source/node', isObject(source) ? (source as Record<string, unknown>).node : undefined],
+			['destination/node', isObject(destination) ? (destination as Record<string, unknown>).node : undefined],
+			['container', container],
+			['actor', actor],
+			...(Array.isArray(nodes) ? nodes.map((node, i): [string, unknown] => [`nodes/${i}`, node]) : []),
+		];
+		const found = references.find(([, value]) => value === id);
+		if (found) return `${pointer}/${variant}/${found[0]}`;
 	}
 	return undefined;
 }

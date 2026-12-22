@@ -133,7 +133,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
     private readonly results = new Map<string, ValidationResult>();
     private readonly listeners = new Set<(uri: vscode.Uri) => void>();
     /** The document that the canvas shows. It keeps its results with no editor tab. */
-    private canvasUri: string | undefined;
+    private canvasUri: vscode.Uri | undefined;
     private refreshTimer: ReturnType<typeof setTimeout> | undefined;
     private hub: HubClient | undefined;
 
@@ -169,7 +169,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
                 if (document.uri.fsPath.endsWith('.json')) this.scheduleRefresh();
             }),
             vscode.workspace.onDidCloseTextDocument((document) => {
-                if (document.uri.toString() !== this.canvasUri) this.clear(document.uri);
+                if (document.uri.toString() !== this.canvasUri?.toString()) this.clear(document.uri);
             }),
             // VS Code closes a document some time after its last tab.
             vscode.window.tabGroups.onDidChangeTabs(({ closed }) => {
@@ -200,10 +200,10 @@ export class ValidationDiagnostics implements vscode.Disposable {
 
     setCanvasDocument(document: vscode.TextDocument | undefined): void {
         const previous = this.canvasUri;
-        this.canvasUri = document?.uri.toString();
-        if (previous === this.canvasUri) return;
-        const closed = vscode.workspace.textDocuments.find((d) => d.uri.toString() === previous);
-        if (closed && !this.isShown(closed.uri)) this.clear(closed.uri);
+        this.canvasUri = document?.uri;
+        if (previous?.toString() === this.canvasUri?.toString()) return;
+        // VS Code can have removed the previous document by now, so clear by its URI.
+        if (previous && !this.hasTab(previous)) this.clear(previous);
         if (document) this.schedule(document);
     }
 
@@ -224,7 +224,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
     }
 
     private isShown(uri: vscode.Uri): boolean {
-        return uri.toString() === this.canvasUri || this.hasTab(uri);
+        return uri.toString() === this.canvasUri?.toString() || this.hasTab(uri);
     }
 
     private publish(uri: vscode.Uri, result?: ValidationResult, diagnostics: vscode.Diagnostic[] = []): void {

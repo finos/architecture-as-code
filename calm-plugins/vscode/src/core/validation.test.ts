@@ -595,6 +595,13 @@ describe('messages a person can act on', () => {
     expect(issues.map((i) => i.path)).toEqual(['/relationships/0/relationship-type/composed-of/nodes/0']);
   });
 
+  it('points to an unknown node, not to an interface with the same id', () => {
+    const issues = errors([node], [relationship({
+      connects: { source: { node: 'api', interfaces: ['db'] }, destination: { node: 'db' } },
+    })]);
+    expect(issues.map((i) => i.path)).toContain('/relationships/0/relationship-type/connects/destination/node');
+  });
+
   it('points a duplicate unique-id to the first use', () => {
     expect(errors([node, { ...node }])).toEqual([
       expect.objectContaining({ path: '/nodes/1/unique-id', relatedPath: '/nodes/0/unique-id' }),
