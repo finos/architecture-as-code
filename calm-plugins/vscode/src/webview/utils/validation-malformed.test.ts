@@ -15,9 +15,10 @@ describe('validateArchitecture with malformed input', () => {
         ['a null composed-of', variant({ 'composed-of': null }), '/relationships/0'],
         ['a null interacts', variant({ interacts: null }), '/relationships/0'],
         ['a null deployed-in', variant({ 'deployed-in': null }), '/relationships/0'],
+        ['a requirement-url that is a number', { controls: { c: { description: 'd', requirements: [{ 'requirement-url': 5 }] } } }, '/controls/c'],
     ])('keeps the schema errors for %s', (_name, part, path) => {
         const issues = validateArchitecture({ nodes: [], relationships: [], ...part } as never);
 
-        expect(issues).toContainEqual(expect.objectContaining({ severity: 'error', message: expect.stringContaining(path) }));
+        expect(issues).toContainEqual(expect.objectContaining({ severity: 'error', path: expect.stringContaining(path) }));
     });
 });

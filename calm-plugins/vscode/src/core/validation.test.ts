@@ -127,21 +127,20 @@ describe('validateCalmArchitecture', () => {
     expect(warnings.length).toBeGreaterThan(0);
   });
 
-  it('node missing description returns info issue', () => {
+  it('node with a blank description returns a warning', () => {
     const arch = {
       nodes: [
         {
           'unique-id': 'node-1',
           'node-type': 'service' as const,
-          name: 'No Desc Node'
-          // no description field
+          name: 'No Desc Node',
+          description: ' '
         }
       ],
       relationships: []
     } as unknown as CalmArchitecture;
     const issues = validateCalmArchitecture(arch);
-    const infos = issues.filter((i) => i.severity === 'info' && i.nodeId === 'node-1');
-    expect(infos.length).toBeGreaterThan(0);
+    expect(issues).toContainEqual(expect.objectContaining({ severity: 'warning', message: 'Node "node-1" has no description' }));
   });
 
   it('Ajv rejects architecture with wrong types (nodes is string not array)', () => {
@@ -307,7 +306,7 @@ describe('validateCalmArchitecture', () => {
     expect(dupErrors).toHaveLength(0);
   });
 
-  it('node with empty/whitespace description returns info', () => {
+  it('node with empty/whitespace description returns a warning', () => {
     const arch: CalmArchitecture = {
       nodes: [
         { 'unique-id': 'node-1', 'node-type': 'service' as const, name: 'Test', description: '   ' }
@@ -315,10 +314,10 @@ describe('validateCalmArchitecture', () => {
       relationships: []
     };
     const issues = validateCalmArchitecture(arch);
-    const infos = issues.filter(
-      (i) => i.severity === 'info' && i.nodeId === 'node-1' && i.message.includes('no description')
+    const warnings = issues.filter(
+      (i) => i.severity === 'warning' && i.nodeId === 'node-1' && i.message.includes('no description')
     );
-    expect(infos.length).toBeGreaterThan(0);
+    expect(warnings.length).toBeGreaterThan(0);
   });
 
   it('dangling ref with zero nodes does not report dangling ref', () => {
@@ -557,5 +556,48 @@ describe('validateCalmArchitecture', () => {
       (i) => i.severity === 'error' && i.relationshipId === 'co-empty'
     );
     expect(errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('messages a person can act on', () => {
+  const node = { 'unique-id': 'api', 'node-type': 'service', name: 'API', description: 'd' };
+  const errors = (nodes: unknown[], relationships?: unknown[]) =>
+    validateCalmArchitecture({ nodes, ...(relationships ? { relationships } : {}) } as never)
+      .filter((i) => i.severity === 'error');
+  const relationship = (type: unknown) => ({ 'unique-id': 'r', 'relationship-type': type });
+
+  it('names the entry and the missing property', () => {
+    const { name: _, ...nameless } = node;
+    expect(errors([nameless])).toEqual([
+      { severity: 'error', message: 'Node "api": missing required property "name"', nodeId: 'api', path: '/nodes/0/name' },
+    ]);
+  });
+
+  it('reports one error that names the choices of a oneOf', () => {
+    expect(errors([node], [relationship({ connectz: {} })]).map((i) => i.message)).toEqual([
+      'Relationship "r" › relationship-type: must have one of: "deployed-in", "composed-of", "interacts", "connects", "options"',
+    ]);
+  });
+
+  it('reports only the closest branch of an anyOf', () => {
+    expect(errors([{ ...node, interfaces: [{ port: 3 }] }]).map((i) => i.message)).toEqual([
+      'Node "api" › interfaces[0]: missing required property "unique-id"',
+    ]);
+  });
+
+  it('reports a missing destination once', () => {
+    const issues = errors([node], [relationship({ connects: { source: { node: 'api' } } })]);
+    expect(issues.map((i) => i.path)).toEqual(['/relationships/0/relationship-type/connects/destination']);
+  });
+
+  it('points to the reference to an unknown node', () => {
+    const issues = errors([node], [relationship({ 'composed-of': { container: 'api', nodes: ['nope'] } })]);
+    expect(issues.map((i) => i.path)).toEqual(['/relationships/0/relationship-type/composed-of/nodes/0']);
+  });
+
+  it('points a duplicate unique-id to the first use', () => {
+    expect(errors([node, { ...node }])).toEqual([
+      expect.objectContaining({ path: '/nodes/1/unique-id', relatedPath: '/nodes/0/unique-id' }),
+    ]);
   });
 });

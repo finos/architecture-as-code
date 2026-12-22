@@ -31,12 +31,13 @@ describe('validation — flow rules', () => {
         expect(issues.some(i => i.severity === 'error' && i.message.includes('unknown relationship'))).toBe(true);
     });
 
-    it('reports empty transitions as warning', () => {
+    it('reports empty transitions once, as the schema error', () => {
         const arch = archWith([
             { 'unique-id': 'f1', name: 'A', description: '', transitions: [] },
         ]);
         const issues = validateCalmArchitecture(arch);
-        expect(issues.some(i => i.severity === 'warning' && i.message.includes('no transitions'))).toBe(true);
+        expect(issues.filter(i => i.path === '/flows/0/transitions').map(i => i.message))
+            .toEqual(['Flow "f1" › transitions: must have at least 1 item']);
     });
 
     it('reports sequence number gaps', () => {

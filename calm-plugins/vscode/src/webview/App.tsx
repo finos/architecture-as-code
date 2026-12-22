@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import ReactFlow, {
+    Panel,
     ReactFlowProvider,
     Background,
     Controls,
@@ -47,6 +48,7 @@ import { markComposed } from './transforms/containment-membership';
 import { MembershipField } from './panels/MembershipField';
 import { acceptEdit } from './stores/schema-guard';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
+import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
 import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
@@ -384,8 +386,6 @@ function CanvasApp() {
             setSelectedEdge(null);
             store.selectNode(null);
             store.selectEdge(null);
-            store.setValidationIssues([]);
-            store.setShowValidation(false);
             store.pushDrill({ label, filePath: _filePath, readonly });
             store.setReadonlyMode(readonly ?? false);
             loadArchitecture(json);
@@ -846,8 +846,6 @@ function CanvasApp() {
         setSelectedEdge(null);
         store.selectNode(null);
         store.selectEdge(null);
-        store.setValidationIssues([]);
-        store.setShowValidation(false);
         store.popDrill(index);
         store.setReadonlyMode(readonly);
         // Clear echo suppression so the returning model update gets through
@@ -1023,6 +1021,7 @@ function CanvasApp() {
                         >
                             <Background />
                             <Controls />
+                            <Panel position="top-right"><ProblemSummary /></Panel>
                             <MiniMap nodeClassName={minimapNodeClassName} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom right' }} />
                         </ReactFlow>
                     </CanvasFeatureSlot>

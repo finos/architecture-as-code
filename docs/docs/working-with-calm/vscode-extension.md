@@ -130,17 +130,13 @@ Or inline in a Handlebars template:
 
 ## Real-Time Validation
 
-Open or save a CALM document and the extension validates it against the bundled CALM schemas. Errors and warnings appear in the **Problems** panel; clicking an entry jumps to the offending line.
+CALM problems show in the **Problems** panel (`Cmd+Shift+M` / `Ctrl+Shift+M`) while you edit a CALM file: one that `calm.files.globs` matches, or one with CALM content. The canvas does not have to be open. Each problem underlines the value, property or reference at fault. A duplicate `unique-id` also links to its first use.
 
-![Problems panel showing validation errors](/img/vscode/07-validation-problems.png)
+The extension validates a file when you open it, after a pause in typing, and again when a JSON file (such as a pattern or a control requirement) or a `calm.*` setting changes. While the JSON has a syntax error, VS Code reports that error and the last CALM problems stay.
 
-Validation is triggered on:
+The checks are the CALM schema release that `$schema` declares, semantic rules and control requirements, including controls that a node inherits from a standard node. They do not check the constraints of a pattern; use [`calm validate`](../calm-cli/validate.md) for that.
 
-- Opening a CALM document
-- Saving (`Cmd+S` / `Ctrl+S`)
-- Switching to a different editor tab
-
-The extension identifies a file as CALM by its `$schema` reference, so non-CALM JSON files are left untouched. Schemas are bundled with the VSIX — validation works offline.
+The canvas shows the number of errors and warnings on each node, with the messages on hover, and the total in its top corner. A relationship's problems show on the nodes it connects. **Validate** on the canvas opens the **Problems** panel, or says that the file is valid. To see only CALM problems, type `@source:CALM` in the panel's filter.
 
 ---
 

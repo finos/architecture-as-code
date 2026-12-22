@@ -67,11 +67,18 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   discovered at build time. If unset, all discovered features are enabled; an
   empty list disables all optional features. Disabled features must not remove
   their data when an architecture is edited or serialized.
-- Webview validation uses `src/webview/utils/validation.ts` and the schema and
-  semantic checks in `src/core/validation.ts`. Results appear in the canvas.
-- When a document's `$schema` names a pattern, **Validate** asks the host for the
-  pattern's `$schema` (`src/extension/services/pattern-schema.ts`). The reference
-  comes from the document, so keep its folder and host limits.
+- `ValidationDiagnostics` (`src/extension/services/validation-diagnostics.ts`)
+  validates the file text and fills the Problems panel. Give each new issue a
+  `path` (a JSON pointer) that it can underline. The canvas does not validate: it
+  gets `canvasProblems` for its badges and totals and sends `validate` for the button.
+  Never validate the canvas's rebuilt document, which can drop errors.
+- The extension host also bundles `src/core/calm-schemas.ts`.
+  `esbuild-calm-schemas.mjs` replaces its Vite glob there.
+- The checks are in `src/webview/utils/validation.ts` (control requirements) and
+  `src/core/validation.ts` (schema and semantic rules).
+- When a document's `$schema` names a pattern, the host reads the pattern's
+  `$schema` (`src/extension/services/pattern-schema.ts`). The reference comes from
+  the document, so keep its folder and host limits.
 - SVG export is implemented in
   `src/webview/features/import-export/useSvgExport.ts` and saved by
   `DiagramExportService`.
@@ -105,6 +112,9 @@ npm run package --workspace calm-plugins/vscode
 The root also provides `npm run test:vscode` and `npm run package:vscode`, which
 run `build:shared` before the extension command. Watch mode builds the extension
 host; rebuild the webview after changes to React components.
+
+The extension also starts for any JSON file, so that a single open CALM file is
+validated. Do not add work to `activate()` that a non-CALM file must not start.
 
 `esbuild.mjs` bundles `src/extension/extension.ts` into `dist/extension.js`.
 `vite.webview.config.mts` bundles `src/webview/main.tsx` into `dist/webview/`.

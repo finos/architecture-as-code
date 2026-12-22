@@ -8,8 +8,6 @@ export function DatabaseNode({ id, data, selected }: NodeProps) {
     const override = getNodeStyleOverride(data as Record<string, unknown>);
     const fill = override.background ?? onSurface(theme.green, 28);
     const stroke = selected ? theme.focus : theme.green;
-    const errorCount = (data as any).validationErrors ?? 0;
-    const warnCount = (data as any).validationWarnings ?? 0;
 
     return (
         <>
@@ -20,7 +18,7 @@ export function DatabaseNode({ id, data, selected }: NodeProps) {
             <Handle type="source" position={Position.Right} id="right-source" />
 
             <div style={nodeStyle}>
-                <ValidationBadge errorCount={errorCount} warnCount={warnCount} nodeId={(data as any).calmId ?? id} />
+                <ValidationBadge nodeId={(data as any).calmId ?? id} />
                 <svg width="48" height="44" viewBox="0 0 48 44" fill="none" aria-hidden="true">
                     <ellipse cx="24" cy="8" rx="20" ry="6" fill={fill} stroke={stroke} strokeWidth="1.5" />
                     <path d="M4 8v28c0 3.3 9 6 20 6s20-2.7 20-6V8" fill={fill} stroke={stroke} strokeWidth="1.5" />

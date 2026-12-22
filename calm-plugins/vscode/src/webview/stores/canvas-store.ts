@@ -1,3 +1,4 @@
+import type { CanvasProblems } from '../../extension/types/messages';
 import { protocolValues } from '../../core/calm-schemas';
 import type { LocalSchema } from '../../core/local-schema';
 import { CALM_SCHEMA_RELEASE } from '../../core/calm-schema-release';
@@ -5,14 +6,6 @@ import { create } from 'zustand';
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
-
-export interface ValidationIssue {
-    severity: 'error' | 'warning' | 'info';
-    message: string;
-    nodeId?: string;
-    relationshipId?: string;
-    controlId?: string;
-}
 
 export interface DrillEntry {
     label: string;
@@ -25,8 +18,7 @@ export interface CanvasState {
     edges: Edge[];
     selectedNodeId: string | null;
     selectedEdgeId: string | null;
-    validationIssues: ValidationIssue[];
-    showValidation: boolean;
+    problems: CanvasProblems;
     readonlyMode: boolean;
     layoutDirection: 'DOWN' | 'RIGHT';
     drillStack: DrillEntry[];
@@ -52,8 +44,7 @@ export interface CanvasState {
     setEdges: (edges: Edge[]) => void;
     selectNode: (id: string | null) => void;
     selectEdge: (id: string | null) => void;
-    setValidationIssues: (issues: ValidationIssue[]) => void;
-    setShowValidation: (show: boolean) => void;
+    setProblems: (problems: CanvasProblems) => void;
     setReadonlyMode: (readonly: boolean) => void;
     setLayoutDirection: (dir: 'DOWN' | 'RIGHT') => void;
     pushDrill: (entry: DrillEntry) => void;
@@ -71,8 +62,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     edges: [],
     selectedNodeId: null,
     selectedEdgeId: null,
-    validationIssues: [],
-    showValidation: false,
+    problems: { nodes: {}, errors: 0, warnings: 0 },
     readonlyMode: false,
     layoutDirection: 'DOWN',
     drillStack: [],
@@ -93,8 +83,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     setEdges: (edges) => set({ edges }),
     selectNode: (id) => set({ selectedNodeId: id, selectedEdgeId: null }),
     selectEdge: (id) => set({ selectedEdgeId: id, selectedNodeId: null }),
-    setValidationIssues: (issues) => set({ validationIssues: issues }),
-    setShowValidation: (show) => set({ showValidation: show }),
+    setProblems: (problems) => set({ problems }),
     setReadonlyMode: (readonly) => set({ readonlyMode: readonly }),
     setLayoutDirection: (dir) => set({ layoutDirection: dir }),
     pushDrill: (entry) =>

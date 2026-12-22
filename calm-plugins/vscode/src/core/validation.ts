@@ -22,6 +22,7 @@ import { getRelationshipVariant, getReferencedNodeIds } from './helpers.js';
 
 import { CALM_SCHEMAS, rootSchemaId, selectCalmRelease } from './calm-schemas.js';
 import { CALM_SCHEMA_RELEASE } from './calm-schema-release.js';
+import { collapseBranches, schemaErrorToIssue } from './schema-messages.js';
 import type { LocalSchema } from './local-schema.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -33,8 +34,12 @@ export interface ValidationIssue {
 	nodeId?: string;
 	/** unique-id of the relationship involved, if applicable */
 	relationshipId?: string;
-	/** JSON path or schema path context */
+	/** JSON pointer to the value at fault, or to where a missing value goes. */
 	path?: string;
+	/** A property at `path` that the schema does not allow. */
+	property?: string;
+	/** JSON pointer to another value that explains the issue. */
+	relatedPath?: string;
 }
 
 // ─── Ajv setup (CALM meta-schemas from @finos/calm-schema) ───────────────────
@@ -110,11 +115,8 @@ function schemaIssues(arch: CalmArchitecture, options: SchemaOptions): Validatio
 		});
 		validateSchema = getCalmValidator(bundled, fallback);
 	}
-	const valid = validateSchema(arch);
-	if (!valid && validateSchema.errors) {
-		for (const err of validateSchema.errors) {
-			issues.push(schemaErrorToIssue(err, arch));
-		}
+	if (!validateSchema(arch)) {
+		issues.push(...collapseBranches(validateSchema.errors ?? []).map((err) => schemaErrorToIssue(err, arch)));
 	}
 
 	return issues;
@@ -136,18 +138,21 @@ export interface SchemaOptions {
 
 /**
  * Validate a CalmArchitecture and return all issues found.
- * Issues are sorted by severity: errors first, then warnings, then info.
+ * Issues are sorted by severity: errors first, then warnings.
  */
 export function validateCalmArchitecture(arch: CalmArchitecture, options: SchemaOptions = {}): ValidationIssue[] {
 	const issues: ValidationIssue[] = [];
 
 	// 1. JSON Schema validation against the release that the document declares
-	issues.push(...schemaIssues(arch, options));
+	const fromSchema = schemaIssues(arch, options);
+	issues.push(...fromSchema);
 
 	// 2. Semantic validation (only if basic structure is valid enough to traverse)
 	// relationships is optional in the schema, so a document with no key still gets these checks
 	if (Array.isArray(arch.nodes) && (arch.relationships === undefined || Array.isArray(arch.relationships))) {
-		issues.push(...runSemanticRules(arch));
+		const reported = fromSchema.filter((i) => i.severity === 'error').map((i) => i.path);
+		// A semantic rule can find what the schema already reports.
+		issues.push(...runSemanticRules(arch).filter((i) => !(i.path && reported.includes(i.path))));
 	}
 
 	// Sort: errors first, then warnings, then info
@@ -155,40 +160,6 @@ export function validateCalmArchitecture(arch: CalmArchitecture, options: Schema
 	issues.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
 	return issues;
-}
-
-// ─── Schema error → ValidationIssue ──────────────────────────────────────────
-
-function schemaErrorToIssue(
-	err: { instancePath: string; message?: string; keyword?: string },
-	arch: CalmArchitecture,
-): ValidationIssue {
-	const path = err.instancePath;
-	const message = err.message ?? 'Schema validation error';
-
-	const nodeMatch = path.match(/^\/nodes\/(\d+)/);
-	const relMatch = path.match(/^\/relationships\/(\d+)/);
-
-	let nodeId: string | undefined;
-	let relationshipId: string | undefined;
-
-	if (nodeMatch) {
-		const idx = parseInt(nodeMatch[1]!, 10);
-		const node = arch.nodes?.[idx];
-		if (node && node['unique-id']) nodeId = node['unique-id'];
-	} else if (relMatch) {
-		const idx = parseInt(relMatch[1]!, 10);
-		const rel = arch.relationships?.[idx];
-		if (rel && rel['unique-id']) relationshipId = rel['unique-id'];
-	}
-
-	return {
-		severity: 'error',
-		message: path ? `${path}: ${message}` : message,
-		...(nodeId !== undefined ? { nodeId } : {}),
-		...(relationshipId !== undefined ? { relationshipId } : {}),
-		path,
-	};
 }
 
 const isObject = <T>(value: T): value is T & Record<string, unknown> => !!value && typeof value === 'object';
@@ -202,6 +173,8 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 	// The schema errors report malformed entries. The rules below skip them so that they cannot throw.
 	const archNodes = (arch.nodes ?? []).filter(isObject);
 	const archRelationships = (arch.relationships ?? []).filter(isObject);
+	const nodePath = (node: (typeof archNodes)[number]) => `/nodes/${arch.nodes!.indexOf(node)}`;
+	const relationshipPath = (rel: CalmRelationship) => `/relationships/${arch.relationships!.indexOf(rel)}`;
 
 	// Duplicate node unique-ids
 	const seenNodeIds = new Set<string>();
@@ -212,6 +185,8 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 				severity: 'error',
 				message: `Duplicate node unique-id: "${node['unique-id']}"`,
 				nodeId: node['unique-id'],
+				path: `${nodePath(node)}/unique-id`,
+				relatedPath: `${nodePath(archNodes.find((n) => n['unique-id'] === node['unique-id'])!)}/unique-id`,
 			});
 		} else {
 			seenNodeIds.add(node['unique-id']);
@@ -228,6 +203,8 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 				severity: 'error',
 				message: `Duplicate relationship unique-id: "${rel['unique-id']}"`,
 				relationshipId: rel['unique-id'],
+				path: `${relationshipPath(rel)}/unique-id`,
+				relatedPath: `${relationshipPath(archRelationships.find((r) => r['unique-id'] === rel['unique-id'])!)}/unique-id`,
 			});
 		} else {
 			seenRelIds.add(rel['unique-id']);
@@ -237,7 +214,7 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 	// Per-relationship rules
 	const connectedNodeIds = new Set<string>();
 	for (const rel of archRelationships) {
-		issues.push(...validateRelationshipReferences(rel, nodeIds, connectedNodeIds));
+		issues.push(...validateRelationshipReferences(rel, relationshipPath(rel), nodeIds, connectedNodeIds));
 	}
 
 	// Per-node rules
@@ -248,13 +225,15 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 				severity: 'warning',
 				message: `Node "${nodeId}" is not referenced by any relationship`,
 				nodeId,
+				path: `${nodePath(node)}/unique-id`,
 			});
 		}
 		if (nodeId && (typeof node.description !== 'string' || node.description.trim() === '')) {
 			issues.push({
-				severity: 'info',
+				severity: 'warning',
 				message: `Node "${nodeId}" has no description`,
 				nodeId,
+				path: `${nodePath(node)}/description`,
 			});
 		}
 	}
@@ -264,15 +243,21 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 	if (flows && Array.isArray(flows)) {
 		const flowIds = new Set<string>();
 		for (const flow of flows.filter(isObject)) {
+			const flowPath = `/flows/${flows.indexOf(flow)}`;
 			const fid = flow['unique-id'] as string;
 			if (fid && flowIds.has(fid)) {
-				issues.push({ severity: 'error', message: `Duplicate flow unique-id: "${fid}"` });
+				issues.push({
+					severity: 'error',
+					message: `Duplicate flow unique-id: "${fid}"`,
+					path: `${flowPath}/unique-id`,
+					relatedPath: `/flows/${flows.findIndex((f) => isObject(f) && f['unique-id'] === fid)}/unique-id`,
+				});
 			} else if (fid) {
 				flowIds.add(fid);
 			}
 			const transitions = Array.isArray(flow.transitions) ? flow.transitions.filter(isObject) : undefined;
 			if (flow.transitions === undefined || (Array.isArray(flow.transitions) && flow.transitions.length === 0)) {
-				issues.push({ severity: 'warning', message: `Flow "${flow.name ?? fid}" has no transitions` });
+				issues.push({ severity: 'warning', message: `Flow "${flow.name ?? fid}" has no transitions`, path: `${flowPath}/transitions` });
 			}
 			if (transitions) {
 				for (const t of transitions) {
@@ -281,6 +266,7 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 						issues.push({
 							severity: 'error',
 							message: `Flow "${flow.name ?? fid}" references unknown relationship "${refId}"`,
+							path: `${flowPath}/transitions/${(flow.transitions as unknown[]).indexOf(t)}/relationship-unique-id`,
 						});
 					}
 				}
@@ -290,6 +276,7 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 						issues.push({
 							severity: 'warning',
 							message: `Flow "${flow.name ?? fid}" has a sequence gap: ${seqNums[i - 1]} → ${seqNums[i]}`,
+							path: `${flowPath}/transitions`,
 						});
 					}
 				}
@@ -307,6 +294,7 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
  */
 function validateRelationshipReferences(
 	rel: CalmRelationship,
+	relPath: string,
 	nodeIds: Set<string>,
 	connectedNodeIds: Set<string>,
 ): ValidationIssue[] {
@@ -317,6 +305,7 @@ function validateRelationshipReferences(
 		issues.push({
 			severity: 'error',
 			message: `Relationship "${relId ?? '?'}" is missing relationship-type`,
+			path: `${relPath}/relationship-type`,
 			...(relId ? { relationshipId: relId } : {}),
 		});
 		return issues;
@@ -333,6 +322,7 @@ function validateRelationshipReferences(
 				issues.push({
 					severity: 'error',
 					message: `Relationship "${relId ?? '?'}" (${variant}) references unknown node "${id}"`,
+					path: pointerToString(rt, id, `${relPath}/relationship-type`),
 					...(relId ? { relationshipId: relId } : {}),
 				});
 			}
@@ -346,6 +336,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (connects) is missing source.node`,
+				path: `${relPath}/relationship-type/connects/source${c.source ? '/node' : ''}`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -353,6 +344,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (connects) is missing destination.node`,
+				path: `${relPath}/relationship-type/connects/destination${c.destination ? '/node' : ''}`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -360,6 +352,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'warning',
 				message: `Relationship "${relId ?? '?'}" (connects) connects a node to itself`,
+				path: `${relPath}/relationship-type/connects/destination/node`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -369,6 +362,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (composed-of) is missing container`,
+				path: `${relPath}/relationship-type/composed-of/container`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -376,6 +370,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (composed-of) must list at least one child node`,
+				path: `${relPath}/relationship-type/composed-of/nodes`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -385,6 +380,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (interacts) is missing actor`,
+				path: `${relPath}/relationship-type/interacts/actor`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -392,6 +388,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (interacts) must list at least one interacted node`,
+				path: `${relPath}/relationship-type/interacts/nodes`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -401,6 +398,7 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (deployed-in) is missing container`,
+				path: `${relPath}/relationship-type/deployed-in/container`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
@@ -408,10 +406,22 @@ function validateRelationshipReferences(
 			issues.push({
 				severity: 'error',
 				message: `Relationship "${relId ?? '?'}" (deployed-in) must list at least one deployed node`,
+				path: `${relPath}/relationship-type/deployed-in/nodes`,
 				...(relId ? { relationshipId: relId } : {}),
 			});
 		}
 	}
 
 	return issues;
+}
+
+/** The JSON pointer to the first string in `value` that equals `text`. */
+function pointerToString(value: unknown, text: string, pointer: string): string | undefined {
+	if (value === text) return pointer;
+	if (!isObject(value)) return undefined;
+	for (const [key, child] of Object.entries(value)) {
+		const found = pointerToString(child, text, `${pointer}/${key}`);
+		if (found) return found;
+	}
+	return undefined;
 }

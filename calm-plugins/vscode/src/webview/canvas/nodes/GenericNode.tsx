@@ -12,8 +12,6 @@ export function GenericNode({ id, data, selected }: NodeProps) {
     const isBlock = isStandardNode(data as Record<string, unknown>);
     const override = getNodeStyleOverride(data as Record<string, unknown>);
     const text = override.text ?? readableTextOn(override.background);
-    const errorCount = (data as any).validationErrors ?? 0;
-    const warnCount = (data as any).validationWarnings ?? 0;
 
     return (
         <>
@@ -29,7 +27,7 @@ export function GenericNode({ id, data, selected }: NodeProps) {
                 ...(selected ? selectedStyle : {}),
                 ...(override.background ? { background: override.background } : {}),
             }}>
-                <ValidationBadge errorCount={errorCount} warnCount={warnCount} nodeId={(data as any).calmId ?? id} />
+                <ValidationBadge nodeId={(data as any).calmId ?? id} />
                 <div style={iconStyle}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={text ?? (isBlock ? theme.badgeFg : theme.fgMuted)} strokeWidth="1.5">
                         <rect x="3" y="3" width="18" height="18" rx="3" />

@@ -1,5 +1,4 @@
 import type { Node, Edge } from 'reactflow';
-import type { ValidationIssue } from '../stores/canvas-store';
 import { getAbsolutePosition, removeContainment } from '../utils/containment';
 import { getDetailNodeVisual } from '../canvas/nodes/nodeVisuals';
 import { resolveFlowNodeType } from '../canvas/node-drop';
@@ -62,25 +61,6 @@ export function unparentDrawing(nodes: Node[], edges: Edge[], nodeId: string): C
     };
 }
 
-/** Puts the error and warning counts of each CALM node on every drawing of it, for the badges. */
-export function withIssueCounts(nodes: Node[], issues: ValidationIssue[]): Node[] {
-    const counts: Record<string, { errors: number; warnings: number }> = {};
-    for (const issue of issues) {
-        if (!issue.nodeId) continue;
-        const c = counts[issue.nodeId] ?? { errors: 0, warnings: 0 };
-        if (issue.severity === 'error') c.errors++;
-        else if (issue.severity === 'warning') c.warnings++;
-        counts[issue.nodeId] = c;
-    }
-    return nodes.map((n) => {
-        const calmId = calmIdOf(n);
-        return {
-            ...n,
-            data: { ...(n.data as Record<string, unknown>), validationErrors: counts[calmId]?.errors ?? 0, validationWarnings: counts[calmId]?.warnings ?? 0 },
-        };
-    });
-}
-
 /** All node, interface, and relationship IDs currently used on the canvas. */
 export function usedIdsOf(nodes: Node[], edges: Edge[] = []): Set<string> {
     const ids = new Set<string>();
@@ -116,8 +96,6 @@ export function pastedNode(src: Node, newId: string, usedIds: Iterable<string> =
     // Strip resolved definition data and memberships — the copy is independent
     delete data['definition-id'];
     delete data._resolvedControls;
-    delete data.validationErrors;
-    delete data.validationWarnings;
     delete data.otherParents;
     delete data.memberships;
     delete data.membershipChoice;

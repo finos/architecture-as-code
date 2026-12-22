@@ -32,6 +32,43 @@ export interface Command {
     arguments?: unknown[];
 }
 
+export enum DiagnosticSeverity {
+    Error = 0,
+    Warning = 1,
+    Information = 2,
+    Hint = 3,
+}
+
+export class Location {
+    constructor(
+        public readonly uri: Uri,
+        public readonly range: Range
+    ) {}
+}
+
+export class DiagnosticRelatedInformation {
+    constructor(
+        public readonly location: Location,
+        public readonly message: string
+    ) {}
+}
+
+export class Diagnostic {
+    source?: string;
+    relatedInformation?: DiagnosticRelatedInformation[];
+    constructor(
+        public readonly range: Range,
+        public readonly message: string,
+        public readonly severity: DiagnosticSeverity
+    ) {}
+}
+
+export class TabInputText {
+    constructor(public readonly uri: Uri) {}
+}
+
+const disposable = () => ({ dispose: () => {} });
+
 export class CodeLens {
     constructor(
         public readonly range: Range,
@@ -174,6 +211,11 @@ function createMockStatusBarItem(): StatusBarItem {
 }
 
 export const window = {
+    onDidChangeActiveTextEditor: (_listener: unknown) => disposable(),
+    tabGroups: {
+        all: [] as Array<{ tabs: Array<{ input: unknown }> }>,
+        onDidChangeTabs: (_listener: unknown) => disposable(),
+    },
     visibleTextEditors: [] as Array<{ document: { uri: Uri }; viewColumn?: ViewColumn }>,
     activeTextEditor: undefined as { document: { uri: Uri }; viewColumn?: ViewColumn } | undefined,
     showWarningMessage: () => Promise.resolve(undefined),
@@ -251,6 +293,16 @@ export const languages = {
     registerHoverProvider: (_selector: unknown, _provider: unknown) => ({
         dispose: () => {},
     }),
+    createDiagnosticCollection: (_name: string) => {
+        const entries = new Map<string, unknown[]>();
+        return {
+            set: (uri: Uri, diagnostics: unknown[]) => void entries.set(uri.toString(), diagnostics),
+            get: (uri: Uri) => entries.get(uri.toString()),
+            has: (uri: Uri) => entries.has(uri.toString()),
+            delete: (uri: Uri) => void entries.delete(uri.toString()),
+            dispose: () => entries.clear(),
+        };
+    },
     registerCodeLensProvider: (_selector: unknown, _provider: unknown) => ({
         dispose: () => {},
     }),
