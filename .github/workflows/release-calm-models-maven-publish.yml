@@ -16,7 +16,7 @@ env:
 jobs:
     publish-central:
         name: Publish CALM models to Maven Central
-        if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release-prep/calm-models-v')
+        if: github.repository == 'finos/architecture-as-code' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release-prep/calm-models-v')
         runs-on: ubuntu-latest
         steps:
             - name: Extract release version

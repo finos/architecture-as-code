@@ -27,6 +27,8 @@ env:
 jobs:
     osv-scanner:
         name: osv-scanner
+        # A fork's main can be behind the fixes here. Pull requests must always run: this check is required.
+        if: github.event_name == 'pull_request' || github.repository == 'finos/architecture-as-code'
         runs-on: ubuntu-latest
         steps:
             - name: Harden Runner

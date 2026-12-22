@@ -25,7 +25,7 @@ on:
 
 jobs:
     sync-to-s3:
-        if: github.ref == 'refs/heads/main'
+        if: github.repository == 'finos/architecture-as-code' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
 
         steps:
