@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import type { Edge } from 'reactflow';
 import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/TooltipEdge';
 import { CustomMetadata } from './CustomMetadata';
@@ -54,19 +54,18 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
 
     const [localDesc, setLocalDesc] = useState(String(data.description ?? ''));
     const descTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const lastEdgeId = useRef<string | null>(null);
 
     const direction = (data.direction as EdgeDirection) ?? 'source-to-target';
     const lineStyle = (data.lineStyle as EdgeLineStyle) ?? 'solid';
     const routing = (data.routing as EdgeRouting) ?? 'bezier';
     const directionOptions = DIRECTION_OPTIONS.filter((o) => o.value !== 'bidirectional' || !hasReverseEdge || direction === 'bidirectional' || !!data.calmReverseRelId);
 
-    useEffect(() => {
-        if (edge.id !== lastEdgeId.current) {
-            lastEdgeId.current = edge.id;
-            setLocalDesc(String(data.description ?? ''));
-        }
-    }, [edge.id, data]);
+    const description = String(data.description ?? '');
+    const [shown, setShown] = useState({ id: edge.id, description });
+    if (shown.id !== edge.id || shown.description !== description) {
+        setShown({ id: edge.id, description });
+        setLocalDesc(description);
+    }
 
     return (
         <div style={{ padding: '12px' }}>

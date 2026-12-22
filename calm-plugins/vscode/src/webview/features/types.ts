@@ -35,6 +35,8 @@ export interface CanvasFeatureRuntime {
     afterSchemas: (task: () => void) => void;
     postMessage: (message: unknown) => void;
     loadArchitecture: (json: string) => void;
+    /** The text of the document, changed from what the canvas draws to `architecture`. */
+    editedDocument: (architecture: unknown) => string;
     paletteSearchQuery?: string;
 }
 

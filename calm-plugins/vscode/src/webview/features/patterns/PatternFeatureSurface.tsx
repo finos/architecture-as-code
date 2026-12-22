@@ -31,7 +31,8 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
             if (applying && patternId) architecture = applyPatternTo(current, pattern, patternId);
             else if (patternId) architecture = withPattern(pattern, patternId);
 
-            const json = JSON.stringify(architecture, null, 2);
+            // A new document from a pattern replaces the text. A merge changes it.
+            const json = applying && patternId ? runtime.editedDocument(architecture) : JSON.stringify(architecture, null, 2);
             if (acceptEdit(before, json)) {
                 runtime.loadArchitecture(json);
                 notifyCanvasChanged(json);

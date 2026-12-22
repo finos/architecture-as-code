@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { SyncedInput } from './SyncedField';
 import type { RequirementPropertyDef } from '../../extension/services/requirement-parser';
 import { isControlCurie } from '../../extension/services/control-curie';
 import { notifyOpenControlInHub } from '../stores/sync-bridge';
@@ -155,9 +156,9 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                         {readonly && <span style={{ fontSize: '11px', fontWeight: 600, fontFamily: 'monospace' }}>{getDisplayName(control, key)}</span>}
                                     </button>
                                     {!readonly && (
-                                        <input
+                                        <SyncedInput
                                             type="text"
-                                            defaultValue={getDisplayName(control, key)}
+                                            value={getDisplayName(control, key)}
                                             key={`rename-${key}`}
                                             onBlur={(e) => handleRename(key, e.target.value)}
                                             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
@@ -197,7 +198,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                                 {readonly ? (
                                                     <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0 }}>{getConfigValue(control) || '— not configured —'}</p>
                                                 ) : (
-                                                    <input type="text" defaultValue={getConfigValue(control)} onChange={(e) => handleValueInput(key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="Enter value..." style={ctrlInputStyle} />
+                                                    <SyncedInput type="text" value={getConfigValue(control)} onChange={(e) => handleValueInput(key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="Enter value..." style={ctrlInputStyle} />
                                                 )}
                                             </div>
                                         )}
@@ -265,9 +266,9 @@ function PropertyField({ controlKey, propName, def, value, readonly, onPropInput
             </select>
         );
     } else if (def.type === 'number' || def.type === 'integer') {
-        input = <input type="number" step={def.type === 'integer' ? 1 : 'any'} defaultValue={display} onChange={(e) => onChange(e.target.value, false)} style={ctrlInputStyle} />;
+        input = <SyncedInput type="number" step={def.type === 'integer' ? 1 : 'any'} value={display} onChange={(e) => onChange(e.target.value, false)} style={ctrlInputStyle} />;
     } else {
-        input = <input type="text" defaultValue={display} onChange={(e) => onChange(e.target.value, false)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder={def.pattern ? `Pattern: ${def.pattern}` : 'Enter value...'} style={ctrlInputStyle} />;
+        input = <SyncedInput type="text" value={display} onChange={(e) => onChange(e.target.value, false)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder={def.pattern ? `Pattern: ${def.pattern}` : 'Enter value...'} style={ctrlInputStyle} />;
     }
 
     return (

@@ -433,7 +433,7 @@ function stripControlsValidation(controls: Record<string, ControlEntry>): Record
     );
 }
 
-function stripResolvedNoise(controls: Record<string, unknown>): Record<string, unknown> {
+export function stripResolvedNoise(controls: Record<string, unknown>): Record<string, unknown> {
     const stripped: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(controls)) {
         const ctrl = value as Record<string, unknown> | undefined;

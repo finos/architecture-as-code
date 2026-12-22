@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest';
+import { applyCanvasEdit } from './document-edit';
+import { patchJsonText } from './json-text';
+
+// Deliberately not in the layout that JSON.stringify gives
+const text = `{
+    "nodes": [
+        { "unique-id": "a", "name": "A", "node-type": "system" },
+
+        { "unique-id": "b", "name": "B", "tags": ["x", "y"] }
+    ],
+    "relationships": []
+}
+`;
+const doc = JSON.parse(text);
+/** What the canvas builds: it adds a description and a layout that the file does not have. */
+const drawn = (edit: (d: typeof doc) => void = () => undefined) => {
+    const d = structuredClone(doc);
+    for (const n of d.nodes) n.description ??= '';
+    d.metadata = { _layout: { a: { x: 0, y: 0 }, b: { x: 100, y: 0 } } };
+    edit(d);
+    return d;
+};
+
+describe('applyCanvasEdit', () => {
+    it('leaves the text alone when the edit changes nothing', () => {
+        expect(applyCanvasEdit(text, drawn(), drawn())).toBe(text);
+    });
+
+    it('changes only the value that was edited', () => {
+        const result = applyCanvasEdit(text, drawn(), drawn((d) => { d.nodes[1].name = 'Bee'; }));
+
+        expect(result).toBe(text.replace('"name": "B"', '"name": "Bee"'));
+    });
+
+    it('records every position once a node moves', () => {
+        const result = applyCanvasEdit(text, drawn(), drawn((d) => { d.metadata._layout.b.x = 250; }));
+
+        expect(JSON.parse(result).metadata._layout).toEqual({ a: { x: 0, y: 0 }, b: { x: 250, y: 0 } });
+        expect(result.startsWith(text.slice(0, text.indexOf('"relationships"')))).toBe(true);
+    });
+
+    it('adds and removes items without reformatting the others', () => {
+        const added = applyCanvasEdit(text, drawn(), drawn((d) => { d.nodes.push({ 'unique-id': 'c', name: 'C' }); }));
+        const removed = applyCanvasEdit(text, drawn(), drawn((d) => { d.nodes.shift(); }));
+
+        expect(added).toContain('{ "unique-id": "a", "name": "A", "node-type": "system" },\n\n');
+        expect(JSON.parse(added).nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(['a', 'b', 'c']);
+        expect(removed).toContain('"nodes": [\n        { "unique-id": "b", "name": "B", "tags": ["x", "y"] }\n    ]');
+    });
+
+    it('keeps a node with a duplicate id, which the canvas does not draw', () => {
+        const file = JSON.stringify({ nodes: [{ 'unique-id': 'a', name: 'first' }, { 'unique-id': 'a', name: 'second' }] });
+        const before = { nodes: [{ 'unique-id': 'a', name: 'first' }] };
+        const after = { nodes: [{ 'unique-id': 'a', name: 'renamed' }] };
+
+        expect(JSON.parse(applyCanvasEdit(file, before, after)).nodes.map((n: { name: string }) => n.name))
+            .toEqual(['renamed', 'second']);
+    });
+
+    it('keeps metadata that is not an object', () => {
+        const file = JSON.stringify({ nodes: [], metadata: [{ owner: 'me' }] });
+
+        const result = applyCanvasEdit(file, { nodes: [], metadata: { _layout: {} } },
+            { nodes: [{ 'unique-id': 'a' }], metadata: { _layout: { a: { x: 1, y: 1 } } } });
+
+        expect(JSON.parse(result).metadata).toEqual([{ owner: 'me' }]);
+    });
+
+    it('writes a document into a blank file', () => {
+        expect(JSON.parse(applyCanvasEdit('', { nodes: [] }, { nodes: [{ 'unique-id': 'a' }] })).nodes).toHaveLength(1);
+    });
+
+    it('fails for text that is not JSON, so that it is never replaced', () => {
+        expect(() => applyCanvasEdit('{ "nodes": [', { nodes: [] }, { nodes: [1] })).toThrow();
+    });
+});
+
+describe('patchJsonText', () => {
+    it('keeps CRLF line endings', () => {
+        const result = patchJsonText('{\r\n  "a": 1\r\n}\r\n', { a: 1, b: { c: 2 } });
+
+        expect(result).toBe('{\r\n  "a": 1,\r\n  "b": {\r\n    "c": 2\r\n  }\r\n}\r\n');
+    });
+
+    it('keeps a one-line document on one line', () => {
+        expect(patchJsonText('{"a":[1]}', { a: [1, 2] })).toBe('{"a":[1,2]}');
+    });
+
+    it('fills an empty object and empties a full one', () => {
+        expect(patchJsonText('{}', { a: 1 })).toBe('{"a": 1}');
+        expect(patchJsonText('{\n  "a": 1\n}', {})).toBe('{}');
+    });
+});
