@@ -5,6 +5,30 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.11.0...calm-hub-v0.12.0) (2026-12-22)
+
+### 🚀 Features
+
+* draw each node type with the same card, icon and colour in the docs and CALM Hub ([#4138](https://github.com/finos/architecture-as-code/issues/4138)) ([687b520](https://github.com/finos/architecture-as-code/commit/687b5205db716d11559db5c885df30c47a0e0267))
+* lay out the CALM diagram with the shared layout from calm-diagram ([#4132](https://github.com/finos/architecture-as-code/issues/4132)) ([45cfb2f](https://github.com/finos/architecture-as-code/commit/45cfb2f2f3b450b59c70f2e5000ae297934465e4))
+* lay out the docs diagrams with CALM Hub's layout and routing ([#4131](https://github.com/finos/architecture-as-code/issues/4131)) ([8776fd5](https://github.com/finos/architecture-as-code/commit/8776fd5c617f25b0703bdf33f353a4301936a814))
+* snap dragged nodes to the grid ([#4114](https://github.com/finos/architecture-as-code/issues/4114)) ([5f2c3dc](https://github.com/finos/architecture-as-code/commit/5f2c3dc36b34e5174b3bd830e968b0a97177eea3))
+
+### 🐛 Bug Fixes
+
+* apply limit and offset in GitHub stores ([#4140](https://github.com/finos/architecture-as-code/issues/4140)) ([f5b2625](https://github.com/finos/architecture-as-code/commit/f5b26256d1b44e2ab3a62570b623b29086ddfc88))
+* fix return arrow direction and transition order in flow sequence view ([#4164](https://github.com/finos/architecture-as-code/issues/4164)) ([88617a4](https://github.com/finos/architecture-as-code/commit/88617a4e24f6c4111196197232b508a32d846a3a))
+* keep arrows into and out of a node on different sides ([#4115](https://github.com/finos/architecture-as-code/issues/4115)) ([6d5c40c](https://github.com/finos/architecture-as-code/commit/6d5c40c7d7e822a983681837a90f94a9df81af5d))
+* lay out the version comparison with the ELK layout of the main diagram ([#4117](https://github.com/finos/architecture-as-code/issues/4117)) ([0e3c1b0](https://github.com/finos/architecture-as-code/commit/0e3c1b0adae4364a5ee4b73fb404805d569f7713)), closes [#4116](https://github.com/finos/architecture-as-code/issues/4116)
+* put the starter architecture protocol on an interface ([5d9bc3a](https://github.com/finos/architecture-as-code/commit/5d9bc3a3caf0b154be8705d9f9fa82da3eddf393))
+* update vulnerable npm packages in package-lock.json ([#4123](https://github.com/finos/architecture-as-code/issues/4123)) ([ae7fee4](https://github.com/finos/architecture-as-code/commit/ae7fee4ccc39a892fbd19340f2cfc455c34c2411))
+* update vulnerable npm packages in package-lock.json ([#4127](https://github.com/finos/architecture-as-code/issues/4127)) ([36a0688](https://github.com/finos/architecture-as-code/commit/36a068891ef1cc69b598102585249d6a975d7050))
+* update vulnerable npm packages in package-lock.json ([#4189](https://github.com/finos/architecture-as-code/issues/4189)) ([96ca47e](https://github.com/finos/architecture-as-code/commit/96ca47ef58b41677608c463ffb9d096530e09588))
+* upgrade Node.js to 26.15.1 for CVE-2026-143945 ([#4134](https://github.com/finos/architecture-as-code/issues/4134)) ([50df6ac](https://github.com/finos/architecture-as-code/commit/50df6ac89055f3e7c296f92c369940c0129ede88))
+
+### 📚 Documentation
+
+* add ADR 0024, a decorator for the whole target has no applies-to ([#4170](https://github.com/finos/architecture-as-code/issues/4170)) ([a96213f](https://github.com/finos/architecture-as-code/commit/a96213f04af72715da83f8da2215433eaf918efe))
 ## [0.11.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.10.0...calm-hub-v0.11.0) (2026-12-15)
 
 ### 🚀 Features
