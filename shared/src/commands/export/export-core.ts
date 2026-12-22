@@ -72,34 +72,67 @@ export function extractMarkdownReferences(content: string): string[] {
                 continue;
             }
 
-            const listPath = line.match(/^\s*(?:-\s*)?path:\s*(.+?)\s*$/);
-            if (listPath) {
-                addMarkdownFileReference(refs, listPath[1]);
+            let pathLine = line.trimStart();
+            if (pathLine.startsWith('-')) {
+                pathLine = pathLine.slice(1).trimStart();
+            }
+            if (pathLine.startsWith('path:') && pathLine.length > 'path:'.length) {
+                addMarkdownFileReference(refs, pathLine.slice('path:'.length));
                 continue;
             }
 
-            const keyValue = line.match(/^\s*([\w-]+):\s*(.*?)\s*$/);
-            if (keyValue) {
-                listKey = keyValue[1];
-                if (listKey === 'calm-file' && keyValue[2]) {
-                    keyValue[2].split(',').forEach((value) => addMarkdownFileReference(refs, value));
+            const keyValueLine = line.trim();
+            const separatorIndex = keyValueLine.indexOf(':');
+            const key = separatorIndex > 0 ? keyValueLine.slice(0, separatorIndex) : '';
+            let isValidKey = key.length > 0;
+            for (let index = 0; isValidKey && index < key.length; index += 1) {
+                const code = key.charCodeAt(index);
+                isValidKey = (code >= 65 && code <= 90)
+                    || (code >= 97 && code <= 122)
+                    || (code >= 48 && code <= 57)
+                    || code === 95 || code === 45;
+            }
+            if (isValidKey) {
+                listKey = key;
+                const value = keyValueLine.slice(separatorIndex + 1).trim();
+                if (listKey === 'calm-file' && value) {
+                    value.split(',').forEach((item) => addMarkdownFileReference(refs, item));
                 }
                 continue;
             }
 
-            const listValue = line.match(/^\s*-\s*(.+?)\s*$/);
-            if (listKey === 'calm-file' && listValue) {
-                addMarkdownFileReference(refs, listValue[1]);
+            const listLine = line.trimStart();
+            if (listKey === 'calm-file' && listLine.startsWith('-')) {
+                const listValue = listLine.slice(1).trim();
+                if (listValue) {
+                    addMarkdownFileReference(refs, listValue);
+                }
             }
         }
     }
 
-    const linkPattern = /!?\[[^\]]*\]\(([^)]+)\)/g;
-    let match: RegExpExecArray | null;
-    while ((match = linkPattern.exec(content)) !== null) {
-        const target = match[1].trim().split(/\s+/)[0];
-        if (!isRemoteOrAnchorReference(target)) {
-            refs.push(target);
+    let hasOpeningBracket = false;
+    for (let index = 0; index < content.length; index += 1) {
+        if (content[index] === '[') {
+            hasOpeningBracket = true;
+        } else if (content[index] === ']' && hasOpeningBracket) {
+            hasOpeningBracket = false;
+            if (content[index + 1] !== '(') {
+                continue;
+            }
+
+            const targetStart = index + 2;
+            const targetEnd = content.indexOf(')', targetStart);
+            if (targetEnd === -1) {
+                break;
+            }
+            if (targetEnd > targetStart) {
+                const target = content.slice(targetStart, targetEnd).trim().split(/\s+/)[0];
+                if (!isRemoteOrAnchorReference(target)) {
+                    refs.push(target);
+                }
+                index = targetEnd;
+            }
         }
     }
 
@@ -321,6 +354,12 @@ export function computeZipEntryNames(discovery: DiscoveryResult): Map<string, st
     return entryNames;
 }
 
+function assertNoReservedManifestEntry(entryNames: Map<string, string>): void {
+    if ([...entryNames.values()].includes('manifest.json')) {
+        throw new Error('Export files contain a reserved manifest.json');
+    }
+}
+
 /**
  * Bundles a CALM architecture and all of its discoverable OKF documentation,
  * building blocks, and other local assets into a single zip archive. Files are stored
@@ -337,6 +376,7 @@ export async function runExportCommand(
         const { entryPath, discovery } = resolveExportFiles(options, logger);
         const discovered = discovery.files.sort();
         const entryNames = computeZipEntryNames(discovery);
+        assertNoReservedManifestEntry(entryNames);
 
         const outputDir = path.dirname(path.resolve(options.outputPath));
         fs.mkdirSync(outputDir, { recursive: true });
@@ -397,6 +437,7 @@ export async function runExportCommandSimple(
         const { entryPath, discovery } = resolveExportFiles(options, logger);
         const discovered = discovery.files.sort();
         const entryNames = computeZipEntryNames(discovery);
+        assertNoReservedManifestEntry(entryNames);
 
         const outputDir = path.dirname(path.resolve(options.outputPath));
         fs.mkdirSync(outputDir, { recursive: true });

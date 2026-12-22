@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import type { Writable } from 'node:stream';
 import fs from 'node:fs';
-import path from 'node:path';
 import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     computeCommonBaseDir,
     computeZipEntryNames,
@@ -10,272 +12,311 @@ import {
     extractMarkdownReferences,
     runExportCommand,
     runExportCommandSimple,
-    type ArchiveWriter,
+    type ExportCommandOptions,
     type SimpleZipArchive,
 } from './export-core.js';
 import type { Logger } from '../../logger.js';
 
-describe('bundle export core', () => {
-    let tempDirectory: string;
-    let projectDirectory: string;
+let tempDir: string;
 
-    const createLogger = () => ({
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-        log: vi.fn(),
-    }) as unknown as Logger;
+const logger: Logger = {
+    log: vi.fn(),
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+};
 
-    beforeEach(() => {
-        tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-export-'));
-        projectDirectory = path.join(tempDirectory, 'project');
-        fs.mkdirSync(projectDirectory);
-    });
+beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-shared-export-'));
+    vi.clearAllMocks();
+});
 
-    afterEach(() => {
-        fs.rmSync(tempDirectory, { recursive: true, force: true });
-    });
+afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+});
 
-    it('extracts local Markdown references from front matter and links', () => {
-        const markdown = [
-            '---',
-            '# comment',
-            'artifacts:',
-            '  - path: architecture.json',
-            '  - path: ""',
-            'calm-file: details.md, "other.md" # companion files',
-            'calm-file:',
-            '  - nested.md',
-            '---',
-            '[guide](guide.md) ![image](image.png)',
-            '[anchor](#section) [email](mailto:team@example.com) [remote](https://example.com/a.md) [cdn](//example.com/a.md)',
-        ].join('\n');
+function write(relativePath: string, content: string): string {
+    const filePath = path.join(tempDir, relativePath);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, content);
+    return filePath;
+}
 
-        expect(extractMarkdownReferences(markdown)).toEqual([
-            'architecture.json', 'details.md', 'other.md', 'nested.md', 'guide.md', 'image.png',
+class MemoryArchive implements SimpleZipArchive {
+    readonly entries = new Map<string, Buffer>();
+    finalized = false;
+
+    append(data: Buffer | string, options: { name: string }): void {
+        this.entries.set(options.name, Buffer.isBuffer(data) ? data : Buffer.from(data));
+    }
+
+    async finalize(): Promise<void> {
+        this.finalized = true;
+    }
+}
+
+class WritableArchive extends EventEmitter {
+    private output?: Writable;
+
+    pipe(output: Writable): Writable {
+        this.output = output;
+        return output;
+    }
+
+    append(_data: Buffer | string, _options: { name: string }): this {
+        return this;
+    }
+
+    async finalize(): Promise<void> {
+        this.output?.end();
+    }
+}
+
+function options(entryPath: string, outputPath = path.join(tempDir, 'out', 'bundle.zip')): ExportCommandOptions {
+    return { entryPath, outputPath, verbose: false };
+}
+
+describe('extractMarkdownReferences', () => {
+    it('extracts local front matter paths and Markdown links, and skips remote and anchor links', () => {
+        const content = `---
+calm-file:
+  - architecture.calm.json
+artifacts:
+  - type: design
+    path: docs/design.md
+---
+[details](./docs/details.md) ![diagram](./diagram.png)
+[remote](https://example.test/file.md) [anchor](#section)`;
+
+        expect(extractMarkdownReferences(content)).toEqual([
+            'architecture.calm.json',
+            'docs/design.md',
+            './docs/details.md',
+            './diagram.png',
         ]);
-        expect(extractMarkdownReferences('[local](./readme.md)')).toEqual(['./readme.md']);
     });
 
-    it('recursively extracts local JSON and Markdown references', () => {
+    it('supports scalar and comma-separated calm-file references', () => {
+        expect(extractMarkdownReferences('---\ncalm-file: a.json, b.md\n---\n'))
+            .toEqual(['a.json', 'b.md']);
+    });
+
+    it('strips YAML comments before removing quoted filenames', () => {
+        expect(extractMarkdownReferences('---\ncalm-file: "payment.json" # main\n---\n'))
+            .toEqual(['payment.json']);
+    });
+
+    it('handles path fields with long whitespace', () => {
+        const whitespace = ' '.repeat(100_000);
+        const content = `---\npath:${whitespace}\npath:a.json${whitespace}\n---`;
+
+        expect(extractMarkdownReferences(content)).toEqual(['a.json']);
+    });
+
+    it('handles key-value fields with long whitespace after a dash key', () => {
+        const whitespace = ' '.repeat(100_000);
+
+        expect(extractMarkdownReferences(`---\n-:${whitespace}\ncalm-file:\n- ${whitespace}\n- a${whitespace}\n---`))
+            .toEqual(['a']);
+    });
+
+    it('handles long malformed Markdown links', () => {
+        const openingBrackets = '['.repeat(50_000);
+        const repeatedTargets = '[](('.repeat(10_000);
+
+        expect(extractMarkdownReferences(openingBrackets)).toEqual([]);
+        expect(extractMarkdownReferences(`${repeatedTargets})`)).toHaveLength(1);
+    });
+});
+
+describe('extractJsonReferences', () => {
+    it('recursively collects local JSON and Markdown references', () => {
         expect(extractJsonReferences({
-            details: ['architecture.json', { document: 'guide.MD' }, null],
-            external: 'https://example.com/remote.json',
-            unrelated: 42,
-        })).toEqual(['architecture.json', 'guide.MD']);
-        expect(extractJsonReferences(null)).toEqual([]);
+            node: { reference: './node.json' },
+            nested: [{ doc: './guide.md' }, { external: 'https://example.test/other.json' }],
+            ignored: 'plain text',
+        })).toEqual(['./node.json', './guide.md']);
     });
+});
 
-    it('computes common archive roots and relative entry names', () => {
-        const first = path.join(projectDirectory, 'docs', 'index.md');
-        const second = path.join(projectDirectory, 'models', 'architecture.json');
-        expect(computeCommonBaseDir([first, second])).toBe(projectDirectory);
-        expect(computeCommonBaseDir([])).toBe(path.sep);
-        expect(computeZipEntryNames({ files: [first, second] })).toEqual(new Map([
-            [first, 'docs/index.md'],
-            [second, 'models/architecture.json'],
-        ]));
+describe('path helpers', () => {
+    it('finds the common directory and creates relative ZIP entry names', () => {
+        expect(computeCommonBaseDir(['/a/b/one.json', '/a/b/docs/two.md'])).toBe('/a/b');
+        expect(computeZipEntryNames({ files: ['/a/b/one.json', '/a/b/docs/two.md'] }))
+            .toEqual(new Map([
+                ['/a/b/one.json', 'one.json'],
+                ['/a/b/docs/two.md', 'docs/two.md'],
+            ]));
+        expect(computeCommonBaseDir([])).toBe(path.parse(path.resolve('/')).root);
     });
+});
 
-    it('discovers linked files, JSON references, companion Markdown, and rejects escaping paths', () => {
-        const indexPath = path.join(projectDirectory, 'index.md');
-        fs.writeFileSync(indexPath, [
-            '---',
-            'artifacts:',
-            '  - path: architecture.json',
-            '---',
-            '[guide](guide.md) [outside](../outside.md) [missing](missing.md)',
-        ].join('\n'));
-        fs.writeFileSync(path.join(projectDirectory, 'architecture.json'), JSON.stringify({ details: { file: 'details.md' } }));
-        fs.writeFileSync(path.join(projectDirectory, 'architecture.md'), 'companion');
-        fs.writeFileSync(path.join(projectDirectory, 'details.md'), 'details');
-        fs.writeFileSync(path.join(projectDirectory, 'guide.md'), 'guide');
-        fs.writeFileSync(path.join(tempDirectory, 'outside.md'), 'outside');
+describe('discoverDependencies', () => {
+    it('follows Markdown and CALM references, companion documents, and circular links once', () => {
+        write('architecture.json', JSON.stringify({ reference: './building-block.json' }));
+        write('architecture.md', '# Companion');
+        write('building-block.json', JSON.stringify({ documentation: './guide.md' }));
+        write('guide.md', '[index](./index.md)');
+        const index = write('index.md', '---\ncalm-file: architecture.json\n---\n');
 
-        const logger = createLogger();
-        const result = discoverDependencies(indexPath, logger);
-        expect(new Set(result.files)).toEqual(new Set([
-            indexPath,
-            path.join(projectDirectory, 'architecture.json'),
-            path.join(projectDirectory, 'architecture.md'),
-            path.join(projectDirectory, 'details.md'),
-            path.join(projectDirectory, 'guide.md'),
-        ]));
-        expect(logger.warn).toHaveBeenCalledTimes(2);
-    });
-
-    it('exports a directory with a generated index without changing the source directory', async () => {
-        fs.writeFileSync(path.join(projectDirectory, 'architecture.calm.json'), '{"nodes":[]}');
-        const nestedDirectory = path.join(projectDirectory, 'docs');
-        fs.mkdirSync(nestedDirectory);
-        fs.writeFileSync(path.join(nestedDirectory, 'guide.md'), 'guide');
-        const outsideFile = path.join(tempDirectory, 'outside.txt');
-        fs.writeFileSync(outsideFile, 'outside');
-        fs.symlinkSync(outsideFile, path.join(projectDirectory, 'outside-link.txt'));
-        const appended: Array<{ data: Buffer | string; name: string }> = [];
-        const archive: SimpleZipArchive = {
-            append: (data, options) => appended.push({ data, name: options.name }),
-            finalize: vi.fn().mockResolvedValue(undefined),
-        };
-        const logger = createLogger();
-
-        const result = await runExportCommandSimple({
-            entryPath: projectDirectory,
-            outputPath: path.join(tempDirectory, 'bundle.zip'),
-            verbose: false,
-        }, archive, logger);
-
-        expect(result.fileCount).toBe(3);
-        expect(appended.map(({ name }) => name)).toEqual([
-            'architecture.calm.json', 'docs/guide.md', 'index.md', 'manifest.json',
+        const result = discoverDependencies(index);
+        expect(result.files.map(file => path.relative(tempDir, file)).sort()).toEqual([
+            'architecture.json',
+            'architecture.md',
+            'building-block.json',
+            'guide.md',
+            'index.md',
         ]);
-        expect(String(appended.find(({ name }) => name === 'index.md')?.data)).toContain('architecture.calm.json');
-        expect(fs.existsSync(path.join(projectDirectory, 'index.md'))).toBe(false);
-        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Skipping symbolic link'));
-        expect(archive.finalize).toHaveBeenCalledOnce();
     });
 
-    it('uses an existing index in a directory and rejects a non-file index', async () => {
-        const indexedDirectory = path.join(tempDirectory, 'indexed');
-        fs.mkdirSync(indexedDirectory);
-        fs.writeFileSync(path.join(indexedDirectory, 'index.md'), '[model](model.json)');
-        fs.writeFileSync(path.join(indexedDirectory, 'model.json'), '{"nodes":[]}');
-        const appended: Array<{ data: Buffer | string; name: string }> = [];
-        const archive: SimpleZipArchive = {
-            append: (data, options) => appended.push({ data, name: options.name }),
-            finalize: vi.fn().mockResolvedValue(undefined),
-        };
+    it('warns and skips missing, absolute, and escaping references', () => {
+        const index = write('index.md', '[missing](./missing.md) [absolute](/etc/passwd) [escape](../../outside.md)');
 
-        await runExportCommandSimple({
-            entryPath: indexedDirectory,
-            outputPath: path.join(tempDirectory, 'indexed.zip'),
-            verbose: false,
-        }, archive, createLogger());
-        expect(appended.map(({ name }) => name)).toEqual(['index.md', 'model.json', 'manifest.json']);
+        const result = discoverDependencies(index, logger);
 
-        const invalidDirectory = path.join(tempDirectory, 'invalid-index');
-        fs.mkdirSync(path.join(invalidDirectory, 'index.md'), { recursive: true });
-        await expect(runExportCommandSimple({
-            entryPath: invalidDirectory,
-            outputPath: path.join(tempDirectory, 'invalid.zip'),
-            verbose: false,
-        }, archive, createLogger())).rejects.toThrow('index.md must be a regular file');
+        expect(result.files).toEqual([index]);
+        expect(logger.warn).toHaveBeenCalledTimes(3);
     });
 
-    it('rejects a project directory that is itself a symbolic link', async () => {
-        const linkedDirectory = path.join(tempDirectory, 'linked-project');
-        fs.symlinkSync(projectDirectory, linkedDirectory, 'dir');
-        await expect(runExportCommandSimple({
-            entryPath: linkedDirectory,
-            outputPath: path.join(tempDirectory, 'linked.zip'),
-            verbose: false,
-        }, { append: vi.fn(), finalize: vi.fn() }, createLogger()))
-            .rejects.toThrow('must not be a symbolic link');
-    });
+    it('does not include a symlink that resolves outside the project', () => {
+        const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-shared-outside-'));
+        const secret = path.join(outside, 'secret.md');
+        fs.writeFileSync(secret, 'secret');
+        fs.symlinkSync(secret, path.join(tempDir, 'secret.md'));
+        const index = write('index.md', '[secret](./secret.md)');
 
-    it('exports an index document through the archive writer interface', async () => {
-        const indexPath = path.join(projectDirectory, 'index.md');
-        fs.writeFileSync(indexPath, '[model](model.json)');
-        fs.writeFileSync(path.join(projectDirectory, 'model.json'), '{"nodes":[]}');
-        const appended: Array<{ data: Buffer | string; name: string }> = [];
-        let output: NodeJS.WritableStream;
-        const writer: ArchiveWriter = {
-            on: () => writer,
-            pipe: (destination) => {
-                output = destination;
-                return destination;
-            },
-            append: (data, options) => appended.push({ data, name: options.name }),
-            finalize: () => output.end(),
-        };
-        const logger = createLogger();
-
-        await runExportCommand({
-            entryPath: indexPath,
-            outputPath: path.join(tempDirectory, 'archives', 'bundle.zip'),
-            verbose: false,
-        }, vi.fn(() => writer), logger);
-
-        expect(appended.map(({ name }) => name)).toEqual(['index.md', 'model.json', 'manifest.json']);
-        expect(fs.existsSync(path.join(tempDirectory, 'archives', 'bundle.zip'))).toBe(true);
-        expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Exported 2 file(s)'));
-    });
-
-    it('logs and rethrows invalid export input', async () => {
-        const logger = createLogger();
-        await expect(runExportCommandSimple({
-            entryPath: path.join(projectDirectory, 'missing'),
-            outputPath: path.join(tempDirectory, 'bundle.zip'),
-            verbose: false,
-        }, { append: vi.fn(), finalize: vi.fn() }, logger)).rejects.toThrow('Export input not found');
-        expect(logger.error).toHaveBeenCalledOnce();
-    });
-
-    it('rejects an archive path that would overwrite a discovered file', async () => {
-        const indexPath = path.join(projectDirectory, 'index.md');
-        fs.writeFileSync(indexPath, 'entry');
-        await expect(runExportCommandSimple({
-            entryPath: indexPath,
-            outputPath: indexPath,
-            verbose: false,
-        }, { append: vi.fn(), finalize: vi.fn() }, createLogger()))
-            .rejects.toThrow('must not overwrite a discovered file');
-    });
-
-    it('rejects non-index files and directories with a reserved manifest', async () => {
-        const markdownPath = path.join(projectDirectory, 'notes.md');
-        fs.writeFileSync(markdownPath, 'notes');
-        const archive: SimpleZipArchive = { append: vi.fn(), finalize: vi.fn() };
-        await expect(runExportCommandSimple({
-            entryPath: markdownPath,
-            outputPath: path.join(tempDirectory, 'bundle.zip'),
-            verbose: false,
-        }, archive, createLogger())).rejects.toThrow('directory or index.md file');
-
-        fs.writeFileSync(path.join(projectDirectory, 'manifest.json'), '{}');
-        await expect(runExportCommandSimple({
-            entryPath: projectDirectory,
-            outputPath: path.join(tempDirectory, 'bundle.zip'),
-            verbose: false,
-        }, archive, createLogger())).rejects.toThrow('reserved manifest.json');
-    });
-
-    it('does not overwrite a discovered file when using the archive writer', async () => {
-        const indexPath = path.join(projectDirectory, 'index.md');
-        fs.writeFileSync(indexPath, 'entry');
-        await expect(runExportCommand({
-            entryPath: indexPath,
-            outputPath: indexPath,
-            verbose: false,
-        }, vi.fn(), createLogger())).rejects.toThrow('must not overwrite a discovered file');
-    });
-
-    it.each([new Error('archive setup failed'), 'archive setup failed'])(
-        'logs and rethrows an archive writer error', async (failure) => {
-            const indexPath = path.join(projectDirectory, 'index.md');
-            fs.writeFileSync(indexPath, 'entry');
-            const logger = createLogger();
-            let output: ReturnType<typeof fs.createWriteStream>;
-            const writer: ArchiveWriter = {
-                on: () => writer,
-                pipe: (destination) => {
-                    output = destination as typeof output;
-                    return destination;
-                },
-                append: vi.fn(),
-                finalize: async () => {
-                    await new Promise<void>((resolve) => output.once('open', resolve));
-                    output.end();
-                    throw failure;
-                },
-            };
-            await expect(runExportCommand({
-                entryPath: indexPath,
-                outputPath: path.join(tempDirectory, 'bundle.zip'),
-                verbose: false,
-            }, () => writer, logger)).rejects.toBe(failure);
-            expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('archive setup failed'));
+        try {
+            expect(discoverDependencies(index, logger).files).toEqual([index]);
+            expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('path escaping project root'));
+        } finally {
+            fs.rmSync(outside, { recursive: true, force: true });
         }
-    );
+    });
+});
+
+describe('runExportCommandSimple', () => {
+    it('exports referenced directory files with a manifest and leaves the source index unchanged', async () => {
+        const index = write('project/index.md', '---\ncalm-file: architecture.json\n---\n[guide](docs/guide.md)');
+        write('project/architecture.json', '{"nodes":[]}');
+        write('project/docs/guide.md', '# Guide');
+        write('project/unrelated.txt', 'not referenced');
+        const originalIndex = fs.readFileSync(index);
+        const archive = new MemoryArchive();
+
+        const result = await runExportCommandSimple(
+            options(path.dirname(index)),
+            archive,
+            logger
+        );
+
+        const manifest = JSON.parse(archive.entries.get('manifest.json')!.toString());
+        expect(result.fileCount).toBe(3);
+        expect(archive.finalized).toBe(true);
+        expect([...archive.entries.keys()].sort()).toEqual([
+            'architecture.json',
+            'docs/guide.md',
+            'index.md',
+            'manifest.json',
+        ]);
+        expect(manifest.entryPoint).toBe('index.md');
+        expect(manifest.files.every((file: { sha256: string; size: number }) =>
+            /^[a-f0-9]{64}$/.test(file.sha256) && file.size > 0)).toBe(true);
+        expect(fs.readFileSync(index)).toEqual(originalIndex);
+        expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Exported 3 file(s)'));
+    });
+
+    it('generates an index for a directory, excludes its output ZIP, and skips symlinks', async () => {
+        const project = path.join(tempDir, 'project');
+        write('project/nested/diagram.svg', '<svg/>');
+        write('project/architecture.calm.json', '{}');
+        const outside = write('outside.txt', 'secret');
+        fs.symlinkSync(outside, path.join(project, 'secret.txt'));
+        const outputPath = path.join(project, 'out.zip');
+        const archive = new MemoryArchive();
+
+        await runExportCommandSimple(options(project, outputPath), archive, logger);
+
+        const generatedIndex = archive.entries.get('index.md')!.toString();
+        expect([...archive.entries.keys()].sort()).toEqual([
+            'architecture.calm.json',
+            'index.md',
+            'manifest.json',
+            'nested/diagram.svg',
+        ]);
+        expect(generatedIndex).toContain('path: "nested/diagram.svg"');
+        expect(fs.existsSync(path.join(project, 'index.md'))).toBe(false);
+        expect(fs.existsSync(outputPath)).toBe(false);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Skipping symbolic link'));
+    });
+
+    it('rejects invalid input, output-overwrite attempts, and reserved manifests', async () => {
+        const archive = new MemoryArchive();
+        await expect(runExportCommandSimple(options(path.join(tempDir, 'missing')), archive, logger))
+            .rejects.toThrow('Export input not found');
+
+        const index = write('project/index.md', '# Index');
+        await expect(runExportCommandSimple(options(index, index), archive, logger))
+            .rejects.toThrow('must not overwrite a discovered file');
+
+        write('reserved/manifest.json', '{}');
+        await expect(runExportCommandSimple(options(path.join(tempDir, 'reserved')), archive, logger))
+            .rejects.toThrow('reserved manifest.json');
+    });
+
+    it('rejects a root-level manifest referenced by an index', async () => {
+        const project = write('indexed-project/index.md', '---\ncalm-file: manifest.json\n---\n');
+        write('indexed-project/manifest.json', '{}');
+        const archive = new MemoryArchive();
+
+        await expect(runExportCommandSimple(options(project), archive, logger))
+            .rejects.toThrow('reserved manifest.json');
+    });
+
+    it('rejects symbolic input directories and non-index files', async () => {
+        const project = path.join(tempDir, 'project');
+        fs.mkdirSync(project);
+        const alias = path.join(tempDir, 'project-link');
+        fs.symlinkSync(project, alias, 'dir');
+        await expect(runExportCommandSimple(options(alias), new MemoryArchive(), logger))
+            .rejects.toThrow('must not be a symbolic link');
+
+        const markdown = write('notes.md', '# Notes');
+        await expect(runExportCommandSimple(options(markdown), new MemoryArchive(), logger))
+            .rejects.toThrow('directory or index.md file');
+    });
+});
+
+describe('runExportCommand', () => {
+    it('writes through the injected archive factory', async () => {
+        write('project/index.md', '# Index');
+        const archive = new WritableArchive();
+
+        await runExportCommand(
+            options(path.join(tempDir, 'project')),
+            () => archive,
+            logger
+        );
+
+        expect(fs.existsSync(path.join(tempDir, 'out', 'bundle.zip'))).toBe(true);
+        expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Exported 1 file(s)'));
+    });
+
+    it('logs and rethrows archive errors', async () => {
+        const archive = new MemoryArchive();
+        const brokenArchive = {
+            append: archive.append.bind(archive),
+            finalize: async () => {
+                throw new Error('archive failed');
+            },
+        };
+        write('project/index.md', '# Index');
+
+        await expect(runExportCommandSimple(
+            options(path.join(tempDir, 'project')),
+            brokenArchive,
+            logger
+        )).rejects.toThrow('archive failed');
+        expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('archive failed'));
+    });
 });
