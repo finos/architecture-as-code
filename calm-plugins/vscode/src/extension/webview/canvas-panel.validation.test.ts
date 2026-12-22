@@ -6,7 +6,7 @@ import type { ValidationResult } from '../services/validation-diagnostics';
 const uri = vscode.Uri.file('/w/a.calm.json');
 const issue = (severity: 'error' | 'warning' | 'info', nodeId?: string) => ({ severity, nodeId, message: 'm' });
 const result = (issues: ReturnType<typeof issue>[]): ValidationResult => ({
-    issues, nodes: 2, controls: 1, canvas: { nodes: {}, errors: 1, warnings: 0 },
+    issues, canvas: { nodes: {}, errors: 1, warnings: 0, checked: { nodes: 2, controls: 1 } },
 });
 
 function panel(validation: ValidationResult | undefined) {
@@ -14,17 +14,15 @@ function panel(validation: ValidationResult | undefined) {
         currentDocument: { uri },
         currentReadonly: false,
         postMessage: vi.fn(),
-        diagnostics: { resultFor: () => validation, validateNow: vi.fn(async () => validation) },
+        diagnostics: { resultFor: () => validation },
     });
     const call = (method: string) => Reflect.apply(Reflect.get(CanvasPanel.prototype, method), harness, []);
     return { harness, call };
 }
 
-const information = vi.fn();
 const command = vi.fn();
 
 beforeEach(() => {
-    (vscode.window as any).showInformationMessage = information.mockReset();
     (vscode.commands as any).executeCommand = command.mockReset();
     (vscode.workspace as any).openTextDocument = async () => ({ uri });
 });
@@ -39,22 +37,16 @@ describe('CanvasPanel validation', () => {
         expect(harness.postMessage).toHaveBeenCalledWith({ type: 'canvasProblems', problems: validation.canvas });
     });
 
-    it('opens the Problems panel when there are problems', async () => {
-        await panel(result([issue('error', 'api')])).call('handleValidate');
+    it('tells the canvas when the shown document has not been checked', () => {
+        const { harness, call } = panel(undefined);
 
-        expect(command).toHaveBeenCalledWith('workbench.action.problems.focus');
-        expect(information).not.toHaveBeenCalled();
+        call('sendProblems');
+
+        expect(harness.postMessage).toHaveBeenCalledWith({ type: 'canvasProblems', problems: null });
     });
 
-    it('says what it checked when the document is valid', async () => {
-        await panel(result([])).call('handleValidate');
-
-        expect(information).toHaveBeenCalledWith('Valid: checked 2 node(s) and 1 control(s).');
-        expect(command).not.toHaveBeenCalled();
-    });
-
-    it('opens the Problems panel, which has the syntax error, for text that does not parse', async () => {
-        await panel(undefined).call('handleValidate');
+    it('opens the Problems panel when the canvas asks for it', () => {
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleMessage'), panel(undefined).harness, [{ type: 'showProblems' }]);
 
         expect(command).toHaveBeenCalledWith('workbench.action.problems.focus');
     });

@@ -294,22 +294,8 @@ export class CanvasPanel {
 
     private sendProblems(): void {
         const uri = this.shownUri();
-        const problems = (uri && this.diagnostics?.resultFor(uri)?.canvas) || { nodes: {}, errors: 0, warnings: 0 };
+        const problems = (uri && this.diagnostics?.resultFor(uri)?.canvas) || null;
         this.postMessage({ type: 'canvasProblems', problems });
-    }
-
-    /** The problems go to the Problems panel, which an extension cannot filter. */
-    private async handleValidate(): Promise<void> {
-        const uri = this.shownUri();
-        if (!this.diagnostics || !uri) return;
-        const result = await this.diagnostics.validateNow(await vscode.workspace.openTextDocument(uri));
-        if (result && result.issues.length === 0) {
-            void vscode.window.showInformationMessage(
-                `Valid: checked ${result.nodes} node(s) and ${result.controls} control(s).`
-            );
-        } else {
-            await vscode.commands.executeCommand('workbench.action.problems.focus');
-        }
     }
 
     getHubStandardNodes(): StandardControls[] {
@@ -418,8 +404,8 @@ export class CanvasPanel {
                     message
                 );
                 break;
-            case 'validate':
-                void this.handleValidate();
+            case 'showProblems':
+                void vscode.commands.executeCommand('workbench.action.problems.focus');
                 break;
             case 'requestSchemas':
                 void this.handleSchemas(message.requestId, message.patternRef);

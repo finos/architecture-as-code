@@ -70,7 +70,7 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
 - `ValidationDiagnostics` (`src/extension/services/validation-diagnostics.ts`)
   validates the file text and fills the Problems panel. Give each new issue a
   `path` (a JSON pointer) that it can underline. The canvas does not validate: it
-  gets `canvasProblems` for its badges and totals and sends `validate` for the button.
+  gets `canvasProblems` for its badges and totals.
   Never validate the canvas's rebuilt document, which can drop errors.
 - The extension host also bundles `src/core/calm-schemas.ts`.
   `esbuild-calm-schemas.mjs` replaces its Vite glob there.

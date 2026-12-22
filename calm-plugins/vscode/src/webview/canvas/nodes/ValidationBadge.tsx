@@ -6,7 +6,9 @@ import { useCanvasStore } from '../../stores/canvas-store';
 export function ValidationBadge({ nodeId }: { nodeId: string }) {
     // An id such as `constructor` must not read an object's prototype.
     const problems = useCanvasStore((state) =>
-        Object.prototype.hasOwnProperty.call(state.problems.nodes, nodeId) ? state.problems.nodes[nodeId] : undefined);
+        state.problems && Object.prototype.hasOwnProperty.call(state.problems.nodes, nodeId)
+            ? state.problems.nodes[nodeId]
+            : undefined);
     if (!problems) return null;
     const { errors, warnings } = problems;
 

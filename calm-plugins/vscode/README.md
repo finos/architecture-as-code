@@ -62,8 +62,9 @@ Feature IDs are build-specific and are not listed in the extension manifest.
 - **Validation:** errors and warnings show in the **Problems** panel as you edit,
   with or without the canvas open. Each one underlines the value, property or
   reference at fault. The canvas shows the counts on each node and in total. Type
-  `@source:CALM` in the panel's filter to see only CALM problems. **Validate** on
-  the canvas opens the panel, or says that the file is valid. The checks are the
+  `@source:CALM` in the panel's filter to see only CALM problems. The total on
+  the canvas shows **✓ Valid** when there are none, and opens the panel when you
+  click it. The checks are the
   semantic rules and the CALM schema release that the `$schema` of the file
   declares. When `$schema` names a pattern, the release comes from the pattern's `$schema`; the extension reads the
   pattern from the workspace, the configured CALM Hub or `calm.finos.org`, and

@@ -200,8 +200,8 @@ export function requestSchemas(patternRef?: string, onReply?: (schemas: HostSche
     });
 }
 
-export function requestValidation(): void {
-    postMessage({ type: 'validate' });
+export function showProblems(): void {
+    postMessage({ type: 'showProblems' });
 }
 
 export function notifyCanvasChanged(json: string): void {

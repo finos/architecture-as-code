@@ -250,7 +250,7 @@ describe('ValidationDiagnostics', () => {
 
         expect(listener).toHaveBeenCalledWith(document.uri);
         expect(service.resultFor(document.uri as vscode.Uri)).toEqual({
-            issues: [], nodes: 2, controls: 0, canvas: { nodes: {}, errors: 0, warnings: 0 },
+            issues: [], canvas: { nodes: {}, errors: 0, warnings: 0, checked: { nodes: 2, controls: 0 } },
         });
     });
 

@@ -54,6 +54,8 @@ export interface CanvasProblems {
     /** Totals for the document, which include problems that no node shows. */
     errors: number;
     warnings: number;
+    /** What the check covered. */
+    checked: { nodes: number; controls: number };
 }
 
 export type ExtToWebviewMessage =
@@ -101,12 +103,12 @@ export type ExtToWebviewMessage =
     | { type: 'saveControlResult'; requestId: string; ok: true }
     | { type: 'saveControlResult'; requestId: string; ok: false; error: string }
     | { type: 'schemasResult'; requestId: string; patternSchema?: string; localSchemas: LocalSchema[] }
-    | { type: 'canvasProblems'; problems: CanvasProblems };
+    | { type: 'canvasProblems'; problems: CanvasProblems | null };
 
 export type WebviewToExtMessage =
     | { type: 'ready' }
     | { type: 'canvasChanged'; json: string }
-    | { type: 'validate' }
+    | { type: 'showProblems' }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
     | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }

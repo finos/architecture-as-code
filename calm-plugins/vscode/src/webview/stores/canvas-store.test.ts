@@ -8,7 +8,7 @@ describe('canvas-store', () => {
             edges: [],
             selectedNodeId: null,
             selectedEdgeId: null,
-            problems: { nodes: {}, errors: 0, warnings: 0 },
+            problems: null,
             readonlyMode: false,
             layoutDirection: 'DOWN',
             drillStack: [],
@@ -77,7 +77,9 @@ describe('canvas-store', () => {
     });
 
     it('setProblems replaces the problems', () => {
-        const problems = { nodes: { a: { errors: ['m'], warnings: [] } }, errors: 1, warnings: 0 };
+        const problems = {
+            nodes: { a: { errors: ['m'], warnings: [] } }, errors: 1, warnings: 0, checked: { nodes: 1, controls: 0 },
+        };
         useCanvasStore.getState().setProblems(problems);
         expect(useCanvasStore.getState().problems).toBe(problems);
     });

@@ -28,8 +28,6 @@ const SEVERITY = {
 
 export interface ValidationResult {
     issues: HostIssue[];
-    nodes: number;
-    controls: number;
     canvas: CanvasProblems;
 }
 
@@ -103,8 +101,13 @@ function connectedNodes(architecture: CalmArchitecture, relationshipId: string):
     }
 }
 
-function canvasProblems(issues: HostIssue[], architecture: CalmArchitecture): CanvasProblems {
-    const problems: CanvasProblems = { nodes: Object.create(null), errors: 0, warnings: 0 };
+function canvasProblems(issues: HostIssue[], architecture: CalmArchitecture, controls: number): CanvasProblems {
+    const problems: CanvasProblems = {
+        nodes: Object.create(null),
+        errors: 0,
+        warnings: 0,
+        checked: { nodes: nodesOf(architecture).length, controls },
+    };
     for (const issue of issues) {
         if (issue.severity === 'info') continue;
         const list = issue.severity === 'error' ? 'errors' : 'warnings';
@@ -204,12 +207,6 @@ export class ValidationDiagnostics implements vscode.Disposable {
         if (document) this.schedule(document);
     }
 
-    /** Validates now, for the Validate button. Gives no result for text that does not parse. */
-    async validateNow(document: vscode.TextDocument): Promise<ValidationResult | undefined> {
-        clearTimeout(this.timers.get(document.uri.toString()));
-        return this.validate(document);
-    }
-
     /** Validates the shown documents again, when the Hub standard nodes change. */
     revalidate(): void {
         for (const document of vscode.workspace.textDocuments) {
@@ -289,7 +286,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
         this.publish(uri);
     }
 
-    private async validate(document: vscode.TextDocument): Promise<ValidationResult | undefined> {
+    private async validate(document: vscode.TextDocument): Promise<void> {
         const key = document.uri.toString();
         const run = ++this.run;
         this.runs.set(key, run);
@@ -301,11 +298,11 @@ export class ValidationDiagnostics implements vscode.Disposable {
         } catch {
             // VS Code reports the syntax error. The last results stay until the text parses again.
             if (!text.trim()) this.publish(document.uri);
-            return undefined;
+            return;
         }
         if (!isArchitecture(architecture)) {
             this.publish(document.uri);
-            return undefined;
+            return;
         }
 
         const inherited = inheritingNodes(architecture, await this.loadStandardNodes(architecture));
@@ -316,20 +313,14 @@ export class ValidationDiagnostics implements vscode.Disposable {
             this.loadRequirements(controls),
         ]);
         // The document changed or closed while its references loaded.
-        if (this.runs.get(key) !== run) return undefined;
+        if (this.runs.get(key) !== run) return;
 
         const issues = [
             ...validateArchitecture(architecture, requirements, { patternSchema, localSchemas }),
             ...inheritedIssues(inherited, requirements),
         ];
-        const result = {
-            issues,
-            nodes: nodesOf(architecture).length,
-            controls: controls.length,
-            canvas: canvasProblems(issues, architecture),
-        };
+        const result = { issues, canvas: canvasProblems(issues, architecture, controls.length) };
         this.publish(document.uri, result, this.toDiagnostics(issues, document, text));
-        return result;
     }
 
     private toDiagnostics(issues: HostIssue[], document: vscode.TextDocument, text: string): vscode.Diagnostic[] {

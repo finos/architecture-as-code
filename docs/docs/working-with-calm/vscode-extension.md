@@ -136,7 +136,7 @@ The extension validates a file when you open it, after a pause in typing, and ag
 
 The checks are the CALM schema release that `$schema` declares, semantic rules and control requirements, including controls that a node inherits from a standard node. They do not check the constraints of a pattern; use [`calm validate`](../calm-cli/validate.md) for that.
 
-The canvas shows the number of errors and warnings on each node, with the messages on hover, and the total in its top corner. A relationship's problems show on the nodes it connects. **Validate** on the canvas opens the **Problems** panel, or says that the file is valid. To see only CALM problems, type `@source:CALM` in the panel's filter.
+The canvas shows the number of errors and warnings on each node, with the messages on hover, and the total in its top corner. A relationship's problems show on the nodes it connects. The total shows **✓ Valid** when there are none, and opens the **Problems** panel when you click it. To see only CALM problems, type `@source:CALM` in the panel's filter.
 
 ---
 

@@ -18,7 +18,8 @@ export interface CanvasState {
     edges: Edge[];
     selectedNodeId: string | null;
     selectedEdgeId: string | null;
-    problems: CanvasProblems;
+    /** Null until the extension has checked the shown document. */
+    problems: CanvasProblems | null;
     readonlyMode: boolean;
     layoutDirection: 'DOWN' | 'RIGHT';
     drillStack: DrillEntry[];
@@ -44,7 +45,7 @@ export interface CanvasState {
     setEdges: (edges: Edge[]) => void;
     selectNode: (id: string | null) => void;
     selectEdge: (id: string | null) => void;
-    setProblems: (problems: CanvasProblems) => void;
+    setProblems: (problems: CanvasProblems | null) => void;
     setReadonlyMode: (readonly: boolean) => void;
     setLayoutDirection: (dir: 'DOWN' | 'RIGHT') => void;
     pushDrill: (entry: DrillEntry) => void;
@@ -62,7 +63,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     edges: [],
     selectedNodeId: null,
     selectedEdgeId: null,
-    problems: { nodes: {}, errors: 0, warnings: 0 },
+    problems: null,
     readonlyMode: false,
     layoutDirection: 'DOWN',
     drillStack: [],
