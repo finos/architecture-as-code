@@ -18,11 +18,11 @@
         <testcase name="referenced-interfaces-defined-in-architecture" />
         <testcase name="referenced-interfaces-defined-on-correct-node-in-architecture" />
         <testcase name="composition-relationships-reference-existing-nodes-in-architecture" />
+        <testcase name="containers-must-not-be-actors-in-architecture" />
         <testcase name="architecture-nodes-must-be-referenced" />
         <testcase
             name="unique-ids-must-be-unique-in-architecture" />
         <testcase name="flow-transitions-references-existing-relationship-in-architecture" />
-        <testcase name="flow-transitions-have-unique-sequence-numbers" />
         <testcase name="pattern-has-nodes-relationships" />
         <testcase name="pattern-has-no-empty-properties" />
         <testcase name="pattern-has-no-placeholder-properties-numerical" />

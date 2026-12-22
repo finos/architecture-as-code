@@ -1,5 +1,5 @@
 import { CalmWidget } from '../../types';
-import { isObjectLike } from 'lodash';
+import { isObjectLike, sortedUniq } from 'lodash';
 import {
     CalmCoreCanonicalModel,
     CalmRelationshipCanonicalModel,
@@ -21,8 +21,14 @@ interface TransformedTransition {
     direction?: string;
 }
 
-interface FlowSequenceViewModel {
+/** Transitions that share a sequence-number run in parallel. */
+interface FlowStep {
+    parallel: boolean;
     transitions: TransformedTransition[];
+}
+
+interface FlowSequenceViewModel {
+    steps: FlowStep[];
 }
 
 function hasFlows(x: unknown): x is { flows: CalmFlowCanonicalModel[] } {
@@ -53,15 +59,20 @@ export const FlowSequenceWidget: CalmWidget<
         if (!flow) throw new Error(`Flow with unique-id '${flowId}' not found in architecture.flows`);
 
         const ordered = [...flow.transitions].sort((a, b) => a['sequence-number'] - b['sequence-number']);
-        const transitions = ordered.map((transition: CalmFlowTransitionCanonicalModel) => ({
+        const toViewModel = (transition: CalmFlowTransitionCanonicalModel): TransformedTransition => ({
             relationshipId: transition['relationship-unique-id'],
             source: getSourceFromRelationship(transition['relationship-unique-id'], architecture),
             target: getTargetFromRelationship(transition['relationship-unique-id'], architecture),
             description: transition.description || '',
             direction: transition.direction ?? 'source-to-destination'
-        }));
+        });
 
-        return { transitions };
+        const steps = sortedUniq(ordered.map(t => t['sequence-number'])).map(number => {
+            const group = ordered.filter(t => t['sequence-number'] === number);
+            return { parallel: group.length > 1, transitions: group.map(toViewModel) };
+        });
+
+        return { steps };
     },
 
     validateContext: (context: unknown, options?: FlowSequenceOptions): context is CalmCoreCanonicalModel => {

@@ -209,7 +209,7 @@ Optional transition properties:
 1. `unique-id` must be unique across all flows in the architecture
 2. `transitions` array must have at least 1 transition (`minItems: 1`)
 3. Each `relationship-unique-id` must reference an existing relationship in the architecture
-4. `sequence-number` should start from 1 and increment logically
+4. `sequence-number` should start from 1 and increment logically. Give parallel transitions the same number
 5. `direction` must be either "source-to-destination" or "destination-to-source"
 6. All required properties must be present
 

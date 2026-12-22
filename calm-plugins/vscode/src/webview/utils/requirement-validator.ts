@@ -1,19 +1,12 @@
 import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import controlRequirementSchema from '@finos/calm-schema/schema/control-requirement.json' with { type: 'json' };
-import { CALM_SCHEMA_RELEASE } from '../../core/calm-schema-release';
-
-// Requirements extend the control-requirement meta-schema of the release they were written for.
-// It is the same in releases 1.0–1.4, so the bundled copy serves each release's $id.
-const RELEASES = new Set(['1.0', '1.1', '1.2', '1.3', '1.4', CALM_SCHEMA_RELEASE]);
+import { CALM_SCHEMAS } from '../../core/calm-schemas';
 
 const ajv = new Ajv2020({ allErrors: true, strict: false, allowUnionTypes: true });
 addFormats.default(ajv);
-for (const release of RELEASES) {
-    ajv.addSchema({
-        ...controlRequirementSchema,
-        $id: `https://calm.finos.org/release/${release}/meta/control-requirement.json`,
-    });
+// Requirements extend the control-requirement meta-schema of the release they were written for.
+for (const schema of [...CALM_SCHEMAS.values()].flat()) {
+    if (schema.$id.endsWith('/control-requirement.json')) ajv.addSchema(schema);
 }
 
 const compiled = new WeakMap<object, ValidateFunction>();

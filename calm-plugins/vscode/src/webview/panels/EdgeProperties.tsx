@@ -1,15 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import type { Edge } from 'reactflow';
 import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/TooltipEdge';
 import { CustomMetadata } from './CustomMetadata';
+import { ProtocolField, protocolText } from './ProtocolField';
+import { useCanvasStore } from '../stores/canvas-store';
 
-const RELATIONSHIP_TYPES = ['connects', 'interacts', 'deployed-in', 'composed-of', 'options'] as const;
-const KNOWN_RELATIONSHIP_SET = new Set<string>(RELATIONSHIP_TYPES);
+/**
+ * The types that are drawn as a line. The canvas draws `deployed-in` and `composed-of` as one node
+ * inside another, and drops a line of those types. It cannot edit the decisions of `options`.
+ */
+const RELATIONSHIP_TYPES: string[] = ['connects', 'interacts'];
 const PROTOCOL_TYPES = ['connects', 'interacts'];
-const COMMON_PROTOCOLS = ['HTTPS', 'HTTP', 'gRPC', 'GraphQL', 'WebSocket', 'AMQP', 'MQTT', 'Kafka', 'TCP', 'UDP', 'JDBC', 'ODBC', 'SFTP', 'SSH'];
-
 const DIRECTION_OPTIONS: { value: EdgeDirection; label: string }[] = [
     { value: 'source-to-target', label: 'Source → Target' },
+    { value: 'target-to-source', label: 'Target → Source' },
     { value: 'bidirectional', label: 'Bidirectional ↔' },
     { value: 'none', label: 'No Arrows' },
 ];
@@ -41,18 +45,15 @@ interface EdgePropertiesProps {
 }
 
 export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = false, onEdgeUpdate }: EdgePropertiesProps) {
-    const data = (edge.data ?? {}) as Record<string, unknown>;
+    const data = useMemo(() => (edge.data ?? {}) as Record<string, unknown>, [edge.data]);
     const relType = (data.calmVariant as string) ?? 'connects';
-    const isCustomRelType = !KNOWN_RELATIONSHIP_SET.has(relType);
+    // An existing value of another type stays selected.
+    const relTypes = RELATIONSHIP_TYPES.includes(relType) ? RELATIONSHIP_TYPES : [...RELATIONSHIP_TYPES, relType];
     const showProtocol = PROTOCOL_TYPES.includes(relType);
+    const protocols = useCanvasStore((state) => state.protocols);
 
     const [localDesc, setLocalDesc] = useState(String(data.description ?? ''));
-    const [localProtocol, setLocalProtocol] = useState(String(data.protocol ?? ''));
-    const [showCustomProtocol, setShowCustomProtocol] = useState(false);
-    const [showCustomRelType, setShowCustomRelType] = useState(isCustomRelType);
-    const [localRelType, setLocalRelType] = useState(isCustomRelType ? relType : '');
     const descTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const protocolTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const lastEdgeId = useRef<string | null>(null);
 
     const direction = (data.direction as EdgeDirection) ?? 'source-to-target';
@@ -64,13 +65,8 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
         if (edge.id !== lastEdgeId.current) {
             lastEdgeId.current = edge.id;
             setLocalDesc(String(data.description ?? ''));
-            setLocalProtocol(String(data.protocol ?? ''));
-            setShowCustomProtocol(!!data.protocol && !COMMON_PROTOCOLS.includes(data.protocol as string));
-            const custom = !KNOWN_RELATIONSHIP_SET.has(relType);
-            setShowCustomRelType(custom);
-            setLocalRelType(custom ? relType : '');
         }
-    }, [edge.id, data, relType]);
+    }, [edge.id, data]);
 
     return (
         <div style={{ padding: '12px' }}>
@@ -78,26 +74,9 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
             <Field label="Source → Target"><span style={{ fontSize: '11px', color: 'var(--calm-fg)' }}>{edge.source} → {edge.target}</span></Field>
 
             <Field label="Relationship Type">
-                {readonlyMode ? <span style={{ fontSize: '12px' }}>{relType}</span> : showCustomRelType ? (
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                        <input
-                            type="text"
-                            value={localRelType}
-                            onChange={(e) => setLocalRelType(e.target.value)}
-                            onBlur={() => { if (localRelType.trim()) onEdgeUpdate?.(edge.id, 'calmVariant', localRelType.trim()); }}
-                            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                            placeholder="Custom type name"
-                            style={inputStyle}
-                        />
-                        <button type="button" onClick={() => { setShowCustomRelType(false); setLocalRelType(''); onEdgeUpdate?.(edge.id, 'calmVariant', 'connects'); }} style={{ border: 'none', background: 'transparent', color: 'var(--calm-fg-muted)', cursor: 'pointer', fontSize: '14px', flexShrink: 0 }} title="Switch back to standard types">&times;</button>
-                    </div>
-                ) : (
-                    <select value={relType} onChange={(e) => {
-                        if (e.target.value === '__custom__') { setShowCustomRelType(true); setLocalRelType(''); return; }
-                        onEdgeUpdate?.(edge.id, 'calmVariant', e.target.value);
-                    }} style={selectStyle}>
-                        {RELATIONSHIP_TYPES.map((t) => <option key={t} value={t}>{t.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')}</option>)}
-                        <option value="__custom__">Custom...</option>
+                {readonlyMode ? <span style={{ fontSize: '12px' }}>{relType}</span> : (
+                    <select value={relType} onChange={(e) => onEdgeUpdate?.(edge.id, 'calmVariant', e.target.value)} style={selectStyle}>
+                        {relTypes.map((t) => <option key={t} value={t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</option>)}
                     </select>
                 )}
             </Field>
@@ -128,27 +107,15 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
 
             {showProtocol && (
                 <Field label="Protocol">
-                    {readonlyMode ? <span style={{ fontSize: '12px' }}>{localProtocol || '—'}</span> : (
-                        <>
-                            {!showCustomProtocol ? (
-                                <select value={localProtocol} onChange={(e) => {
-                                    if (e.target.value === '__custom__') { setShowCustomProtocol(true); setLocalProtocol(''); return; }
-                                    setLocalProtocol(e.target.value);
-                                    onEdgeUpdate?.(edge.id, 'protocol', e.target.value);
-                                }} style={selectStyle}>
-                                    <option value="">— None —</option>
-                                    {COMMON_PROTOCOLS.map((p) => <option key={p} value={p}>{p}</option>)}
-                                    <option value="__custom__">Custom...</option>
-                                </select>
-                            ) : (
-                                <input type="text" value={localProtocol} onChange={(e) => {
-                                    setLocalProtocol(e.target.value);
-                                    clearTimeout(protocolTimer.current);
-                                    protocolTimer.current = setTimeout(() => onEdgeUpdate?.(edge.id, 'protocol', e.target.value), 300);
-                                }} placeholder="Custom protocol" style={inputStyle} />
-                            )}
-                        </>
-                    )}
+                    <ProtocolField
+                        value={protocolText(data.protocol)}
+                        values={protocols.values}
+                        release={protocols.release}
+                        relationshipType={relType}
+                        readonly={readonlyMode}
+                        onChange={(value) => onEdgeUpdate?.(edge.id, 'protocol', value)}
+                        style={selectStyle}
+                    />
                 </Field>
             )}
 

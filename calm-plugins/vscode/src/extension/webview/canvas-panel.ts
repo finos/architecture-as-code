@@ -24,6 +24,8 @@ import {
 } from '../services/control-curie';
 import { resolveLocalPath, resolveSafeWritePath } from '../services/path-resolver';
 import { buildArchitecturePattern } from '../services/pattern-export';
+import { loadPatternSchema } from '../services/pattern-schema';
+import { loadLocalSchemas } from '../services/local-schemas';
 import type {
     ExtToWebviewMessage,
     StandardIdentity,
@@ -49,6 +51,7 @@ export class CanvasPanel {
     private rootDocument: vscode.TextDocument | undefined;
     private currentDocument: vscode.TextDocument | undefined;
     private currentReadonly = false;
+    private readonlyPath: string | undefined;
     private editorViewColumn: vscode.ViewColumn = vscode.ViewColumn.One;
     private syncCoordinator = new SyncCoordinator();
     private assetService: WorkspaceAssetService | undefined;
@@ -184,9 +187,10 @@ export class CanvasPanel {
             vscode.ViewColumn.One;
 
         if (!this.panel) {
+            const docFileName = nodePath.basename(document.uri.fsPath);
             this.panel = vscode.window.createWebviewPanel(
                 'calmCanvas',
-                'CALM Canvas',
+                `CALM Canvas — ${docFileName}`,
                 vscode.ViewColumn.Beside,
                 {
                     enableScripts: true,
@@ -225,6 +229,7 @@ export class CanvasPanel {
             this.context,
             document
         );
+        this.panel.title = `CALM Canvas — ${nodePath.basename(document.uri.fsPath)}`;
         this.panel.reveal(vscode.ViewColumn.Beside);
     }
 
@@ -298,6 +303,9 @@ export class CanvasPanel {
                     message.readonly
                 );
                 break;
+            case 'requestGenerateSpec':
+                void this.handleGenerateSpec();
+                break;
             case 'saveStandardNode':
                 void this.handleSaveStandardNode(
                     message.filename,
@@ -316,6 +324,21 @@ export class CanvasPanel {
             case 'requestImportSvg':
                 void this.handleImportSvg();
                 break;
+            case 'requestExportBundle':
+                if (this.currentDocument) {
+                    void vscode.commands.executeCommand(
+                        'calm.exportBundle',
+                        this.currentDocument.uri
+                    );
+                } else {
+                    void vscode.window.showWarningMessage(
+                        'Open a CALM architecture before exporting a bundle.'
+                    );
+                }
+                break;
+            case 'requestImportBundle':
+                void vscode.commands.executeCommand('calm.importBundle');
+                break;
             case 'requestControlBrowse':
                 void this.handleControlBrowse(message.requestId);
                 break;
@@ -332,6 +355,9 @@ export class CanvasPanel {
                     message.controlName,
                     message
                 );
+                break;
+            case 'requestSchemas':
+                void this.handleSchemas(message.requestId, message.patternRef);
                 break;
             case 'requestControlResolve':
                 void this.handleControlResolve(
@@ -441,6 +467,7 @@ export class CanvasPanel {
                 const content = await vscode.workspace.fs.readFile(uri);
                 json = Buffer.from(content).toString('utf-8');
                 this.currentReadonly = true;
+                this.readonlyPath = filePath;
             } else {
                 const doc = await vscode.workspace.openTextDocument(uri);
                 await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
@@ -528,6 +555,7 @@ export class CanvasPanel {
                 const content = await vscode.workspace.fs.readFile(uri);
                 json = Buffer.from(content).toString('utf-8');
                 this.currentReadonly = true;
+                this.readonlyPath = resolvedPath;
             } else {
                 const doc = await vscode.workspace.openTextDocument(uri);
                 await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
@@ -541,6 +569,62 @@ export class CanvasPanel {
             vscode.window.showWarningMessage(`Cannot read: ${resolvedPath}`);
         }
     }
+
+    private async handleGenerateSpec(): Promise<void> {
+        if (!this.currentDocument) return;
+
+        const filePath = this.currentDocument.uri.fsPath;
+        const workspaceFolder = vscode.workspace.workspaceFolders?.find(({ uri }) => {
+            const relative = nodePath.relative(uri.fsPath, filePath);
+            return relative === '' || (!relative.startsWith('..') && !nodePath.isAbsolute(relative));
+        });
+        if (!workspaceFolder) {
+            void vscode.window.showWarningMessage('Generate Spec requires the architecture to be inside an open workspace.');
+            return;
+        }
+
+        const promptPath = '.github/agents/calm-prompts/solution-design-creation.md';
+        const promptFiles = await vscode.workspace.findFiles(
+            new vscode.RelativePattern(workspaceFolder, promptPath),
+            undefined,
+            1
+        );
+        if (!promptFiles.length) {
+            void vscode.window.showWarningMessage(`Generate Spec requires ${promptPath} in the workspace.`);
+            return;
+        }
+
+        const commands = await vscode.commands.getCommands(true);
+        if (!commands.includes('workbench.action.chat.open')) {
+            void vscode.window.showWarningMessage('Generate Spec requires GitHub Copilot Chat.');
+            return;
+        }
+
+        const fileName = nodePath.basename(filePath);
+        const baseName = fileName.replace(/\.(calm\.)?json$/, '');
+        const sdFileName = `${baseName}-solution-design.md`;
+        const sdPath = nodePath.resolve(nodePath.dirname(filePath), sdFileName);
+
+        const prompt = [
+            `Generate a Solution Design document for the CALM architecture at: ${filePath}`,
+            ``,
+            `Write the output to: ${sdPath}`,
+            ``,
+            `Instructions:`,
+            `- Read the architecture file at the path above`,
+            `- Follow the 13-section structure in ${promptFiles[0]!.fsPath}`,
+            `- ALL diagrams MUST be Mermaid syntax`,
+            `- Include ALL 13 sections`,
+        ].join('\n');
+
+        await vscode.commands.executeCommand('workbench.action.chat.open', {
+            query: prompt,
+            isPartialQuery: false,
+            newChat: true,
+        });
+    }
+
+
 
     private async handleSaveStandardNode(
         filename: string,
@@ -1099,6 +1183,32 @@ export class CanvasPanel {
         } else {
             this.log.appendLine('[CanvasPanel] Import returned null (cancelled or failed)');
         }
+    }
+
+    private async handleSchemas(requestId: string, patternRef?: string): Promise<void> {
+        const log = (message: string) => this.log.appendLine(`[CanvasPanel] ${message}`);
+        const configuration = vscode.workspace.getConfiguration('calm');
+        const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+        const folders = configuration.get<string[]>('schemas.additionalFolders') ?? [];
+        const localSchemas = await loadLocalSchemas(folders, workspaceRoots, log);
+
+        let patternSchema: string | undefined;
+        if (patternRef) {
+            // A read-only drill-down does not change the current document.
+            const shown = (this.currentReadonly && this.readonlyPath) || this.currentDocument?.uri.fsPath;
+            try {
+                if (!shown) throw new Error('No document is open');
+                const externalAssets = configuration.get<string>('externalAssetsPath')?.trim();
+                patternSchema = await loadPatternSchema(patternRef, {
+                    baseDir: nodePath.dirname(shown),
+                    roots: [...workspaceRoots, ...(externalAssets ? [externalAssets] : [])],
+                    hub: this.hubClient,
+                });
+            } catch (err) {
+                log(`Cannot load pattern '${patternRef}': ${describeError(err)}`);
+            }
+        }
+        this.postMessage({ type: 'schemasResult', requestId, patternSchema, localSchemas });
     }
 
     private handleCanvasChanged(json: string): void {

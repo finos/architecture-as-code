@@ -12,6 +12,8 @@ import type { CalmArchitecture, CalmFlow, CalmRelationship } from '../types.js';
 export interface EdgeLayout {
   id: string;
   points: Array<{ x: number; y: number }>;
+  /** The second line of a relationship that a flow uses in both directions. It carries the destination-to-source steps. */
+  backward?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -27,6 +29,10 @@ export interface EdgeLayout {
  * composed-of / deployed-in) contributes one animated dot per edge, but a single
  * sequence badge (placed on its first edge).
  *
+ * A destination-to-source step uses the backward line of its relationship when it
+ * has one. Each badge sits along the length of its line, spaced evenly when the
+ * line carries more than one step, so that no badge covers another.
+ *
  * @param flow - The active CalmFlow to render
  * @param edgeLayoutsByRelationship - Map from relationship-unique-id to the EdgeLayouts
  *   of every render edge expanded from that relationship
@@ -39,13 +45,31 @@ export function renderFlowOverlay(
   idPrefix = 'calm'
 ): string {
   const parts: string[] = ['<g class="flow-overlay">'];
+  const badges: string[] = [];
   // Ids are numbered, so that no text from the architecture reaches an id or href.
   let pathIndex = 0;
 
-  for (const transition of flow.transitions) {
+  const linesFor = (transition: CalmFlow['transitions'][number]): EdgeLayout[] => {
     const layouts = (edgeLayoutsByRelationship.get(transition['relationship-unique-id']) ?? []).filter(
       (l) => l.points.length >= 2
     );
+    const backward = transition.direction === 'destination-to-source' && layouts.some((l) => l.backward);
+    return layouts.filter((l) => !!l.backward === backward);
+  };
+
+  // The steps whose badges share a line, in sequence order
+  const stepsOnLine = new Map<EdgeLayout, Array<CalmFlow['transitions'][number]>>();
+  for (const transition of flow.transitions) {
+    const line = linesFor(transition)[0];
+    if (line === undefined) continue;
+    stepsOnLine.set(line, [...(stepsOnLine.get(line) ?? []), transition]);
+  }
+  for (const steps of stepsOnLine.values()) {
+    steps.sort((a, b) => a['sequence-number'] - b['sequence-number']);
+  }
+
+  for (const transition of flow.transitions) {
+    const layouts = linesFor(transition);
     const badgeEdge = layouts[0];
     if (badgeEdge === undefined) continue;
 
@@ -75,14 +99,19 @@ export function renderFlowOverlay(
       );
     }
 
-    // One sequence badge per transition, placed at the first edge's midpoint
-    const midIdx = Math.floor(badgeEdge.points.length / 2);
-    const midPoint = badgeEdge.points[midIdx] ?? badgeEdge.points[0];
-    if (midPoint === undefined) continue;
-    const midX = midPoint.x;
-    const midY = midPoint.y;
+    // One sequence badge per transition, on the first edge of its line. The two lines of a two-way relationship can
+    // run close together, so their badges move apart along them, half a gap each.
+    const steps = stepsOnLine.get(badgeEdge) ?? [transition];
+    const twoWay = (edgeLayoutsByRelationship.get(transition['relationship-unique-id']) ?? []).some((l) => l.backward);
+    const { x: midX, y: midY } = badgePoint(
+      badgeEdge.points,
+      steps.indexOf(transition),
+      steps.length,
+      direction === 'destination-to-source',
+      twoWay ? (badgeEdge.backward ? 1 : -1) * MIN_BADGE_GAP / 2 : 0
+    );
 
-    parts.push(
+    badges.push(
       `<g class="flow-badge" data-description="${escapeAttr(transition.description)}">`,
       `  <circle cx="${midX}" cy="${midY}" r="10" fill="#3b82f6"/>`,
       `  <text x="${midX}" y="${midY}" fill="white" font-size="9" font-weight="bold" text-anchor="middle" dominant-baseline="central">${escapeAttr(String(transition['sequence-number']))}</text>`,
@@ -91,8 +120,63 @@ export function renderFlowOverlay(
     );
   }
 
-  parts.push('</g>');
+  // Badges go above every dot, so that a dot of a later step does not cover a number
+  parts.push(...badges, '</g>');
   return parts.join('\n');
+}
+
+/** Centre to centre, a little more than the diameter of a badge. */
+const MIN_BADGE_GAP = 22;
+
+/**
+ * The centre of badge `index` of `count` on a line. The badges spread evenly along
+ * the line, at least MIN_BADGE_GAP apart, in the order the line's arrow meets them,
+ * around a point `shift` from the middle towards the end of the line.
+ */
+function badgePoint(
+  points: Array<{ x: number; y: number }>,
+  index: number,
+  count: number,
+  reverse: boolean,
+  shift = 0
+): { x: number; y: number } {
+  const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0);
+  if (length === 0) return points[0]!;
+  const gap = Math.max(length / (count + 1), MIN_BADGE_GAP);
+  const fraction = Math.min(1, Math.max(0, (length / 2 + (index - (count - 1) / 2) * gap) / length));
+  const { x, y } = alongPath(points, Math.min(1, Math.max(0, (reverse ? 1 - fraction : fraction) + shift / length)));
+  return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+}
+
+/**
+ * The relationships that a flow uses in both directions. Each gets a second line,
+ * so that the steps of each direction have their own line, as in CALM Hub.
+ */
+export function twoWayRelationshipIds(flows: CalmFlow[]): Set<string> {
+  const directions = new Map<string, Set<string>>();
+  for (const flow of flows) {
+    for (const transition of flow.transitions ?? []) {
+      const id = transition['relationship-unique-id'];
+      directions.set(id, (directions.get(id) ?? new Set()).add(transition.direction ?? 'source-to-destination'));
+    }
+  }
+  return new Set([...directions].filter(([, seen]) => seen.size > 1).map(([id]) => id));
+}
+
+/** The point at a fraction of the length of a polyline. */
+export function alongPath(points: Array<{ x: number; y: number }>, fraction: number): { x: number; y: number } {
+  const lengths = points.slice(1).map((point, i) => Math.hypot(point.x - points[i]!.x, point.y - points[i]!.y));
+  let rest = lengths.reduce((sum, length) => sum + length, 0) * fraction;
+  for (let i = 0; i < lengths.length; i++) {
+    const length = lengths[i]!;
+    if (rest <= length && length > 0) {
+      const t = rest / length;
+      const [from, to] = [points[i]!, points[i + 1]!];
+      return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    }
+    rest -= length;
+  }
+  return points[points.length - 1]!;
 }
 
 /**

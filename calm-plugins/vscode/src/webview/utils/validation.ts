@@ -2,7 +2,7 @@ import type { ValidationIssue } from '../stores/canvas-store';
 import type { CalmArchitecture } from '../transforms/calm-editor-transformer';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import { getResolvedRequirement, type ControlEntry } from '../panels/control-metadata';
-import { validateCalmArchitecture } from '../../core/validation.js';
+import { validateCalmArchitecture, type SchemaOptions } from '../../core/validation.js';
 import { checkRequirementConfig } from './requirement-validator';
 
 export type ResolvedRequirements = Record<string, ParsedRequirement>;
@@ -49,7 +49,7 @@ export function validateControls(
     const issues: ValidationIssue[] = [];
 
     for (const node of arch.nodes ?? []) {
-        const controls = node.controls as
+        const controls = node?.controls as
             | Record<string, ControlEntry>
             | undefined;
         if (!controls) continue;
@@ -78,18 +78,19 @@ export function validateControls(
 }
 
 /**
- * Full canvas validation: CALM 1.2 meta-schema + semantic rules (via calm-core)
+ * Full canvas validation: CALM meta-schema + semantic rules (via calm-core)
  * combined with the control-requirement checks. calm-core owns
  * structural validation (missing unique-id/name, dangling refs, duplicates, …).
  */
 export function validateArchitecture(
     arch: CalmArchitecture,
-    resolved: ResolvedRequirements = {}
+    resolved: ResolvedRequirements = {},
+    schemaOptions: SchemaOptions = {}
 ): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
     try {
         issues.push(
-            ...(validateCalmArchitecture(arch as any) as ValidationIssue[])
+            ...(validateCalmArchitecture(arch as any, schemaOptions) as ValidationIssue[])
         );
     } catch {
         // calm-core threw on malformed input — the control checks below still run.

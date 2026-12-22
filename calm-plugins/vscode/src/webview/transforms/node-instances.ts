@@ -101,3 +101,13 @@ export function hasSharedDrawings(nodes: Node[]): boolean {
     }
     return false;
 }
+
+/** The CALM ids of the containers that have a member: a drawing inside one, or a node that lists one in `otherParents`. */
+export function occupiedContainerIds(nodes: Node[]): Set<string> {
+    const calmIds = new Map(nodes.map((n) => [n.id, calmIdOf(n)]));
+    const ids = nodes.flatMap((n) => [
+        ...(n.parentId ? [calmIds.get(n.parentId)] : []),
+        ...(((n.data as Record<string, unknown> | undefined)?.otherParents as string[] | undefined) ?? []),
+    ]);
+    return new Set(ids.filter((id): id is string => id !== undefined));
+}

@@ -8,6 +8,21 @@ on:
         branches:
             - 'main'
             - 'release*'
+        # The files that the build reads. scripts/build-workflow-paths.test.mjs checks the list.
+        paths:
+            - 'docs/**'
+            - 'calm-docusaurus-plugin/**'
+            - 'calm-diagram/**'
+            - 'calm-models/**'
+            - 'scripts/add-llms-directive.mjs'
+            - 'package.json'
+            - 'package-lock.json'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
+            - '.github/workflows/build-docs.yml'
+    # A push runs the build for every change, so a path that the pull_request list misses fails on main.
     push:
         branches:
             - 'main'

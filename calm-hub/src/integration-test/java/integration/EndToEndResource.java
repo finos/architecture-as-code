@@ -23,7 +23,7 @@ import org.finos.calm.migration.steps.MongoTimelineVersionSplitStep;
 import org.finos.calm.migration.steps.MongoStandardVersionSplitStep;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.testcontainers.containers.MongoDBContainer;
+import org.testcontainers.mongodb.MongoDBContainer;
 
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -40,7 +40,8 @@ public class EndToEndResource implements QuarkusTestResourceLifecycleManager {
             // The default is the oldest MongoDB that Hub supports. Deploy uses mongo:latest, so also run with
             // -Dcalm.it.mongo-image=mongo:8.
             mongoDBContainer = new MongoDBContainer(System.getProperty("calm.it.mongo-image", "mongo:5.0"))
-                    .withEnv("GLIBC_TUNABLES", "glibc.pthread.rseq=1");
+                    .withEnv("GLIBC_TUNABLES", "glibc.pthread.rseq=1")
+                    .withReplicaSet();
         }
 
         logger.info("Starting MongoDB container");

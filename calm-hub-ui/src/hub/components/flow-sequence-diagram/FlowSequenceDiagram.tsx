@@ -77,10 +77,11 @@ export function FlowSequenceDiagram({ flowJson, architecture }: FlowSequenceDiag
     const flowHelper = useMemo(() => new FlowSequenceHelper(), []);
 
     const data = useMemo(() => {
-        const transitions: CalmFlowTransitionSchema[] = flowJson?.transitions || [];
-        if (transitions.length === 0) return null;
+        const rawTransitions: CalmFlowTransitionSchema[] = flowJson?.transitions || [];
+        if (rawTransitions.length === 0) return null;
 
-        const seqNumbers = [...new Set(transitions.map(t => t['sequence-number']))].sort((a, b) => a - b);
+        const transitions = [...rawTransitions].sort((a, b) => a['sequence-number'] - b['sequence-number']);
+        const seqNumbers = [...new Set(transitions.map(t => t['sequence-number']))];
 
         const participantMap = new Map<string, string>();
         transitions.forEach((t) => {

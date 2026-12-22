@@ -16,6 +16,9 @@ type FlowProps = {
     onNodeClick: (event: unknown, node: Node) => void;
     onDrop: (event: unknown) => void;
     onNodeDragStop: (event: unknown, node: Node) => void;
+    onNodeDrag: (event: unknown, node: Node) => void;
+    className?: string;
+    onConnect: (connection: { source: string; target: string }) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -39,11 +42,35 @@ vi.mock('reactflow', async () => {
     };
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
+let applyPattern: (pattern: unknown, id: string) => void;
+vi.mock('./panels/PatternPicker', () => ({
+    PatternPicker: (props: { onApply: typeof applyPattern }) => {
+        applyPattern = props.onApply;
+        return null;
+    },
+}));
+let attachControl: (ref: string, parsed: unknown) => void;
+vi.mock('./panels/ControlPicker', () => ({
+    ControlPicker: (props: { onAttach: typeof attachControl }) => {
+        attachControl = props.onAttach;
+        return null;
+    },
+}));
 
-const posted: { type: string; json?: string }[] = [];
-vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: (m: { type: string }) => posted.push(m), getState: () => undefined, setState: () => undefined }));
+const posted: { type: string; json?: string; requestId?: string }[] = [];
+const schemaRequests: { requestId: string }[] = [];
+vi.stubGlobal('acquireVsCodeApi', () => ({
+    postMessage: (m: { type: string; requestId?: string }) => {
+        posted.push(m);
+        if (m.type === 'requestSchemas') schemaRequests.push({ requestId: m.requestId! });
+    },
+    getState: () => undefined,
+    setState: () => undefined,
+}));
 
 const { App } = await import('./App');
+const { useStandardsControlsUi } = await import('./features/standards-controls/state');
+const { openPatternPicker } = await import('./features/patterns/commands');
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -121,6 +148,54 @@ describe('App: edits on a canvas with copies', () => {
         expect(Object.keys(saved.metadata._layout).every((id) => flow.nodes.some((n) => n.id === id))).toBe(true);
     });
 
+    describe('App: clear canvas after feature extraction', () => {
+        const clearButton = () => {
+            const button = document.querySelector<HTMLButtonElement>('button[title="Clear the whole document"]');
+            if (!button) throw new Error('Clear canvas button is missing');
+            return button;
+        };
+
+        it('can cancel clearing without writing the document', () => {
+            open({ nodes: [node('a')], relationships: [] });
+            act(() => clearButton().click());
+            const dialog = document.querySelector('[aria-label="Clear architecture"]');
+            expect(dialog).not.toBeNull();
+            const cancel = [...dialog!.querySelectorAll('button')].find((button) => button.textContent === 'Cancel')!;
+            act(() => cancel.click());
+            expect(document.querySelector('[aria-label="Clear architecture"]')).toBeNull();
+            expect(flow.nodes).toHaveLength(1);
+            expect(saves()).toHaveLength(0);
+            act(() => clearButton().click());
+            act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+            expect(document.querySelector('[aria-label="Clear architecture"]')).toBeNull();
+            expect(saves()).toHaveLength(0);
+        });
+
+        it.each([
+            { architecture: { nodes: [node('a')], relationships: [], metadata: { owner: 'team' }, name: 'Example' }, count: 1 },
+            { architecture: { metadata: { owner: 'team' }, flows: [{ 'unique-id': 'flow', name: 'Example', description: '', transitions: [] }] }, count: 0 },
+        ])('clears and restores the whole document with $count node(s) when optional features are disabled', ({ architecture, count }) => {
+            const featureWindow: Window & { __CALM_ENABLED_FEATURES__?: string[] } = window;
+            featureWindow.__CALM_ENABLED_FEATURES__ = [];
+            try {
+                open(architecture);
+                act(() => clearButton().click());
+                const dialog = document.querySelector('[aria-label="Clear architecture"]');
+                const confirm = [...dialog!.querySelectorAll('button')].find((button) => button.textContent === 'Clear')!;
+                act(() => confirm.click());
+                expect(lastSave()).toEqual({});
+                expect(flow.nodes).toHaveLength(0);
+
+                act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })));
+                act(() => vi.runAllTimers());
+                expect(lastSave()).toEqual(architecture);
+                expect(flow.nodes).toHaveLength(count);
+            } finally {
+                delete featureWindow.__CALM_ENABLED_FEATURES__;
+            }
+        });
+    });
+
     it('keeps a nested node that is also in a container that stays', () => {
         open({
             nodes: [node('X'), node('Y'), node('s')],
@@ -153,7 +228,8 @@ describe('App: edits on a canvas with copies', () => {
 
         const saved = lastSave();
         expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toContain('svc');
-        expect(containment(saved)).toContainEqual(['r3', []]);
+        // r3 had no other member, and a containment relationship needs one.
+        expect(containment(saved).map(([id]: [string]) => id)).not.toContain('r3');
         expect(flow.nodes.filter((n) => n.data.calmId === 'svc')).toHaveLength(1);
     });
 
@@ -241,7 +317,7 @@ describe('App: edits on a canvas with copies', () => {
             act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove from Container')!.click());
             act(() => vi.runAllTimers());
         };
-        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)['relationship-type']['deployed-in'].nodes;
+        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)?.['relationship-type']['deployed-in'].nodes ?? [];
         open({
             nodes: [node('P1'), node('P2'), node('C'), node('D'), node('N'), node('z')],
             relationships: [deployedIn('r1', 'P1', ['C']), deployedIn('r2', 'P2', ['C']), deployedIn('r3', 'C', ['N']), deployedIn('r4', 'D', ['N'])],
@@ -264,7 +340,7 @@ describe('App: edits on a canvas with copies', () => {
 
         act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove from Container')!.click());
         act(() => vi.runAllTimers());
-        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)['relationship-type']['deployed-in'].nodes;
+        const r = (id: string) => lastSave().relationships.find((x: { 'unique-id': string }) => x['unique-id'] === id)?.['relationship-type']['deployed-in'].nodes ?? [];
         expect([r('r1'), r('r2')]).toEqual([[], ['N']]);
     });
 
@@ -355,6 +431,47 @@ describe('App: edits on a canvas with copies', () => {
         const saved = lastSave();
         expect(saved.nodes.filter((n: { 'unique-id': string }) => n['unique-id'] === 'svc')).toHaveLength(1);
         expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
+    });
+
+    it('adds a control attached to the second drawing to every drawing and saves it', () => {
+        open(sharedNamespace);
+        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
+        act(() => useStandardsControlsUi.getState().openControlPicker({ type: 'node', nodeId: copy.id }));
+        act(() => attachControl('./controls/rate-limit.json', { identity: { controlId: 'rate-limit', name: 'Rate Limit', description: 'Limit' }, properties: {} }));
+        act(() => vi.runAllTimers());
+
+        const key = '---controls--rate-limit';
+        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([[key], [key]]);
+        expect(Object.keys(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual([key]);
+    });
+
+    it('adds the controls to every drawing after one drop on a copy, and adds no node or relationship', () => {
+        open(sharedNamespace);
+        act(() => window.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
+        })));
+        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
+        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
+        const data: Record<string, string> = { 'application/standard-node-id': 'std', 'application/standard-node-behaviour': 'apply-controls-on-drop' };
+        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
+        act(() => vi.runAllTimers());
+
+        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
+        const saved = lastSave();
+        expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(sharedNamespace.nodes.map((n) => n['unique-id']));
+        expect(saved.relationships.map((r: { 'unique-id': string }) => r['unique-id'])).toEqual(sharedNamespace.relationships.map((r) => r['unique-id']));
+    });
+
+    it('shows an attached control in the properties panel without a new selection', () => {
+        open(sharedNamespace);
+        const svc = flow.nodes.find((n) => n.id === 'svc')!;
+        act(() => flow.onNodeClick({}, svc));
+        act(() => useStandardsControlsUi.getState().openControlPicker({ type: 'node', nodeId: svc.id }));
+        act(() => attachControl('./controls/rate-limit.json', { identity: { controlId: 'rate-limit', name: 'Rate Limit', description: 'Limit' }, properties: {} }));
+        act(() => vi.runAllTimers());
+
+        const section = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Controls'))!;
+        expect(section.querySelector('span span')?.textContent).toBe('1');
     });
 
     it('drops the exact same-stem Hub standard named by the drag payload', () => {
@@ -494,6 +611,159 @@ describe('App: edits on a canvas with copies', () => {
 
 const { useCanvasStore } = await import('./stores/canvas-store');
 
+describe('App: the node under the pointer is the drop target', () => {
+    const flat = { nodes: [node('a'), node('b'), node('c')], relationships: [] as object[] };
+    const centre = (id: string) => {
+        const n = flow.nodes.find((m) => m.id === id)!;
+        return { x: n.position.x + 20, y: n.position.y + 10 };
+    };
+    // `corner` is where the dragged node ends. The event has the pointer.
+    const release = (id: string, corner: { x: number; y: number }, pointer: { x: number; y: number }) => {
+        act(() => flow.onNodeDragStop({ clientX: pointer.x, clientY: pointer.y }, { ...flow.nodes.find((n) => n.id === id)!, position: corner }));
+        act(() => vi.runAllTimers());
+    };
+    const parents = () => flow.nodes.filter((n) => n.parentId).map((n) => `${n.id}<${n.parentId}`);
+
+    it('makes a container of the node under the pointer, when the corner of the dragged node is elsewhere', () => {
+        open(flat);
+
+        release('a', { x: 3000, y: 3000 }, centre('b'));
+
+        expect(parents()).toEqual(['a<b']);
+        expect(lastSave().relationships.map((r: Record<string, any>) => r['relationship-type']['deployed-in'].container)).toEqual(['b']);
+    });
+
+    it('does nothing when the corner of the dragged node is over a node and the pointer is not', () => {
+        open(flat);
+        const over = flow.nodes.find((n) => n.id === 'b')!.position;
+
+        release('a', { x: over.x + 5, y: over.y + 5 }, { x: 3000, y: 3000 });
+
+        expect(parents()).toEqual([]);
+        expect(lastSave().relationships ?? []).toEqual([]);
+    });
+});
+
+describe('App: the cursor while a node is dragged', () => {
+    const composedOf = (id: string, container: string, nodes: string[]) =>
+        ({ 'unique-id': id, 'relationship-type': { 'composed-of': { container, nodes } } });
+    const arch = {
+        nodes: [node('K'), node('a'), node('P'), node('p'), node('b'), node('c'), { ...node('who'), 'node-type': 'actor' }],
+        relationships: [deployedIn('r1', 'K', ['a']), composedOf('r2', 'P', ['p'])],
+    };
+    const at = (id: string, extra: object = {}) => {
+        const n = flow.nodes.find((m) => m.id === id)!;
+        const parent = n.parentId ? flow.nodes.find((m) => m.id === n.parentId)! : undefined;
+        return { clientX: (parent?.position.x ?? 0) + n.position.x + 10, clientY: (parent?.position.y ?? 0) + n.position.y + 10, ...extra };
+    };
+    const drag = (id: string, pointer: object) => act(() => flow.onNodeDrag(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
+    const shift = (type: 'keydown' | 'keyup') => act(() => { window.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey: type === 'keydown' })); });
+
+    it('shows the type of the membership that the drop would make, and nothing elsewhere', () => {
+        open(arch);
+
+        drag('c', at('K'));
+        expect(flow.className).toBe('calm-drop-deployed-in');
+        drag('c', at('P'));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        drag('c', at('b'));
+        expect(flow.className).toBe('calm-drop-deployed-in');
+        drag('c', { clientX: 4000, clientY: 4000 });
+        expect(flow.className).toBeUndefined();
+    });
+
+    it('shows the other type while Shift is held, also when only the key changes', () => {
+        open(arch);
+
+        shift('keydown');
+        drag('c', at('K'));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        shift('keyup');
+        expect(flow.className).toBe('calm-drop-deployed-in');
+        shift('keydown');
+        expect(flow.className).toBe('calm-drop-composed-of');
+        shift('keyup');
+    });
+
+    it('keeps the type while the canvas pans, when the mouse event that is sent again has an old Shift state', () => {
+        open(arch);
+
+        drag('c', at('K'));
+        shift('keydown');
+        drag('c', at('K', { shiftKey: false }));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        act(() => flow.onNodeDragStop(at('K', { shiftKey: false }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => vi.runAllTimers());
+        shift('keyup');
+
+        const types = lastSave().relationships.map((r: Record<string, any>) => Object.keys(r['relationship-type'])[0] + ':' + Object.values<any>(r['relationship-type'])[0].nodes.join(','));
+        expect(types).toContain('composed-of:c');
+    });
+
+    it('forgets Shift when the window loses focus, because the key release is not seen', () => {
+        open(arch);
+
+        shift('keydown');
+        drag('c', at('K'));
+        expect(flow.className).toBe('calm-drop-composed-of');
+        act(() => { window.dispatchEvent(new Event('blur')); });
+        expect(flow.className).toBe('calm-drop-deployed-in');
+    });
+
+    it('outlines the node that would take the dragged node, with its type, and only that node', () => {
+        open(arch);
+        const marked = () => flow.nodes.filter((n) => n.className?.includes('calm-drop-target')).map((n) => `${n.id}:${n.className!.match(/calm-drop-target-[a-z-]+/)![0]}`);
+
+        drag('c', at('K'));
+        expect(marked()).toEqual(['K:calm-drop-target-deployed-in']);
+        shift('keydown');
+        expect(marked()).toEqual(['K:calm-drop-target-composed-of']);
+        shift('keyup');
+        drag('c', at('b'));
+        expect(marked()).toEqual(['b:calm-drop-target-deployed-in']);
+        drag('c', { clientX: 4000, clientY: 4000 });
+        expect(marked()).toEqual([]);
+    });
+
+    it('is not shown over an actor, over a node that is dragged, or for a node in a container', () => {
+        open(arch);
+
+        drag('c', at('who'));
+        expect(flow.className).toBeUndefined();
+        drag('c', at('c'));
+        expect(flow.className).toBeUndefined();
+        drag('a', at('b'));
+        expect(flow.className).toBeUndefined();
+    });
+
+    it('goes when the node is dropped, and the drop makes the type that was shown', () => {
+        open(arch);
+        drag('c', at('K'));
+        const drop = (id: string, extra: object = {}) => {
+            act(() => flow.onNodeDragStop(at('K', extra), { ...flow.nodes.find((n) => n.id === id)! }));
+            act(() => vi.runAllTimers());
+        };
+
+        drop('c');
+
+        expect(flow.className).toBeUndefined();
+        expect(containment(lastSave()).find(([id]: [string]) => id === 'r1')![1]).toEqual(['a', 'c']);
+    });
+
+    it('makes the other type when Shift is held at the drop', () => {
+        open(arch);
+
+        shift('keydown');
+        act(() => flow.onNodeDragStop(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => vi.runAllTimers());
+        shift('keyup');
+
+        const types = lastSave().relationships.map((r: Record<string, any>) => Object.keys(r['relationship-type'])[0] + ':' + Object.values<any>(r['relationship-type'])[0].nodes.join(','));
+        expect(types).toContain('composed-of:c');
+        expect(types).toContain('deployed-in:a');
+    });
+});
+
 describe('App: keyboard shortcuts', () => {
     const nested = { nodes: [node('ns'), node('svc')], relationships: [deployedIn('r1', 'ns', ['svc'])] };
     const selectSvc = () => act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === 'svc')!));
@@ -546,5 +816,126 @@ describe('App: keyboard shortcuts', () => {
             expectIgnored(el);
             el.remove();
         }
+    });
+});
+
+describe('App: an edit that would fail the schema', () => {
+    const $schema = 'https://calm.finos.org/release/1.4/meta/calm.json';
+    // A local schema that allows no relationship, so that connecting two nodes breaks a valid document
+    const noRelationships = { $id: $schema, type: 'object', properties: { relationships: { maxItems: 0 } } };
+    const connect = () => {
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        act(() => vi.runAllTimers());
+    };
+    const openWithLocalSchema = (arch: object) => {
+        open(arch);
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noRelationships] } }));
+    };
+
+    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null }));
+
+    it('is not written, is removed from the canvas, and says why', () => {
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [] });
+        connect();
+
+        expect(saves()).toHaveLength(0);
+        expect(flow.edges).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    // The host has not answered the request for the schemas of the document
+    const openAwaitingSchemas = (arch: object) => {
+        (window as unknown as { __INITIAL_CALM_JSON__?: string }).__INITIAL_CALM_JSON__ = JSON.stringify(arch);
+        schemaRequests.length = 0;
+        const el = document.body.appendChild(document.createElement('div'));
+        act(() => { root = createRoot(el); root.render(<App />); });
+        // Not all timers: the host has a time limit, and the reply is still to come
+        act(() => vi.advanceTimersByTime(100));
+        posted.length = 0;
+    };
+    const reply = async (request: number, schemas: object = { localSchemas: [noRelationships] }) => {
+        await act(async () => {
+            window.dispatchEvent(new MessageEvent('message', { data: {
+                type: 'schemasResult', requestId: schemaRequests[request]!.requestId, patternSchema: $schema, ...schemas,
+            } }));
+        });
+        act(() => vi.advanceTimersByTime(400));
+    };
+
+    it('waits for the schemas of the document, then is checked against them', async () => {
+        openAwaitingSchemas({ $schema: './p.pattern.json', nodes: [node('a'), node('b')], relationships: [] });
+
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        act(() => vi.advanceTimersByTime(400));
+        expect(saves()).toHaveLength(0);
+
+        // The pattern is a CALM 1.4 document and a local schema of 1.4 allows no relationship
+        await reply(0);
+
+        expect(saves()).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    it('draws the canvas again after a write that waited for the schemas', async () => {
+        const shared = {
+            $schema: './p.pattern.json',
+            nodes: [node('cluster-a'), node('cluster-b'), node('ns'), node('svc'), node('client')],
+            relationships: [deployedIn('r1', 'cluster-a', ['ns']), deployedIn('r2', 'cluster-b', ['ns']), deployedIn('r3', 'ns', ['svc'])],
+        };
+        openAwaitingSchemas(shared);
+        const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+        const ns = flow.nodes.find((n) => n.data.calmId === 'ns')!;
+        const parent = byId.get(ns.parentId!)!;
+        const at = { x: parent.position.x + ns.position.x + 5, y: parent.position.y + ns.position.y + 5 };
+
+        act(() => flow.onNodeDragStop({}, { ...flow.nodes.find((n) => n.id === 'client')!, position: at }));
+        act(() => vi.advanceTimersByTime(400));
+        expect(saves()).toHaveLength(0);
+
+        await reply(0, { localSchemas: [] });
+
+        expect(saves()).toHaveLength(1);
+        // Rebuilt from the saved file: client is drawn in each copy of ns
+        expect(flow.nodes.filter((n) => n.data.calmId === 'client').map((n) => n.parentId).sort()).toEqual(['ns', 'ns__in__cluster-a']);
+    });
+
+    it('drops a pattern applied before the schemas arrived when the document reloads', async () => {
+        const pattern = { nodes: [node('from-pattern')], relationships: [] };
+        openAwaitingSchemas({ $schema: './p.pattern.json', nodes: [node('a')], relationships: [] });
+
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern(pattern, 'p1'));
+        // The user edits the file in the text editor
+        act(() => window.dispatchEvent(new MessageEvent('message', { data: {
+            type: 'modelUpdated', source: 'file', json: JSON.stringify({ $schema: './p.pattern.json', nodes: [node('a'), node('typed')], relationships: [] }),
+        } })));
+        await reply(0, { localSchemas: [] });
+        await reply(1, { localSchemas: [] });
+
+        expect(saves()).toHaveLength(0);
+        expect(flow.nodes.map((n) => n.id).sort()).toEqual(['a', 'typed']);
+    });
+
+    it('applies a pattern to the canvas as it is when the schemas arrive', async () => {
+        const pattern = { nodes: [node('from-pattern')], relationships: [] };
+        openAwaitingSchemas({ $schema: './p.pattern.json', nodes: [node('a'), node('b')], relationships: [] });
+
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern(pattern, 'p1'));
+        // The user draws a connection while the host reads the schemas
+        act(() => flow.onConnect({ source: 'a', target: 'b' }));
+        await reply(0, { localSchemas: [] });
+
+        const last = lastSave();
+        expect(last.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(['a', 'b', 'from-pattern']);
+        expect(last.relationships).toHaveLength(1);
+    });
+
+    it('is written when the document already fails the schema', () => {
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [connects('c', 'a', 'b')] });
+        connect();
+
+        expect(saves()).toHaveLength(1);
+        expect(document.querySelector('[role="alert"]')).toBeNull();
     });
 });

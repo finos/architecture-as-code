@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Node, Edge } from 'reactflow';
-import { flowToCalm, relayoutByPath, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
+import { applyLayoutFromMetadata, flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
+import { relayoutByPath } from './calm-editor-transformer';
 import { parseCALMData } from './calm-parser';
 
 describe('flowToCalm - definition-id handling', () => {
@@ -56,7 +57,7 @@ describe('flowToCalm - definition-id handling', () => {
                     description: 'A locally defined service',
                     interfaces: [],
                     controls: { 'app-id': { description: 'App ID' } },
-                    metadata: { team: 'payments' },
+                    metadata: { 'source-standard-node': 'microservice' },
                 },
             },
         ];
@@ -71,7 +72,7 @@ describe('flowToCalm - definition-id handling', () => {
             'app-id': { description: 'App ID' },
         });
         expect(calmNode.metadata).toEqual({
-            team: 'payments',
+            'source-standard-node': 'microservice',
         });
     });
 
@@ -99,7 +100,7 @@ describe('flowToCalm - definition-id handling', () => {
                     label: 'Local DB',
                     description: '',
                     controls: { encryption: { description: 'AES256' } },
-                    metadata: { engine: 'postgres' },
+                    metadata: { 'source-standard-node': 'rds' },
                 },
             },
         ];
@@ -126,7 +127,7 @@ describe('flowToCalm - definition-id handling', () => {
             encryption: { description: 'AES256' },
         });
         expect(localCalm.metadata).toEqual({
-            engine: 'postgres',
+            'source-standard-node': 'rds',
         });
     });
 
@@ -235,6 +236,85 @@ describe('flowToCalm - definition-id handling', () => {
     });
 });
 
+describe('node layout dimensions', () => {
+    beforeEach(() => setLastParsedArch(null));
+
+    it('persists and restores resized regular node dimensions', () => {
+        const resizedNode: Node = {
+            id: 'service-1',
+            type: 'service',
+            position: { x: 25, y: 40 },
+            width: 40,
+            height: 40,
+            style: { width: 40, height: 40 },
+            data: { calmId: 'service-1', calmType: 'service', label: 'API' },
+        };
+
+        const architecture = flowToCalm([resizedNode], []);
+        const metadata = architecture.metadata as Record<string, unknown>;
+        expect((metadata._layout as Record<string, unknown>)['service-1']).toEqual({ x: 25, y: 40, w: 40, h: 40 });
+
+        const restored = applyLayoutFromMetadata([{
+            ...resizedNode,
+            width: 200,
+            height: 80,
+            style: { width: 200, height: 80 },
+        }], metadata);
+        expect(restored[0]).toMatchObject({
+            position: { x: 25, y: 40 },
+            width: 40,
+            height: 40,
+            style: { width: 40, height: 40 },
+        });
+    });
+
+    it('does not save the measured size of a node that the user did not resize, so its label shows after a reload', () => {
+        const measured: Node = {
+            id: 'service-1',
+            type: 'service',
+            position: { x: 25, y: 40 },
+            width: 40,
+            height: 40,
+            data: { calmId: 'service-1', calmType: 'service', label: 'API' },
+        };
+
+        const metadata = flowToCalm([measured], []).metadata as Record<string, unknown>;
+        const restored = applyLayoutFromMetadata([{ ...measured, width: undefined, height: undefined }], metadata);
+
+        expect((metadata._layout as Record<string, unknown>)['service-1']).toEqual({ x: 25, y: 40 });
+        expect(restored[0].style).toBeUndefined();
+    });
+
+    it('saves the size of a resized node that has a size in pixels', () => {
+        const node: Node = {
+            id: 'service-1', type: 'service', position: { x: 0, y: 0 }, width: 150, height: 90,
+            style: { width: '150px', height: '90px' }, data: { calmId: 'service-1', calmType: 'service', label: 'API' },
+        };
+
+        expect((flowToCalm([node], []).metadata as any)._layout['service-1']).toMatchObject({ w: 150, h: 90 });
+    });
+
+    it('saves the size of a container that has no style', () => {
+        const container: Node = {
+            id: 'c-1', type: 'container', position: { x: 0, y: 0 }, width: 400, height: 300,
+            data: { calmId: 'c-1', calmType: 'system', label: 'C', containerRole: 'default', containmentType: 'deployed-in' },
+        };
+
+        expect((flowToCalm([container], []).metadata as any)._layout['c-1']).toMatchObject({ w: 400, h: 300 });
+    });
+
+    it('keeps parser defaults for older layout entries without dimensions', () => {
+        const restored = applyLayoutFromMetadata([{
+            id: 'service-1',
+            type: 'service',
+            position: { x: 0, y: 0 },
+            width: 200,
+            height: 80,
+        }], { _layout: { 'service-1': { x: 10, y: 20 } } });
+
+        expect(restored[0]).toMatchObject({ position: { x: 10, y: 20 }, width: 200, height: 80 });
+    });
+});
 
 describe('flowToCalm - round trip', () => {
     const fullArchitecture = (): CalmArchitecture => ({
@@ -351,7 +431,12 @@ describe('flowToCalm - round trip', () => {
                 'relationship-type': { observes: { source: { node: 'api', interfaces: ['api-http'] }, destination: { node: 'db' } } },
             },
         ],
-        flows: ['https://example.com/flow/1'],
+        flows: [{
+            'unique-id': 'read-data',
+            name: 'Read data',
+            description: 'Read data from the database',
+            transitions: [{ 'relationship-unique-id': 'api-db', 'sequence-number': 1, description: 'API reads from DB' }],
+        }],
         controls: { governance: { description: 'Doc control', requirements: [{ 'requirement-url': 'https://example.com/gov' }] } },
         metadata: { version: '1.0.0' },
     });
@@ -858,22 +943,21 @@ describe('flowToCalm - nodes with several parents', () => {
         expect(containment(flowToCalm(nodes, parsed.edges))).toEqual([['r1', { container: 'c1', nodes: ['a', 'x'] }]]);
     });
 
-    it('keeps one empty relationship when an edit empties every relationship of a drawn container', () => {
+    it('writes no relationship when an edit empties every relationship of a container', () => {
         const { parsed } = roundTrip({
             nodes: [node('c1'), node('a'), node('b')],
             relationships: [deployedIn('r1', 'c1', ['a']), deployedIn('r2', 'c1', ['b'])],
         });
         const out = flowToCalm(parsed.nodes.filter((n) => n.id === 'c1'), parsed.edges);
-        expect(containment(out)).toEqual([['r1', { container: 'c1', nodes: [] }]]);
+        expect(containment(out)).toEqual([]);
     });
 
-    it('writes a new empty container with the variant it was drawn as', () => {
+    it('records a new empty container and its variant in the layout', () => {
         const { parsed } = roundTrip({ nodes: [node('a')], relationships: [] });
         const box: Node = { id: 'box', type: 'container', position: { x: 0, y: 0 }, data: { calmId: 'box', containmentType: 'composed-of' } };
         const out = flowToCalm([...parsed.nodes, box], parsed.edges);
-        expect(out.relationships).toEqual([
-            { 'unique-id': 'containment-box', 'relationship-type': { 'composed-of': { container: 'box', nodes: [] } } },
-        ]);
+        expect(out.relationships).toEqual([]);
+        expect((out.metadata as { _layout: Record<string, object> })._layout.box).toMatchObject({ container: 'composed-of' });
     });
 
     it('keeps the place in the file of a node with no unique-id', () => {
@@ -893,10 +977,8 @@ describe('flowToCalm - nodes with several parents', () => {
         const nodes = parsed.nodes.filter((n) => !n.id.endsWith('__in__cluster-a'));
         const out = flowToCalm(nodes, parsed.edges);
         expect(containment(out)).toEqual([
-            ['r1', { container: 'cluster-a', nodes: [] }],
             ['r2', { container: 'cluster-b', nodes: ['ns'] }],
             ['r3', { container: 'ns', nodes: ['svc'] }],
         ]);
     });
 });
-

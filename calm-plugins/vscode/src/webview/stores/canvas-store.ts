@@ -1,5 +1,9 @@
+import { protocolValues } from '../../core/calm-schemas';
+import type { LocalSchema } from '../../core/local-schema';
+import { CALM_SCHEMA_RELEASE } from '../../core/calm-schema-release';
 import { create } from 'zustand';
 import type { Node, Edge } from 'reactflow';
+import type { CalmFlow } from '../../core/types';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 
 export interface ValidationIssue {
@@ -33,8 +37,15 @@ export interface CanvasState {
     standardNodes: unknown[];
     loadedPatterns: unknown[];
     hubLoading: boolean;
+    flows: CalmFlow[];
     /** Resolved control requirements, keyed by `requirement-url`. Not written to the document. */
     resolvedRequirements: Record<string, ParsedRequirement>;
+    /** The protocols of the loaded document's release. See `protocolValues`. */
+    protocols: { release: string; values: string[] | undefined };
+    /** What the host read to validate the loaded document. `ref` is its `$schema`. */
+    schemaOptions: { ref?: unknown; patternSchema?: string; localSchemas: LocalSchema[] };
+    /** Why the last canvas edit was not written. */
+    rejectedEdit: string[] | null;
 
     // Actions
     setNodes: (nodes: Node[]) => void;
@@ -51,6 +62,7 @@ export interface CanvasState {
     setPanelWidth: (width: number) => void;
     setExpandControlKey: (key: string | null) => void;
     setHubLoading: (loading: boolean) => void;
+    setFlows: (flows: CalmFlow[]) => void;
     setResolvedRequirement: (url: string, parsed: ParsedRequirement) => void;
 }
 
@@ -71,7 +83,11 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     standardNodes: [],
     loadedPatterns: [],
     hubLoading: false,
+    flows: [],
     resolvedRequirements: {},
+    protocols: { release: CALM_SCHEMA_RELEASE, values: protocolValues(CALM_SCHEMA_RELEASE) },
+    schemaOptions: { localSchemas: [] },
+    rejectedEdit: null,
 
     setNodes: (nodes) => set({ nodes }),
     setEdges: (edges) => set({ edges }),
@@ -89,6 +105,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     setPanelWidth: (width) => set({ panelWidth: width }),
     setExpandControlKey: (key) => set({ expandControlKey: key }),
     setHubLoading: (loading) => set({ hubLoading: loading }),
+    setFlows: (flows) => set({ flows }),
     setResolvedRequirement: (url, parsed) =>
         set((s) => ({ resolvedRequirements: { ...s.resolvedRequirements, [url]: parsed } })),
 }));

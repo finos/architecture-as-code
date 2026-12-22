@@ -301,4 +301,15 @@ describe('CalmRelationship (hibernate-model)', () => {
             'protocol': undefined
         });
     });
+
+    it('should keep a protocol that the pre-1.4 enum does not allow', () => {
+        const schema: CalmRelationshipSchema = {
+            'unique-id': 'rel-grpc',
+            'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } },
+            protocol: 'gRPC'
+        };
+        const rel = CalmRelationship.fromSchema(schema);
+        expect(rel.protocol).toBe('gRPC');
+        expect(rel.toCanonicalSchema().protocol).toBe('gRPC');
+    });
 });

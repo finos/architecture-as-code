@@ -6,8 +6,8 @@ import { nodeIdExists } from './functions/architecture/node-id-exists';
 import { interfaceIdExists } from './functions/architecture/interface-id-exists';
 import { nodeHasRelationship } from './functions/architecture/node-has-relationship';
 import { interfaceIdExistsOnNode } from './functions/architecture/interface-id-exists-on-node';
+import { containerIsNotActor } from './functions/architecture/container-is-not-actor';
 import { relationshipIdExists } from './functions/architecture/relationship-id-exists';
-import { sequenceNumbersAreUnique } from './functions/architecture/sequence-numbers-are-unique';
 
 const architectureRules: RulesetDefinition = {
     rules: {
@@ -133,6 +133,17 @@ const architectureRules: RulesetDefinition = {
             },
         },
 
+        'containers-must-not-be-actors-in-architecture': {
+            description: 'An actor cannot be the container of a composed-of or deployed-in relationship.',
+            severity: 'error',
+            message: '{{error}}',
+            given: '$.relationships[*].relationship-type[\'composed-of\',\'deployed-in\']',
+            then: {
+                field: 'container',
+                function: containerIsNotActor
+            },
+        },
+
         'architecture-nodes-must-be-referenced': {
             description: 'Nodes must be referenced by at least one relationship.',
             severity: 'warn',
@@ -161,16 +172,6 @@ const architectureRules: RulesetDefinition = {
             then: {
                 field: 'relationship-unique-id',
                 function: relationshipIdExists
-            }
-        },
-
-        'flow-transitions-have-unique-sequence-numbers': {
-            description: 'Flows must have unique sequence numbers',
-            severity: 'error',
-            message: '{{error}}',
-            given: '$.flows[*].transitions',
-            then: {
-                function: sequenceNumbersAreUnique
             }
         }
     }

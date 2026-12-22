@@ -22,6 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { Gavel, Map as MapIcon, Presentation as PresentationIcon } from 'lucide-react';
 import { MotionToggleButton } from './MotionToggleButton.js';
 import { TextSizeButtons } from './TextSizeButtons.js';
+import { SnapToGridButton } from './SnapToGridButton.js';
 import { readViewportForKey, saveViewportForKey } from './utils/viewportStore.js';
 import { FloatingEdge } from './FloatingEdge.js';
 import { CustomNode } from './CustomNode.js';
@@ -40,7 +41,7 @@ import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
 import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn, shownAs } from './utils/fold.js';
-import { keepRoutes } from './utils/reroute.js';
+import { GROUP_LABEL_HEIGHT, keepRoutes } from './utils/reroute.js';
 import { useEdgeRerouting } from './hooks/useEdgeRerouting.js';
 import { useDiagramTextScale } from '../../../theme/useDiagramTextScale.js';
 import { getMatchingNodeIds, isEdgeVisible, isNodeMatch, getUniqueNodeTypes } from './utils/searchUtils.js';
@@ -48,6 +49,7 @@ import { useGraphInteractions } from './hooks/useGraphInteractions.js';
 import { applyPositions, loadFolds, loadStoredNodePositions, saveFolds, saveStoredPositions, toStoredPositions, type StoredNodePosition } from '../../services/node-position-service.js';
 import { useIsMobile } from '../../../hooks/useMediaQuery.js';
 import { useMotion } from '../../../theme/useMotion.js';
+import { DRAG_THRESHOLD, GRID_SIZE, useSnapToGrid } from '../../../theme/useSnapToGrid.js';
 import { useNodeSearch } from './node-search-context.js';
 import type { ArchitectureGraphProps } from '../../contracts/contracts.js';
 
@@ -180,6 +182,7 @@ export function ArchitectureGraph({
     storage = defaultSessionStorage(),
     layoutStorage,
     motionStore,
+    snapToGridStore,
 }: ArchitectureGraphProps) {
     const isMobile = useIsMobile();
 
@@ -220,6 +223,7 @@ export function ArchitectureGraph({
     // A large diagram starts paused. Its button applies to this diagram only and does not change the motion store,
     // so other diagrams keep the stored choice. A dropped file has no viewportKey, so its document is its key.
     const { motion, toggleMotion } = useMotion(motionStore);
+    const { snapToGrid, toggleSnapToGrid } = useSnapToGrid(snapToGridStore);
     const motionRef = useRef(motion);
     useEffect(() => {
         motionRef.current = motion;
@@ -589,7 +593,7 @@ export function ArchitectureGraph({
     }, [nodes]);
 
     // The edges get new routes once the nodes stand still, not while a fold moves them.
-    useEdgeRerouting(nodes, edges, setEdges, folding);
+    useEdgeRerouting(nodes, edges, setEdges, folding, presenting ? GROUP_LABEL_HEIGHT.presenting : GROUP_LABEL_HEIGHT.normal);
     useEffect(() => () => {
         if (folding.current !== undefined) cancelAnimationFrame(folding.current);
     }, []);
@@ -766,6 +770,10 @@ export function ArchitectureGraph({
                     onNodeMouseEnter={handleNodeMouseEnter}
                     onNodeMouseLeave={handleNodeMouseLeave}
                     onEdgeClick={handleEdgeClick}
+                    snapToGrid={snapToGrid}
+                    snapGrid={[GRID_SIZE, GRID_SIZE]}
+                    // A click that moves a pixel or two must not snap a node and save the move.
+                    nodeDragThreshold={DRAG_THRESHOLD}
                     // Only the viewer's view is saved, so a refresh fits afresh until they move the diagram.
                     onMove={(_, viewport) => {
                         if (followsFit.current && !isFitMove(viewport)) followsFit.current = false;
@@ -788,8 +796,8 @@ export function ArchitectureGraph({
                 >
                     {/* The dot colour is set in index.css, not here: ReactFlow writes this
                         prop into an SVG `fill` presentation attribute, where `var()` does
-                        not resolve. */}
-                    <Background gap={16} />
+                        not resolve. The offset of half the 1 px dot puts each dot on a grid point. */}
+                    <Background gap={GRID_SIZE} offset={0.5} />
                     {!isMobile && (
                         <Controls
                             // The button's own fit runs first, and this one replaces it while callouts are drawn.
@@ -813,6 +821,7 @@ export function ArchitectureGraph({
                             </ControlButton>
                             <MotionToggleButton paused={motionPaused} onToggle={toggleDiagramMotion} />
                             <TextSizeButtons />
+                            <SnapToGridButton snapToGrid={snapToGrid} onToggle={toggleSnapToGrid} />
                             <ControlButton
                                 onClick={() => switchPresentation(!presenting)}
                                 title="Presentation mode"
@@ -852,7 +861,9 @@ export function ArchitectureGraph({
                             // over-zoom a sparse graph (reactflow's default maxZoom is 2).
                             fitViewOptions={CONTAIN_FIT_VIEW_OPTIONS}
                             onFitView={() => fitWithCallouts(CONTAIN_FIT_VIEW_OPTIONS)}
-                        />
+                        >
+                            <SnapToGridButton snapToGrid={snapToGrid} onToggle={toggleSnapToGrid} />
+                        </Controls>
                     )}
                     {/* Presentation mode hides the minimap: on a projector it is clutter. */}
                     {!isMobile && !minimapHidden && !presenting && (

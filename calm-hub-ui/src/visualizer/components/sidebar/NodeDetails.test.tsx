@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NodeDetails } from './NodeDetails.js';
 import { DiagramActionsContext } from '../../context/DiagramActionsContext.js';
 import { CalmNodeSchema } from '@finos/calm-models/types';
+import { nodeTypeStyle } from '@finos/calm-diagram/packs';
 import { restoreLocation, setHostname } from '../../../test-support/window-location.js';
 
 function renderWithNavigation(node: CalmNodeSchema, onNavigateToDetailedArch: (ref: string) => void) {
@@ -38,6 +39,15 @@ describe('NodeDetails', () => {
         render(<NodeDetails data={baseNode} />);
 
         expect(screen.getByText('service')).toBeInTheDocument();
+    });
+
+    it('draws the same node type icon as the diagram card', () => {
+        render(<NodeDetails data={{ ...baseNode, 'node-type': 'network' }} />);
+
+        const packIcon = document.createElement('span');
+        packIcon.innerHTML = nodeTypeStyle('network').icon;
+        const badgeSvg = screen.getByTestId('badge-pack-icon').querySelector('svg');
+        expect(badgeSvg?.innerHTML).toBe(packIcon.querySelector('svg')?.innerHTML);
     });
 
     it('renders interfaces when present', () => {

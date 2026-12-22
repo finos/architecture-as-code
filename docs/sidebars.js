@@ -50,6 +50,7 @@ const sidebars = {
       label: 'Working with CALM',
       link: {type: 'doc', id: 'working-with-calm/working-with-calm-index'},
       items: [
+        'working-with-calm/how-the-tools-fit',
         'working-with-calm/calm-ai-tools',
         {
           type: 'category',

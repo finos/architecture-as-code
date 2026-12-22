@@ -2,17 +2,17 @@
  * Helper functions for accessing theme colors
  */
 
+import { initAllPacks, nodeTypeStyle } from '@finos/calm-diagram/packs';
 import { colors } from './colors.js';
 
+// The node packs give each node type its icon and colour, in CALM Hub as in the docs diagrams.
+initAllPacks();
+
 /**
- * Get the color for a specific node type
+ * Get the color for a specific node type, from the node packs.
  */
 export function getNodeTypeColor(nodeType: string): string {
-    const type = nodeType.toLowerCase();
-    return (
-        colors.nodeTypes[type as keyof typeof colors.nodeTypes] ||
-        colors.nodeTypes.default
-    );
+    return nodeTypeStyle(nodeType).color;
 }
 
 /**

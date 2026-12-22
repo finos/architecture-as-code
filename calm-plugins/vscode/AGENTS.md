@@ -21,7 +21,8 @@ src/
 │   └── types/messages.ts         # Extension/webview message contracts
 ├── webview/
 │   ├── main.tsx                  # React entry point
-│   ├── App.tsx                   # Canvas, editing, layout, validation, export
+│   ├── App.tsx                   # Core canvas and feature composition
+│   ├── features/                 # Optional canvas capabilities and toolbar contributions
 │   ├── stores/                   # Zustand canvas state and sync bridge
 │   ├── transforms/               # CALM parsing and editor transformations
 │   ├── canvas/                   # ReactFlow node and edge components
@@ -38,10 +39,10 @@ src/
 - Command: `calm.openCanvas` (**CALM: View in CALM Canvas**).
 - Supported document suffixes: `.calm.json`, `.architecture.json`.
 - Settings: `calm.externalAssetsPath`, `calm.packs.enabled`,
-  `calm.packs.excludeNodes`.
+  `calm.packs.excludeNodes`, `calm.canvas.enabledFeatures`,
+  `calm.schemas.additionalFolders`.
 
 The editor title, context menus, keybinding, and CodeLens open the same canvas.
-Do not add guidance for removed preview tabs or settings such as `calm.urlMapping`.
 
 ## Data flow
 
@@ -49,20 +50,39 @@ Do not add guidance for removed preview tabs or settings such as `calm.urlMappin
   to the webview using the contracts in `src/extension/types/messages.ts`.
 - Canvas edits return as `canvasChanged` messages and are applied with
   `vscode.WorkspaceEdit`. They update the document; they do not save it to disk.
+- What the canvas writes must pass the schema. A containment relationship needs a
+  member, so `metadata._layout` records a new container that has none. A container
+  that an edit empties is an ordinary node again, with no record. Add each new
+  canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
+- `acceptEdit` (`src/webview/stores/schema-guard.ts`) refuses a canvas write that
+  would make a valid document fail the schema. Call it for each new write path.
+  It never blocks a document that already fails, or a VS Code save.
 - `SyncCoordinator` suppresses the echo of a canvas write to prevent a sync loop.
   File watchers and save events send file changes back to the canvas.
 - `WorkspaceAssetService` scans workspace roots and `calm.externalAssetsPath`
   for standard nodes, patterns, and controls.
+- `calm.canvas.enabledFeatures` selects statically bundled optional canvas
+  features. Feature definitions in `src/webview/features/*/feature.ts` are
+  discovered at build time. If unset, all discovered features are enabled; an
+  empty list disables all optional features. Disabled features must not remove
+  their data when an architecture is edited or serialized.
 - Webview validation uses `src/webview/utils/validation.ts` and the schema and
   semantic checks in `src/core/validation.ts`. Results appear in the canvas.
-- SVG export starts in `App.tsx` and is saved by `DiagramExportService`.
+- When a document's `$schema` names a pattern, **Validate** asks the host for the
+  pattern's `$schema` (`src/extension/services/pattern-schema.ts`). The reference
+  comes from the document, so keep its folder and host limits.
+- SVG export is implemented in
+  `src/webview/features/import-export/useSvgExport.ts` and saved by
+  `DiagramExportService`.
 
-The palette node packs come from `@finos/calm-diagram/packs`, which the docs diagram embed also
-uses. Change a pack in `calm-diagram/src/packs`.
-
-When adding a feature, update the appropriate host or webview module and the
-message contract when necessary. Keep VS Code API access in the extension host
-and preserve the file/canvas synchronization guards.
+When adding an optional canvas feature, add its definition at
+`src/webview/features/<feature-id>/feature.ts`. The build automatically
+registers feature definitions from these folders. The generic
+`calm.canvas.enabledFeatures` setting accepts IDs without enumerating them in the
+extension manifest. Feature code is compiled into the extension; configuration
+enables or disables registered IDs and does not load code dynamically. Keep VS
+Code API access in the extension host, use the typed message contract for host
+requests, and preserve the file/canvas synchronization guards.
 
 ## Development commands
 
@@ -72,16 +92,17 @@ repository root, with workspace selectors:
 ```bash
 npm ci
 npm run build --workspace calm-models
-npm run build --workspace calm-diagram
 npm run build --workspace calm-plugins/vscode
 npm run watch --workspace calm-plugins/vscode
 npm test --workspace calm-plugins/vscode
 npm run lint --workspace calm-plugins/vscode
+# After `npm run build:shared` and `npm run build --workspace calm-diagram`
+npm run typecheck --workspace calm-plugins/vscode
 npm run package --workspace calm-plugins/vscode
 ```
 
 The root also provides `npm run test:vscode` and `npm run package:vscode`, which
-run `build:shared` and build `calm-diagram` before the extension command. Watch mode builds the extension
+run `build:shared` before the extension command. Watch mode builds the extension
 host; rebuild the webview after changes to React components.
 
 `esbuild.mjs` bundles `src/extension/extension.ts` into `dist/extension.js`.
@@ -110,17 +131,18 @@ the parity of the minor. A preview gets a patch for each release. A stable `feat
 (1.2.x → 1.4.0). To start a new line, run the workflow with `force-release` and a `release-type`:
 `preview` (next odd minor), `stable` (next even minor), `major` or `patch`.
 
-A change releases the extension when it touched `calm-plugins/vscode` or `calm-diagram/src/packs`
-and is a `feat`, `fix`, `perf` or `revert`, or has a breaking-change note. A PR for another package
-that changes the extension counts too. Dependency updates do not. The changelog lists the same
-changes, plus scoped `docs` and `refactor` changes. `npm run changelog --workspace calm-plugins/vscode` writes the whole
+A change releases the extension when it touched `calm-plugins/vscode` and is a `feat`, `fix`,
+`perf` or `revert`, or has a breaking-change note. A PR for another package that changes the
+extension counts too. Dependency updates do not. The changelog lists the same changes, plus scoped
+`docs` and `refactor` changes. `npm run changelog --workspace calm-plugins/vscode` writes the whole
 file again from the tags.
 
 ## Bundled Schemas
 
-`src/core/validation.ts` imports the CALM meta-schemas from the `@finos/calm-schema` npm package,
-and the build inlines them. The root `package.json` sets the version. A new schema release comes in
-through the PR that updates `@finos/calm-schema`. Documents that the extension writes take the
+`src/core/calm-schemas.ts` inlines every released CALM meta-schema from the root
+`calm-schema-<major.minor>` aliases, and selects one by the `$schema` of a document.
+A new release comes in through the PR that adds its alias and updates
+`@finos/calm-schema`. Documents that the extension writes take the
 release in their `$schema` and `$ref` URLs from `src/core/calm-schema-release.ts`, which reads the
 version of that package. Do not write a release number into these URLs.
 
@@ -130,7 +152,7 @@ version of that package. Do not write a release number into these URLs.
 - Do not bypass `SyncCoordinator` when changing synchronization.
 - Respect read-only navigation when drilling into referenced assets.
 - Keep the webview and extension message types aligned.
-- Update the current canvas modules rather than adding code to the removed
-  `src/features/preview/` or Tree View structure.
-- Use the current build and test configuration files; this package does not use
-  the old tsup build or `*.spec.ts` test layout.
+- Keep each feature definition ID aligned with its folder name and the
+  `package.json` setting enum.
+- Feature enablement controls UI and actions only; it must not discard CALM data.
+- Use the current build and test configuration files.

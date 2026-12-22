@@ -2,7 +2,7 @@
   "name": "calm-vscode-plugin",
   "displayName": "CALM Canvas",
   "description": "Visual architecture editor for CALM models using ReactFlow",
-  "version": "0.9.9",
+  "version": "0.9.10",
   "publisher": "FINOS",
   "license": "Apache-2.0",
   "repository": {
@@ -50,6 +50,18 @@
         "command": "calm.importSvg",
         "title": "Import SVG as CALM Architecture",
         "category": "CALM"
+      },
+      {
+        "command": "calm.exportBundle",
+        "title": "Export CALM Bundle",
+        "category": "CALM",
+        "icon": "$(export)"
+      },
+      {
+        "command": "calm.importBundle",
+        "title": "Import CALM Bundle",
+        "category": "CALM",
+        "icon": "$(file-add)"
       }
     ],
     "keybindings": [
@@ -85,16 +97,41 @@
           "command": "calm.importSvg",
           "when": "resourceExtname == .svg",
           "group": "navigation"
+        },
+        {
+          "command": "calm.exportBundle",
+          "when": "resourceFilename =~ /\\.(calm|architecture|template|solution|standard|guideline)\\.json$/ || resourceFilename == index.md",
+          "group": "2_workspace@5"
+        },
+        {
+          "command": "calm.importBundle",
+          "when": "resourceExtname == .zip",
+          "group": "2_workspace@6"
         }
       ]
     },
     "configuration": {
       "title": "CALM Canvas",
       "properties": {
+        "calm.canvas.enabledFeatures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Optional canvas feature IDs to enable. When unset, all bundled features are enabled; use an empty array to disable them. The core architecture canvas is always available."
+        },
         "calm.externalAssetsPath": {
           "type": "string",
           "default": "",
           "markdownDescription": "Absolute path to an external folder containing shared `nodes/`, `standards/`, `patterns/`, and `templates/` folders."
+        },
+        "calm.schemas.additionalFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Folders with CALM schemas to validate against, for example to test schema changes. A schema replaces the bundled one with the same `$id`. Relative paths are relative to the workspace folder."
         },
         "calm.packs.enabled": {
           "type": "array",
@@ -139,12 +176,14 @@
     "vscode:prepublish": "npm run build",
     "test": "vitest run",
     "lint": "eslint src/",
+    "typecheck": "tsc -p tsconfig.extension.json && tsc -p tsconfig.webview.json",
     "changelog": "node ../../scripts/vscode-changelog.mjs"
   },
   "dependencies": {
     "@finos/calm-diagram": "*",
     "@finos/calm-models": "file:../../calm-models",
     "@finos/calm-shared": "file:../../shared",
+    "adm-zip": "^0.6.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "reactflow": "^11.11.4",

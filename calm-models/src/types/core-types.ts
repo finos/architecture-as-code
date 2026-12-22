@@ -78,6 +78,7 @@ export type CalmRelationshipTypeSchema = {
     options?: CalmOptionsRelationshipSchema;
 };
 
+/** The values that schema 1.0–1.3 allows. 1.4 does not define `protocol`, so any value passes. */
 export type CalmProtocolSchema =
     | 'HTTP'
     | 'HTTPS'
@@ -96,7 +97,7 @@ export type CalmRelationshipSchema = {
     'unique-id': string;
     description?: string;
     'relationship-type': CalmRelationshipTypeSchema;
-    protocol?: CalmProtocolSchema;
+    protocol?: string;
     metadata?: CalmMetadataSchema;
     controls?: CalmControlsSchema;
     [key: string]: unknown;

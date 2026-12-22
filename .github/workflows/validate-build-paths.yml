@@ -1,0 +1,26 @@
+name: Validate Build Paths
+
+permissions:
+    contents: read
+
+# The build workflows run on pull requests only for the paths that they list. This check runs on every pull
+# request, also in a stack, so that a change that makes a build read a new path fails here and not on main.
+on:
+    pull_request:
+
+jobs:
+    validate-build-paths:
+        name: Validate Build Workflow Paths
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout PR Branch
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version-file: '.nvmrc'
+
+            - name: Check the paths lists of the build workflows
+              run: node --test scripts/build-workflow-paths.test.mjs

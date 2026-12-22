@@ -1,5 +1,5 @@
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
-import type { StandardNodeDef } from '../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../core/asset-types';
 
 export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[]): any {
     const p = schema as any;
@@ -23,14 +23,25 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
     const built = new Set<string>(nodes.map((n: any) => n['unique-id']));
     const relationships = (p?.properties?.relationships?.prefixItems ?? [])
         .map((entry: any) => firstBuildable(entry, (r) => endpointsOf(r).every((id) => built.has(id))))
-        .filter(Boolean)
+        // A relationship must have a type, and the pattern does not always fix one.
+        .filter((r: any) => Object.keys(r?.['relationship-type'] ?? {}).length > 0)
         .map((r: any) => {
             if (!r['unique-id']) r['unique-id'] = '[[PLACEHOLDER]]';
-            if (!r['relationship-type']) r['relationship-type'] = {};
             return r;
         });
 
-    return { nodes, relationships };
+    const flows = (p?.properties?.flows?.prefixItems ?? [])
+        .map((entry: any) => firstBuildable(entry))
+        .filter(Boolean)
+        .map((flow: any) => ({
+            ...flow,
+            'unique-id': flow['unique-id'] || '[[PLACEHOLDER]]',
+            name: flow.name || '[[PLACEHOLDER]]',
+            description: flow.description ?? '',
+            transitions: flow.transitions ?? [],
+        }));
+
+    return { nodes, relationships, ...(flows.length > 0 ? { flows } : {}) };
 }
 
 /**
@@ -117,6 +128,8 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
         node['definition-id'] = `${match.namespace}:standards:${match.id}@${match.sha}`;
     } else {
         delete node['definition-id'];
+        if (!node.metadata) node.metadata = {};
+        node.metadata['source-standard-node'] = match.id;
     }
 }
 

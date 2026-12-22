@@ -31,7 +31,7 @@ assuming anything here reflects current behaviour.
 | [0012](0012-extension-manifest-registry-and-versioning.md) | Extension manifest, registry and versioning | Accepted — built |
 | [0013](0013-extension-ui-is-tiered-with-hub-rendered-blocks-by-default.md) | Extension UI is tiered, with Hub-rendered blocks by default | Accepted — blocks, decorator views, diagram lenses and the diagram inspector built; iframe tier not built |
 | [0014](0014-extension-commands-in-the-cli-and-mcp.md) | Extension commands in the CLI and MCP | Accepted — CLI and MCP built |
-| [0015](0015-architecture-validation-is-a-hub-feature-behind-an-spi.md) | Architecture validation is a Hub feature behind an SPI, recorded async first | Accepted — not built |
+| [0015](0015-architecture-validation-is-a-hub-feature-behind-an-spi.md) | Architecture validation is a Hub feature behind an SPI, recorded async first | Accepted — not built. The `applies-to` sentinel is superseded by 0024 |
 | [0016](0016-store-write-seam-and-outbox-for-post-write-events.md) | Store write seam and outbox for post-write events | Accepted — not built |
 | [0017](0017-reserved-decorator-types-and-decorator-history.md) | Reserved decorator types and decorator history | Accepted — reserved types, Standard check, `supersedes` history and one document per decorator built; `validation`, `system` flag, key supersede not built |
 | [0018](0018-personal-namespaces.md) | Personal namespaces | Accepted |
@@ -40,3 +40,4 @@ assuming anything here reflects current behaviour.
 | [0021](0021-login-providers-are-extensions-that-issue-the-oidc-token.md) | Login providers are extensions that issue the OIDC token | Proposed |
 | [0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md) | A Hub sign-in page comes before any redirect | Proposed |
 | [0023](0023-user-records-and-registration.md) | User records and registration | Proposed |
+| [0024](0024-whole-target-decorators-have-no-applies-to.md) | A decorator for the whole target has no `applies-to` | Accepted |

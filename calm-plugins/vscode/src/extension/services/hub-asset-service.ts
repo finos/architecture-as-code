@@ -1,5 +1,5 @@
 import { HubClient, tagsFromIdentity, type NamespaceSummary, type Tags } from './hub-client';
-import type { StandardNodeDef, PatternEntry } from './workspace-asset-service';
+import type { StandardNodeDef, PatternEntry } from '../../core/asset-types';
 
 export interface HubNamespace {
     name: string;

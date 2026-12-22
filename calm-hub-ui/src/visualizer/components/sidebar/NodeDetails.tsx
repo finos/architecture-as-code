@@ -1,13 +1,13 @@
 import { CalmNodeSchema } from '@finos/calm-models/types';
 import { ZoomIn } from 'lucide-react';
 import { extractNodeType, isNavigableArch, resolveDetailedArchitecture } from '../reactflow/utils/calmHelpers.js';
-import { getNodeTypeColor } from '../../../theme/helpers.js';
+import { nodeTypeStyle } from '@finos/calm-diagram/packs';
 import { useDiagramActions } from '../../context/DiagramActionsContext.js';
 import type { ControlItem } from '../../contracts/contracts.js';
 import {
     Badge, RiskLevelBadge,
     PropertiesSection, ControlsSection, RisksSection, MitigationsSection, InterfacesSection,
-    getNodeIcon, extractAigf, getExtraProperties,
+    extractAigf, getExtraProperties,
 } from './detail-components.js';
 import { DecoratorsSection } from './DecoratorsSection.js';
 
@@ -19,7 +19,7 @@ const KNOWN_FIELDS = new Set([
 export function NodeDetails({ data }: { data: CalmNodeSchema }) {
     const { onNavigateToDetailedArch } = useDiagramActions();
     const nodeType = extractNodeType(data) || 'Unknown';
-    const Icon = getNodeIcon(nodeType);
+    const typeStyle = nodeTypeStyle(nodeType);
 
     const aigf = extractAigf(data.metadata);
     const riskLevel = aigf?.['risk-level'];
@@ -37,7 +37,7 @@ export function NodeDetails({ data }: { data: CalmNodeSchema }) {
         <div className="flex flex-col gap-3 p-4 overflow-auto">
             <div>
                 <div className="flex items-center gap-2 mb-1">
-                    <Badge icon={Icon} label={nodeType} color={getNodeTypeColor(nodeType)} />
+                    <Badge icon={typeStyle.icon} label={nodeType} color={typeStyle.color} />
                     {riskLevel && <RiskLevelBadge level={riskLevel} />}
                 </div>
                 <h3 className="text-lg font-bold text-base-content mt-2">{data.name}</h3>

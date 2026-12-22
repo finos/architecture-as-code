@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { StandardNodeDef } from '../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../core/asset-types';
 import { instantiateFromPattern } from './pattern-instantiation';
 
 const node = (id: string) => ({
@@ -134,12 +134,12 @@ describe('instantiateFromPattern', () => {
             expect(ids(arch.relationships)).toEqual(['gateway-connects-queue']);
         });
 
-        it('leaves a relationship that names no node alone', () => {
+        it('skips a relationship that has no type', () => {
             const arch = instantiateFromPattern({
                 properties: { relationships: { prefixItems: [relationship('standalone')] } },
             });
 
-            expect(ids(arch.relationships)).toEqual(['standalone']);
+            expect(ids(arch.relationships)).toEqual([]);
         });
     });
 
@@ -232,14 +232,14 @@ describe('instantiateFromPattern', () => {
             expect(req.config).toBeUndefined();
         });
 
-        it('removes definition-id for a local standard node without setting source-standard-node metadata', () => {
+        it('removes definition-id and sets metadata for a local standard node', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('db', 'database')] } } },
                 [localStdNode],
             );
 
             expect(arch.nodes[0]['definition-id']).toBeUndefined();
-            expect(arch.nodes[0].metadata).toBeUndefined();
+            expect(arch.nodes[0].metadata).toEqual({ 'source-standard-node': 'database' });
             expect(arch.nodes[0].controls).toHaveProperty('Data Classification');
         });
 
@@ -349,7 +349,7 @@ describe('instantiateFromPattern', () => {
             );
 
             expect(arch.nodes[0]['definition-id']).toBeUndefined();
-            expect(arch.nodes[0].metadata).toBeUndefined();
+            expect(arch.nodes[0].metadata).toEqual({ 'source-standard-node': '42' });
         });
 
         it('merges pattern-level controls on top of standard node controls', () => {

@@ -1,4 +1,4 @@
-name: Build Calm Hub with Integration Tests and Coverage
+name: Build Calm Hub
 
 permissions:
     contents: read
@@ -8,18 +8,43 @@ on:
         branches:
             - 'main'
             - 'release*'
+        # The files that the build reads. scripts/build-workflow-paths.test.mjs checks the list.
+        paths:
+            - 'calm-hub/**'
+            - 'calm-hub-ui/**'
+            - 'calm-models/**'
+            - 'calm-diagram/**'
+            - 'calm-hub-extensions/**'
+            - 'brand/**'
+            - 'scripts/copy-calm-schemas.mjs'
+            - 'pom.xml'
+            - '.mvn/**'
+            - 'mvnw'
+            - 'package.json'
+            - 'package-lock.json'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
+            - '.github/workflows/build-calm-hub.yml'
+    # A push runs the build for every change, so a path that the pull_request list misses fails on main.
     push:
         branches:
             - 'main'
             - 'release*'
 
+env:
+    # Maven resolves Central from Google's mirror in CI only. See "Maven downloads in CI" in AGENTS.md.
+    MAVEN_ARGS: -gs ${{ github.workspace }}/.mvn/ci-settings.xml
+
 jobs:
-    build:
-        name: Build Calm Hub
+    # The unit tests and the integration tests run in parallel. Only the unit tests count for the
+    # JaCoCo check, because the integration tests write to the same coverage data.
+    unit-tests:
+        name: Build Calm Hub and Run Unit Tests
         runs-on: ubuntu-latest
 
         steps:
-            # Step 1: Checkout PR Branch
             - name: Checkout PR Branch
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -27,30 +52,56 @@ jobs:
             - name: Check init-nitrite seed base URL
               run: bash calm-hub/nitrite/test-init-nitrite-base-url.sh
 
-            # Step 2: Set up JDK
             - name: Set up JDK
               uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
               with:
                   distribution: 'temurin'
                   java-version: '21'
 
-            # Step 3: Cache Maven Dependencies
+            - name: Cache Maven Dependencies
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+              with:
+                  path: ~/.m2
+                  # Restore only. The integration-tests job saves this cache, and its build resolves all that
+                  # this build resolves. A cache for each build fills the cache quota of the repository.
+                  key: ${{ runner.os }}-m2-calm-hub-integration-${{ hashFiles('pom.xml', 'calm-hub/pom.xml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-m2-calm-hub-integration-
+                      ${{ runner.os }}-m2-
+
+            - name: Build and Run Unit Tests
+              working-directory: calm-hub
+              run: mvn clean verify
+
+    integration-tests:
+        name: Run Calm Hub Integration Tests
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout PR Branch
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+            - name: Set up JDK
+              uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+              with:
+                  distribution: 'temurin'
+                  java-version: '21'
+
             - name: Cache Maven Dependencies
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
               with:
                   path: ~/.m2
-                  # This build saves the cache that the coverage and image builds restore. It resolves all that
+                  # This build saves the cache that the other Calm Hub builds restore. It resolves all that
                   # they resolve. An exact hit is not saved again, so a build that resolves less must not save it.
                   key: ${{ runner.os }}-m2-calm-hub-integration-${{ hashFiles('pom.xml', 'calm-hub/pom.xml') }}
                   restore-keys: |
                       ${{ runner.os }}-m2-calm-hub-integration-
                       ${{ runner.os }}-m2-
 
-            # Step 4: Set up Docker (Required for Testcontainers)
+            # Testcontainers needs Docker.
             - name: Set up Docker
               uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-            # Step 5: Build and Test
-            - name: Build and Test
+            - name: Build and Run Integration Tests
               working-directory: calm-hub
-              run: mvn -P integration clean verify
+              run: mvn -P integration clean verify -DskipUnitTests -Djacoco.skip=true -Dquarkus.jacoco.enabled=false

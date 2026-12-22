@@ -2,9 +2,9 @@
     "name": "@finos/calm-workspace",
     "version": "0.0.0",
     "private": true,
-    "packageManager": "npm@11.20.0",
+    "packageManager": "npm@11.21.3",
     "engines": {
-        "node": ">=26.0.0"
+        "node": ">=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
     },
     "workspaces": [
         "calm-models",
@@ -28,7 +28,7 @@
         "build:cli": "npm run build --workspace calm-models --workspace calm-widgets --workspace shared --workspace cli",
         "build:shared": "npm run build --workspace calm-models --workspace calm-widgets --workspace shared",
         "build:calm-widgets": "npm run build --workspace calm-models --workspace calm-widgets",
-        "build:calm-hub-ui": "npm run build --workspace calm-models --workspace calm-hub-ui",
+        "build:calm-hub-ui": "npm run build --workspace calm-models --workspace calm-diagram --workspace calm-hub-ui",
         "build:calm-lab": "npm run build --workspace calm-models --workspace calm-widgets --workspace shared --workspace calm-lab",
         "build:docs": "npm run build --workspace docs",
         "test": "npm run test --workspaces --if-present",
@@ -51,7 +51,7 @@
         "link:cli": "npm link --workspace cli",
         "calm-hub-ui:run": "npm run start --workspace calm-hub-ui",
         "calm-lab:run": "npm run start --workspace calm-lab",
-        "calm-hub-ui:prod": "npm run build --workspace calm-models && npm run prod --workspace calm-hub-ui",
+        "calm-hub-ui:prod": "npm run build --workspace calm-models --workspace calm-diagram && npm run prod --workspace calm-hub-ui",
         "calm-hub:copy-schemas": "node scripts/copy-calm-schemas.mjs calm-hub/target/calm-schemas",
         "commit": "commit",
         "prepare": "husky"

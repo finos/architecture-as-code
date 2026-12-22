@@ -230,7 +230,7 @@ A reserved type is also append-only. An update of a reserved-type decorator does
 
 The MCP tool `getDecoratorHistory` returns the same history.
 
-An update grows a history only when the old or new type is reserved. Then Hub adds a full copy of the decorator, and it does not remove old entries. Other updates change the decorator in place. In MongoDB, all decorators of a namespace are in one document, and MongoDB limits a document to 16 MB. At the limit, each write that makes that document larger fails with `413`, for all decorators in the namespace. To recover, a global admin deletes histories that are no longer necessary with `DELETE .../decorators/{id}`. This deletes the whole history, current decorator included, so the writer must then create the current result again. NitriteDB has no such limit, but its storage also grows.
+An update grows a history only when the old or new type is reserved. Then Hub adds a full copy of the decorator, and it does not remove old entries. Other updates change the decorator in place. Storage grows with each superseded decorator. To remove a history that is no longer necessary, a global admin uses `DELETE .../decorators/{id}`. This deletes the whole history, current decorator included.
 
 Hub records when it writes each decorator, and who wrote it. Every read returns these fields: `GET .../decorators/{id}`, `.../decorators/values`, each `decorator` in a history, and the MCP decorator tools.
 

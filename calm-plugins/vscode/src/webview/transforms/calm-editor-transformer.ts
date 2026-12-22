@@ -1,15 +1,26 @@
 import type { Node, Edge } from 'reactflow';
+import type { CalmFlow } from '../../core/types';
 import { joinEdgeMetadata } from './edge-metadata';
-import { calmIdOf, pathOf } from './node-instances';
+import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
+import { typeOfMembers } from './containment-membership';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
-export interface LayoutEntry { x: number; y: number; w?: number; h?: number }
+export interface LayoutEntry {
+    x: number;
+    y: number;
+    w?: number;
+    h?: number;
+    /** Set on a container with no members, which no relationship can record. */
+    container?: ContainmentType;
+}
+export type ContainmentType = 'deployed-in' | 'composed-of';
 export type LayoutMap = Record<string, LayoutEntry>;
 
 export interface CalmArchitecture {
     nodes?: Array<Record<string, unknown>>;
     relationships?: Array<Record<string, unknown>>;
+    flows?: CalmFlow[];
     [key: string]: unknown;
 }
 
@@ -20,14 +31,34 @@ export function setLastParsedArch(arch: CalmArchitecture | null): void {
     lastParsedArch = arch && typeof arch === 'object' && !Array.isArray(arch) ? arch : null;
 }
 
+/** The `$schema` of the loaded document. */
+export function getDocumentSchema(): unknown {
+    return lastParsedArch?.$schema;
+}
+
+function sizeOf(value: unknown): number | undefined {
+    const size = Number.parseFloat(String(value));
+    return Number.isFinite(size) ? size : undefined;
+}
+
 export function buildLayoutMap(nodes: Node[]): LayoutMap {
     const layout: LayoutMap = {};
+    const occupied = occupiedContainerIds(nodes);
     for (const n of nodes) {
+        // A plain node is saved with a size only when the user set one. The measured size is not a choice,
+        // and on reload it would become one and could hide the node's label.
+        const width = n.type === 'container' ? n.width ?? (n as any).measured?.width : sizeOf(n.style?.width);
+        const height = n.type === 'container' ? n.height ?? (n as any).measured?.height : sizeOf(n.style?.height);
+        const size = typeof width === 'number' && typeof height === 'number'
+            ? { w: Math.round(width), h: Math.round(height) }
+            : {};
         layout[n.id] = {
             x: Math.round(n.position.x),
             y: Math.round(n.position.y),
-            w: Math.round((n as any).width ?? (n as any).measured?.width ?? 0),
-            h: Math.round((n as any).height ?? (n as any).measured?.height ?? 0),
+            ...size,
+            ...(n.type === 'container' && !occupied.has(calmIdOf(n))
+                ? { container: ((n.data as Record<string, unknown> | undefined)?.containmentType as ContainmentType) ?? 'deployed-in' }
+                : {}),
         };
     }
     return layout;
@@ -40,10 +71,11 @@ export function applyLayoutFromMetadata(nodes: Node[], metadata: Record<string, 
     return nodes.map((n) => {
         const entry = layoutData[n.id];
         if (!entry) return n;
+        const shouldApplySize = typeof entry.w === 'number' && typeof entry.h === 'number';
         return {
             ...n,
             position: { x: entry.x, y: entry.y },
-            ...(entry.w && entry.h ? { width: entry.w, height: entry.h, style: { ...n.style, width: entry.w, height: entry.h } } : {}),
+            ...(shouldApplySize ? { width: entry.w, height: entry.h, style: { ...n.style, width: entry.w, height: entry.h } } : {}),
         };
     });
 }
@@ -52,6 +84,7 @@ export function flowToCalm(
     nodes: Node[],
     edges: Edge[],
     documentControls?: Record<string, unknown>,
+    flows?: CalmFlow[],
 ): CalmArchitecture {
     const calmNodes: Array<Record<string, unknown>> = [];
     const calmRelationships: Array<Record<string, unknown>> = [];
@@ -109,48 +142,101 @@ export function flowToCalm(
     }
 
     // Write each containment relationship back with its id, place and fields, so the drawing that keeps
-    // the CALM id is the same after a reload. New memberships go to the container's first relationship.
+    // the CALM id is the same after a reload. A member whose type the user chose goes to a relationship
+    // of that type, and other new memberships to the container's first relationship.
+    const choices = new Map(nodes.map((n) => [
+        toCalmId(n.id),
+        (n.data as { membershipChoice?: Record<string, ContainmentType> } | undefined)?.membershipChoice,
+    ]));
     const written = new Map<string, Set<string>>();
-    const firstRelOf = new Map<string, Record<string, unknown>>();
+    const relsOf = new Map<string, Record<string, unknown>[]>();
+    const formerMembers = new Map<Record<string, unknown>, string[]>();
+    const variantOf = (rel: Record<string, unknown>) =>
+        Object.keys(rel['relationship-type'] as object)[0] as ContainmentType;
+    const membersIn = (rel: Record<string, unknown>) =>
+        Object.values(rel['relationship-type'] as Record<string, { nodes: string[] }>)[0]!.nodes;
     for (const rel of lastParsedArch?.relationships ?? []) {
         const rt = rel['relationship-type'] as Record<string, unknown> | undefined;
         const variant = rt?.['deployed-in'] ? 'deployed-in' : rt?.['composed-of'] ? 'composed-of' : undefined;
         if (!variant) continue;
         const containment = rt![variant] as { container: string; nodes?: string[] };
         const members = membersOf.get(containment.container) ?? [];
-        const kept = (containment.nodes ?? []).filter((c) => members.includes(c));
+        const kept = (containment.nodes ?? []).filter((c) =>
+            members.includes(c) && (choices.get(c)?.[containment.container] ?? variant) === variant);
         const done = written.get(containment.container) ?? new Set<string>();
         kept.forEach((c) => done.add(c));
         written.set(containment.container, done);
         const out = applyCanvasFields(rel, { 'relationship-type': { [variant]: { ...containment, nodes: kept } } });
-        if (!firstRelOf.has(containment.container)) firstRelOf.set(containment.container, out);
+        formerMembers.set(out, containment.nodes ?? []);
+        relsOf.set(containment.container, [...(relsOf.get(containment.container) ?? []), out]);
         calmRelationships.push(out);
     }
+    // Every ID that the document has or will have. A new one must not match the ID of a relationship
+    // that the file has, or of an edge that the canvas has added.
+    const takenIds = new Set<unknown>([
+        ...(lastParsedArch?.relationships ?? []).map((r) => r['unique-id']),
+        ...edges.map((e) => (e.data as Record<string, unknown> | undefined)?.calmRelId ?? e.id),
+        ...calmNodes.map((n) => n['unique-id']),
+    ]);
     for (const [containerId, members] of membersOf) {
         const added = members.filter((c) => !written.get(containerId)?.has(c));
-        const existing = firstRelOf.get(containerId);
-        if (existing) {
-            const rt = existing['relationship-type'] as Record<string, { nodes: string[] }>;
-            Object.values(rt)[0].nodes.push(...added);
-            continue;
-        }
+        const rels = relsOf.get(containerId) ?? [];
         const containerNode = nodes.find((n) => toCalmId(n.id) === containerId);
-        const variant = ((containerNode?.data as Record<string, unknown>)?.containmentType as string) ?? 'deployed-in';
-        calmRelationships.push({
-            'unique-id': `containment-${containerId}`,
-            'relationship-type': { [variant]: { container: containerId, nodes: added } },
-        });
+        // The members as the canvas has them now, then the file, which can be older than the canvas
+        const current = members.flatMap((c) => nodes.find((n) => toCalmId(n.id) === c) ?? []);
+        const fallback = typeOfMembers(containerId, current)
+            ?? (rels[0]
+                ? variantOf(rels[0])
+                : ((containerNode?.data as Record<string, unknown>)?.containmentType as ContainmentType) ?? 'deployed-in');
+        const byVariant = new Map<ContainmentType, string[]>();
+        for (const child of added) {
+            const variant = choices.get(child)?.[containerId] ?? fallback;
+            byVariant.set(variant, [...(byVariant.get(variant) ?? []), child]);
+        }
+        // A relationship whose members all moved to one other type follows them, with its id and fields,
+        // so that a member that joined later does not take them over.
+        for (const rel of rels) {
+            if (membersIn(rel).length > 0) continue;
+            const former = (formerMembers.get(rel) ?? []).filter((c) => added.includes(c));
+            const types = new Set(former.map((c) => choices.get(c)?.[containerId] ?? fallback));
+            const [type] = types;
+            if (!type || types.size !== 1 || rels.some((r) => r !== rel && variantOf(r) === type)) continue;
+            const body = Object.values(rel['relationship-type'] as object)[0] as object;
+            rel['relationship-type'] = { [type]: { ...body, nodes: former } };
+            const rest = (byVariant.get(type) ?? []).filter((c) => !former.includes(c));
+            if (rest.length > 0) byVariant.set(type, rest);
+            else byVariant.delete(type);
+        }
+        for (const [variant, children] of byVariant) {
+            const target = rels.find((r) => variantOf(r) === variant);
+            if (target) {
+                membersIn(target).push(...children);
+                continue;
+            }
+            // A relationship with no member left changes type, so that its id and fields stay
+            const emptied = rels.find((r) => membersIn(r).length === 0);
+            if (emptied) {
+                const body = Object.values(emptied['relationship-type'] as object)[0] as object;
+                emptied['relationship-type'] = { [variant]: { ...body, nodes: children } };
+                continue;
+            }
+            const base = `containment-${containerId}`;
+            let id = takenIds.has(base) ? `${base}-${variant}` : base;
+            for (let n = 2; takenIds.has(id); n++) id = `${base}-${variant}-${n}`;
+            const rel = {
+                'unique-id': id,
+                'relationship-type': { [variant]: { container: containerId, nodes: children } },
+            };
+            takenIds.add(rel['unique-id']);
+            rels.push(rel);
+            calmRelationships.push(rel);
+        }
     }
 
-    // A containment relationship needs a member. An empty one stays only as the one relationship of a drawn container.
-    const emptyKept = new Set<string>();
+    // A containment relationship needs a member. The layout records a container that has none.
     for (const rel of calmRelationships.splice(0)) {
-        const { container, nodes: members } = Object.values(rel['relationship-type'] as Record<string, { container: string; nodes: string[] }>)[0];
-        if (members.length === 0) {
-            if (!drawnCalmIds.has(container) || (membersOf.get(container)?.length ?? 0) > 0 || emptyKept.has(container)) continue;
-            emptyKept.add(container);
-        }
-        calmRelationships.push(rel);
+        const [{ nodes: members }] = Object.values(rel['relationship-type'] as Record<string, { nodes: string[] }>);
+        if (members.length > 0) calmRelationships.push(rel);
     }
 
     // Build edge relationships — group interacts edges by calmRelId
@@ -174,14 +260,15 @@ export function flowToCalm(
 
         const direction = (data.direction as string) ?? 'source-to-target';
         const original = originalRels.get(relId);
+        const metadata = buildEdgeMetadata(data, original, edge);
 
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
             'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original),
-            protocol: data.protocol || undefined,
+            protocol: data.protocol,
             description: data.description || undefined,
             controls: data.controls || undefined,
-            metadata: joinEdgeMetadata(data, original?.metadata),
+            metadata,
         }));
 
         // Bidirectional: emit a second relationship in the reverse direction
@@ -191,10 +278,10 @@ export function flowToCalm(
             calmRelationships.push(applyCanvasFields(reverseOriginal, {
                 'unique-id': reverseId,
                 'relationship-type': buildRelationshipType(variant, toCalmId(edge.target), toCalmId(edge.source), reverseOriginal),
-                protocol: data.protocol || undefined,
+                protocol: data.protocol,
                 description: data.description || undefined,
                 controls: data.controls || undefined,
-                metadata: joinEdgeMetadata(data, (reverseOriginal ?? original)?.metadata),
+                metadata: buildEdgeMetadata(data, reverseOriginal ?? original, edge),
             }));
         }
     }
@@ -208,10 +295,10 @@ export function flowToCalm(
             'relationship-type': {
                 interacts: { ...originalVariant(original, 'interacts'), actor: group.actor, nodes: group.targets },
             },
-            protocol: data.protocol || undefined,
+            protocol: data.protocol,
             description: data.description || undefined,
             controls: data.controls || undefined,
-            metadata: joinEdgeMetadata(data, original?.metadata),
+            metadata: buildEdgeMetadata(data, original, group.edge),
         }));
     }
 
@@ -228,6 +315,11 @@ export function flowToCalm(
         (relOrder.get(a['unique-id'] as string) ?? Infinity) - (relOrder.get(b['unique-id'] as string) ?? Infinity));
 
     const arch: CalmArchitecture = { ...lastParsedArch, nodes: calmNodes, relationships: calmRelationships };
+    if (flows && flows.length > 0) {
+        arch.flows = flows;
+    } else if (flows !== undefined) {
+        delete arch.flows;
+    }
     // Both keys are optional in the schema: do not add an empty one to a document that has none
     if (lastParsedArch && !('nodes' in lastParsedArch) && calmNodes.length === 0) delete arch.nodes;
     if (lastParsedArch && !('relationships' in lastParsedArch) && calmRelationships.length === 0) delete arch.relationships;
@@ -261,7 +353,7 @@ export function relayoutByPath(arch: CalmArchitecture, nodes: Node[]): LayoutMap
         .sort((a, b) => (fileOrder.get(calmIdOf(a)) ?? 0) - (fileOrder.get(calmIdOf(b)) ?? 0))
         .flatMap((n) => {
             const before = byPath.get(pathOf(n, reloadedById));
-            return before ? [{ ...before, id: n.id }] : [];
+            return before ? [{ ...before, id: n.id, parentId: n.parentId }] : [];
         }));
 }
 
@@ -284,6 +376,21 @@ function originalVariant(
 ): Record<string, unknown> | undefined {
     const rt = rel?.['relationship-type'] as Record<string, unknown> | undefined;
     return rt?.[variant] as Record<string, unknown> | undefined;
+}
+
+function buildEdgeMetadata(
+    data: Record<string, unknown>,
+    original: Record<string, unknown> | undefined,
+    edge?: Edge,
+): Record<string, unknown> | unknown[] | undefined {
+    return joinEdgeMetadata({
+        lineStyle: data.lineStyle as string | undefined,
+        routing: data.routing as string | undefined,
+        direction: data.direction as string | undefined,
+        sourceHandle: edge?.sourceHandle ?? undefined,
+        targetHandle: edge?.targetHandle === data._autoTargetHandle ? undefined : edge?.targetHandle ?? undefined,
+        edgeMetadata: data.edgeMetadata as Record<string, unknown> | undefined,
+    }, original?.metadata);
 }
 
 function buildRelationshipType(
@@ -331,8 +438,8 @@ function stripResolvedNoise(controls: Record<string, unknown>): Record<string, u
     for (const [key, value] of Object.entries(controls)) {
         const ctrl = value as Record<string, unknown> | undefined;
         if (!ctrl) continue;
-        const clean: Record<string, unknown> = {};
-        if (ctrl.description) clean.description = ctrl.description;
+        // The schema requires both fields, also when they are empty.
+        const clean: Record<string, unknown> = { description: ctrl.description ?? '', requirements: [] };
         if (ctrl.requirements && Array.isArray(ctrl.requirements)) {
             clean.requirements = (ctrl.requirements as Array<Record<string, unknown>>).map((req) => {
                 const r: Record<string, unknown> = {};
@@ -342,9 +449,7 @@ function stripResolvedNoise(controls: Record<string, unknown>): Record<string, u
                 return r;
             });
         }
-        if (Object.keys(clean).length > 0) {
-            stripped[key] = clean;
-        }
+        stripped[key] = clean;
     }
     return stripped;
 }

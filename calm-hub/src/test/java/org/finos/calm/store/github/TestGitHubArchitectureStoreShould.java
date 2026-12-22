@@ -76,6 +76,29 @@ class TestGitHubArchitectureStoreShould {
     }
 
     @Test
+    void apply_page_request_when_listing_architectures() throws NamespaceNotFoundException {
+        RegistryEntry first = new RegistryEntry("arch-a", Path.of("architectures/arch-a.json"),
+                RegistryResourceType.ARCHITECTURE, "Arch A", Instant.now());
+        RegistryEntry second = new RegistryEntry("arch-b", Path.of("architectures/arch-b.json"),
+                RegistryResourceType.ARCHITECTURE, "Arch B", Instant.now());
+        RegistryEntry third = new RegistryEntry("arch-c", Path.of("architectures/arch-c.json"),
+                RegistryResourceType.ARCHITECTURE, "Arch C", Instant.now());
+
+        List<RegistryEntry> entries = List.of(first, second, third);
+        when(registryService.getSnapshot()).thenReturn(new RegistrySnapshot(Map.of("finos", entries)));
+        when(registryService.listByType("finos", RegistryResourceType.ARCHITECTURE)).thenReturn(entries);
+
+        List<NamespaceResourceSummary> result = store.getArchitecturesForNamespace("finos", new PageRequest(1, 1));
+
+        assertThat(result, hasSize(1));
+        assertThat(result.get(0).getName(), equalTo("Arch B"));
+
+        List<NamespaceResourceSummary> afterOffset = store.getArchitecturesForNamespace("finos", new PageRequest(null, 1));
+
+        assertThat(afterOffset.stream().map(NamespaceResourceSummary::getName).toList(), equalTo(List.of("Arch B", "Arch C")));
+    }
+
+    @Test
     void throw_namespace_not_found_when_namespace_missing_on_get() {
         when(registryService.getSnapshot()).thenReturn(RegistrySnapshot.EMPTY);
 

@@ -1,6 +1,7 @@
 import type { ControlIdentity, ExtToWebviewMessage } from '../../extension/types/messages';
 import type { ControlBrowseGroup } from '../../extension/services/control-asset-service';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
+import type { LocalSchema } from '../../core/local-schema';
 import { postMessage } from '../vscode-api';
 
 // --- Correlated request/response result shapes (mirror the discriminated
@@ -29,7 +30,8 @@ type DrillResultCallback = (
     json: string,
     label: string,
     filePath: string,
-    readonly?: boolean
+    readonly?: boolean,
+    solution?: unknown
 ) => void;
 type DefinitionResolvedCallback = (
     nodeId: string,
@@ -141,7 +143,8 @@ export function initBridge(): void {
                         msg.json,
                         msg.label,
                         msg.filePath,
-                        msg.readonly
+                        msg.readonly,
+                        msg.solution
                     );
                     break;
                 case 'definitionResolved':
@@ -158,6 +161,7 @@ export function initBridge(): void {
                 case 'controlVersionsResult':
                 case 'controlResolveResult':
                 case 'saveControlResult':
+                case 'schemasResult':
                     settlePending(msg.requestId, msg);
                     break;
             }
@@ -165,6 +169,31 @@ export function initBridge(): void {
     );
 
     postMessage({ type: 'ready' });
+}
+
+export interface HostSchemas {
+    /** The `$schema` of the pattern, or undefined when the host cannot load it. */
+    patternSchema?: string;
+    /** The schemas from `calm.schemas.additionalFolders`. */
+    localSchemas: LocalSchema[];
+}
+
+/** What only the host can read to validate a document: its pattern and the local schemas. */
+export function requestSchemas(patternRef?: string, onReply?: (schemas: HostSchemas) => void): Promise<HostSchemas> {
+    const requestId = nextRequestId();
+    return new Promise((resolve) => {
+        // `onReply` runs when the reply or the time limit comes, before any promise callback
+        const settle = (schemas: HostSchemas) => {
+            onReply?.(schemas);
+            resolve(schemas);
+        };
+        registerPending(
+            requestId,
+            (msg) => settle(msg.type === 'schemasResult' ? msg : { localSchemas: [] }),
+            () => settle({ localSchemas: [] }),
+        );
+        postMessage({ type: 'requestSchemas', requestId, patternRef });
+    });
 }
 
 export function notifyCanvasChanged(json: string): void {
@@ -187,6 +216,10 @@ export function notifyDrillUp(
     postMessage({ type: 'drillUp', index, filePath, readonly });
 }
 
+export function notifyRequestGenerateSpec(): void {
+    postMessage({ type: 'requestGenerateSpec' });
+}
+
 export function notifySaveStandardNode(
     filename: string,
     content: string
@@ -203,6 +236,14 @@ export function notifySavePattern(
 
 export function notifyRequestImportSvg(): void {
     postMessage({ type: 'requestImportSvg' });
+}
+
+export function notifyRequestExportBundle(): void {
+    postMessage({ type: 'requestExportBundle' });
+}
+
+export function notifyRequestImportBundle(): void {
+    postMessage({ type: 'requestImportBundle' });
 }
 
 export function notifyOpenControlInHub(ref: string, identity?: ControlIdentity): void {

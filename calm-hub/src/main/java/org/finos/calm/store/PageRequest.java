@@ -9,7 +9,7 @@ import java.util.List;
  * the pre-pagination behaviour of the summary endpoints. An {@code offset} without a {@code limit}
  * returns every item after the offset. Stores that can express an array-slice at
  * the query layer (Mongo's {@code $slice}) push the window down; stores that hold the resources as a
- * single in-memory array (Nitrite) apply {@link #apply(List)} after materialising the list.
+ * single in-memory array (Nitrite, GitHub) apply {@link #apply(List)} after materialising the list.
  *
  * @param limit  the maximum number of items to return, or {@code null} for no limit (unpaged)
  * @param offset the number of items to skip, or {@code null} for none

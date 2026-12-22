@@ -87,4 +87,31 @@ describe('FlowCommentary', () => {
         // total === the number of step groups (3): the completed-sentinel index.
         expect(onSelect).toHaveBeenCalledWith(3);
     });
+
+    it('points the arrow from sender to receiver on destination-to-source return transitions', () => {
+        const roundTrip: CalmFlowTransitionSchema[] = [
+            { 'relationship-unique-id': 'engine-to-db', 'sequence-number': 1, description: 'Query DB', direction: 'source-to-destination' },
+            { 'relationship-unique-id': 'engine-to-db', 'sequence-number': 2, description: 'Return rows', direction: 'destination-to-source' },
+        ];
+        const { container } = render(
+            <FlowCommentary transitions={roundTrip} architecture={architecture} currentStep={1} />,
+        );
+
+        // Step list rows: row 0 is forward (Engine -> Database), row 1 is return (Database -> Engine).
+        const rows = container.querySelectorAll('.cursor-pointer');
+        const forwardRowSpans = Array.from(rows[0].querySelectorAll('span')).map(s => s.textContent);
+        const returnRowSpans = Array.from(rows[1].querySelectorAll('span')).map(s => s.textContent);
+        expect(forwardRowSpans).toEqual(['Engine', 'Database']);
+        expect(returnRowSpans).toEqual(['Database', 'Engine']);
+
+        // Both forward and return rows should use a forward arrow (from -> to), never double-reversing with IoArrowBack.
+        const forwardArrowPath = rows[0].querySelector('svg path')?.getAttribute('d');
+        const returnArrowPath = rows[1].querySelector('svg path')?.getAttribute('d');
+        expect(forwardArrowPath).toBeTruthy();
+        expect(returnArrowPath).toBe(forwardArrowPath);
+
+        // Active step banner for the return step should also use the forward arrow (with success colour).
+        const activeBannerArrow = container.querySelector('svg.text-success path')?.getAttribute('d');
+        expect(activeBannerArrow).toBe(forwardArrowPath);
+    });
 });

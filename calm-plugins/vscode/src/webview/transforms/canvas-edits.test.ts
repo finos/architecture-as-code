@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Node } from 'reactflow';
 import { parseCALMData } from './calm-parser';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
-import { deleteDrawings, unparentDrawing, withIssueCounts, pastedNode, originalsOf } from './canvas-edits';
+import { deleteDrawings, unparentDrawing, withIssueCounts, pastedNode, originalsOf, usedIdsOf } from './canvas-edits';
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -73,8 +73,8 @@ describe('deleteDrawings', () => {
         // The edge is on the drawing that keeps the CALM id, in b
         const edit = deleteDrawings(nodes, edges, [byId(nodes, 'n')]);
         const out = flowToCalm(edit.nodes, edit.edges);
-        // b is still drawn, so it keeps its relationship, empty, as on main
-        expect(containment(out)).toEqual([['r1', ['n']], ['r2', []]]);
+        // b has no member left, and a containment relationship needs one
+        expect(containment(out)).toEqual([['r1', ['n']]]);
         expect(relIds(out)).toContain('c1');
     });
 
@@ -107,7 +107,7 @@ describe('unparentDrawing', () => {
         const edit = unparentDrawing(nodes, edges, copy.id);
         const out = flowToCalm(edit.nodes, edit.edges);
         expect(nodeIds(out)).toContain('svc');
-        expect(containment(out)).toEqual([['r1', ['ns']], ['r2', ['ns']], ['r3', []]]);
+        expect(containment(out)).toEqual([['r1', ['ns']], ['r2', ['ns']]]);
         expect(relIds(out)).toContain('c1');
         expect(edit.reload).toBe(true);
     });
@@ -117,6 +117,53 @@ describe('unparentDrawing', () => {
         const edit = unparentDrawing(nodes, edges, 'b');
         expect(byId(edit.nodes, 'b').parentId).toBeUndefined();
         expect(edit.reload).toBe(false);
+    });
+});
+
+describe('a container that an edit empties', () => {
+    const layoutOf = (out: CalmArchitecture) => (out.metadata as { _layout: Record<string, { container?: string }> })._layout;
+
+    it('is an ordinary node again after its last member leaves, with no record of the containment', () => {
+        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
+
+        const edit = unparentDrawing(nodes, edges, 'b');
+        const out = flowToCalm(edit.nodes, edit.edges);
+
+        expect(byId(edit.nodes, 'a').type).toBe('system');
+        expect(containment(out)).toEqual([]);
+        expect(layoutOf(out)['a']!.container).toBeUndefined();
+        expect(nodeIds(out)).toEqual(['a', 'b']);
+    });
+
+    it('is an ordinary node again after its last member is deleted', () => {
+        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
+
+        const edit = deleteDrawings(nodes, edges, [byId(nodes, 'b')]);
+        const out = flowToCalm(edit.nodes, edit.edges);
+
+        expect(byId(edit.nodes, 'a').type).toBe('system');
+        expect(layoutOf(out)['a']!.container).toBeUndefined();
+    });
+
+    it('stays a container while it has another member', () => {
+        const { nodes, edges } = load({ nodes: [node('a'), node('b'), node('c')], relationships: [deployedIn('r1', 'a', ['b', 'c'])] });
+
+        const edit = unparentDrawing(nodes, edges, 'b');
+
+        expect(byId(edit.nodes, 'a').type).toBe('container');
+        expect(containment(flowToCalm(edit.nodes, edit.edges))).toEqual([['r1', ['c']]]);
+    });
+
+    it('stays a container when it was empty before the edit', () => {
+        const { nodes, edges } = load({
+            nodes: [node('a'), node('b')],
+            metadata: { _layout: { a: { x: 0, y: 0, container: 'deployed-in' } } },
+        } as CalmArchitecture);
+
+        const edit = deleteDrawings(nodes, edges, [byId(nodes, 'b')]);
+
+        expect(byId(edit.nodes, 'a').type).toBe('container');
+        expect(layoutOf(flowToCalm(edit.nodes, edit.edges))['a']!.container).toBe('deployed-in');
     });
 });
 
@@ -145,6 +192,70 @@ describe('pastedNode', () => {
         expect(pasted.data).toEqual(expect.objectContaining({ calmId: 'svc-2', label: 'svc (copy)' }));
         expect(pasted.data.otherParents).toBeUndefined();
         expect(pasted.data['definition-id']).toBeUndefined();
+    });
+
+    it('gives pasted interfaces readable unique-ids and increments on a second paste', () => {
+        const { nodes, edges } = load({
+            nodes: [{
+                'unique-id': 'svc',
+                'node-type': 'service',
+                name: 'Service',
+                description: 'Service',
+                interfaces: [
+                    { 'unique-id': 'svc-https', protocol: 'HTTPS', port: 443 },
+                    { 'unique-id': 'svc-grpc', protocol: 'gRPC' },
+                ],
+            } as Record<string, unknown>],
+        });
+        const src = byId(nodes, 'svc');
+
+        const firstPaste = pastedNode(src, 'svc-2', usedIdsOf(nodes, edges));
+        expect(firstPaste.data.interfaces).toEqual([
+            { 'unique-id': 'svc-https-1', protocol: 'HTTPS', port: 443 },
+            { 'unique-id': 'svc-grpc-1', protocol: 'gRPC' },
+        ]);
+
+        const secondPaste = pastedNode(src, 'svc-3', usedIdsOf([...nodes, firstPaste], edges));
+        expect(secondPaste.data.interfaces).toEqual([
+            { 'unique-id': 'svc-https-2', protocol: 'HTTPS', port: 443 },
+            { 'unique-id': 'svc-grpc-2', protocol: 'gRPC' },
+        ]);
+
+        // Original node interfaces stay unchanged
+        expect((src.data.interfaces as Array<Record<string, unknown>>).map((i) => i['unique-id'])).toEqual(['svc-https', 'svc-grpc']);
+    });
+
+    it('skips interface IDs that are already used in the architecture', () => {
+        const { nodes, edges } = load({
+            nodes: [
+                {
+                    'unique-id': 'svc',
+                    'node-type': 'service',
+                    name: 'Service',
+                    description: 'Service',
+                    interfaces: [{ 'unique-id': 'svc-https', protocol: 'HTTPS' }],
+                } as Record<string, unknown>,
+                {
+                    'unique-id': 'other',
+                    'node-type': 'service',
+                    name: 'Other',
+                    description: 'Other',
+                    interfaces: [{ 'unique-id': 'svc-https-1', protocol: 'HTTPS' }],
+                } as Record<string, unknown>,
+                {
+                    'unique-id': 'svc-https-2',
+                    'node-type': 'service',
+                    name: 'Existing Node',
+                    description: 'Existing Node',
+                },
+            ],
+        });
+        const src = byId(nodes, 'svc');
+
+        const pasted = pastedNode(src, 'svc-2', usedIdsOf(nodes, edges));
+        expect(pasted.data.interfaces).toEqual([
+            { 'unique-id': 'svc-https-3', protocol: 'HTTPS' },
+        ]);
     });
 });
 

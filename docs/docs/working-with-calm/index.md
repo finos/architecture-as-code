@@ -10,6 +10,7 @@ This section will guide you through the practical aspects of using CALM to defin
 
 Explore the topics below to get hands-on experience with CALM:
 
+- [How the CALM Tools Fit Together](how-the-tools-fit): See how the tools connect, and which tool to use for each task.
 - [CALM AI Tools](calm-ai-tools): Expands the support of additional AI Assistants in CALM architecture modeling.
 - [CALM Hub](calm-hub): Explore and inspect the visual registry of architectures, patterns, and compliance controls.
 - [CLI](cli): Learn how to install, navigate, and utilize the CALM CLI to generate, validate, and document architectures, and interact with the CALM Hub.

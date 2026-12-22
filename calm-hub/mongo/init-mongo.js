@@ -493,7 +493,7 @@ function loadControlsFromDir(baseDir) {
     if (!fs.existsSync(baseDir)) {
         logFail(`Controls directory not found at ${baseDir}, skipping`);
         logFail(`Set CALM_CONTROLS_BASE_PATH environment variable to load controls from a different location`);
-        return;
+        return [];
     }
     const domains = fs.readdirSync(baseDir).filter(f =>
         fs.statSync(`${baseDir}/${f}`).isDirectory() && !f.startsWith('.')
@@ -4483,7 +4483,7 @@ if (isEmptyDatabase && db.architectures.countDocuments() === 0) {
                                                         "control-id": "fluxnova-data-classification",
                                                         "name": "Data Classification",
                                                         "description": "Processes personally identifiable information including identity documents, biometric data, and government IDs — classified as PII",
-                                                        "reference-url": "https://calm.finos.org/core-concepts/data-classification"
+                                                        "reference-url": "https://calm.finos.org/core-concepts/controls"
                                                     }
                                                 }
                                             ]
@@ -4585,7 +4585,7 @@ if (isEmptyDatabase && db.architectures.countDocuments() === 0) {
                                                         "control-id": "fluxnova-data-classification",
                                                         "name": "Data Classification",
                                                         "description": "Stores and manages personally identifiable documents including passports, driving licenses, and proof of address — classified as PII",
-                                                        "reference-url": "https://calm.finos.org/core-concepts/data-classification"
+                                                        "reference-url": "https://calm.finos.org/core-concepts/controls"
                                                     }
                                                 }
                                             ]
@@ -4655,7 +4655,7 @@ if (isEmptyDatabase && db.architectures.countDocuments() === 0) {
                                                         "control-id": "fluxnova-data-classification",
                                                         "name": "Data Classification",
                                                         "description": "Contains personally identifiable information including customer identity data, verification results, and compliance decisions — classified as PII",
-                                                        "reference-url": "https://calm.finos.org/core-concepts/data-classification"
+                                                        "reference-url": "https://calm.finos.org/core-concepts/controls"
                                                     }
                                                 }
                                             ]
@@ -6330,7 +6330,7 @@ if (isEmptyDatabase && db.architectures.countDocuments() === 0) {
                                                         "control-id": "fluxnova-agent-least-privilege",
                                                         "name": "Agent Least Privilege",
                                                         "description": "AI agent operates with least-privilege tool access — only tools explicitly granted per process definition are callable",
-                                                        "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-18"
+                                                        "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-18_agent-authority-least-privilege-framework.html"
                                                     }
                                                 }
                                             ]
@@ -6352,7 +6352,7 @@ if (isEmptyDatabase && db.architectures.countDocuments() === 0) {
                                                         "control-id": "fluxnova-model-version-pinning",
                                                         "name": "Model Version Pinning",
                                                         "description": "LLM model version is pinned to a specific checkpoint — no automatic model upgrades without governance review and regression testing",
-                                                        "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-10"
+                                                        "reference-url": "https://air-governance-framework.finos.org/mitigations/mi-10_ai-model-version-pinning.html"
                                                     }
                                                 }
                                             ]

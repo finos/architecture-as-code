@@ -88,6 +88,12 @@ export const workspace: {
     };
     getConfiguration: (section?: string) => {
         get: <T>(key: string, defaultValue?: T) => T | undefined;
+        inspect: <T>(key: string) => {
+            defaultValue?: T;
+            globalValue?: T;
+            workspaceValue?: T;
+            workspaceFolderValue?: T;
+        } | undefined;
         update: (key: string, value: unknown, target?: ConfigurationTarget) => Promise<void>;
     };
     findFiles: (...args: unknown[]) => Promise<Uri[]>;
@@ -110,6 +116,7 @@ export const workspace: {
     },
     getConfiguration: () => ({
         get: (_key: string, defaultValue?: unknown) => defaultValue,
+        inspect: () => undefined,
         update: async () => {},
     }),
     findFiles: async () => [],
@@ -159,6 +166,7 @@ export const window = {
     showInputBox: () => Promise.resolve(undefined),
     showOpenDialog: async () => undefined,
     showSaveDialog: async () => undefined,
+    showQuickPick: async (_items: unknown, _options?: unknown): Promise<string | undefined> => undefined,
     showTextDocument: async (_doc: unknown, _column?: ViewColumn) => undefined,
     createWebviewPanel: () => ({
         webview: {
@@ -188,6 +196,7 @@ export const commands = {
     registerCommand: (_command: string, _callback: (...args: unknown[]) => unknown) => ({
         dispose: () => {},
     }),
+    getCommands: async () => [] as string[],
     executeCommand: async () => undefined,
 };
 

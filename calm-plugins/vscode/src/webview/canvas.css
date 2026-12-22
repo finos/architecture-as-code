@@ -135,7 +135,7 @@
 
 /* Toolbar: simple colored-text actions (matches the classic viewer toolbar). Chart colours alone
    are too pale for text in light themes, so they are mixed with the editor text colour. */
-.calm-toolbar-btn {
+.fid-toolbar-btn {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -151,25 +151,29 @@
     transition: background 0.1s;
 }
 
-.calm-toolbar-btn:hover {
+.fid-toolbar-btn:hover {
     background: var(--calm-hover);
 }
 
-.calm-toolbar-btn--validate {
+.fid-toolbar-btn--validate {
     color: color-mix(in srgb, var(--calm-green) 60%, var(--calm-text));
 }
 
-.calm-toolbar-btn--apply {
+.fid-toolbar-btn--apply {
     color: color-mix(in srgb, var(--vscode-charts-yellow, #cca700) 60%, var(--calm-text));
 }
 
-.calm-toolbar-btn--danger {
+.fid-toolbar-btn--spec {
+    color: color-mix(in srgb, var(--vscode-charts-purple, #b180d7) 60%, var(--calm-text));
+}
+
+.fid-toolbar-btn--danger {
     padding: 3px 7px;
     color: var(--vscode-editorError-foreground, #f14c4c);
     border: 1px solid var(--vscode-editorError-foreground, #f14c4c);
 }
 
-.calm-toolbar-sep {
+.fid-toolbar-sep {
     width: 1px;
     height: 18px;
     background: var(--calm-border-heavy);
@@ -203,7 +207,7 @@
 }
 
 /* Properties panel resize grip — visible and highlights on hover */
-.calm-resize-handle {
+.fid-resize-handle {
     width: 5px;
     cursor: col-resize;
     background: var(--calm-border);
@@ -211,12 +215,12 @@
     transition: background 0.15s;
 }
 
-.calm-resize-handle:hover {
+.fid-resize-handle:hover {
     background: var(--calm-focus);
 }
 
 /* Overflow (⋮) dropdown menu items */
-.calm-menu-item {
+.fid-menu-item {
     display: block;
     width: 100%;
     text-align: left;
@@ -231,10 +235,79 @@
     cursor: pointer;
 }
 
-.calm-menu-item:hover {
+.fid-menu-item:hover {
     background: var(--calm-hover);
 }
 
 @keyframes spin {
     to { transform: rotate(360deg); }
+}
+/* A node that is part of its container (composed-of), not only deployed in it. */
+.react-flow__node.calm-composed-member::after {
+    content: '◆ part of';
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 0 4px;
+    font-size: 9px;
+    color: var(--calm-fg-muted);
+    background: var(--calm-bg);
+    border: 1px solid var(--calm-border);
+    border-radius: 3px;
+    pointer-events: none;
+}
+
+/* A dragged node that would go into the node under the pointer. The icon shows the type of the membership:
+   a box with an arrow for deployed-in, a tile of parts for composed-of. Shift swaps them.
+   ReactFlow and the nodes set their own cursors, also on elements inside a node, so every element needs this with !important. */
+.calm-drop-deployed-in,
+.calm-drop-deployed-in * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M3 2 V21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z%22 fill=%22white%22 stroke=%22%231e1e1e%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22/%3E%3Cg transform=%22translate(17 17)%22%3E%3Crect x=%220.7%22 y=%220.7%22 width=%2213%22 height=%2213%22 rx=%222%22 fill=%22%23dbeafe%22 stroke=%22%231d4ed8%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M7.2 3.5 V9.3 M4.6 7 L7.2 9.7 L9.8 7%22 fill=%22none%22 stroke=%22%231d4ed8%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E") 3 2, copy !important;
+}
+
+.calm-drop-composed-of,
+.calm-drop-composed-of * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M3 2 V21 L8 16.5 L11.5 24 L15 22.5 L11.5 15 L18 15 Z%22 fill=%22white%22 stroke=%22%231e1e1e%22 stroke-width=%221.4%22 stroke-linejoin=%22round%22/%3E%3Cg transform=%22translate(17 17)%22%3E%3Crect x=%220.7%22 y=%220.7%22 width=%2213%22 height=%2213%22 rx=%222%22 fill=%22%23ffedd5%22 stroke=%22%23c2410c%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M7.2 0.7 V13.7 M0.7 7.2 H13.7%22 stroke=%22%23c2410c%22 stroke-width=%221.2%22/%3E%3Crect x=%221.4%22 y=%221.4%22 width=%225.2%22 height=%225.2%22 fill=%22%23c2410c%22/%3E%3Crect x=%227.9%22 y=%227.9%22 width=%225.2%22 height=%225.2%22 fill=%22%23c2410c%22/%3E%3C/g%3E%3C/svg%3E") 3 2, copy !important;
+}
+
+/* The node or container that a dragged node would go into, with the type of the membership. */
+.react-flow__node.calm-drop-target-deployed-in,
+.react-flow__node.calm-drop-target-composed-of {
+    outline: 3px solid var(--calm-drop-colour);
+    outline-offset: 3px;
+    border-radius: 10px;
+}
+
+.react-flow__node.calm-drop-target-deployed-in {
+    --calm-drop-colour: #3b82f6;
+}
+
+.react-flow__node.calm-drop-target-composed-of {
+    --calm-drop-colour: #ea580c;
+}
+
+.react-flow__node.calm-drop-target-deployed-in::after,
+.react-flow__node.calm-drop-target-composed-of::after {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    margin-bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--calm-drop-colour);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.react-flow__node.calm-drop-target-deployed-in::after {
+    content: 'Deployed in (Shift: part of)';
+}
+
+.react-flow__node.calm-drop-target-composed-of::after {
+    content: 'Part of (Shift: deployed in)';
 }

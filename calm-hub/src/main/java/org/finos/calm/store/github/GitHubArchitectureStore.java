@@ -53,7 +53,7 @@ public class GitHubArchitectureStore extends AbstractReadOnlyGitHubStore impleme
     public List<NamespaceResourceSummary> getArchitecturesForNamespace(String namespace, PageRequest page) throws NamespaceNotFoundException {
         verifyNamespace(namespace);
         List<RegistryEntry> entries = registryService.listByType(namespace, RegistryResourceType.ARCHITECTURE);
-        return entries.stream()
+        return page.apply(entries).stream()
                 .map(e -> new NamespaceResourceSummary(e.name(), null, Tags.of(e.path(), e.variant()), e.stem(), 0))
                 .toList();
     }
