@@ -3,8 +3,8 @@
   "@id": "https://github.com/finos/architecture-as-code/blob/main/vex/calm.openvex.json",
   "author": "Architecture as Code (CALM) Maintainers",
   "role": "Project maintainers",
-  "timestamp": "2026-12-21T00:00:00Z",
-  "version": 36,
+  "timestamp": "2026-12-22T00:00:00Z",
+  "version": 37,
   "tooling": "Maintained by hand alongside osv-scanner.toml",
   "statements": [
     {
@@ -701,7 +701,29 @@
       "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
       "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
       "impact_statement": "parse5 7.3.0 is not a dependency of any published CALM package. It is used when Docusaurus builds a site: the CALM documentation site, and sites that calm docify generates, which install their own dependencies. The flaw is an uncaught RangeError on two consecutive low surrogates in the parsed string. rehype-raw (hast-util-raw) parses Markdown that is read from UTF-8 files, and only for CommonMark (format: md) content; the Docusaurus default is mdx. cheerio, in the blog feed, parses built HTML that is read back from UTF-8 files. A UTF-8 decode cannot produce a lone surrogate, and character references do not pass through the affected code. Docusaurus pins cheerio 1.0.0-rc.12, which requires parse5 ^7.0.0."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-fc4x-77cm-c82f",
+        "aliases": [
+          "CVE-2026-127109"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-cli",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/promzard@3.0.1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "promzard 3.0.1 is bundled inside npm 11.21.2, a dev dependency through semantic-release and @semantic-release/npm. It is not part of any published package. The flaw is that promzard puts the property names of its context object into generated code without escaping them. In npm, only npm init calls promzard, through init-package-json. The CLI tests run npm init -y with the toolchain npm. They remove node_modules/.bin from PATH, so they do not use the npm bundled with the release tools. init-package-json also passes a fixed set of context property names (yes, config, filename, dirname, basename, package), so an attacker cannot set them. npm overrides cannot change a bundled dependency, and no promzard release has the fix: 4.0.0, the latest, is in the affected range, and npm 12.2.3 bundles it."
     }
   ],
-  "last_updated": "2026-12-21T00:00:00Z"
+  "last_updated": "2026-12-22T00:00:00Z"
 }
