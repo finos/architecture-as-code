@@ -47,6 +47,9 @@ export type ProposalApply =
 export const savingChange = (turns: ChatTurn[]) =>
     turns.some((turn) => turn.applies?.some((apply) => apply?.kind === 'applying' || (apply?.kind === 'applied' && apply.undo?.kind === 'undoing')));
 
+/** Whether Hub is saving or saved a change of this reply. Such a reply is not retried: a retry would lose its Undo. */
+export const savedChange = (turn: ChatTurn) => !!turn.applies?.some((apply) => apply && apply.kind !== 'not-applied');
+
 /** One question and its reply. `id` is the message id that a retry sends again; `attempt` is new for each try. */
 export interface ChatTurn {
     id: string;

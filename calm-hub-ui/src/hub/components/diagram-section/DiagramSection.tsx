@@ -145,6 +145,14 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
     // applied to the graph via NodeSearchProvider.
     const [nodeSearchTerm, setNodeSearchTerm] = useState('');
     const [nodeTypeFilter, setNodeTypeFilter] = useState('');
+    // Hub keeps the section mounted while another version loads. The search starts again on each version, as it did
+    // when a version remounted the section.
+    const [searchedVersion, setSearchedVersion] = useState(data.version);
+    if (searchedVersion !== data.version) {
+        setSearchedVersion(data.version);
+        setNodeSearchTerm('');
+        setNodeTypeFilter('');
+    }
     const [nodeTypes, setNodeTypes] = useState<string[]>([]);
     const nodeSearch = useMemo<NodeSearchState>(
         () => ({
@@ -501,7 +509,8 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
         return () => {
             cancelled = true;
         };
-    }, [isArchitecture, calmService, data.name, data.id, resourceKey]);
+        // As the version list above: a new version, such as one that the chat saved, is a new moment.
+    }, [isArchitecture, calmService, data.name, data.id, data.version, resourceKey]);
 
     const drawerDecorators = showsDroppedFile ? NO_DECORATORS : allDecorators;
     const architectureTarget = !showsDroppedFile && decoratorsState.status === 'loaded' ? decoratorsState.architectureTarget : undefined;
@@ -514,8 +523,8 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
     // version (the tree's implicit default) one-shot redirects to the
     // timeline's current-moment instead — once per resource visit, so the
     // user can still navigate freely to other versions afterwards.
-    // Hub remounts DiagramSection on every version change, which resets the
-    // ref, so a timeline selection is also marked in navigation state.
+    // The ref lasts while the section stays mounted, across versions of one
+    // resource. A timeline selection is also marked in navigation state.
     const explicitRedirectedFor = useRef<string | null>(null);
     useEffect(() => {
         explicitRedirectedFor.current = null;

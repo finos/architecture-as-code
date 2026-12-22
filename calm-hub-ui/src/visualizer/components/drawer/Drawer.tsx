@@ -258,6 +258,8 @@ export function Drawer({
                         >
                             {patternInstance ? (
                                 <PatternVisualizer
+                                    // Decision selections belong to one version of the pattern.
+                                    key={data?.version}
                                     patternData={patternInstance}
                                     onNodeClick={handlePatternNodeClick}
                                     onEdgeClick={handlePatternEdgeClick}

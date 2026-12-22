@@ -831,8 +831,8 @@ export default function Hub({ storage }: HubProps) {
             // from — never carries over from the previously-viewed diagram.
             // Without this, a fast navigation to a new architecture could let
             // "Save as default layout" persist the previous architecture's
-            // on-screen positions under the new architecture's key. A new version
-            // remounts too, when it has loaded: the diagram builds its graph on mount.
+            // on-screen positions under the new architecture's key. Another version
+            // of the same diagram keeps the section mounted, so it renders in place.
             key={`${data.calmType}:${data.name}:${data.id}`}
             data={data}
             onItemSelect={handleItemSelect}

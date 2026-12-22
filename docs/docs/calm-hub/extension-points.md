@@ -1169,6 +1169,8 @@ proposals, because it shows no version.
 The UI calls `POST /api/calm/extensions/{id}/proposals/apply` with `proposal` and `conversation`.
 The reply is `version`, `base` and `before`, the document of `base` before the write. Undo sends the
 same call with `undo: true`, with `baseVersion` set to the snapshot and `before` as the document.
+Undo skips the schema check and the extension's size limit, because `before` is a document that Hub
+returned, not one that the extension sent.
 
 ## commands
 

@@ -58,6 +58,7 @@ class TestExtensionProposalApplyShould {
         public Map<String, String> getConfigOverrides() {
             Map<String, String> overrides = new HashMap<>(super.getConfigOverrides());
             overrides.put("calm.extensions.\"proxy-test\".apply-proposals", "snapshot");
+            overrides.put("calm.extensions.\"proxy-test\".max-response-bytes", "1024");
             return overrides;
         }
     }
@@ -248,6 +249,30 @@ class TestExtensionProposalApplyShould {
 
     @Test
     @TestSecurity(user = "alice")
+    void undo_puts_back_a_document_that_a_change_could_not_send() throws Exception {
+        versions("1.0.0", "1.1.0-SNAPSHOT");
+        savedBy("1.1.0-SNAPSHOT", "c1");
+        AtomicReference<String> version = new AtomicReference<>();
+        recordWrite(version);
+        // The base before the change: larger than the extension may send, and not valid CALM.
+        String before = "{\"nodes\":\"none\",\"description\":\"" + "x".repeat(40_000) + "\"}";
+        String target = target("demo", "7", "1.1.0-SNAPSHOT");
+
+        given().contentType("application/json").body(apply(target, before, "c1"))
+                .when().post(APPLY).then().statusCode(413);
+        given().contentType("application/json").body(apply(target, NOT_VALID, "c1"))
+                .when().post(APPLY).then().statusCode(422);
+        verify(mockMappingService, never()).addArchitectureVersion(anyString(), any(Integer.class), anyString(), any(),
+                any(), anyBoolean());
+
+        given().contentType("application/json").body(apply(target, before, "c1").replaceFirst("^\\{", "{\"undo\":true,"))
+                .when().post(APPLY)
+                .then().statusCode(200).body("version", is("1.1.0-SNAPSHOT"));
+        assertThat(version.get(), is("1.1.0-SNAPSHOT"));
+    }
+
+    @Test
+    @TestSecurity(user = "alice")
     void save_on_the_number_that_a_name_has() throws Exception {
         when(mockMappingStore.getMapping("demo", ResourceType.ARCHITECTURE, "payments"))
                 .thenReturn(new ResourceMapping.ResourceMappingBuilder().setNamespace("demo").setCustomId("payments")
@@ -295,6 +320,6 @@ class TestExtensionProposalApplyShould {
                 .thenReturn(Response.status(409).entity("Version already exists").build());
 
         given().contentType("application/json").body(apply(target("demo", "7", "1.0.0"), VALID, "c1"))
-                .when().post(APPLY).then().statusCode(409);
+                .when().post(APPLY).then().statusCode(409).body("error", is("Version already exists"));
     }
 }

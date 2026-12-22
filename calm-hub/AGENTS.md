@@ -667,7 +667,9 @@ from; it fails if there is none.
   base only when the base is a snapshot whose `calm.proposal` has this extension, `applied` and the conversation;
   any other write clears that. Otherwise it saves `nextSnapshot`, a snapshot whose release and snapshot do not exist,
   with `addArchitectureVersion(..., mustBeNew)`, so a write that took it first gives `409` and the endpoint chooses
-  again. It never saves over a release or another snapshot. `undo=true` needs the base to be such a snapshot. The
+  again. It never saves over a release or another snapshot. `undo=true` needs the base to be such a snapshot, and skips the schema check and
+  `max-response-bytes`: `before` came from Hub, and a change can repair or shrink it. A refused write's plain-text
+  body is wrapped as `{"error": ...}`, the field that the chat shows. The
   conversation id is no access check: the WRITE grant is, and a writer can save over any snapshot anyway. The reply
   holds `before`, the base document, for Undo. Reply with a Jackson `ObjectNode` as a string: the REST layer writes a
   `JsonNode` inside a `Map` as a bean

@@ -3,7 +3,7 @@ import { ChatAttachment, ChatContext } from '../../model/extensions.js';
 import { ExtensionService } from '../../service/extension-service.js';
 import { ExtensionProposal } from '../proposals/proposal.js';
 import { streamReply } from './chatReply.js';
-import { ChatTurn, chatMessages, newId, openingTurn, ProposalApply, savingChange } from './chatSession.js';
+import { ChatTurn, chatMessages, newId, openingTurn, ProposalApply, savedChange, savingChange } from './chatSession.js';
 
 /** The conversation of the inspector chat for one resource version. */
 export interface ChatPane {
@@ -172,8 +172,7 @@ export class ChatPanes {
         const { turns, share } = this.get(key);
         const last = turns.at(-1);
         if (!last || (last.status !== 'failed' && last.status !== 'stopped') || (last.opening && !share)) return;
-        // A reply that Hub saved a change of stays: a retry would lose its Undo, and could save the change again.
-        if (last.applies?.some((apply) => apply && apply.kind !== 'not-applied')) return;
+        if (savedChange(last)) return;
         const again: ChatTurn = {
             ...last,
             attempt: newId(),

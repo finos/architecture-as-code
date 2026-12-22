@@ -252,9 +252,6 @@ public class ExtensionProposalResource {
                 && "snapshot".equals(chat.applyProposals())).isEmpty()) {
             return error(403, "The operator has not let this extension apply changes");
         }
-        if (tooLarge(body, extension.get())) {
-            return error(413, "The proposal is larger than the extension can send");
-        }
         JsonNode request = read(body);
         if (request == null || !only(request, APPLY_FIELDS)) {
             return error(400, "The request must be a JSON object with proposal and conversation");
@@ -273,6 +270,11 @@ public class ExtensionProposalResource {
             return error(400, "undo must be true or false");
         }
         boolean undo = undoField != null && undoField.booleanValue();
+        // Undo puts back a document that Hub itself returned, so the extension's size limit and the schema check
+        // apply to a change only. Undo writes over the conversation's own snapshot only, which is checked below.
+        if (!undo && tooLarge(body, extension.get())) {
+            return error(413, "The proposal is larger than the extension can send");
+        }
         JsonNode target = proposal.path("target");
         String namespace = target.path("namespace").asText(null);
         String id = target.path("id").asText(null);
@@ -286,9 +288,12 @@ public class ExtensionProposalResource {
         if (!permissions.canWrite(identity, namespace)) {
             return error(403, "You cannot write to " + STRICT_SANITIZATION_POLICY.sanitize(namespace));
         }
-        ArchitectureSchemaValidator.Result checked = validator.validate(new JsonObject(proposal.get("document").toString()));
-        if (!checked.valid()) {
-            return Response.status(422).entity(result(checked)).build();
+        if (!undo) {
+            ArchitectureSchemaValidator.Result checked =
+                    validator.validate(new JsonObject(proposal.get("document").toString()));
+            if (!checked.valid()) {
+                return Response.status(422).entity(result(checked)).build();
+            }
         }
 
         int numericId;
@@ -357,7 +362,9 @@ public class ExtensionProposalResource {
                 continue;
             }
             if (written.getStatus() >= 300) {
-                return written;
+                // The mapping service refuses in plain text, and the chat shows only an error field.
+                return written.getEntity() instanceof String message && !message.isBlank()
+                        ? error(written.getStatus(), message) : written;
             }
             ObjectNode entity = MAPPER.createObjectNode();
             entity.put("version", version);

@@ -4,7 +4,7 @@ import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { ChatTurn, contextLabel, isAbsentOpening, ProposalApply, progressOf } from './chatSession.js';
+import { ChatTurn, contextLabel, isAbsentOpening, ProposalApply, progressOf, savedChange } from './chatSession.js';
 import { ExtensionProposal } from '../proposals/proposal.js';
 import { sizeText } from '../forms/formRules.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
@@ -253,7 +253,7 @@ export function ChatTranscript({
                                 ))}
                             </ul>
                         )}
-                        <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={turn.opening && !sharing ? undefined : onRetry} />
+                        <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={(turn.opening && !sharing) || savedChange(turn) ? undefined : onRetry} />
                         {onSuggestion && turn.status === 'done' && index === turns.length - 1 && turn.suggestions?.length ? (
                             <Suggestions suggestions={turn.suggestions} onSuggestion={onSuggestion} />
                         ) : null}
