@@ -81,8 +81,35 @@ export function withIssueCounts(nodes: Node[], issues: ValidationIssue[]): Node[
     });
 }
 
+/** All node, interface, and relationship IDs currently used on the canvas. */
+export function usedIdsOf(nodes: Node[], edges: Edge[] = []): Set<string> {
+    const ids = new Set<string>();
+    for (const n of nodes) {
+        ids.add(calmIdOf(n));
+        const interfaces = (n.data as { interfaces?: unknown } | undefined)?.interfaces;
+        if (Array.isArray(interfaces)) {
+            for (const iface of interfaces) {
+                const id = iface && typeof iface === 'object' ? (iface as Record<string, unknown>)['unique-id'] : undefined;
+                if (typeof id === 'string' && id) ids.add(id);
+            }
+        }
+    }
+    for (const e of edges) {
+        if (e.id) ids.add(e.id);
+    }
+    return ids;
+}
+
+function nextInterfaceId(baseId: string, taken: Set<string>): string {
+    let n = 1;
+    while (taken.has(`${baseId}-${n}`)) n++;
+    const candidate = `${baseId}-${n}`;
+    taken.add(candidate);
+    return candidate;
+}
+
 /** A pasted copy of `src`: a new, independent CALM node at the top level. */
-export function pastedNode(src: Node, newId: string): Node {
+export function pastedNode(src: Node, newId: string, usedIds: Iterable<string> = []): Node {
     const data = JSON.parse(JSON.stringify(src.data)) as Record<string, unknown>;
     data.calmId = newId;
     data.label = `${data.label ?? ''} (copy)`;
@@ -96,11 +123,16 @@ export function pastedNode(src: Node, newId: string): Node {
     delete data.membershipChoice;
 
     if (Array.isArray(data.interfaces)) {
-        data.interfaces = data.interfaces.map((iface, idx) =>
-            iface && typeof iface === 'object'
-                ? { ...(iface as Record<string, unknown>), 'unique-id': `${newId}-interface-${idx + 1}` }
-                : iface,
-        );
+        const taken = new Set(usedIds);
+        taken.add(newId);
+        data.interfaces = data.interfaces.map((iface) => {
+            if (!iface || typeof iface !== 'object') return iface;
+            const record = iface as Record<string, unknown>;
+            const rawId = typeof record['unique-id'] === 'string' && record['unique-id'].trim()
+                ? record['unique-id']
+                : `${newId}-interface`;
+            return { ...record, 'unique-id': nextInterfaceId(rawId, taken) };
+        });
     }
 
     const isContainer = src.type === 'container';
