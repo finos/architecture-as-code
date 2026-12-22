@@ -75,4 +75,33 @@ describe('CalmCanvasCodeLensProvider', () => {
         };
         expect(nodeLens.range.startLine).toBe(svcALine);
     });
+
+    it('keeps the lenses, at their new lines, while the text does not parse', () => {
+        const provider = new CalmCanvasCodeLensProvider();
+        let text = '{"nodes":[\n{"unique-id": "a"}]}';
+        const doc = {
+            uri: vscode.Uri.file('/ws/system.json'),
+            getText: () => text,
+            positionAt: (offset: number) => ({ line: text.slice(0, offset).split('\n').length - 1 }),
+        } as unknown as vscode.TextDocument;
+        const lines = () =>
+            provider.provideCodeLenses(doc).map((lens) => (lens.range as unknown as { startLine: number }).startLine);
+        expect(lines()).toEqual([0, 1]);
+
+        text = '{"nodes":[\n\n{"unique-id": "a"}';
+        expect(lines()).toEqual([0, 2]);
+
+        text = '';
+        expect(lines()).toEqual([]);
+    });
+
+    it('tells VS Code to ask again on refresh', () => {
+        const provider = new CalmCanvasCodeLensProvider();
+        let fired = 0;
+        provider.onDidChangeCodeLenses(() => fired++);
+
+        provider.refresh();
+
+        expect(fired).toBe(1);
+    });
 });

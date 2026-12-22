@@ -114,6 +114,7 @@ export const workspace: {
     onDidChangeConfiguration: (listener?: unknown) => { dispose: () => void };
     onDidChangeWorkspaceFolders: (listener: () => void) => { dispose: () => void };
     onDidRenameFiles: (listener: () => void) => { dispose: () => void };
+    onDidChangeTextDocument: (listener: (event: { document: unknown }) => void) => { dispose: () => void };
 } = {
     workspaceFolders: [],
     fs: {
@@ -147,6 +148,7 @@ export const workspace: {
     onDidChangeConfiguration: () => ({ dispose: () => {} }),
     onDidChangeWorkspaceFolders: () => ({ dispose: () => {} }),
     onDidRenameFiles: () => ({ dispose: () => {} }),
+    onDidChangeTextDocument: () => ({ dispose: () => {} }),
 };
 
 export interface StatusBarItem {
@@ -213,6 +215,17 @@ export const commands = {
     getCommands: async () => [] as string[],
     executeCommand: async () => undefined,
 };
+
+export class EventEmitter<T> {
+    private listeners: Array<(value: T) => void> = [];
+    event = (listener: (value: T) => void) => {
+        this.listeners.push(listener);
+        return { dispose: () => {} };
+    };
+    fire(value: T): void {
+        this.listeners.forEach((listener) => listener(value));
+    }
+}
 
 export class MarkdownString {
     value = '';

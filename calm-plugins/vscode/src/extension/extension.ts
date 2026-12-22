@@ -172,11 +172,9 @@ export function activate(context: vscode.ExtensionContext): void {
     // Inline "View in CALM Canvas" affordances on CALM documents.
     // By path, not language, so a JSON file in another language mode still qualifies
     const jsonFiles: vscode.DocumentSelector = { pattern: '**/*.json' };
+    const codeLensProvider = new CalmCanvasCodeLensProvider();
     context.subscriptions.push(
-        vscode.languages.registerCodeLensProvider(
-            jsonFiles,
-            new CalmCanvasCodeLensProvider()
-        )
+        vscode.languages.registerCodeLensProvider(jsonFiles, codeLensProvider)
     );
 
     context.subscriptions.push(
@@ -207,7 +205,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // Any JSON file starts the extension. The Hub waits for a CALM document, so that
     // other projects show no status item and make no connection.
-    trackCalmDocuments(context, () => {
+    const onFirstFound = () => {
         hubStatusBar?.show();
         const config = vscode.workspace.getConfiguration('calm.hub');
         // A user who connected by hand first must not get the Hub menu
@@ -215,7 +213,8 @@ export function activate(context: vscode.ExtensionContext): void {
         if (idle && config.get<string>('url') && config.get<boolean>('autoConnect', true)) {
             void connectToHub(context);
         }
-    });
+    };
+    trackCalmDocuments(context, onFirstFound, () => codeLensProvider.refresh());
 }
 
 export type HubMenuAction =
