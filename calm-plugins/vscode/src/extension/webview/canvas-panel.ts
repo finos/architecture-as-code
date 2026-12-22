@@ -40,6 +40,9 @@ function shortHash(input: string): string {
 
 const describeError = describeHubError;
 
+/** Line endings and the final newline are the editor's, not a change. */
+const comparable = (text: string) => text.replace(/\r\n/g, '\n').trimEnd();
+
 /** How long the typing in the editor must stop before the canvas reads the document again. */
 const TEXT_CHANGE_DELAY_MS = 300;
 
@@ -92,7 +95,7 @@ export class CanvasPanel {
     private lockGroupWhenReady = false;
     private hubRefreshing = false;
     /** Canvas changes waiting to be written, applied one at a time (#3972). */
-    private pendingCanvasEdits: Array<{ document: vscode.TextDocument; json: string }> = [];
+    private pendingCanvasEdits: Array<{ document: vscode.TextDocument; base: string; json: string }> = [];
     private applyingCanvasEdits = false;
     private textChangeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Resolves once the initial local asset scan completes. */
@@ -370,7 +373,7 @@ export class CanvasPanel {
                 }
                 break;
             case 'canvasChanged':
-                this.handleCanvasChanged(message.json);
+                this.handleCanvasChanged(message.json, message.base);
                 break;
             case 'exportDiagram':
                 void this.exportService.exportDiagram(
@@ -1213,18 +1216,18 @@ export class CanvasPanel {
         this.postMessage({ type: 'schemasResult', requestId, patternSchema, localSchemas });
     }
 
-    private handleCanvasChanged(json: string): void {
+    private handleCanvasChanged(json: string, base: string): void {
         if (!this.currentDocument || this.currentReadonly) return;
         if (!this.syncCoordinator.canvasChanged()) return;
 
-        // Each change carries the whole document, so a queued change for the same
-        // document can be replaced by the newer one.
+        // Each change carries the whole document, so a queued change that the new one
+        // was made from can be replaced by it.
         const document = this.currentDocument;
         const last = this.pendingCanvasEdits[this.pendingCanvasEdits.length - 1];
-        if (last && last.document === document) {
+        if (last && last.document === document && last.json === base) {
             last.json = json;
         } else {
-            this.pendingCanvasEdits.push({ document, json });
+            this.pendingCanvasEdits.push({ document, base, json });
         }
         if (!this.applyingCanvasEdits) {
             void this.applyPendingCanvasEdits();
@@ -1241,12 +1244,19 @@ export class CanvasPanel {
         try {
             let next = this.pendingCanvasEdits.shift();
             while (next) {
-                const { document, json } = next;
+                const { document, base, json } = next;
                 // The canvas shows the last text that it could read. Do not write it over newer text.
                 if (!isWritable(document.getText())) {
                     void vscode.window.showWarningMessage(
                         'CALM Canvas did not save your change. Correct the JSON errors in the file first.'
                     );
+                    next = this.pendingCanvasEdits.shift();
+                    continue;
+                }
+                // The text changed before the canvas saw it. Keep it, and show it.
+                if (comparable(document.getText()) !== comparable(base)) {
+                    this.log.appendLine('[CanvasPanel] Skipped a canvas edit of older text');
+                    this.postMessage({ type: 'modelUpdated', json: document.getText(), source: 'text-editor' });
                     next = this.pendingCanvasEdits.shift();
                     continue;
                 }

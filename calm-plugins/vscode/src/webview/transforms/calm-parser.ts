@@ -6,6 +6,7 @@ import dagre from '@dagrejs/dagre';
 import type { CalmArchitecture } from './calm-editor-transformer';
 import type { CalmFlow } from '../../core/types';
 import { getDetailNodeVisual, DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
+import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 import { splitEdgeMetadata } from './edge-metadata';
 
 export interface ParsedCALMData {
@@ -89,7 +90,7 @@ export function parseCALMData(
         }
     }
 
-    const calmNodes = arch.nodes.map((n, i) => ({ n, id: (n['unique-id'] as string) ?? `node-${i}` }));
+    const calmNodes = arch.nodes.map((n, i) => ({ n, id: (n['unique-id'] as string) ?? fallbackNodeId(i) }));
     const ids = [...new Set(calmNodes.map(({ id }) => id))];
     const calmIds = new Set(ids);
 
@@ -241,12 +242,12 @@ export function parseCALMData(
 
     // Build edges from non-containment relationships
     const connectsList: ConnectsEntry[] = [];
-    for (const rel of arch.relationships ?? []) {
+    for (const [index, rel] of (arch.relationships ?? []).entries()) {
         const rt = rel['relationship-type'] as
             | Record<string, unknown>
             | undefined;
         if (!rt) continue;
-        const relId = (rel['unique-id'] as string) ?? `edge-${edges.length}`;
+        const relId = (rel['unique-id'] as string) ?? fallbackRelationshipId(index);
 
         const connects = rt.connects as
             | { source?: { node?: string }; destination?: { node?: string } }

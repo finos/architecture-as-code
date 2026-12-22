@@ -57,7 +57,7 @@ describe('CanvasPanel current integration', () => {
             pendingCanvasEdits: [],
             applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
         };
-        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, [json]);
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, [json, '{}']);
         expect(applyEdit).toHaveBeenCalledOnce();
         expect(save).not.toHaveBeenCalled();
     });
@@ -71,9 +71,25 @@ describe('CanvasPanel current integration', () => {
             pendingCanvasEdits: [],
             applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
         };
-        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, ['{}']);
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, ['{}', '{}']);
         expect(applyEdit).not.toHaveBeenCalled();
         expect(warning).toHaveBeenCalledOnce();
+    });
+
+    it('does not write over text that the canvas has not seen, and shows it', () => {
+        const applyEdit = vi.spyOn(vscode.workspace, 'applyEdit');
+        const postMessage = vi.fn();
+        const harness = {
+            currentDocument: { uri: vscode.Uri.file('model.calm.json'), getText: () => '{"name":"typed"}', positionAt: () => 0 },
+            syncCoordinator: { canvasChanged: () => true },
+            pendingCanvasEdits: [],
+            applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
+            log: { appendLine: () => undefined },
+            postMessage,
+        };
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, ['{"name":"old","x":1}', '{"name":"old"}']);
+        expect(applyEdit).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledWith({ type: 'modelUpdated', json: '{"name":"typed"}', source: 'text-editor' });
     });
 
     it('sends unsaved editor changes once the typing stops, but not its own writes', () => {
@@ -399,6 +415,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({
             type: 'canvasChanged',
             json: updatedChildJson,
+            base: childContent,
         });
 
         expect(appliedEdits).toEqual([
@@ -452,6 +469,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({
             type: 'canvasChanged',
             json: updatedParentJson,
+            base: parentContent,
         });
 
         expect(appliedEdits).toEqual([
@@ -495,9 +513,9 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         const intermediateJson = JSON.stringify({ ...base, metadata: { step: 'intermediate' } });
         const finalJson = JSON.stringify({ ...base, metadata: { step: 'final' } });
 
-        messageHandler!({ type: 'canvasChanged', json: longerJson });
-        messageHandler!({ type: 'canvasChanged', json: intermediateJson });
-        messageHandler!({ type: 'canvasChanged', json: finalJson });
+        messageHandler!({ type: 'canvasChanged', json: longerJson, base: parentContent });
+        messageHandler!({ type: 'canvasChanged', json: intermediateJson, base: longerJson });
+        messageHandler!({ type: 'canvasChanged', json: finalJson, base: intermediateJson });
 
         await vi.waitFor(() => {
             expect(docs.get(parentPath)!.getText().trimEnd()).toBe(finalJson);
@@ -535,6 +553,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({
             type: 'canvasChanged',
             json: standardNodeContent,
+            base: parentContent,
         });
 
         expect(appliedEdits).toEqual([]);

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { applyCanvasEdit } from './document-edit';
 import { patchJsonText } from './json-text';
+import { parseCALMData } from './calm-parser';
+import { flowToCalm, setLastParsedArch } from './calm-editor-transformer';
 
 // Deliberately not in the layout that JSON.stringify gives
 const text = `{
@@ -90,5 +92,30 @@ describe('patchJsonText', () => {
     it('fills an empty object and empties a full one', () => {
         expect(patchJsonText('{}', { a: 1 })).toBe('{"a": 1}');
         expect(patchJsonText('{\n  "a": 1\n}', {})).toBe('{}');
+    });
+});
+
+describe('applyCanvasEdit: relationships with no unique-id', () => {
+    const connects = { 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } };
+    const deployedIn = { 'relationship-type': { 'deployed-in': { container: 'c', nodes: ['a'] } } };
+    const file = { nodes: [{ 'unique-id': 'a' }, { 'unique-id': 'b' }, { 'unique-id': 'c' }], relationships: [deployedIn, connects] };
+
+    const edited = (change: (drawing: ReturnType<typeof parseCALMData>) => void) => {
+        setLastParsedArch(file);
+        const drawing = parseCALMData(file);
+        const before = flowToCalm(drawing.nodes, drawing.edges, {}, []);
+        change(drawing);
+        const after = flowToCalm(drawing.nodes, drawing.edges, {}, []);
+        return JSON.parse(applyCanvasEdit(JSON.stringify(file), before, after)).relationships;
+    };
+
+    it('changes the line of the relationship, and adds no ID', () => {
+        const result = edited((d) => { d.edges[0].data.lineStyle = 'dashed'; });
+
+        expect(result).toEqual([deployedIn, { ...connects, metadata: { 'line-style': 'dashed' } }]);
+    });
+
+    it('removes a deleted line, and keeps the containment', () => {
+        expect(edited((d) => { d.edges = []; })).toEqual([deployedIn]);
     });
 });

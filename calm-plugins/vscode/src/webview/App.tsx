@@ -212,9 +212,10 @@ function CanvasApp() {
                 if (undoStack.current.length > 50) undoStack.current.shift();
                 redoStack.current = [];
             }
+            const base = lastEmittedJson.current ?? '';
             lastEmittedJson.current = json;
             baseline.current = arch;
-            notifyCanvasChanged(json);
+            notifyCanvasChanged(json, base);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
             // The write can come after the schema reply, so the redraw follows the write and not the call
             if (reload) loadArchitectureRef.current?.(json);
@@ -471,11 +472,12 @@ function CanvasApp() {
                 e.preventDefault();
                 if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const prev = undoStack.current.pop()!;
-                if (lastEmittedJson.current) redoStack.current.push(lastEmittedJson.current);
+                const base = lastEmittedJson.current ?? '';
+                if (base) redoStack.current.push(base);
                 lastEmittedJson.current = prev;
                 undoingOrRedoing.current = true;
                 loadArchitecture(prev);
-                notifyCanvasChanged(prev);
+                notifyCanvasChanged(prev, base);
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
@@ -484,11 +486,12 @@ function CanvasApp() {
                 e.preventDefault();
                 if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const next = redoStack.current.pop()!;
-                if (lastEmittedJson.current) undoStack.current.push(lastEmittedJson.current);
+                const base = lastEmittedJson.current ?? '';
+                if (base) undoStack.current.push(base);
                 lastEmittedJson.current = next;
                 undoingOrRedoing.current = true;
                 loadArchitecture(next);
-                notifyCanvasChanged(next);
+                notifyCanvasChanged(next, base);
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
@@ -803,6 +806,7 @@ function CanvasApp() {
         afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
         loadArchitecture,
+        documentText: () => lastEmittedJson.current ?? '',
         editedDocument: (architecture: unknown) => applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, architecture),
     };
 
@@ -871,6 +875,8 @@ function CanvasApp() {
     // --- Breadcrumb ---
     const handleBreadcrumbNavigate = useCallback((index: number) => {
         // index 0 = Root (editable); index N = the Nth drilled entry.
+        // The last crumb is the document that is shown
+        if (index === store.drillStack.length) return;
         // Read the target before popping so we can restore its file + readonly.
         const target = index > 0 ? store.drillStack[index - 1] : undefined;
         const readonly = target?.readonly ?? false;
@@ -886,6 +892,8 @@ function CanvasApp() {
         store.selectEdge(null);
         store.popDrill(index);
         setNodes([]); setEdges([]);
+        // The next document must be drawn, also when its text is the same as this one's
+        lastEmittedJson.current = null;
         store.setReadonlyMode(readonly);
         // Clear echo suppression so the returning model update gets through
         suppressFileUpdatesUntil.current = 0;
@@ -948,8 +956,9 @@ function CanvasApp() {
             redoStack.current = [];
         }
         const emptyJson = '{}';
+        const base = lastEmittedJson.current ?? '';
         loadArchitecture(emptyJson);
-        notifyCanvasChanged(emptyJson);
+        notifyCanvasChanged(emptyJson, base);
         suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
     }, [loadArchitecture, setShowClearConfirm]);
 

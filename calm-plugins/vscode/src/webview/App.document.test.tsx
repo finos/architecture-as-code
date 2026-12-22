@@ -90,6 +90,29 @@ describe('App: the document and the canvas', () => {
         expect(flow.nodes.map((n) => [n.data.label, n.selected])).toEqual([['Renamed', true]]);
     });
 
+    it('stays drawn when the user clicks the current breadcrumb', () => {
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'drillResult', json: text, label: 'child', filePath: '/c.json' } })); });
+        settle();
+
+        // The last crumb. Listeners of earlier tests can add the same crumb more than once.
+        act(() => [...document.querySelectorAll('button')].filter((b) => b.textContent === 'child').pop()!.click());
+        settle();
+
+        expect(flow.nodes).toHaveLength(1);
+        expect(posted.filter((m) => m.type === 'drillUp')).toHaveLength(0);
+    });
+
+    it('draws the parent after a child with the same text', () => {
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'drillResult', json: text, label: 'child', filePath: '/c.json' } })); });
+        settle();
+
+        act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Root')!.click());
+        fileChanges(text);
+        settle();
+
+        expect(flow.nodes).toHaveLength(1);
+    });
+
     it('writes an edit from the panel into the text of the file', () => {
         act(() => flow.onNodeClick({}, flow.nodes[0]));
 

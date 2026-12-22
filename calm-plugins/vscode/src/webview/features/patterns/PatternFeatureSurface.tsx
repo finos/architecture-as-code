@@ -34,8 +34,9 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
             // A new document from a pattern replaces the text. A merge changes it.
             const json = applying && patternId ? runtime.editedDocument(architecture) : JSON.stringify(architecture, null, 2);
             if (acceptEdit(before, json)) {
+                const base = runtime.documentText();
                 runtime.loadArchitecture(json);
-                notifyCanvasChanged(json);
+                notifyCanvasChanged(json, base);
             }
         });
     };
