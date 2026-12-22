@@ -1,3 +1,4 @@
+import { useCanvasStore } from './canvas-store';
 import type { ControlIdentity, ExtToWebviewMessage } from '../../extension/types/messages';
 import type { ControlBrowseGroup } from '../../extension/services/control-asset-service';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
@@ -153,6 +154,9 @@ export function initBridge(): void {
                 case 'definitionResolutionFailed':
                     definitionResolutionFailedCallback?.(msg.nodeId, msg.error);
                     break;
+                case 'canvasProblems':
+                    useCanvasStore.getState().setProblems(msg.problems);
+                    break;
                 case 'controlsChanged':
                     controlsChangedCallback?.();
                     break;
@@ -194,6 +198,10 @@ export function requestSchemas(patternRef?: string, onReply?: (schemas: HostSche
         );
         postMessage({ type: 'requestSchemas', requestId, patternRef });
     });
+}
+
+export function showProblems(): void {
+    postMessage({ type: 'showProblems' });
 }
 
 export function notifyCanvasChanged(json: string): void {

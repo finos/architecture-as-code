@@ -1,25 +1,27 @@
 import React from 'react';
 import { theme } from '../theme-colors';
+import { useCanvasStore } from '../../stores/canvas-store';
 
-interface ValidationBadgeProps {
-    errorCount: number;
-    warnCount: number;
-    nodeId: string;
-}
-
-export function ValidationBadge({ errorCount, warnCount, nodeId }: ValidationBadgeProps) {
-    if (errorCount === 0 && warnCount === 0) return null;
+/** The counts for a node. The messages show when the pointer is on a count. */
+export function ValidationBadge({ nodeId }: { nodeId: string }) {
+    // An id such as `constructor` must not read an object's prototype.
+    const problems = useCanvasStore((state) =>
+        state.problems && Object.prototype.hasOwnProperty.call(state.problems.nodes, nodeId)
+            ? state.problems.nodes[nodeId]
+            : undefined);
+    if (!problems) return null;
+    const { errors, warnings } = problems;
 
     return (
         <div style={badgeContainer}>
-            {errorCount > 0 && (
-                <span style={{ ...badge, background: theme.errorBg, color: theme.errorFg }} title={`${errorCount} error(s) on ${nodeId}`}>
-                    {errorCount}
+            {errors.length > 0 && (
+                <span style={{ ...badge, background: theme.errorBg, color: theme.errorFg }} title={errors.join('\n')}>
+                    {errors.length}
                 </span>
             )}
-            {warnCount > 0 && (
-                <span style={{ ...badge, background: theme.warningBg, color: theme.warningFg }} title={`${warnCount} warning(s) on ${nodeId}`}>
-                    {warnCount}
+            {warnings.length > 0 && (
+                <span style={{ ...badge, background: theme.warningBg, color: theme.warningFg }} title={warnings.join('\n')}>
+                    {warnings.length}
                 </span>
             )}
         </div>

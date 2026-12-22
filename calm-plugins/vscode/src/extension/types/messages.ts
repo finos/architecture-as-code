@@ -47,6 +47,17 @@ export interface StandardIdentity {
     variant?: string;
 }
 
+/** What the canvas shows of the problems in its document. */
+export interface CanvasProblems {
+    /** The messages for each node, by `unique-id`. A relationship's are on each node it connects. */
+    nodes: Record<string, { errors: string[]; warnings: string[] }>;
+    /** Totals for the document, which include problems that no node shows. */
+    errors: number;
+    warnings: number;
+    /** What the check covered. */
+    checked: { nodes: number; controls: number };
+}
+
 export type ExtToWebviewMessage =
     | {
           type: 'modelUpdated';
@@ -91,11 +102,13 @@ export type ExtToWebviewMessage =
     | { type: 'controlResolveResult'; requestId: string; ok: false; error: string }
     | { type: 'saveControlResult'; requestId: string; ok: true }
     | { type: 'saveControlResult'; requestId: string; ok: false; error: string }
-    | { type: 'schemasResult'; requestId: string; patternSchema?: string; localSchemas: LocalSchema[] };
+    | { type: 'schemasResult'; requestId: string; patternSchema?: string; localSchemas: LocalSchema[] }
+    | { type: 'canvasProblems'; problems: CanvasProblems | null };
 
 export type WebviewToExtMessage =
     | { type: 'ready' }
     | { type: 'canvasChanged'; json: string }
+    | { type: 'showProblems' }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
     | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }

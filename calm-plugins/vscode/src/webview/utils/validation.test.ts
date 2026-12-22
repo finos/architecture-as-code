@@ -39,6 +39,7 @@ describe('validateControlConfig', () => {
             message: 'Control "gw" on "Svc": property "gateway" is required',
             nodeId: 'svc-1',
             controlId: 'gw',
+            path: '/controls/gw/requirements/0/config',
         }]);
     });
 
@@ -74,6 +75,7 @@ describe('validateControlConfig', () => {
             message: 'Requirement for control "gw" on "Svc" could not be resolved; config was not validated',
             nodeId: 'svc-1',
             controlId: 'gw',
+            path: '/controls/gw/requirements/0/config',
         }]);
     });
 

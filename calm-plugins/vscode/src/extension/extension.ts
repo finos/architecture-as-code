@@ -10,12 +10,14 @@ import { ExportService, ExportCancelledError } from './services/export-service';
 import { ImportService, ImportCancelledError } from './services/import-service';
 import { isCalmDocument, trackCalmDocuments } from './services/calm-document';
 import { CalmHoverProvider } from './services/hover-provider';
+import { ValidationDiagnostics } from './services/validation-diagnostics';
 
 let canvasPanel: CanvasPanel | undefined;
 let outputChannel: vscode.OutputChannel;
 let hubStatusBar: HubStatusBar | undefined;
 let hubClient: HubClient | undefined;
 let hubAuthService: HubAuthService | undefined;
+let diagnostics: ValidationDiagnostics | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
     outputChannel = vscode.window.createOutputChannel('CALM Canvas');
@@ -50,7 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             if (!canvasPanel) {
-                canvasPanel = new CanvasPanel(context, outputChannel);
+                canvasPanel = new CanvasPanel(context, outputChannel, diagnostics);
                 canvasPanel.onDispose(() => {
                     canvasPanel = undefined;
                 });
@@ -180,6 +182,13 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(
         vscode.languages.registerHoverProvider(jsonFiles, new CalmHoverProvider())
     );
+
+    diagnostics = new ValidationDiagnostics(
+        (message) => outputChannel.appendLine(`[Validation] ${message}`),
+        () => canvasPanel?.getHubStandardNodes() ?? [],
+    );
+    context.subscriptions.push(diagnostics);
+    diagnostics.start();
 
     // --- CalmHub integration ---
     hubStatusBar = new HubStatusBar();
@@ -315,6 +324,7 @@ async function connectToHub(
         // Assign to module-level only after successful auth
         hubClient = client;
         hubAuthService = authService;
+        diagnostics?.setHubClient(client);
 
         const namespaces = await hubClient.getNamespaces();
         const availableNames = namespaces.map((ns: { name: string }) => ns.name);
@@ -378,6 +388,7 @@ export async function disconnectFromHub(
     hubClient = undefined;
     hubAuthService = undefined;
     hubStatusBar?.setState('disconnected');
+    diagnostics?.setHubClient(undefined);
     void canvasPanel?.setHubConnection(undefined);
     if (options.clearUrl) {
         await vscode.workspace
@@ -410,6 +421,7 @@ async function refreshFromHub(): Promise<void> {
         hubStatusBar.setState('connected', availableNames.length);
         hubStatusBar.setAvailableAndSelected(availableNames, validSelection);
         void canvasPanel?.setHubConnection(hubClient, true);
+        diagnostics?.setHubClient(hubClient);
         outputChannel.appendLine(
             `[INFO] Refreshed from CalmHub (clean) — ${availableNames.length} namespace(s)`
         );

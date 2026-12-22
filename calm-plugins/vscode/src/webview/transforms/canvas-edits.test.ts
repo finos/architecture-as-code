@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Node } from 'reactflow';
 import { parseCALMData } from './calm-parser';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
-import { deleteDrawings, unparentDrawing, withIssueCounts, pastedNode, originalsOf, usedIdsOf } from './canvas-edits';
+import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './canvas-edits';
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -164,21 +164,6 @@ describe('a container that an edit empties', () => {
 
         expect(byId(edit.nodes, 'a').type).toBe('container');
         expect(layoutOf(flowToCalm(edit.nodes, edit.edges))['a']!.container).toBe('deployed-in');
-    });
-});
-
-describe('withIssueCounts', () => {
-    it('shows the counts of a node on every drawing of it', () => {
-        const { nodes } = load(sharedNamespace());
-        const counted = withIssueCounts(nodes, [
-            { severity: 'error', message: 'x', nodeId: 'svc' },
-            { severity: 'warning', message: 'y', nodeId: 'svc' },
-            { severity: 'info', message: 'z' },
-        ]);
-        const svc = counted.filter((n) => n.data.calmId === 'svc');
-        expect(svc).toHaveLength(2);
-        expect(svc.map((n) => [n.data.validationErrors, n.data.validationWarnings])).toEqual([[1, 1], [1, 1]]);
-        expect(byId(counted, 'client').data.validationErrors).toBe(0);
     });
 });
 

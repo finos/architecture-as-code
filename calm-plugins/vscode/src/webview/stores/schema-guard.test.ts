@@ -12,7 +12,7 @@ describe('acceptEdit', () => {
 
     it('refuses an edit that makes a valid document fail the schema, and says why', () => {
         expect(acceptEdit(doc(node), doc(nameless))).toBe(false);
-        expect(rejected()).toEqual([expect.stringContaining("'name'")]);
+        expect(rejected()).toEqual([expect.stringContaining('"name"')]);
     });
 
     it.each([null, '', '  '])('protects a blank file (%j)', (before) => {
