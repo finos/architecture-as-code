@@ -439,6 +439,7 @@ jobs:
   publish-on-merge:
     runs-on: ubuntu-latest
     if: |
+      github.repository == 'finos/architecture-as-code' &&
       github.event.pull_request.merged == true &&
       contains(github.event.pull_request.labels.*.name, 'automated-release') &&
       startsWith(github.event.pull_request.head.ref, 'release/cli-v')
