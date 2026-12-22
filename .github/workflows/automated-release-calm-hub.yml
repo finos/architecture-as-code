@@ -38,7 +38,7 @@ env:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'finos/architecture-as-code' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       # semantic-release checks that it can push, also with --dry-run.
       contents: write
