@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+
+const revealed: string[] = [];
+
+vi.mock('./webview/canvas-panel', () => ({
+    CanvasPanel: class {
+        onDispose(): void {}
+        reveal(document: vscode.TextDocument): void {
+            revealed.push(document.uri.fsPath);
+        }
+    },
+}));
 import {
     activate,
-    CALM_FILE_SUFFIXES,
     disconnectFromHub,
     hubMenuItems,
-    isCalmFile,
 } from './extension';
+import { CALM_DOCUMENTS_CONTEXT_KEY } from './services/calm-document';
+import { HubClient } from './services/hub-client';
+import { HubAuthService } from './services/hub-auth-service';
 
 interface ConfigUpdate {
     section: string;
@@ -156,18 +168,100 @@ describe('the Clear URL menu item', () => {
     });
 });
 
-describe('CALM_FILE_SUFFIXES and isCalmFile', () => {
-    it('supports only .calm.json and .architecture.json suffixes', () => {
-        expect(CALM_FILE_SUFFIXES).toEqual(['.calm.json', '.architecture.json']);
-        expect(isCalmFile('/workspace/my-service.calm.json')).toBe(true);
-        expect(isCalmFile('/workspace/my-system.architecture.json')).toBe(true);
+describe('CALM documents with other file names (#3678)', () => {
+    const architecture = '{"nodes":[{"unique-id":"a"}]}';
+
+    function textDocument(fsPath: string, text: string) {
+        return { uri: vscode.Uri.file(fsPath), getText: () => text };
+    }
+
+    beforeEach(() => {
+        revealed.length = 0;
     });
 
-    it('rejects legacy suffixes (.template.json, .solution.json, .standard.json, .guideline.json)', () => {
-        expect(isCalmFile('/workspace/legacy.template.json')).toBe(false);
-        expect(isCalmFile('/workspace/legacy.solution.json')).toBe(false);
-        expect(isCalmFile('/workspace/legacy.standard.json')).toBe(false);
-        expect(isCalmFile('/workspace/legacy.guideline.json')).toBe(false);
-        expect(isCalmFile('/workspace/pattern.pattern.json')).toBe(false);
+    afterEach(() => {
+        vi.restoreAllMocks();
+        (vscode.workspace as { textDocuments: unknown[] }).textDocuments = [];
+    });
+
+    async function open(text: string): Promise<void> {
+        vi.spyOn(vscode.workspace, 'openTextDocument').mockImplementation(
+            (async (uri: vscode.Uri) => textDocument(uri.fsPath, text)) as never
+        );
+        activate(context());
+        await registeredCommands.get('calm.openCanvas')!(vscode.Uri.file('/w/system.json'));
+    }
+
+    it('opens the canvas for a CALM architecture', async () => {
+        await open(architecture);
+
+        expect(revealed).toEqual(['/w/system.json']);
+    });
+
+    it('warns for JSON that is not CALM', async () => {
+        const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+
+        await open('{"name":"app"}');
+
+        expect(revealed).toEqual([]);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('calm.files.globs'));
+    });
+
+    it('does not fall back to the active editor for another file', async () => {
+        (vscode.window as { activeTextEditor: unknown }).activeTextEditor = {
+            document: textDocument('/w/open.calm.json', architecture),
+        };
+
+        await open('{}');
+        (vscode.window as { activeTextEditor: unknown }).activeTextEditor = undefined;
+
+        expect(revealed).toEqual([]);
+    });
+
+    it('publishes the files that match the globs, open or not', async () => {
+        vi.spyOn(vscode.workspace, 'findFiles').mockResolvedValue([vscode.Uri.file('/w/a.calm.json')]);
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+
+        activate(context());
+
+        await vi.waitFor(() =>
+            expect(execute).toHaveBeenCalledWith('setContext', CALM_DOCUMENTS_CONTEXT_KEY, ['/w/a.calm.json'])
+        );
+    });
+
+    it('publishes the open CALM documents to the menus', () => {
+        (vscode.workspace as { textDocuments: unknown[] }).textDocuments = [
+            textDocument('/w/system.json', architecture),
+            textDocument('/w/package.json', '{}'),
+        ];
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+
+        activate(context());
+
+        expect(execute).toHaveBeenCalledWith('setContext', CALM_DOCUMENTS_CONTEXT_KEY, ['/w/system.json']);
+    });
+
+    it.each([
+        ['with', architecture, 1],
+        ['without', '{}', 0],
+    ])('starts the Hub in a project %s a CALM document', (_with, text, times) => {
+        const item = { show: vi.fn(), dispose: () => {} };
+        vi.spyOn(vscode.window, 'createStatusBarItem').mockReturnValue(item as never);
+        // autoConnect is on, so the status item shows again while it connects
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+            get: (key: string, defaultValue?: unknown) => (key === 'url' ? 'http://127.0.0.1:1' : defaultValue),
+        } as never);
+        const connect = vi.spyOn(HubClient.prototype, 'getNamespaces').mockResolvedValue([]);
+        const auth = vi.spyOn(HubAuthService.prototype, 'discoverAndAuthenticate').mockResolvedValue(false);
+        vi.spyOn(HubAuthService.prototype, 'initialize').mockResolvedValue(undefined);
+        (vscode.workspace as { textDocuments: unknown[] }).textDocuments = [textDocument('/w/a.json', text)];
+
+        activate(context());
+
+        return vi.waitFor(() => {
+            expect(auth).toHaveBeenCalledTimes(times);
+            expect(item.show.mock.calls.length > 0).toBe(times > 0);
+            expect(connect).not.toHaveBeenCalled();
+        });
     });
 });

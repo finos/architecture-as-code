@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
+import { changedLines } from '../services/changed-lines';
 import { getWebviewHtml } from './html-provider';
 import { SyncCoordinator } from '../services/sync-coordinator';
 import { WorkspaceAssetService } from '../services/workspace-asset-service';
@@ -1230,7 +1231,7 @@ export class CanvasPanel {
     }
 
     /**
-     * Writes queued canvas changes one at a time. Each full-document range is built
+     * Writes queued canvas changes one at a time. Each range is built
      * just before its edit is applied, so it never comes from text that an earlier,
      * still-pending edit is about to replace.
      */
@@ -1241,11 +1242,9 @@ export class CanvasPanel {
             while (next) {
                 const { document, json } = next;
                 const edit = new vscode.WorkspaceEdit();
-                const fullRange = new vscode.Range(
-                    document.positionAt(0),
-                    document.positionAt(document.getText().length)
-                );
-                edit.replace(document.uri, fullRange, json);
+                const { start, end, text } = changedLines(document.getText(), json);
+                const range = new vscode.Range(document.positionAt(start), document.positionAt(end));
+                edit.replace(document.uri, range, text);
                 try {
                     await vscode.workspace.applyEdit(edit);
                 } catch (err) {
@@ -1261,7 +1260,7 @@ export class CanvasPanel {
     private registerFileWatcher(_document: vscode.TextDocument): void {
         this.fileWatcher?.dispose();
         this.fileWatcher = vscode.workspace.createFileSystemWatcher(
-            '**/*.{calm.json,architecture.json,pattern.json}'
+            '**/*.json'
         );
         this.fileWatcher.onDidChange(
             (uri) => void this.pushFileToWebview(uri),

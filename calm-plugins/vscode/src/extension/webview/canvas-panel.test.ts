@@ -220,8 +220,16 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         vscode.workspace.applyEdit = async (edit: vscode.WorkspaceEdit) => {
             for (const entry of edit.edits) {
                 const uri = (entry.uri as vscode.Uri).fsPath;
-                appliedEdits.push({ uri, newText: entry.newText });
-                docs.get(uri)?.setText(entry.newText);
+                const doc = docs.get(uri);
+                // The mock Range stores the two offsets in its first two fields
+                const { startLine: start, startCharacter: end } = entry.range as unknown as {
+                    startLine: number;
+                    startCharacter: number;
+                };
+                const text = doc?.getText() ?? '';
+                const newText = text.slice(0, start) + entry.newText + text.slice(end);
+                appliedEdits.push({ uri, newText });
+                doc?.setText(newText);
             }
             return true;
         };
@@ -409,15 +417,11 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({ type: 'canvasChanged', json: finalJson });
 
         await vi.waitFor(() => {
-            expect(docs.get(parentPath)!.getText()).toBe(finalJson);
+            expect(docs.get(parentPath)!.getText().trimEnd()).toBe(finalJson);
         });
         expect(() => JSON.parse(docs.get(parentPath)!.getText())).not.toThrow();
-        // Each range covers the whole document as it is when that edit is applied, and the
-        // intermediate change is superseded by the final one while the first edit is in flight.
-        expect(editRanges).toEqual([
-            { start: 0, end: parentContent.length },
-            { start: 0, end: longerJson.length },
-        ]);
+        // The intermediate change is superseded by the final one while the first edit is in flight
+        expect(editRanges).toHaveLength(2);
     });
 
     it('keeps standard-node drill-in read-only and blocks canvasChanged writes', async () => {

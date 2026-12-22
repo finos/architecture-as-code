@@ -8,7 +8,10 @@ relationships on a ReactFlow canvas alongside the JSON document.
 Use VS Code 1.88 or newer and the
 [FINOS CALM extension](https://marketplace.visualstudio.com/items?itemName=FINOS.calm-vscode-plugin).
 
-1. Open a file ending in `.calm.json` or `.architecture.json`.
+1. Open a CALM architecture: a `.json` file that `calm.files.globs` matches, or one
+   with CALM content. The Explorer context menu cannot read content, so it offers
+   only matching and open files. In a project with no `*.calm.json` or
+   `*.architecture.json` file, the extension starts when you open a JSON file.
 2. Run **CALM: View in CALM Canvas** from the Command Palette, or use the editor
    title, editor context, or Explorer context menu.
 3. You can also use **Ctrl+Shift+K** on Windows/Linux or **Cmd+Shift+K** on macOS,
@@ -19,6 +22,8 @@ document; save it in VS Code to persist those changes to disk. Saved file change
 are sent back to the canvas.
 
 ## Features
+
+Hover over a `unique-id`, or a reference to one, to see the CALM id.
 
 The core canvas is always available. Optional features are discovered from the
 bundled feature folders and enabled by default. Set
@@ -157,6 +162,7 @@ workspace or user settings:
 
 | Setting | Purpose | Default |
 | --- | --- | --- |
+| `calm.files.globs` | `.json` files to treat as CALM architectures. | `**/*.calm.json`, `**/*.architecture.json` |
 | `calm.externalAssetsPath` | Absolute path to an additional shared assets folder. | `""` |
 | `calm.schemas.additionalFolders` | Folders with CALM schemas to validate against. A schema replaces the bundled one with the same `$id`, or adds a release or draft. Read on each **Validate**. | `[]` |
 | `calm.packs.enabled` | Palette pack IDs to show; an empty list shows all packs. | `[]` |

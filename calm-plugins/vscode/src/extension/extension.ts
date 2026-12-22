@@ -8,21 +8,14 @@ import { HubStatusBar } from './services/hub-status-bar';
 import { SvgImportService } from './services/svg-import';
 import { ExportService, ExportCancelledError } from './services/export-service';
 import { ImportService, ImportCancelledError } from './services/import-service';
+import { isCalmDocument, trackCalmDocuments } from './services/calm-document';
+import { CalmHoverProvider } from './services/hover-provider';
 
 let canvasPanel: CanvasPanel | undefined;
 let outputChannel: vscode.OutputChannel;
 let hubStatusBar: HubStatusBar | undefined;
 let hubClient: HubClient | undefined;
 let hubAuthService: HubAuthService | undefined;
-
-export const CALM_FILE_SUFFIXES = [
-    '.calm.json',
-    '.architecture.json',
-];
-
-export function isCalmFile(fsPath: string): boolean {
-    return CALM_FILE_SUFFIXES.some((suffix) => fsPath.endsWith(suffix));
-}
 
 export function activate(context: vscode.ExtensionContext): void {
     outputChannel = vscode.window.createOutputChannel('CALM Canvas');
@@ -45,20 +38,13 @@ export function activate(context: vscode.ExtensionContext): void {
     const openCanvas = vscode.commands.registerCommand(
         'calm.openCanvas',
         async (uri?: vscode.Uri) => {
-            let document: vscode.TextDocument | undefined;
+            const document = uri
+                ? await vscode.workspace.openTextDocument(uri)
+                : vscode.window.activeTextEditor?.document;
 
-            if (uri && isCalmFile(uri.fsPath)) {
-                document = await vscode.workspace.openTextDocument(uri);
-            } else {
-                const editor = vscode.window.activeTextEditor;
-                if (editor && isCalmFile(editor.document.uri.fsPath)) {
-                    document = editor.document;
-                }
-            }
-
-            if (!document) {
+            if (!document || !isCalmDocument(document)) {
                 vscode.window.showWarningMessage(
-                    'Open a .calm.json file first.'
+                    'Not a CALM architecture. Open one, or add its path to the calm.files.globs setting.'
                 );
                 return;
             }
@@ -184,15 +170,15 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(importBundle);
 
     // Inline "View in CALM Canvas" affordances on CALM documents.
-    const calmSelector: vscode.DocumentSelector = [
-        { pattern: '**/*.calm.json' },
-        { pattern: '**/*.architecture.json' },
-    ];
+    // By path, not language, so a JSON file in another language mode still qualifies
+    const jsonFiles: vscode.DocumentSelector = { pattern: '**/*.json' };
+    const codeLensProvider = new CalmCanvasCodeLensProvider();
     context.subscriptions.push(
-        vscode.languages.registerCodeLensProvider(
-            calmSelector,
-            new CalmCanvasCodeLensProvider()
-        )
+        vscode.languages.registerCodeLensProvider(jsonFiles, codeLensProvider)
+    );
+
+    context.subscriptions.push(
+        vscode.languages.registerHoverProvider(jsonFiles, new CalmHoverProvider())
     );
 
     // --- CalmHub integration ---
@@ -217,16 +203,18 @@ export function activate(context: vscode.ExtensionContext): void {
         refreshFromHubCmd
     );
 
-    // Auto-connect if URL is configured and autoConnect is enabled
-    const hubUrl = vscode.workspace
-        .getConfiguration('calm.hub')
-        .get<string>('url');
-    const autoConnect = vscode.workspace
-        .getConfiguration('calm.hub')
-        .get<boolean>('autoConnect', true);
-    if (hubUrl && autoConnect) {
-        connectToHub(context);
-    }
+    // Any JSON file starts the extension. The Hub waits for a CALM document, so that
+    // other projects show no status item and make no connection.
+    const onFirstFound = () => {
+        hubStatusBar?.show();
+        const config = vscode.workspace.getConfiguration('calm.hub');
+        // A user who connected by hand first must not get the Hub menu
+        const idle = hubStatusBar?.state === 'disconnected';
+        if (idle && config.get<string>('url') && config.get<boolean>('autoConnect', true)) {
+            void connectToHub(context);
+        }
+    };
+    trackCalmDocuments(context, onFirstFound, () => codeLensProvider.refresh());
 }
 
 export type HubMenuAction =
@@ -266,6 +254,7 @@ export function hubMenuItems(state: 'connected' | 'error'): HubMenuItem[] {
 async function connectToHub(
     context: vscode.ExtensionContext
 ): Promise<void> {
+    hubStatusBar?.show();
     let url = vscode.workspace
         .getConfiguration('calm.hub')
         .get<string>('url');
