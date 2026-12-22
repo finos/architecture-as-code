@@ -15,6 +15,8 @@ interface ProposalReviewDialogProps {
     extension: Pick<ExtensionSummary, 'id' | 'name' | 'logo'>;
     proposal: ExtensionProposal;
     onClose: () => void;
+    /** A change that Hub applied (#4108). The review shows it compared with the document from before, and cannot save. */
+    applied?: { version: string; base: string; before: Record<string, unknown> };
 }
 
 type Check = { status: 'loading' } | { status: 'failed' } | { status: 'loaded'; check: ProposalCheck };
@@ -23,7 +25,7 @@ type Check = { status: 'loading' } | { status: 'failed' } | { status: 'loaded'; 
  * The review of a proposal: the diagram, the schema check and the save form. CALM Hub checks the document when the
  * review opens, and saves only when the user confirms, with the user's own grant.
  */
-export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalReviewDialogProps) {
+export function ProposalReviewDialog({ extension, proposal, onClose, applied }: ProposalReviewDialogProps) {
     const service = useExtensionService();
     const refresh = useExtensionRefresh();
     const ref = useRef<HTMLDialogElement>(null);
@@ -46,6 +48,7 @@ export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalR
     }, [host]);
 
     useEffect(() => {
+        if (applied) return;
         let cancelled = false;
         service
             .checkProposal(extension.id, proposal)
@@ -54,7 +57,7 @@ export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalR
         return () => {
             cancelled = true;
         };
-    }, [service, extension.id, proposal]);
+    }, [applied, service, extension.id, proposal]);
 
     const close = () => {
         const dialog = ref.current;
@@ -88,37 +91,41 @@ export function ProposalReviewDialog({ extension, proposal, onClose }: ProposalR
             <div className="modal-box max-w-6xl w-11/12 flex flex-col gap-4">
                 <header className="flex flex-col gap-1">
                     <h3 id={headingId} className="font-bold text-lg m-0 wrap-anywhere">
-                        Review: {proposal.label}
+                        {applied ? 'Changes' : 'Review'}: {proposal.label}
                     </h3>
-                    <p className="text-sm m-0 text-base-content/70 flex items-center gap-1">
-                        Proposed by <ExtensionLogo extension={extension} /> {extension.name}. Nothing is saved until you save it.
+                    <p className="text-sm m-0 text-base-content/70 flex items-center gap-1 flex-wrap">
+                        Proposed by <ExtensionLogo extension={extension} /> {extension.name}.{' '}
+                        {applied ? `CALM Hub saved it as ${applied.version}, from ${applied.base}.` : 'Nothing is saved until you save it.'}
                     </p>
                 </header>
+                {applied && <ProposalDiagram proposal={proposal} base={{ version: applied.base, document: applied.before }} />}
                 {/* Only a document that matches the schema has the shape that the diagram reads. */}
                 {loaded?.valid && <ProposalDiagram proposal={proposal} />}
-                <section aria-label="Schema check" className="text-sm" data-testid="proposal-check">
-                    {check.status === 'loading' && <p className="m-0">Checking the document against the CALM schema…</p>}
-                    {check.status === 'failed' && (
-                        <p role="alert" className="m-0 text-error">
-                            CALM Hub could not check the document, so it cannot be saved.
-                        </p>
-                    )}
-                    {loaded?.valid && <p className="m-0 text-success">The document matches the CALM schema.</p>}
-                    {loaded && !loaded.valid && (
-                        <div role="alert" className="text-error">
-                            <p className="m-0">The document does not match the CALM schema, so it cannot be saved:</p>
-                            <ul className="m-0 pl-5">
-                                {loaded.errors.map((e, at) => (
-                                    <li key={at} className="wrap-anywhere">
-                                        <code>{e.location || '/'}</code> {e.error}
-                                    </li>
-                                ))}
-                            </ul>
-                            {loaded.moreErrors > 0 && <p className="m-0">And {loaded.moreErrors} more.</p>}
-                        </div>
-                    )}
-                </section>
-                <ProposalSaveForm proposal={proposal} check={loaded} saved={saved} onSave={save} />
+                {!applied && (
+                    <section aria-label="Schema check" className="text-sm" data-testid="proposal-check">
+                        {check.status === 'loading' && <p className="m-0">Checking the document against the CALM schema…</p>}
+                        {check.status === 'failed' && (
+                            <p role="alert" className="m-0 text-error">
+                                CALM Hub could not check the document, so it cannot be saved.
+                            </p>
+                        )}
+                        {loaded?.valid && <p className="m-0 text-success">The document matches the CALM schema.</p>}
+                        {loaded && !loaded.valid && (
+                            <div role="alert" className="text-error">
+                                <p className="m-0">The document does not match the CALM schema, so it cannot be saved:</p>
+                                <ul className="m-0 pl-5">
+                                    {loaded.errors.map((e, at) => (
+                                        <li key={at} className="wrap-anywhere">
+                                            <code>{e.location || '/'}</code> {e.error}
+                                        </li>
+                                    ))}
+                                </ul>
+                                {loaded.moreErrors > 0 && <p className="m-0">And {loaded.moreErrors} more.</p>}
+                            </div>
+                        )}
+                    </section>
+                )}
+                {!applied && <ProposalSaveForm proposal={proposal} check={loaded} saved={saved} onSave={save} />}
                 <div className="modal-action mt-0">
                     <button type="button" className="btn btn-ghost btn-sm" onClick={close}>
                         Close

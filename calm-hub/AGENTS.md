@@ -661,6 +661,16 @@ from; it fails if there is none.
   `SNAPSHOT_VERSION_REGEX` backtracks for seconds on a long string of digits, and these checks run before the grant
   check. The test classpath has a fixture CALM 1.0 that accepts any document,
   so a `@QuarkusTest` mocks `ArchitectureSchemaValidator`
+- `apply-proposals=snapshot` (#4108, `RegisteredExtension.appliesProposals`) lets `ExtensionProposalResource.apply`
+  save a chat proposal with no review. The registry sends it to the UI in `ChatProvider.applyProposals` only for the
+  chat provider and only when Hub is not read-only, and the endpoint checks that same `ChatProvider`. It saves over the
+  base only when the base is a snapshot whose `calm.proposal` has this extension, `applied` and the conversation;
+  any other write clears that. Otherwise it saves `nextSnapshot`, a snapshot whose release and snapshot do not exist,
+  with `addArchitectureVersion(..., mustBeNew)`, so a write that took it first gives `409` and the endpoint chooses
+  again. It never saves over a release or another snapshot. `undo=true` needs the base to be such a snapshot. The
+  conversation id is no access check: the WRITE grant is, and a writer can save over any snapshot anyway. The reply
+  holds `before`, the base document, for Undo. Reply with a Jackson `ObjectNode` as a string: the REST layer writes a
+  `JsonNode` inside a `Map` as a bean
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
   allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or
   a `GET` that is not `readOnly`, then has no `jti` in its entry.

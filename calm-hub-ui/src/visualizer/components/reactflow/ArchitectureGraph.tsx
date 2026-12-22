@@ -39,6 +39,7 @@ import { EmptyGraphState } from './EmptyGraphState.js';
 import { OverlayLegend } from './overlay/OverlayLegend.js';
 import { useDecoratorOverlays } from '../../context/DecoratorOverlayContext.js';
 import { parseCALMData } from './utils/calmTransformer.js';
+import { getNodeHeight, getNodeWidth } from './utils/layoutUtils.js';
 import { useElkLayout, withGeometry } from './hooks/useElkLayout.js';
 import { defaultFolded, FOLD_MS, foldFrame, foldGraph, makeRoom, onDrawn, shownAs } from './utils/fold.js';
 import { GROUP_LABEL_HEIGHT, keepRoutes } from './utils/reroute.js';
@@ -457,10 +458,13 @@ export function ArchitectureGraph({
     }, [selectedElement, setNodes, setEdges]);
 
     const drawnScope = useRef<string>(undefined);
+    // The top-level nodes that a new model of the same diagram added, such as a change from the chat, to bring into view.
+    const added = useRef<string[]>([]);
     useEffect(() => {
         if (awaitingDefaultLayout || !ready) return;
         const scope = JSON.stringify([viewportKey, layoutEpoch, modelKey]);
         const sameScope = drawnScope.current === scope;
+        const sameDiagram = drawnScope.current !== undefined && JSON.parse(drawnScope.current)[0] === (viewportKey ?? null);
         if (!sameScope) {
             drawnScope.current = scope;
             dragged.current = false;
@@ -511,6 +515,10 @@ export function ArchitectureGraph({
         if (folding.current !== undefined) cancelAnimationFrame(folding.current);
         folding.current = undefined;
         const from = nodesRef.current;
+        if (sameDiagram && !sameScope && from.length > 0) {
+            const before = new Set(from.map((node) => node.id));
+            added.current = finalNodes.filter((node) => !node.parentId && !before.has(node.id)).map((node) => node.id);
+        }
         if (toDisclose.current && from.length > 0 && motionRef.current !== 'reduced') {
             // When the container would land outside the pane, the view moves with the nodes, over the same time and
             // with the same easing, so that the container stays in sight.
@@ -655,6 +663,26 @@ export function ArchitectureGraph({
     const refit = useCallback((options: FitViewOptions) => {
         if (!fitWithCallouts(options)) flowInstanceRef.current?.fitView(options);
     }, [fitWithCallouts]);
+
+    // A node that a new model added and that is outside the pane comes into view: the whole diagram is fitted.
+    useEffect(() => {
+        if (added.current.length === 0) return;
+        // Taken in the frame, not here: a newer render cancels this frame, and its own frame must still see them.
+        const frame = requestAnimationFrame(() => {
+            const instance = flowInstanceRef.current;
+            const pane = containerRef.current;
+            if (!instance || !pane) return;
+            const ids = new Set(added.current);
+            added.current = [];
+            const { x, y, zoom } = instance.getViewport();
+            const outside = nodesRef.current.some((node) => ids.has(node.id) && (
+                node.position.x * zoom + x < 0 || node.position.y * zoom + y < 0
+                || (node.position.x + getNodeWidth(node)) * zoom + x > pane.clientWidth
+                || (node.position.y + getNodeHeight(node)) * zoom + y > pane.clientHeight));
+            if (outside) refit(containFit());
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [nodes, refit, containFit]);
 
     // One derived config, so the fit props stay in agreement. Mobile and an embedded
     // pane always fit on load and ignore a persisted viewport, because the user does

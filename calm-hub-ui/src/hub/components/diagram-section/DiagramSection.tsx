@@ -486,7 +486,8 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
         return () => {
             cancelled = true;
         };
-    }, [calmService, data.name, data.calmType, data.id]);
+        // The section stays mounted across versions, and a version can be new, such as one that the chat saved.
+    }, [calmService, data.name, data.calmType, data.id, data.version]);
 
     useEffect(() => {
         if (!isArchitecture) return;

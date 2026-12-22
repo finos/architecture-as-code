@@ -1025,7 +1025,7 @@ A `4xx` JSON reply goes to the UI, which shows its `message` or `error`.
 | `delta` | `{"text": "..."}` | Adds the text to the reply |
 | `citation` | A [link](extension-navigation.md): a `label` of at most 200 characters and exactly one destination, `href`, `hub` or `screen` | Shows a link under the reply. A Hub or screen link opens in Hub, with **Back to** the chat |
 | `suggestions` | `{"suggestions": ["..."]}`: 1 to 4 replies, each of 1 to 200 characters with no control character | Shows buttons under the reply until the user sends the next message. A later event replaces them |
-| `proposal` | A [proposal](#proposals) | Shows a **Review** button under the reply. At most 5 for each reply |
+| `proposal` | A [proposal](#proposals) | Shows a **Review** button under the reply, or CALM Hub [applies it](#apply-without-a-review). At most 5 for each reply |
 | `status` | `{"text": "..."}`: 1 to 200 characters with no control character, such as `Reading the payments pattern` | Shows the text in the reply in a muted style while the reply has no text, in place of the earlier status. It goes at the first `delta` with text or when the reply ends. It is not part of the reply and is not sent again as history. A screen reader hears it |
 | `done` | `{}` | Ends the reply |
 | `error` | `{"message": "..."}` | Ends the reply as failed, with **Retry**. A failed [opening](#opening-from-the-route) shows the entry `opening` in its place |
@@ -1122,6 +1122,53 @@ The UI calls `POST /api/calm/extensions/{id}/proposals/check` (a `proposal`; it 
 on a read-only Hub) and `POST /api/calm/extensions/{id}/proposals/save` (`namespace`, `name`,
 `version`, `title`, `description`, `document` and `proposedTarget`). CALM Hub does not call the
 extension for either one.
+
+### Apply without a review
+
+An admin can let the chat extension apply its proposals at once, with the user's grant:
+
+```properties
+calm.extensions."<id>".apply-proposals=snapshot
+```
+
+It is off by default, and `snapshot` is the only value. It has an effect only for the extension of
+`chat-provider`, and not on a read-only Hub. The chat beside a resource then shows **Apply changes**
+beside **Share**. It is on for each new conversation, and the user can turn it off.
+
+The UI asks CALM Hub to apply a chat `proposal` when all of these are true. Otherwise it shows
+**Review** as the main action of the reply, with the reason.
+
+| Check | Refusal |
+|---|---|
+| **Apply changes** is on, and the `target` names the version that the user shares: its `namespace`, `id` and `baseVersion` | The UI does not ask |
+| The `target` has an `id` and a `baseVersion` that exists | `409` |
+| The user has `WRITE` on the namespace | `403`, in the audit log |
+| The document matches the CALM schema | `422` |
+
+CALM Hub never writes a release version, and never saves over a snapshot that someone else wrote:
+
+- A change whose `baseVersion` is a snapshot that this conversation saved, and that nothing has
+  written since, saves over it.
+- Any other change saves the next minor snapshot of `baseVersion` whose release and snapshot do
+  not exist, such as `1.1.0-SNAPSHOT` from `1.0.0`. When another write takes that snapshot first,
+  CALM Hub takes the next one.
+- The version keeps the title and description of the architecture, and names the user in
+  `createdBy`. [`calm.proposal`](mcp-and-api.md#metadata-and-archive) has the `conversation` and
+  `applied: true`.
+
+The page then opens the saved version, and **Share** follows it, so the next message shares the
+change. Under the reply, the UI shows the version with **Show changes**, which compares it with the
+document from before the change. **Undo**, on the last change only, saves the document from before
+the change over the snapshot again. When another write changed the snapshot since, Undo is refused
+with `409`. When CALM Hub does not reply, the UI says that the change may have been saved.
+
+The UI applies only the first proposal of a reply, and none of the opening, and holds the next
+message until the save ends, so that it shares the saved version. The chat page does not apply
+proposals, because it shows no version.
+
+The UI calls `POST /api/calm/extensions/{id}/proposals/apply` with `proposal` and `conversation`.
+The reply is `version`, `base` and `before`, the document of `base` before the write. Undo sends the
+same call with `undo: true`, with `baseVersion` set to the snapshot and `before` as the document.
 
 ## commands
 

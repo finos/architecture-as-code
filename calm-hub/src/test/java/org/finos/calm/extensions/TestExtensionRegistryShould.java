@@ -539,6 +539,35 @@ class TestExtensionRegistryShould {
     }
 
     @Test
+    void tell_the_ui_that_hub_applies_the_proposals_of_the_chat_only_when_the_operator_allows_it_and_hub_can_write()
+            throws IOException {
+        write("team-services", TestExtensionManifestLoaderShould.withChat());
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.chat-provider", "team-services");
+
+        assertThat(registry(dir(), NO_BUILTINS).find("team-services").orElseThrow().appliesProposals(), is(false));
+        assertThat(registry(dir(), NO_BUILTINS).chatProvider().orElseThrow().applyProposals(), is((String) null));
+
+        properties.put("calm.extensions.\"team-services\".apply-proposals", "snapshot");
+        assertThat(registry(dir(), NO_BUILTINS).find("team-services").orElseThrow().appliesProposals(), is(true));
+        assertThat(registry(dir(), NO_BUILTINS).chatProvider().orElseThrow(),
+                equalTo(new ChatProvider("team-services", "atlas", "snapshot")));
+
+        properties.put("calm.readonly", "true");
+        assertThat(registry(dir(), NO_BUILTINS).chatProvider().orElseThrow().applyProposals(), is((String) null));
+    }
+
+    @Test
+    void refuse_an_apply_proposals_setting_other_than_snapshot() throws IOException {
+        write("team-services", TestExtensionManifestLoaderShould.withChat());
+        properties.put("calm.extensions.\"team-services\".backend-url", "https://services.internal");
+        properties.put("calm.extensions.\"team-services\".apply-proposals", "release");
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> registry(dir(), NO_BUILTINS));
+        assertThat(e.getMessage(), containsString("calm.extensions.\"team-services\".apply-proposals must be snapshot, but was 'release'"));
+    }
+
+    @Test
     void refuse_a_chat_provider_that_names_no_chat_entry_of_an_enabled_extension() throws IOException {
         JsonObject manifest = TestExtensionManifestLoaderShould.withChat();
         manifest.getJsonArray("routes").add(TestExtensionManifestLoaderShould.route("chat-2", "POST", "/chat-2", "authenticated")

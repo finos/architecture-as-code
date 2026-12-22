@@ -16,12 +16,23 @@ public final class ProposalWrites {
     /**
      * @param extension     the id of the extension that proposed the document
      * @param targetChanged whether the user saved it somewhere other than the target that the extension proposed
+     * @param conversation  the chat conversation whose proposal Hub applied without a review (#4108), else {@code null}
      */
-    public record Proposal(String extension, boolean targetChanged) {
+    public record Proposal(String extension, boolean targetChanged, String conversation) {
+
+        public Proposal(String extension, boolean targetChanged) {
+            this(extension, targetChanged, null);
+        }
+
+        /** A proposal that Hub applied: {@code applied} and {@code conversation} are only in its map. */
         public Map<String, Object> asMap() {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("extension", extension);
             map.put("targetChanged", targetChanged);
+            if (conversation != null) {
+                map.put("conversation", conversation);
+                map.put("applied", true);
+            }
             return map;
         }
     }

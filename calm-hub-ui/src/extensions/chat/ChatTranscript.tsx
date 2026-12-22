@@ -4,7 +4,8 @@ import { MarkdownBlock } from '../blocks/MarkdownBlock.js';
 import { ScreenLink } from '../ScreenLink.js';
 import { ProposalReviewButton } from '../proposals/ProposalReviewButton.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { ChatTurn, contextLabel, isAbsentOpening, progressOf } from './chatSession.js';
+import { ChatTurn, contextLabel, isAbsentOpening, ProposalApply, progressOf } from './chatSession.js';
+import { ExtensionProposal } from '../proposals/proposal.js';
 import { sizeText } from '../forms/formRules.js';
 import { ChatAnswerText } from './ChatAnswerText.js';
 import { useFollowConversation } from './useFollowConversation.js';
@@ -23,6 +24,90 @@ interface ChatTranscriptProps {
     onSuggestion?: (text: string) => void;
     /** Whether the user still shares the resource, so that a stopped opening can go again. */
     sharing?: boolean;
+    /** Undoes a change that Hub applied. Without it, no Undo shows. */
+    onUndo?: (attempt: string, index: number) => void;
+}
+
+type Applied = Extract<ProposalApply, { kind: 'applied' }>;
+
+/** The last change that Hub applied and that is not undone. Undo is only for it, because a later change saves over it. */
+function lastApplied(turns: ChatTurn[]): { attempt: string; index: number } | undefined {
+    for (const turn of [...turns].reverse()) {
+        const applies = turn.applies ?? [];
+        for (let index = applies.length - 1; index >= 0; index--) {
+            const state = applies[index];
+            if (state?.kind === 'applied') return state.undo?.kind === 'undone' ? undefined : { attempt: turn.attempt, index };
+        }
+    }
+    return undefined;
+}
+
+function AppliedChange({
+    extension,
+    proposal,
+    state,
+    onUndo,
+}: {
+    extension: ChatTranscriptProps['extension'];
+    proposal: ExtensionProposal;
+    state: Applied;
+    onUndo?: () => void;
+}) {
+    const undo = state.undo;
+    return (
+        <div className="flex flex-col gap-1" data-testid="proposal-applied">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="wrap-anywhere">
+                    {undo?.kind === 'undone' ? (
+                        <>Undone. {state.version} is as it was before this change.</>
+                    ) : (
+                        <>
+                            {proposal.label}. Saved as <span className="font-medium">{state.version}</span>
+                        </>
+                    )}
+                </span>
+                {onUndo && undo?.kind !== 'undone' && (
+                    <button type="button" className="btn btn-xs btn-outline" onClick={onUndo} disabled={undo?.kind === 'undoing'}>
+                        {undo?.kind === 'undoing' ? 'Undoing…' : 'Undo'}
+                    </button>
+                )}
+                <ProposalReviewButton extension={extension} proposal={proposal} applied={state} className="btn btn-xs btn-ghost normal-case" />
+            </div>
+            {undo?.kind === 'failed' && (
+                <p role="alert" className="text-sm text-error m-0 wrap-anywhere">
+                    Undo failed: {undo.message}
+                </p>
+            )}
+        </div>
+    );
+}
+
+function Proposal({
+    extension,
+    proposal,
+    state,
+    onUndo,
+}: {
+    extension: ChatTranscriptProps['extension'];
+    proposal: ExtensionProposal;
+    state?: ProposalApply;
+    onUndo?: () => void;
+}) {
+    if (state?.kind === 'applied') return <AppliedChange extension={extension} proposal={proposal} state={state} onUndo={onUndo} />;
+    if (state?.kind === 'applying') {
+        return (
+            <p className="text-sm text-base-content/70 m-0 flex items-center gap-2">
+                <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                <span className="wrap-anywhere">Saving {proposal.label}…</span>
+            </p>
+        );
+    }
+    return (
+        <div className="flex flex-col items-start gap-1">
+            <ProposalReviewButton extension={extension} proposal={proposal} className="btn btn-sm btn-primary normal-case h-auto py-1 text-left wrap-anywhere" />
+            {state?.kind === 'not-applied' && <p className="text-xs text-base-content/70 m-0 wrap-anywhere">Not applied: {state.reason}</p>}
+        </div>
+    );
 }
 
 function Suggestions({ suggestions, onSuggestion }: { suggestions: readonly string[]; onSuggestion: (text: string) => void }) {
@@ -79,7 +164,9 @@ export function ChatTranscript({
     suggestions = [],
     onSuggestion,
     sharing = true,
+    onUndo,
 }: ChatTranscriptProps) {
+    const undoable = lastApplied(turns);
     // The route's opening takes the place of the entry's opening, which still shows when the route's opening is absent.
     const routeOpening = turns[0]?.opening && !isAbsentOpening(turns[0]);
     const openingText = routeOpening ? undefined : opening;
@@ -139,6 +226,24 @@ export function ChatTranscript({
                         )}
                         {turn.reply &&
                             (searchAnswer ? <ChatAnswerText text={turn.reply} /> : <MarkdownBlock text={turn.reply} headingLevel={2} />)}
+                        {turn.proposals?.length ? (
+                            <ul className="flex flex-col gap-2 list-none p-0 m-0" aria-label="Proposals">
+                                {turn.proposals.map((proposal, at) => (
+                                    <li key={at}>
+                                        <Proposal
+                                            extension={extension}
+                                            proposal={proposal}
+                                            state={turn.applies?.[at]}
+                                            onUndo={
+                                                onUndo && undoable?.attempt === turn.attempt && undoable.index === at
+                                                    ? () => onUndo(turn.attempt, at)
+                                                    : undefined
+                                            }
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
                         {turn.citations.length > 0 && (
                             <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Sources">
                                 {turn.citations.map((citation, at) => (
@@ -148,15 +253,6 @@ export function ChatTranscript({
                                 ))}
                             </ul>
                         )}
-                        {turn.proposals?.length ? (
-                            <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Proposals">
-                                {turn.proposals.map((proposal, at) => (
-                                    <li key={at}>
-                                        <ProposalReviewButton extension={extension} proposal={proposal} />
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : null}
                         <ReplyStatus turn={turn} last={index === turns.length - 1} onRetry={turn.opening && !sharing ? undefined : onRetry} />
                         {onSuggestion && turn.status === 'done' && index === turns.length - 1 && turn.suggestions?.length ? (
                             <Suggestions suggestions={turn.suggestions} onSuggestion={onSuggestion} />

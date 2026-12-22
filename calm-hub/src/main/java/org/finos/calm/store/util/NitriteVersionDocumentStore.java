@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -416,15 +417,26 @@ public class NitriteVersionDocumentStore {
         if (calm == null) {
             calm = Document.createDocument();
         }
-        calm.put(ProposalWrites.KEY, proposalDocument(proposal));
+        Document written = proposalDocument(proposal);
+        Document earlier = calm.get(ProposalWrites.KEY, Document.class);
+        if (earlier != null) {
+            // An update merges nested documents, so a key that only the earlier proposal has is written as null.
+            // Otherwise a reviewed save would keep the conversation of a change that Hub applied.
+            for (Pair<String, Object> field : earlier) {
+                if (!written.containsKey(field.getFirst())) {
+                    written.put(field.getFirst(), null);
+                }
+            }
+        }
+        calm.put(ProposalWrites.KEY, written);
         metadata.put("calm", calm);
         version.put(METADATA_FIELD, metadata);
     }
 
     private static Document proposalDocument(ProposalWrites.Proposal proposal) {
-        return Document.createDocument()
-                .put("extension", proposal.extension())
-                .put("targetChanged", proposal.targetChanged());
+        Document document = Document.createDocument();
+        proposal.asMap().forEach(document::put);
+        return document;
     }
 
     /**
@@ -886,7 +898,13 @@ public class NitriteVersionDocumentStore {
                 calm == null ? null : calm.get("archivedDateTime", String.class),
                 calm == null ? null : calm.get("archivedBy", String.class),
                 calm == null || calm.get(ProposalWrites.KEY, Document.class) == null
-                        ? null : toMap(calm.get(ProposalWrites.KEY, Document.class)));
+                        ? null : withoutNulls(toMap(calm.get(ProposalWrites.KEY, Document.class))));
+    }
+
+    /** A key that a write cleared with null is absent, as in Mongo. */
+    private static Map<String, Object> withoutNulls(Map<String, Object> map) {
+        map.values().removeIf(Objects::isNull);
+        return map;
     }
 
     /** A Nitrite document is not a {@link Map}, so nested documents are converted on the way out and in. */

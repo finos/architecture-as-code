@@ -870,8 +870,32 @@ describe('Hub', () => {
             navigateTo('/finos/patterns/test/1.0?tab=json');
             expect(screen.getByTestId('diagram-section')).toBeInTheDocument();
 
-            // The same path and query again still clears it, so that the route loads it again.
+            // The same path and query again loads it again, and keeps it on show while it loads.
+            const key = captured?.resourceKey;
             navigateTo('/finos/patterns/test/1.0?tab=json');
+            expect(captured?.resourceKey).not.toBe(key);
+            expect(screen.getByTestId('diagram-section')).toBeInTheDocument();
+        });
+
+        it('keeps the resource on show until another version of it loads, but not after the load fails', () => {
+            renderWithNav('/finos/patterns/test/1.0', ['/finos/patterns/test/1.1-SNAPSHOT', '/finos/patterns/other/1.0']);
+            loadData();
+            const firstKey = captured?.resourceKey;
+
+            navigateTo('/finos/patterns/test/1.1-SNAPSHOT');
+            // The route loads the new version, and the page does not go blank while it does.
+            expect(captured?.resourceKey).not.toBe(firstKey);
+            expect(screen.getByTestId('diagram-section')).toBeInTheDocument();
+
+            act(() => captured?.onLoadError?.(new Error('not found')));
+            expect(screen.queryByTestId('diagram-section')).not.toBeInTheDocument();
+            expect(screen.getByText('Pattern not found')).toBeInTheDocument();
+        });
+
+        it('clears the diagram when another resource opens', () => {
+            renderWithNav('/finos/patterns/test/1.0', ['/finos/patterns/other/1.0']);
+            loadData();
+            navigateTo('/finos/patterns/other/1.0');
             expect(screen.queryByTestId('diagram-section')).not.toBeInTheDocument();
         });
 

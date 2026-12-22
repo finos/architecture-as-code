@@ -38,7 +38,19 @@ architecture shows the caller's services above the conversation. Its `inspectorW
 question with `slow` in it streams slowly, so you can try Stop. A question with `fail` in it ends part way, so you
 can try Retry. A question with `propose` in it also sends a [proposal](../../../../docs/docs/calm-hub/extension-points.md#proposals):
 an architecture with a node for each service that the caller owns, as a new version of the shared architecture, if any.
-Its **Review** button lets you check and save it. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`), and each status shows for 15 times that pause. The log names the `messageId` of
+Its **Review** button lets you check and save it.
+
+With an architecture shared, these messages propose a change to it, so you can test proposals without a model. Name a
+node by its `unique-id`, or by its name in quotes. `help` lists them.
+
+| Message | Change |
+|---|---|
+| `add node <id> [type]` | Adds a node. The type is `service` unless you give one, such as `database` |
+| `remove node <id>` | Removes the node and each relationship that names it |
+| `connect <from> to <to>` | Adds a `connects` relationship `<from>-to-<to>` |
+| `disconnect <from> from <to>` | Removes the `connects` relationships from `<from>` to `<to>` |
+
+A command that cannot apply, such as one that names no node, gets a reply with no proposal. `CHAT_WORD_DELAY_MS` sets the pause between words (default `60`), and each status shows for 15 times that pause. The log names the `messageId` of
 each request, and says when a reply ended early because Hub closed the connection. The chat route has `hubData`, so a conversation that shares a
 namespace, from the namespace page, gets the patterns and standards of that namespace and its parents, and the reply names them.
 

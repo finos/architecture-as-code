@@ -120,7 +120,7 @@ test('chat opens a conversation about the shared resource when the request has n
     const text = received.filter((e) => e.event === 'delta').map((e) => e.data.text).join('');
     assert.equal(text, 'I have read architectures/1 1.0.0 in finos. It has 3 node(s). Ask me about any of them.');
     assert.deepEqual(received.at(-2), { event: 'suggestions',
-        data: { suggestions: ['Which services do I own?', 'What does api-gateway do?', 'What does ledger do?'] } });
+        data: { suggestions: ['help', 'Which services do I own?', 'What does api-gateway do?', 'What does ledger do?'] } });
     assert.deepEqual(received.at(-1), { event: 'done', data: {} });
 });
 
@@ -139,17 +139,72 @@ test('chat names the patterns and standards of a shared namespace from the hubDa
 test('chat proposes a new version of the shared architecture when the question asks it to propose', async (t) => {
     const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
     t.after(backend.stop);
-    const context = { namespace: 'finos', resourceType: 'architectures', resourceId: 'payments', version: '1.0.0', document: { nodes: [] } };
+    const gateway = { 'unique-id': 'gateway', 'node-type': 'service', name: 'Gateway', description: 'In front' };
+    const owned = { 'unique-id': 'settlement-engine', 'node-type': 'service', name: 'settlement-engine', description: 'Already here' };
+    const context = { namespace: 'finos', resourceType: 'architectures', resourceId: 'payments', version: '1.0.0',
+        document: { nodes: [gateway, owned], relationships: [] } };
 
     const received = events(await (await backend.request('POST', '/chat', question('Propose my services', context))).text());
 
     const proposal = received.find((e) => e.event === 'proposal').data;
     assert.deepEqual(proposal.target, { namespace: 'finos', id: 'payments', baseVersion: '1.0.0' });
-    assert.deepEqual(proposal.document.nodes.map((n) => n['unique-id']), ['settlement-engine', 'settlement-reports']);
+    // It keeps the shared nodes, and adds only the owned services that the architecture does not have.
+    assert.deepEqual(proposal.document.nodes.map((n) => n['unique-id']), ['gateway', 'settlement-engine', 'settlement-reports']);
+    assert.equal(proposal.document.nodes[1].description, 'Already here');
     assert.deepEqual(received.at(-1), { event: 'done', data: {} });
 
     const plain = events(await (await backend.request('POST', '/chat', question('What do I own?'))).text());
     assert.equal(plain.some((e) => e.event === 'proposal'), false);
+});
+
+test('chat changes the shared architecture with a fixed command, and refuses one that it cannot apply', async (t) => {
+    const backend = await startBackend(new URL('./server.mjs', import.meta.url), 'example-services');
+    t.after(backend.stop);
+    const node = (id, type = 'service') => ({ 'unique-id': id, 'node-type': type, name: id === 'order-service' ? 'Order Service' : id, description: id });
+    const link = (id, from, to) => ({ 'unique-id': id, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } } });
+    const document = { nodes: [node('order-service'), node('db', 'database')], relationships: [link('order-to-db', 'order-service', 'db')] };
+    const context = { namespace: 'finos', resourceType: 'architectures', resourceId: 'payments', version: '1.0.0', document };
+    const ask = async (text, shared = context) => {
+        const received = events(await (await backend.request('POST', '/chat', question(text, shared))).text());
+        return { text: received.filter((e) => e.event === 'delta').map((e) => e.data.text).join(''),
+            proposal: received.find((e) => e.event === 'proposal')?.data };
+    };
+
+    const added = await ask('add node trade-service');
+    assert.equal(added.text, 'Added the service node trade-service.');
+    assert.equal(added.proposal.label, 'Add node trade-service');
+    assert.deepEqual(added.proposal.target, { namespace: 'finos', id: 'payments', baseVersion: '1.0.0' });
+    assert.deepEqual(added.proposal.document.nodes.at(-1), { 'unique-id': 'trade-service', 'node-type': 'service', name: 'trade-service', description: 'Added in the chat' });
+    assert.equal((await ask('add node cache database')).proposal.document.nodes.at(-1)['node-type'], 'database');
+
+    // A node is named by its unique-id or by its name in quotes.
+    const connected = await ask('connect "Order Service" to db');
+    assert.equal(connected.text, 'order-service already connects to db. ' + (await ask('help')).text);
+    const back = (await ask('connect db to order-service')).proposal.document.relationships.at(-1);
+    assert.deepEqual(back, { 'unique-id': 'db-to-order-service', description: 'db connects to order-service',
+        'relationship-type': { connects: { source: { node: 'db' }, destination: { node: 'order-service' } } } });
+
+    const disconnected = await ask('disconnect order-service from db');
+    assert.equal(disconnected.text, 'Disconnected order-service from db.');
+    assert.deepEqual(disconnected.proposal.document.relationships, []);
+
+    const removed = await ask('remove node db');
+    assert.equal(removed.text, 'Removed the node db and 1 relationship(s) with it.');
+    assert.deepEqual(removed.proposal.document, { ...document, $schema: 'https://calm.finos.org/release/1.2/meta/calm.json',
+        nodes: [document.nodes[0]], relationships: [] });
+
+    // Only a relationship with the node at an end goes, not one that has the same text somewhere else.
+    const viaInterface = { 'unique-id': 'order-to-queue', 'relationship-type': { connects: {
+        source: { node: 'order-service', interfaces: ['db'] }, destination: { node: 'queue' } } } };
+    const typed = { ...document, nodes: [...document.nodes, node('queue')], relationships: [...document.relationships, viaInterface] };
+    assert.deepEqual((await ask('remove node db', { ...context, document: typed })).proposal.document.relationships, [viaInterface]);
+
+    for (const refused of ['add node order-service', 'add node x printer', 'remove node nothing', 'connect db to nothing',
+        'disconnect db from order-service', 'connect db order-service']) {
+        assert.equal((await ask(refused)).proposal, undefined, refused);
+    }
+    assert.equal((await ask('add node trade-service', null)).proposal, undefined);
+    assert.match((await ask('delete the trade-service')).text, /Send help to see the commands/);
 });
 
 test('chat ends a question that asks it to fail with no done event', async (t) => {
