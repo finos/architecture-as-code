@@ -32,7 +32,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -191,13 +190,23 @@ class TestExtensionProposalResourceShould {
 
     @Test
     @TestSecurity(user = "alice")
-    void refuse_a_new_version_of_an_architecture_that_has_no_name() throws Exception {
+    void save_a_new_version_of_an_architecture_that_has_no_name_on_its_number() throws Exception {
         when(mockMappingStore.getMappingByNumericId("users.alice", ResourceType.ARCHITECTURE, 7))
                 .thenThrow(new MappingNotFoundException());
+        AtomicReference<ProposalWrites.Proposal> during = new AtomicReference<>();
+        when(mockMappingService.addArchitectureVersion(eq("users.alice"), eq(7), anyString(), any(), any()))
+                .thenAnswer(call -> {
+                    during.set(ProposalWrites.current());
+                    return Response.status(201).build();
+                });
 
-        given().contentType("application/json").body(save("users.alice", "7", "2.0.0", VALID, "null"))
+        given().contentType("application/json")
+                .body(save("users.alice", "7", "1.1.0-SNAPSHOT", VALID, "{\"namespace\":\"users.alice\",\"id\":\"7\"}"))
                 .when().post(BASE + "save")
-                .then().statusCode(409).body("error", containsString("no name"));
+                .then().statusCode(201);
+
+        assertThat(during.get(), equalTo(new ProposalWrites.Proposal("proxy-test", false)));
+        verify(mockMappingService, never()).createOrAddVersion(anyString(), any(), anyString(), anyString(), any(), any());
     }
 
     @Test

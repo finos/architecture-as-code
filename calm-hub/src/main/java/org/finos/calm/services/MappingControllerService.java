@@ -135,6 +135,23 @@ public class MappingControllerService {
     }
 
     /**
+     * Adds a version to an architecture that has only a numeric id, with the version rules of
+     * {@link #createOrAddVersion(String, ResourceType, String, String, CalmDocumentParser.VersionSpec, Details)} (#4107).
+     */
+    public Response addArchitectureVersion(String namespace, int numericId, String requestBody,
+                                           CalmDocumentParser.VersionSpec versionSpec, Details details)
+            throws URISyntaxException {
+        // GitHub mode has no numeric ids, and it writes nothing.
+        if (resourceIdResolver.isGitHub()) {
+            throw new GitHubWriteNotSupportedException("This CALM Hub reads its architectures from GitHub, so it cannot "
+                    + "add a version");
+        }
+        ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder().setNamespace(namespace)
+                .setResourceType(ResourceType.ARCHITECTURE).setNumericId(numericId).build();
+        return addNewVersion(namespace, String.valueOf(numericId), mapping, requestBody, versionSpec, details);
+    }
+
+    /**
      * Updates an existing version of a resource in place (PUT operation).
      */
     public Response updateVersionedResource(ResourceType resourceType, String namespace,
@@ -703,14 +720,18 @@ public class MappingControllerService {
             }
 
             // The store folds the requested spelling to canonical form, so a Location built from
-            // newVersion would not match the version GET .../versions lists.
-            URI location = new URI(CalmDocumentParser.namedResourcePath(
-                    namespace, mapping.getResourceType(), name, CanonicalVersion.of(newVersion)));
+            // newVersion would not match the version GET .../versions lists. A resource with no name
+            // is only on the numeric API: the name-based path would read a number as a name.
+            String path = CalmDocumentParser.namedResourcePath(
+                    namespace, mapping.getResourceType(), name, CanonicalVersion.of(newVersion));
+            URI location = new URI(mapping.getCustomId() == null ? "/api" + path : path);
             return Response.created(location).build();
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when updating resource",
                     STRICT_SANITIZATION_POLICY.sanitize(namespace), e);
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
+        } catch (ArchitectureNotFoundException e) {
+            return mappingNotFoundResponse(name);
         } catch (GitHubWriteNotSupportedException e) {
             // Rethrow rather than let the broad catch below swallow it into a 400 -
             // UnsupportedOperationExceptionMapper turns this into the intended 501.

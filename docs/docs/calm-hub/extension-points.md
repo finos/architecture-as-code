@@ -1095,8 +1095,10 @@ their personal namespace first, then the namespaces that their grants let them w
 admin, and each user when authentication is off, gets all namespaces. It suggests a
 snapshot version: `1.0.0-SNAPSHOT` for a new architecture, and the next minor version of
 `baseVersion` for a new version. A save writes the title and description to the architecture, so
-for an architecture that exists the review starts with its own title and description. The review
-warns when the version that the user picks exists already, because a save replaces a snapshot.
+for an architecture that exists, also an archived one, the review starts with its own title and
+description, and the review cannot save when it cannot read that architecture. The review warns
+when the snapshot that the user picks exists already, because a save replaces it, and it cannot
+save over a release that exists.
 When CALM Hub does not reply, the review says that the proposal may have been saved, and the user
 can save again.
 
@@ -1104,6 +1106,10 @@ CALM Hub saves through its name-based write path with the user's grant, so these
 
 - The user needs `WRITE` on the namespace. A refusal is `403` and is in the audit log.
 - A new name makes a new architecture, and its first version must be `1.0.0` or `1.0.0-SNAPSHOT`.
+- A numeric `id`, such as `"1"`, names an architecture that exists. When it has a name, CALM Hub
+  saves on the name. When it has no name, for example an architecture made through the numeric
+  API, CALM Hub adds the version to the number, with the version rules below. A number that names
+  no architecture is refused (`404`).
 - The version has a separator between its parts, such as `1.1.0`, and at most 64 characters.
 - A [snapshot](mcp-and-api.md#snapshot-versions) can be saved again, also with a later proposal. A
   release version cannot be overwritten (`409`).
