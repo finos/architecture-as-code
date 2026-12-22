@@ -159,17 +159,19 @@ describe('ProposalReviewDialog', () => {
         expect(saves).toHaveLength(2);
     });
 
-    it('keeps the title and description of the architecture that it adds a version to, and warns before it replaces a version', async () => {
+    it.each(['payments', '7'])('keeps the architecture details and warns before replacing a version for target %s', async (id) => {
         vi.mocked(CalmService.prototype.fetchArchitectureSummaries).mockResolvedValue([
             { id: '7', customId: 'payments', name: 'Payments platform', description: 'Takes card payments' },
         ] as never);
         vi.spyOn(CalmService.prototype, 'fetchVersionsByCustomId').mockResolvedValue(['1.2.0', '1.3.0-SNAPSHOT']);
-        vi.spyOn(CalmService.prototype, 'fetchResourceByCustomId').mockResolvedValue({
+        const fetchBase = id === 'payments' ? 'fetchResourceByCustomId' : 'fetchArchitecture';
+        vi.spyOn(CalmService.prototype, fetchBase).mockResolvedValue({
             id: 'payments', version: '1.2.0', name: 'finos', calmType: 'Architectures', data: { nodes: [], relationships: [] },
         } as never);
-        open({ ...VERSION, label: 'Imported changes' }, ['finos']);
+        open({ ...VERSION, target: { namespace: 'finos', id, baseVersion: '1.2.0' }, label: 'Imported changes' }, ['finos']);
 
         await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Payments platform'));
+        expect(CalmService.prototype.fetchVersionsByCustomId).toHaveBeenCalledWith('finos', 'payments', 'Architectures');
         expect(screen.getByLabelText('Description (optional)')).toHaveValue('Takes card payments');
         expect(screen.getByLabelText('Version')).toHaveValue('1.3.0-SNAPSHOT');
         expect(screen.getByTestId('proposal-replaces')).toHaveTextContent('already has version 1.3.0-SNAPSHOT');
@@ -180,7 +182,7 @@ describe('ProposalReviewDialog', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save to finos' }));
 
         await screen.findByTestId('proposal-saved');
-        expect(saves[0]).toMatchObject({ name: 'payments', title: 'Payments platform', description: 'Takes card payments' });
+        expect(saves[0]).toMatchObject({ name: id, title: 'Payments platform', description: 'Takes card payments' });
     });
 
     it('does not submit the extension form that showed the proposal', async () => {

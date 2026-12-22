@@ -22,9 +22,9 @@ export function useExistingArchitecture(calmService: CalmService, namespace: str
         calmService
             .fetchArchitectureSummaries(namespace)
             .then(async (summaries) => {
-                const summary = summaries.find((s) => s.customId === name);
-                if (!summary) return settle({ status: 'none' });
-                const versions = await calmService.fetchVersionsByCustomId(namespace, name, 'Architectures');
+                const summary = summaries.find((s) => s.customId === name || s.id === name);
+                if (!summary?.customId) return settle({ status: 'none' });
+                const versions = await calmService.fetchVersionsByCustomId(namespace, summary.customId, 'Architectures');
                 settle({ status: 'found', title: summary.name ?? '', description: summary.description ?? '', versions: versions ?? [] });
             })
             .catch(() => settle({ status: 'failed' }));
