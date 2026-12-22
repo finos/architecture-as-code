@@ -191,6 +191,16 @@ id = "GHSA-9239-v992-p74f"
 ignoreUntil = 2027-03-31
 reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
 
+# promzard 3.0.1 is bundled inside npm 11.21.2 (see the tar entries above). Only `npm init`
+# reaches it, through init-package-json, and nothing in this repository runs `npm init`.
+# The flaw needs control of the property names of the context object, and init-package-json
+# passes a fixed set (yes, config, filename, dirname, basename, package). No promzard release
+# has the fix: 4.0.0, the latest, is in the affected range, and npm 12.2.3 bundles it.
+[[IgnoredVulns]]
+id = "GHSA-fc4x-77cm-c82f"
+ignoreUntil = 2027-03-31
+reason = "promzard 3.0.1 is bundled in npm 11.21.2, a dev dependency through semantic-release. Only npm init calls it, which nothing in this repository runs, and npm passes it fixed context property names. Not shipped. Remove when an npm release bundles a patched promzard."
+
 [[IgnoredVulns]]
 id = "GHSA-wp8c-jm64-5g84"
 ignoreUntil = 2027-03-31
