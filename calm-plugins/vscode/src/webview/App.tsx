@@ -59,6 +59,7 @@ import { resolveLiveSelectedNode } from './utils/live-selected-node';
 import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
 import { Sidebar } from './panels/Sidebar';
+import { ModelPane } from './panels/ModelPane';
 import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -214,7 +215,7 @@ function CanvasApp() {
                 redoStack.current = [];
             }
             const base = lastEmittedJson.current ?? '';
-            lastEmittedJson.current = json;
+            setEmittedDocument(lastEmittedJson, json);
             baseline.current = arch;
             notifyCanvasChanged(json, base);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
@@ -317,7 +318,7 @@ function CanvasApp() {
             void refreshDocumentSchemas();
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setFlows([]);
-            lastEmittedJson.current = json;
+            setEmittedDocument(lastEmittedJson, json);
             baseline.current = flowToCalm([], [], {}, []);
             return;
         }
@@ -330,7 +331,7 @@ function CanvasApp() {
                 void refreshDocumentSchemas();
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
-                lastEmittedJson.current = json;
+                setEmittedDocument(lastEmittedJson, json);
                 const { documentControls, flows } = useCanvasStore.getState();
                 baseline.current = flowToCalm([], [], documentControls, flows);
                 return;
@@ -346,7 +347,7 @@ function CanvasApp() {
             setNodes((current) => keepSelectedNodes(layoutedNodes, current));
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.getState().setFlows(parsedFlows);
-            lastEmittedJson.current = json;
+            setEmittedDocument(lastEmittedJson, json);
             baseline.current = flowToCalm(layoutedNodes, parsedEdges, useCanvasStore.getState().documentControls, parsedFlows);
             // Request resolution for any nodes with definition-id references, once per CALM node:
             // the result is applied to every drawing of it
@@ -475,7 +476,7 @@ function CanvasApp() {
                 const prev = undoStack.current.pop()!;
                 const base = lastEmittedJson.current ?? '';
                 if (base) redoStack.current.push(base);
-                lastEmittedJson.current = prev;
+                setEmittedDocument(lastEmittedJson, prev);
                 undoingOrRedoing.current = true;
                 loadArchitecture(prev);
                 notifyCanvasChanged(prev, base);
@@ -489,7 +490,7 @@ function CanvasApp() {
                 const next = redoStack.current.pop()!;
                 const base = lastEmittedJson.current ?? '';
                 if (base) undoStack.current.push(base);
-                lastEmittedJson.current = next;
+                setEmittedDocument(lastEmittedJson, next);
                 undoingOrRedoing.current = true;
                 loadArchitecture(next);
                 notifyCanvasChanged(next, base);
@@ -894,7 +895,7 @@ function CanvasApp() {
         store.popDrill(index);
         setNodes([]); setEdges([]);
         // The next document must be drawn, also when its text is the same as this one's
-        lastEmittedJson.current = null;
+        setEmittedDocument(lastEmittedJson, null);
         store.setReadonlyMode(readonly);
         // Clear echo suppression so the returning model update gets through
         suppressFileUpdatesUntil.current = 0;
@@ -1034,7 +1035,11 @@ function CanvasApp() {
 
             {/* Main area */}
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-                <Sidebar panes={store.readonlyMode ? [] : [{
+                <Sidebar panes={[{
+                    id: 'model',
+                    title: 'Model',
+                    content: <ModelPane documentText={store.documentText} />,
+                }, ...(store.readonlyMode ? [] : [{
                     id: 'components',
                     title: 'Components',
                     content: (
@@ -1047,7 +1052,7 @@ function CanvasApp() {
                             />
                         )} />
                     ),
-                }]} />
+                }])]} />
 
                 <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDrop={handleDrop}>
                     <CanvasFeatureSlot
@@ -1216,6 +1221,12 @@ const clearOverlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, ba
 const clearModalStyle: React.CSSProperties = { width: '380px', maxWidth: '90vw', background: 'var(--calm-bg)', border: '1px solid var(--calm-border-heavy)', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' };
 const clearCancelBtnStyle: React.CSSProperties = { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', border: '1px solid var(--calm-border)', borderRadius: '4px' };
 const clearConfirmBtnStyle: React.CSSProperties = { fontSize: '12px', fontWeight: 600, padding: '6px 14px', cursor: 'pointer', background: 'var(--vscode-editorError-foreground, #f14c4c)', color: 'var(--vscode-button-foreground, #fff)', border: 'none', borderRadius: '4px' };
+
+/** Keeps the text of the document, and shows it to the Model pane. */
+function setEmittedDocument(ref: React.MutableRefObject<string | null>, json: string | null) {
+    ref.current = json;
+    useCanvasStore.setState({ documentText: json ?? '' });
+}
 
 export function App() {
     return <ReactFlowProvider><CanvasApp /></ReactFlowProvider>;

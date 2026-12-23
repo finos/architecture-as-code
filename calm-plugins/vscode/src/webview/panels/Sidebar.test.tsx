@@ -50,6 +50,30 @@ describe('Sidebar', () => {
         expect(body('first').querySelector('input')!.value).toBe('typed');
     });
 
+    it('moves height between two open panes, down to a minimum', () => {
+        act(() => root.render(<Sidebar panes={panes} />));
+        const sections = [...host.querySelectorAll<HTMLElement>('section')];
+        sections.forEach((section) => Object.defineProperty(section, 'offsetHeight', { value: 200, configurable: true }));
+        const press = (key: string) => act(() => {
+            host.querySelector('[role="separator"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        });
+
+        press('ArrowDown');
+        expect(sections.map((s) => s.style.flexGrow)).toEqual(['220', '180']);
+
+        sections.forEach((section, i) => Object.defineProperty(section, 'offsetHeight', { value: [330, 70][i], configurable: true }));
+        press('ArrowDown');
+        expect(sections.map((s) => s.style.flexGrow)).toEqual(['340', '60']);
+    });
+
+    it('has no resize line next to a collapsed pane', () => {
+        act(() => root.render(<Sidebar panes={panes} />));
+
+        act(() => headers()[0].click());
+
+        expect(host.querySelector('[role="separator"]')).toBeNull();
+    });
+
     it('renders nothing without panes', () => {
         act(() => root.render(<Sidebar panes={[]} />));
         expect(host.innerHTML).toBe('');

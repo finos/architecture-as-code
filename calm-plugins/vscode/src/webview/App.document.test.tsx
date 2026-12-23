@@ -81,6 +81,16 @@ describe('App: the document and the canvas', () => {
         expect(field<HTMLTextAreaElement>('textarea').value).toBe('New');
     });
 
+    it('lists the nodes of the file in the Model pane', () => {
+        const listed = () => [...document.querySelectorAll('li')].map((li) => li.textContent);
+        expect(listed()).toEqual(['A']);
+
+        fileChanges(text.replace('"name": "A"', '"name": "Renamed"'));
+        settle();
+
+        expect(listed()).toEqual(['Renamed']);
+    });
+
     it('keeps the node selected when the file changes', () => {
         act(() => flow.onNodesChange([{ id: 'a', type: 'select', selected: true }]));
 
