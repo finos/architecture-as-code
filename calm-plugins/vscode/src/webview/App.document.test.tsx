@@ -19,7 +19,7 @@ vi.mock('reactflow', async () => {
         Background: () => null,
         Controls: () => null,
         MiniMap: () => null,
-        useReactFlow: () => ({ getNodes: () => flow?.nodes ?? [], screenToFlowPosition: (p: unknown) => p }),
+        useReactFlow: () => ({ getNodes: () => flow?.nodes ?? [], screenToFlowPosition: (p: unknown) => p, fitView: vi.fn() }),
     };
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
@@ -89,6 +89,21 @@ describe('App: the document and the canvas', () => {
         settle();
 
         expect(listed()).toEqual(['Renamed']);
+    });
+
+    it('selects a node from the Model pane, and marks the row of a canvas selection', () => {
+        const row = () => document.querySelector<HTMLButtonElement>('li button')!;
+        act(() => row().click());
+        settle();
+
+        expect(flow.nodes[0].selected).toBe(true);
+        expect(nameField().value).toBe('A');
+        expect(row().getAttribute('aria-current')).toBe('true');
+
+        act(() => flow.onNodesChange([{ id: 'a', type: 'select', selected: false }]));
+
+        expect(row().getAttribute('aria-current')).toBeNull();
+        expect(saves()).toHaveLength(0);
     });
 
     it('keeps the node selected when the file changes', () => {

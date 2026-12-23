@@ -8,6 +8,10 @@ export interface ModelItem {
     nodeType?: string;
     /** Lower-case text that a search matches. */
     search: string;
+    /** The node ids at the ends of a relationship, or of the relationships of a flow. */
+    ends?: string[];
+    /** The relationships of a flow. */
+    relationshipIds?: string[];
 }
 
 export interface ModelGroup {
@@ -55,6 +59,7 @@ export function buildModelTree(json: string): ModelGroup[] {
     });
     const nameOf = (id: string) => names.get(id) ?? id;
 
+    const endsById = new Map<string, string[]>();
     const relationships = objects(child(document, 'relationships')).map((rel, index): ModelItem => {
         const id = text(rel['unique-id']) || fallbackRelationshipId(index);
         const type = rel['relationship-type'];
@@ -62,8 +67,10 @@ export function buildModelTree(json: string): ModelGroup[] {
         const [from, to] = endsOf(type);
         const ends = from.length || to.length ? `${from.map(nameOf).join(', ')} → ${to.map(nameOf).join(', ')}` : '';
         const description = text(rel.description);
+        endsById.set(id, [...from, ...to]);
         return {
             id,
+            ends: [...from, ...to],
             label: id,
             title: lines(id, kind, ends, description),
             search: searchOf(id, kind, ends, description, ...from, ...to),
@@ -74,7 +81,9 @@ export function buildModelTree(json: string): ModelGroup[] {
         const id = text(flow['unique-id']) || `flow-${index}`;
         const label = text(flow.name) || id;
         const description = text(flow.description);
-        return { id, label, title: lines(label, id, description), search: searchOf(label, id, description) };
+        const relationshipIds = objects(flow.transitions).map((t) => text(t['relationship-unique-id'])).filter(Boolean);
+        const ends = relationshipIds.flatMap((rel) => endsById.get(rel) ?? []);
+        return { id, label, relationshipIds, ends, title: lines(label, id, description), search: searchOf(label, id, description) };
     });
 
     return [

@@ -60,6 +60,8 @@ import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } f
 import { NodePalette } from './panels/NodePalette';
 import { Sidebar } from './panels/Sidebar';
 import { ModelPane } from './panels/ModelPane';
+import { modelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
+import type { ModelGroup, ModelItem } from './panels/model-tree';
 import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -113,6 +115,8 @@ function CanvasApp() {
     const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
     // Where the selected drawing is. A load can give the drawing at that place another id, or give its id to another drawing.
     const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
+    /** The Model pane row whose elements are highlighted and not selected. */
+    const [highlighted, setHighlighted] = useState<{ group: ModelGroup['id']; item: ModelItem } | null>(null);
     const selectDrawing = useCallback((node: Node) => {
         setSelectedNode(node);
         setSelectedPlace(pathOf(node, new Map(reactFlowInstance.getNodes().map((n) => [n.id, n]))));
@@ -417,6 +421,7 @@ function CanvasApp() {
             setSelectedEdge(null);
             store.selectNode(null);
             store.selectEdge(null);
+            setHighlighted(null);
             store.pushDrill({ label, filePath: _filePath, readonly });
             store.setReadonlyMode(readonly ?? false);
             setNodes([]); setEdges([]);
@@ -654,6 +659,7 @@ function CanvasApp() {
 
     // --- Node click (select) ---
     const handleNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {
+        setHighlighted(null);
         selectDrawing(node);
         setSelectedEdge(null);
         store.selectNode(node.id);
@@ -689,12 +695,41 @@ function CanvasApp() {
     }, [store, selectDrawing]);
 
     const handleEdgeClick = useCallback((_event: React.MouseEvent, edge: Edge) => {
+        setHighlighted(null);
         setSelectedEdge(edge);
         setSelectedNode(null);
         store.selectEdge(edge.id);
     }, [store]);
 
+    // --- Model pane ---
+    const handleModelSelect = useCallback((group: ModelGroup['id'], item: ModelItem) => {
+        const target = resolveModelTarget(group, item, nodes, edges);
+        const nodeId = target?.kind === 'node' ? target.node.id : undefined;
+        const edgeId = target?.kind === 'edge' ? target.edge.id : undefined;
+        setNodes((nds) => nds.map((n) => (!!n.selected === (n.id === nodeId) ? n : { ...n, selected: n.id === nodeId })));
+        setEdges((eds) => eds.map((e) => (!!e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })));
+        setHighlighted(target?.kind === 'highlight' ? { group, item } : null);
+
+        if (target?.kind === 'node') {
+            selectDrawing(target.node);
+            setSelectedEdge(null);
+            store.selectNode(target.node.id);
+        } else {
+            setSelectedNode(null);
+            setSelectedEdge(target?.kind === 'edge' ? target.edge : null);
+            if (target?.kind === 'edge') store.selectEdge(target.edge.id);
+            else { store.selectNode(null); store.selectEdge(null); }
+        }
+
+        if (!target) return;
+        const focus = target.kind === 'node' ? [target.node.id]
+            : target.kind === 'edge' ? [target.edge.source, target.edge.target]
+                : target.nodeIds;
+        reactFlowInstance.fitView({ nodes: focus.map((id) => ({ id })), duration: 300, maxZoom: 1.2, padding: 0.3 });
+    }, [nodes, edges, setNodes, setEdges, selectDrawing, store, reactFlowInstance]);
+
     const handlePaneClick = useCallback(() => {
+        setHighlighted(null);
         setSelectedNode(null); setSelectedEdge(null);
         store.selectNode(null); store.selectEdge(null);
     }, [store]);
@@ -892,6 +927,7 @@ function CanvasApp() {
         setSelectedEdge(null);
         store.selectNode(null);
         store.selectEdge(null);
+        setHighlighted(null);
         store.popDrill(index);
         setNodes([]); setEdges([]);
         // The next document must be drawn, also when its text is the same as this one's
@@ -943,10 +979,23 @@ function CanvasApp() {
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
     // The node that a dragged node would go into is outlined, with the type of the membership
-    const displayNodes = useMemo(() => markComposed(canvasView.nodes).map((n) => (
-        drop && n.id === drop.targetId ? { ...n, className: [n.className, `calm-drop-target-${drop.type}`].filter(Boolean).join(' ') } : n
-    )), [canvasView.nodes, drop]);
-    const displayEdges = canvasView.edges;
+    // A selection on the canvas replaces the highlight
+    const canvasKeys = selectedModelKeys(nodes, edges);
+    const activeHighlight = canvasKeys.length ? null : highlighted;
+    const highlight = useMemo(() => {
+        const target = activeHighlight && resolveModelTarget(activeHighlight.group, activeHighlight.item, nodes, edges);
+        return target?.kind === 'highlight' ? target : null;
+    }, [activeHighlight, nodes, edges]);
+    const displayNodes = useMemo(() => markComposed(canvasView.nodes).map((n) => {
+        const extra = [
+            drop && n.id === drop.targetId ? `calm-drop-target-${drop.type}` : '',
+            highlight?.nodeIds.includes(n.id) ? 'calm-highlight' : '',
+        ].filter(Boolean);
+        return extra.length ? { ...n, className: [n.className, ...extra].filter(Boolean).join(' ') } : n;
+    }), [canvasView.nodes, drop, highlight]);
+    const displayEdges = useMemo(() => (highlight
+        ? canvasView.edges.map((e) => (highlight.edgeIds.includes(e.id) ? { ...e, className: 'calm-highlight' } : e))
+        : canvasView.edges), [canvasView.edges, highlight]);
 
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
@@ -1038,7 +1087,13 @@ function CanvasApp() {
                 <Sidebar panes={[{
                     id: 'model',
                     title: 'Model',
-                    content: <ModelPane documentText={store.documentText} />,
+                    content: (
+                        <ModelPane
+                            documentText={store.documentText}
+                            selected={activeHighlight ? [modelKey(activeHighlight.group, activeHighlight.item.id)] : canvasKeys}
+                            onSelect={handleModelSelect}
+                        />
+                    ),
                 }, ...(store.readonlyMode ? [] : [{
                     id: 'components',
                     title: 'Components',
