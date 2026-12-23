@@ -110,6 +110,7 @@
         "css-what": "^8.1.0",
         "devalue": "^5.9.2",
         "dompurify": "^3.4.16",
+        "domutils@<4.1.0": "^4.1.0",
         "esbuild": "^0.28.2",
         "esrap": "2.2.11",
         "fast-uri": "^3.1.8",
@@ -140,6 +141,9 @@
         "uuid": "^11.1.1",
         "websocket-driver@^0.7.0": "^0.8.1",
         "ws": "^8.20.1",
+        "renderkid": {
+            "css-select": "^7.0.0"
+        },
         "@stoplight/spectral-ruleset-bundler": "1.7.0",
         "@stoplight/spectral-core": {
             "minimatch": "^3.1.4"

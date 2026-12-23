@@ -208,37 +208,6 @@ id = "GHSA-wp8c-jm64-5g84"
 ignoreUntil = 2027-03-31
 reason = "parse5 7.3.0 is used only when Docusaurus builds a site, through rehype-raw (hast-util-raw) and cheerio. The flaw needs two consecutive low surrogates in the parsed string. Both paths parse content that was decoded from UTF-8 files, which cannot contain lone surrogates. rehype-raw also runs only for CommonMark (format: md) content. Not part of any published package. Remove when Docusaurus resolves parse5 >= 8.1.1."
 
-# domutils reaches the repository only through Docusaurus, which builds the docs site.
-[[IgnoredVulns]]
-id = "GHSA-42h4-gpjh-8xhf"
-ignoreUntil = 2027-03-31
-reason = "domutils 2.8.0 and 3.2.2 are used only by the Docusaurus site build, on content that the site authors control. The worst case is a slow or failed build. Remove when Docusaurus accepts domutils >= 4.1.0."
-
-[[IgnoredVulns]]
-id = "GHSA-5pwf-qwq7-cwxj"
-ignoreUntil = 2027-03-31
-reason = "domutils 2.8.0 and 3.2.2 are used only by the Docusaurus site build, on content that the site authors control. The worst case is a slow or failed build. Remove when Docusaurus accepts domutils >= 4.1.0."
-
-[[IgnoredVulns]]
-id = "GHSA-67qx-9g9r-35qr"
-ignoreUntil = 2027-03-31
-reason = "domutils 2.8.0 and 3.2.2 are used only by the Docusaurus site build, on content that the site authors control. The worst case is a slow or failed build. Remove when Docusaurus accepts domutils >= 4.1.0."
-
-[[IgnoredVulns]]
-id = "GHSA-f3vc-4w2g-4762"
-ignoreUntil = 2027-03-31
-reason = "domutils 2.8.0 and 3.2.2 are used only by the Docusaurus site build, on content that the site authors control. The worst case is a slow or failed build. Remove when Docusaurus accepts domutils >= 4.1.0."
-
-[[IgnoredVulns]]
-id = "GHSA-pvqx-4ghw-x6gp"
-ignoreUntil = 2027-03-31
-reason = "domutils 2.8.0 and 3.2.2 are used only by the Docusaurus site build, on content that the site authors control. The worst case is a slow or failed build. Remove when Docusaurus accepts domutils >= 4.1.0."
-
-[[IgnoredVulns]]
-id = "GHSA-qx47-vpjg-465w"
-ignoreUntil = 2027-03-31
-reason = "domutils 2.8.0 and 3.2.2 are used only by the Docusaurus site build, on content that the site authors control. The worst case is a slow or failed build. Remove when Docusaurus accepts domutils >= 4.1.0."
-
 # The copy bundled inside npm. Every other copy in the lockfile has the fix.
 [[IgnoredVulns]]
 id = "GHSA-67xj-gfww-g738"
