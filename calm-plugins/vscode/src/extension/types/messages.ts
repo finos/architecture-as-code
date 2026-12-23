@@ -58,7 +58,16 @@ export interface CanvasProblems {
     checked: { nodes: number; controls: number };
 }
 
+export type ModelKind = 'nodes' | 'relationships' | 'flows';
+
+/** A node, relationship or flow of the shown document. */
+export interface ModelElement {
+    kind: ModelKind;
+    id: string;
+}
+
 export type ExtToWebviewMessage =
+    | { type: 'selectElement'; element: ModelElement }
     | {
           type: 'modelUpdated';
           json: string;
@@ -109,6 +118,8 @@ export type WebviewToExtMessage =
     | { type: 'ready' }
     | { type: 'canvasChanged'; json: string; base: string }
     | { type: 'showProblems' }
+    /** No element removes the highlight. */
+    | { type: 'revealElement'; element?: ModelElement }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
     | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }

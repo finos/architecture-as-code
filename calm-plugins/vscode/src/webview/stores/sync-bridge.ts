@@ -1,5 +1,5 @@
 import { useCanvasStore } from './canvas-store';
-import type { ControlIdentity, ExtToWebviewMessage } from '../../extension/types/messages';
+import type { ControlIdentity, ExtToWebviewMessage, ModelElement } from '../../extension/types/messages';
 import type { ControlBrowseGroup } from '../../extension/services/control-asset-service';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import type { LocalSchema } from '../../core/local-schema';
@@ -121,6 +121,11 @@ export function setControlsChangedCallback(cb: ControlsChangedCallback): void {
     controlsChangedCallback = cb;
 }
 
+let selectElementCallback: ((element: ModelElement) => void) | undefined;
+export function setSelectElementCallback(cb: (element: ModelElement) => void): void {
+    selectElementCallback = cb;
+}
+
 export function initBridge(): void {
     window.addEventListener(
         'message',
@@ -156,6 +161,9 @@ export function initBridge(): void {
                     break;
                 case 'canvasProblems':
                     useCanvasStore.getState().setProblems(msg.problems);
+                    break;
+                case 'selectElement':
+                    selectElementCallback?.(msg.element);
                     break;
                 case 'controlsChanged':
                     controlsChangedCallback?.();

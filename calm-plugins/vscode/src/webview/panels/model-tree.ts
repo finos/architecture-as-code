@@ -1,5 +1,6 @@
-import { fallbackNodeId, fallbackRelationshipId } from '../transforms/fallback-ids';
+import { fallbackFlowId, fallbackNodeId, fallbackRelationshipId } from '../transforms/fallback-ids';
 import { isObject } from '../transforms/json-text';
+import type { ModelKind } from '../../extension/types/messages';
 
 export interface ModelItem {
     id: string;
@@ -15,7 +16,7 @@ export interface ModelItem {
 }
 
 export interface ModelGroup {
-    id: 'nodes' | 'relationships' | 'flows';
+    id: ModelKind;
     title: string;
     items: ModelItem[];
 }
@@ -78,7 +79,7 @@ export function buildModelTree(json: string): ModelGroup[] {
     });
 
     const flows = objects(child(document, 'flows')).map((flow, index): ModelItem => {
-        const id = text(flow['unique-id']) || `flow-${index}`;
+        const id = text(flow['unique-id']) || fallbackFlowId(index);
         const label = text(flow.name) || id;
         const description = text(flow.description);
         const relationshipIds = objects(flow.transitions).map((t) => text(t['relationship-unique-id'])).filter(Boolean);

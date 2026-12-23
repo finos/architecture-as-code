@@ -26,6 +26,7 @@ import {
     setStandardNodesLoadedCallback,
     setHubLoadingCallback,
     setDrillResultCallback,
+    setSelectElementCallback,
     setDefinitionResolvedCallback,
     setDefinitionResolutionFailedCallback,
     setControlsChangedCallback,
@@ -60,8 +61,8 @@ import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } f
 import { NodePalette } from './panels/NodePalette';
 import { Sidebar } from './panels/Sidebar';
 import { ModelPane } from './panels/ModelPane';
-import { modelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
-import type { ModelGroup, ModelItem } from './panels/model-tree';
+import { modelKey, parseModelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
+import { buildModelTree, type ModelGroup, type ModelItem } from './panels/model-tree';
 import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -728,6 +729,20 @@ function CanvasApp() {
         reactFlowInstance.fitView({ nodes: focus.map((id) => ({ id })), duration: 300, maxZoom: 1.2, padding: 0.3 });
     }, [nodes, edges, setNodes, setEdges, selectDrawing, store, reactFlowInstance]);
 
+    // --- Editor cursor ---
+    const activeKeyRef = useRef<string | undefined>(undefined);
+    const modelSelectRef = useRef(handleModelSelect);
+    useEffect(() => { modelSelectRef.current = handleModelSelect; }, [handleModelSelect]);
+    useEffect(() => {
+        setSelectElementCallback(({ kind, id }) => {
+            // A second centre of the same element would undo a pan
+            if (activeKeyRef.current === modelKey(kind, id)) return;
+            const item = buildModelTree(useCanvasStore.getState().documentText)
+                .find((group) => group.id === kind)?.items.find((i) => i.id === id);
+            if (item) modelSelectRef.current(kind, item);
+        });
+    }, []);
+
     const handlePaneClick = useCallback(() => {
         setHighlighted(null);
         setSelectedNode(null); setSelectedEdge(null);
@@ -982,6 +997,16 @@ function CanvasApp() {
     // A selection on the canvas replaces the highlight
     const canvasKeys = selectedModelKeys(nodes, edges);
     const activeHighlight = canvasKeys.length ? null : highlighted;
+    const active = activeHighlight
+        ? { kind: activeHighlight.group, id: activeHighlight.item.id }
+        : canvasKeys[0] ? parseModelKey(canvasKeys[0]) : undefined;
+    const activeKey = active && modelKey(active.kind, active.id);
+    // Shows the selection in the editor
+    useEffect(() => {
+        if (activeKeyRef.current === activeKey) return;
+        activeKeyRef.current = activeKey;
+        postMessage({ type: 'revealElement', element: activeKey ? parseModelKey(activeKey) : undefined });
+    }, [activeKey]);
     const highlight = useMemo(() => {
         const target = activeHighlight && resolveModelTarget(activeHighlight.group, activeHighlight.item, nodes, edges);
         return target?.kind === 'highlight' ? target : null;

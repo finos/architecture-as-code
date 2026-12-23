@@ -1,8 +1,14 @@
 import type { Edge, Node } from 'reactflow';
 import { calmIdOf } from '../transforms/node-instances';
 import type { ModelGroup, ModelItem } from './model-tree';
+import type { ModelElement, ModelKind } from '../../extension/types/messages';
 
 export const modelKey = (group: ModelGroup['id'], id: string) => `${group}:${id}`;
+
+export function parseModelKey(key: string): ModelElement {
+    const colon = key.indexOf(':');
+    return { kind: key.slice(0, colon) as ModelKind, id: key.slice(colon + 1) };
+}
 
 const relIdsOf = (edge: Edge): string[] =>
     [edge.data?.calmRelId ?? edge.id, edge.data?.calmReverseRelId].filter(Boolean);

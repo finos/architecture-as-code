@@ -24,7 +24,7 @@ vi.mock('reactflow', async () => {
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
 
-const posted: { type: string; json?: string }[] = [];
+const posted: { type: string; json?: string; element?: unknown }[] = [];
 vi.stubGlobal('acquireVsCodeApi', () => ({
     postMessage: (m: { type: string }) => posted.push(m),
     getState: () => undefined,
@@ -103,6 +103,15 @@ describe('App: the document and the canvas', () => {
         act(() => flow.onNodesChange([{ id: 'a', type: 'select', selected: false }]));
 
         expect(row().getAttribute('aria-current')).toBeNull();
+        expect(saves()).toHaveLength(0);
+    });
+
+    it('selects what the editor cursor is in, and asks the editor to show a selection', () => {
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'selectElement', element: { kind: 'nodes', id: 'a' } } })); });
+        settle();
+
+        expect(nameField().value).toBe('A');
+        expect(posted.filter((m) => m.type === 'revealElement').pop()?.element).toEqual({ kind: 'nodes', id: 'a' });
         expect(saves()).toHaveLength(0);
     });
 

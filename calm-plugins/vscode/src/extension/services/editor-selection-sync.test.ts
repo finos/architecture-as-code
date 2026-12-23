@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as vscode from 'vscode';
+import { EditorSelectionSync } from './editor-selection-sync';
+
+const text = '{"nodes":[{"unique-id":"a"},{"unique-id":"b"}]}';
+const uri = vscode.Uri.file('/model.json');
+const editorFor = (cursor: number, documentUri = uri) => ({
+    document: { uri: documentUri, getText: () => text, offsetAt: (p: number) => p, positionAt: (o: number) => o },
+    selection: { active: cursor },
+    setDecorations: vi.fn(),
+    revealRange: vi.fn(),
+});
+
+let move: (event: unknown) => void;
+const select = vi.fn();
+let sync: EditorSelectionSync;
+beforeEach(() => {
+    vi.useFakeTimers();
+    select.mockClear();
+    vi.spyOn(vscode.window, 'onDidChangeTextEditorSelection').mockImplementation((listener) => {
+        move = listener as typeof move;
+        return { dispose: () => {} };
+    });
+    sync = new EditorSelectionSync(() => uri, select);
+});
+afterEach(() => {
+    sync.dispose();
+    vscode.window.visibleTextEditors = [];
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+const moveCursor = (editor: ReturnType<typeof editorFor>, kind: number | undefined) => {
+    move({ textEditor: editor, selections: [editor.selection], kind });
+    vi.runAllTimers();
+};
+
+describe('EditorSelectionSync', () => {
+    it('selects the element that the user moves the cursor into', () => {
+        moveCursor(editorFor(text.indexOf('"b"')), 1);
+
+        expect(select).toHaveBeenCalledWith({ kind: 'nodes', id: 'b' });
+    });
+
+    it('ignores a move by an edit, and a move in another file', () => {
+        moveCursor(editorFor(text.indexOf('"b"')), undefined);
+        moveCursor(editorFor(text.indexOf('"b"'), vscode.Uri.file('/other.json')), 1);
+
+        expect(select).not.toHaveBeenCalled();
+    });
+
+    it('highlights and scrolls to a revealed element', () => {
+        const editor = editorFor(0);
+        vscode.window.visibleTextEditors = [editor] as never;
+
+        sync.reveal({ kind: 'nodes', id: 'b' });
+
+        expect(editor.setDecorations.mock.calls[0]![1]).toHaveLength(1);
+        expect(editor.revealRange).toHaveBeenCalledOnce();
+    });
+
+    it('does not scroll when the cursor is in the element, and clears with no element', () => {
+        const editor = editorFor(text.indexOf('"b"'));
+        vscode.window.visibleTextEditors = [editor] as never;
+
+        sync.reveal({ kind: 'nodes', id: 'b' });
+        sync.reveal(undefined);
+
+        expect(editor.revealRange).not.toHaveBeenCalled();
+        expect(editor.setDecorations.mock.calls.map((call) => call[1])).toEqual([[], []]);
+    });
+});

@@ -212,6 +212,8 @@ function createMockStatusBarItem(): StatusBarItem {
 
 export const window = {
     onDidChangeActiveTextEditor: (_listener: unknown) => disposable(),
+    onDidChangeTextEditorSelection: (_listener: unknown) => disposable(),
+    createTextEditorDecorationType: (_options: unknown) => disposable(),
     tabGroups: {
         all: [] as Array<{ tabs: Array<{ input: unknown }> }>,
         activeTabGroup: { tabs: [] as Array<{ input: unknown }> },
@@ -250,6 +252,12 @@ export const window = {
         dispose: () => {},
     }),
 };
+
+export enum TextEditorRevealType {
+    Default = 0,
+    InCenter = 1,
+    InCenterIfOutsideViewport = 2,
+}
 
 export const commands = {
     registerCommand: (_command: string, _callback: (...args: unknown[]) => unknown) => ({
