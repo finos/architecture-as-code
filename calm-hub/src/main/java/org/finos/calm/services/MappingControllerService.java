@@ -33,6 +33,7 @@ import java.util.Set;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Objects;
 
 import static org.finos.calm.resources.ResourceValidationConstants.STRICT_SANITIZATION_POLICY;
 
@@ -125,7 +126,7 @@ public class MappingControllerService {
             if (existing == null) {
                 return createNewResource(namespace, resourceType, name, requestBody, versionSpec, details);
             } else {
-                return addNewVersion(namespace, name, existing, requestBody, versionSpec, details);
+                return addNewVersion(namespace, name, existing, requestBody, versionSpec, details, false);
             }
         } catch (NamespaceNotFoundException e) {
             logger.error("Invalid namespace [{}] when creating/updating resource",
@@ -141,6 +142,17 @@ public class MappingControllerService {
     public Response addArchitectureVersion(String namespace, int numericId, String requestBody,
                                            CalmDocumentParser.VersionSpec versionSpec, Details details)
             throws URISyntaxException {
+        return addArchitectureVersion(namespace, numericId, requestBody, versionSpec, details, false);
+    }
+
+    /**
+     * As {@link #addArchitectureVersion(String, int, String, CalmDocumentParser.VersionSpec, Details)}. With
+     * {@code mustBeNew}, a snapshot that exists is refused with {@code 409}, not saved over, so a change that chose a
+     * free snapshot cannot overwrite one that another write made in the meantime (#4108).
+     */
+    public Response addArchitectureVersion(String namespace, int numericId, String requestBody,
+                                           CalmDocumentParser.VersionSpec versionSpec, Details details, boolean mustBeNew)
+            throws URISyntaxException {
         // GitHub mode has no numeric ids, and it writes nothing.
         if (resourceIdResolver.isGitHub()) {
             throw new GitHubWriteNotSupportedException("This CALM Hub reads its architectures from GitHub, so it cannot "
@@ -148,7 +160,18 @@ public class MappingControllerService {
         }
         ResourceMapping mapping = new ResourceMapping.ResourceMappingBuilder().setNamespace(namespace)
                 .setResourceType(ResourceType.ARCHITECTURE).setNumericId(numericId).build();
-        return addNewVersion(namespace, String.valueOf(numericId), mapping, requestBody, versionSpec, details);
+        return addNewVersion(namespace, String.valueOf(numericId), mapping, requestBody, versionSpec, details, mustBeNew);
+    }
+
+    /** The title and description of an architecture, which a version that Hub applies keeps (#4108). {@code null} if none. */
+    public Details architectureDetails(String namespace, int numericId) throws NamespaceNotFoundException {
+        String id = String.valueOf(numericId);
+        return architectureStore.getArchitecturesForNamespace(namespace).stream()
+                .filter(summary -> id.equals(summary.getId()))
+                .findFirst()
+                .map(summary -> new Details(Objects.requireNonNullElse(summary.getName(), ""),
+                        Objects.requireNonNullElse(summary.getDescription(), "")))
+                .orElse(null);
     }
 
     /**
@@ -669,7 +692,7 @@ public class MappingControllerService {
      */
     private Response addNewVersion(String namespace, String name,
                                    ResourceMapping mapping, String json, CalmDocumentParser.VersionSpec versionSpec,
-                                   Details details) throws URISyntaxException {
+                                   Details details, boolean mustBeNew) throws URISyntaxException {
         try {
             List<String> versions = getVersionsForMapping(mapping);
             if (versions.isEmpty()) {
@@ -691,7 +714,7 @@ public class MappingControllerService {
             // overwrites it — a client never has to know whether it already exists.
             // Canonicalised before comparing, as above.
             boolean overwriting = versions.contains(CanonicalVersion.of(newVersion));
-            if (overwriting && !snapshot) {
+            if (overwriting && (!snapshot || mustBeNew)) {
                 return CalmResourceErrorResponses.versionAlreadyExistsResponse(
                         newVersion, mapping.getResourceType(), name, namespace);
             }
@@ -732,6 +755,10 @@ public class MappingControllerService {
             return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
         } catch (ArchitectureNotFoundException e) {
             return mappingNotFoundResponse(name);
+        } catch (ArchitectureVersionExistsException e) {
+            // Another write created the version after the versions were read.
+            return CalmResourceErrorResponses.versionAlreadyExistsResponse(
+                    versionSpec.version(), mapping.getResourceType(), name, namespace);
         } catch (GitHubWriteNotSupportedException e) {
             // Rethrow rather than let the broad catch below swallow it into a 400 -
             // UnsupportedOperationExceptionMapper turns this into the intended 501.

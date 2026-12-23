@@ -182,4 +182,20 @@ describe('ChatTranscript scrolling', () => {
         expect(screen.getByRole('list', { name: 'Proposals' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Review: Payments draft' })).toBeInTheDocument();
     });
+
+    it('offers no Retry for a stopped reply that Hub saved a change of', () => {
+        const proposals = [{ label: 'Add node x', resourceType: 'architectures', document: {} }];
+        const shown = (applies: ChatTurn['applies']) => (
+            <MemoryRouter>
+                <ChatTranscript turns={[{ ...turn('1', 'Part', 'stopped'), proposals, applies }]} extension={extension} onRetry={() => {}} />
+            </MemoryRouter>
+        );
+        const { rerender } = render(shown([{ kind: 'not-applied', reason: 'Apply changes is off.' }]));
+        expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+
+        rerender(shown([{ kind: 'applied', version: '1.1.0-SNAPSHOT', base: '1.0.0', before: {} }]));
+        expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument();
+        rerender(shown([{ kind: 'applying' }]));
+        expect(screen.queryByRole('button', { name: /Retry/ })).not.toBeInTheDocument();
+    });
 });

@@ -1,11 +1,15 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { EXACT_VERSION_PARAM } from '../../hub/components/diagram-section/tabs/diagramTabRegistry.js';
+import { resourcePath } from '../../hub/routes.js';
+import { carryReturnPoints } from '../../navigation/returnPoints.js';
 import { ChatAttachment, ExtensionContext } from '../../model/extensions.js';
 import { useChatProvider, useExtensions, useExtensionService } from '../ExtensionsContext.js';
 import { ChatComposer } from './ChatComposer.js';
 import { chatContextOf } from './ChatEntryLink.js';
 import { chatPaneKey, ChatPanesContext } from './chatPanes.js';
 import { ChatProviderLabel } from './ChatProviderLabel.js';
-import { chatAttachments, chatOpening, isAbsentOpening, replyAnnouncement, sharedHubData } from './chatSession.js';
+import { chatAttachments, chatOpening, isAbsentOpening, replyAnnouncement, savingChange, sharedHubData } from './chatSession.js';
 import { ChatTranscript } from './ChatTranscript.js';
 
 /**
@@ -34,12 +38,28 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
     useEffect(() => {
         if (panes && key && target && openWith) panes.open(key, target, JSON.parse(openWith));
     }, [panes, key, target, openWith]);
+    // The page opens each version that Hub saves for this conversation, with the same lens and node. The same path
+    // loads the version again.
+    const navigate = useNavigate();
+    const { pathname, search, state } = useLocation();
+    const shown = offered && JSON.stringify([offered.namespace, offered.resourceType, offered.resourceId]);
+    useEffect(() => {
+        if (!panes || !key || !shown) return;
+        const [namespace, type, id] = JSON.parse(shown) as string[];
+        return panes.follow(key, (version) => {
+            const query = new URLSearchParams(search);
+            query.set(EXACT_VERSION_PARAM, '1');
+            const to = resourcePath({ namespace, type, id, version });
+            // The same page at another version, so the return points stay.
+            navigate({ pathname: to, search: `?${query}` }, { replace: to === pathname, state: carryReturnPoints(state) });
+        });
+    }, [panes, key, shown, navigate, pathname, search, state]);
     if (!panes || !chat || !extension || !offered || !key || !target) return null;
 
     const name = extension.name || extension.id;
     const hubData = sharedHubData(extension, chat.contribution);
     const opening = chatOpening(chat.contribution);
-    const busy = pane.turns.some((turn) => turn.status === 'streaming');
+    const busy = pane.turns.some((turn) => turn.status === 'streaming') || savingChange(pane.turns);
     const send = (question: string, files?: ChatAttachment[]) => panes.send(key, target, question, pane.share ? offered : undefined, files);
     const announcement = replyAnnouncement(pane.turns.at(-1), name);
     return (
@@ -66,6 +86,7 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                     suggestions={opening.suggestions}
                     onSuggestion={send}
                     sharing={pane.share}
+                    onUndo={(attempt, index) => panes.undo(key, target, attempt, index)}
                 />
             )}
             <div className="sr-only" role="status" aria-live="polite">
@@ -80,6 +101,8 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
                 offeredContext={offered}
                 shareContext={pane.share}
                 onShareContext={(share) => panes.setShare(share)}
+                applyChanges={chat.applyProposals === 'snapshot' ? pane.apply : undefined}
+                onApplyChanges={(apply) => panes.setApply(key, apply)}
                 onSend={send}
                 onStop={() => panes.stop(key)}
                 attachments={chatAttachments(chat.contribution)}
@@ -98,4 +121,4 @@ export function ChatPane({ context }: { context: ExtensionContext }) {
 }
 
 const noSubscription = () => () => {};
-const noPane = { turns: [], draft: '', files: [], share: false };
+const noPane = { turns: [], draft: '', files: [], share: false, apply: false };

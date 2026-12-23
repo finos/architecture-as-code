@@ -507,6 +507,22 @@ describe('DiagramSection', () => {
             expect(screen.getByTestId('location').textContent).toBe('');
         });
 
+        it('reads the versions and the timeline again when another version shows, which can be one that was just saved', async () => {
+            const { rerender } = renderArchitecture();
+            await waitFor(() => expect(calmServiceMock.fetchVersionsByCustomId).toHaveBeenCalledTimes(1));
+            expect(calmServiceMock.fetchArchitectureTimeline).toHaveBeenCalledTimes(1);
+
+            rerender(
+                <MemoryRouter initialEntries={['/']}>
+                    <DiagramSection data={{ ...architectureData, version: '1.1.0-SNAPSHOT' }} />
+                    <LocationProbe />
+                </MemoryRouter>
+            );
+
+            await waitFor(() => expect(calmServiceMock.fetchVersionsByCustomId).toHaveBeenCalledTimes(2));
+            expect(calmServiceMock.fetchArchitectureTimeline).toHaveBeenCalledTimes(2);
+        });
+
         it('has no Decorators tab', () => {
             renderArchitecture();
             expect(screen.queryByRole('tab', { name: 'Decorators' })).not.toBeInTheDocument();

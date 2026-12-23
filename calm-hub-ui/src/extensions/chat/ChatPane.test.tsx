@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import axios from 'axios';
 import { http, HttpResponse } from 'msw';
 import { useState } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalmNodeSchema } from '@finos/calm-models/types';
 import type { Data } from '../../model/calm.js';
@@ -50,9 +50,11 @@ const opener = {
     contributes: { chat: [{ ...knowledge.contributes.chat[0], opensConversation: true }] },
 };
 
+let applyProposals: 'snapshot' | undefined;
+
 function service(extension: typeof knowledge = knowledge) {
     server.use(http.get('/api/calm/extensions', () =>
-        HttpResponse.json({ values: [extension], chat: { extension: 'knowledge', contribution: 'atlas' } })));
+        HttpResponse.json({ values: [extension], chat: { extension: 'knowledge', contribution: 'atlas', applyProposals } })));
     return new ExtensionService(axios.create(), fetchFn as unknown as typeof fetch);
 }
 
@@ -89,6 +91,11 @@ function Inspector({ selected, version, mounted }: { selected?: string; version:
     );
 }
 
+function Location() {
+    const { pathname, search } = useLocation();
+    return <output data-testid="location">{pathname + search}</output>;
+}
+
 let show: (selected: string | undefined, version?: string, mounted?: boolean) => void;
 
 function renderPane(url = '/finos/architectures/trading/1.0.0', extension = knowledge) {
@@ -98,6 +105,7 @@ function renderPane(url = '/finos/architectures/trading/1.0.0', extension = know
             <ChatSessionProvider>
                 <MemoryRouter initialEntries={[url]}>
                     <Inspector selected={selected} version={version} mounted={mounted} />
+                    <Location />
                 </MemoryRouter>
             </ChatSessionProvider>
         </ExtensionsProvider>
@@ -125,6 +133,7 @@ async function ask(user: ReturnType<typeof userEvent.setup>, question: string) {
 
 beforeEach(() => {
     calls = [];
+    applyProposals = undefined;
     fetchFn.mockClear();
 });
 
@@ -714,5 +723,177 @@ describe('ChatPane with a companion that loads again after each reply', () => {
         act(() => turn.send('done', {}));
         expect(await screen.findByText('Reply complete')).toBeInTheDocument();
         expect(loads).toBe(1);
+    });
+});
+
+describe('ChatPane when Hub applies proposals (#4108)', () => {
+    const before = { nodes: [node('gateway')], relationships: [] };
+    const proposal = (baseVersion = '1.0.0') => ({
+        label: 'Add payments',
+        resourceType: 'architectures',
+        target: { namespace: 'finos', id: 'trading', baseVersion },
+        document: { nodes: [node('gateway'), node('payments')], relationships: [] },
+    });
+    let applied: { proposal: ReturnType<typeof proposal>; conversation: string }[];
+    let reply: (body: { proposal: ReturnType<typeof proposal> }) => Response | Promise<Response>;
+
+    beforeEach(() => {
+        applyProposals = 'snapshot';
+        applied = [];
+        reply = ({ proposal: p }) =>
+            HttpResponse.json({ version: '1.1.0-SNAPSHOT', base: p.target.baseVersion, before });
+        server.use(
+            http.post('/api/calm/extensions/knowledge/proposals/apply', async ({ request }) => {
+                const body = (await request.json()) as (typeof applied)[number];
+                applied.push(body);
+                return reply(body);
+            })
+        );
+    });
+
+    async function propose(question: string, p = proposal()) {
+        const user = userEvent.setup();
+        const turn = await ask(user, question);
+        act(() => {
+            turn.send('proposal', p);
+            turn.send('done', {});
+        });
+        return turn;
+    }
+
+    it('saves a change to the version on show, opens the snapshot and keeps the conversation on it', async () => {
+        renderPane();
+        const user = await openChat();
+        expect(screen.getByRole('checkbox', { name: 'Apply changes' })).toBeChecked();
+        const turn = await propose('Add a payments service');
+
+        expect(await screen.findByText('1.1.0-SNAPSHOT')).toBeInTheDocument();
+        expect(applied).toEqual([{ proposal: proposal(), conversation: turn.body.conversationId }]);
+        expect(screen.getByTestId('location')).toHaveTextContent('/finos/architectures/trading/1.1.0-SNAPSHOT?exact=1');
+        expect(screen.queryByRole('button', { name: /^Review:/ })).not.toBeInTheDocument();
+
+        // Hub moves to the route's version. The conversation goes with it, and the next message shares the snapshot.
+        show(undefined, '1.1.0-SNAPSHOT');
+        expect(screen.getByText('Add a payments service')).toBeInTheDocument();
+        const next = await ask(user, 'And another');
+        expect(next.body.conversationId).toBe(turn.body.conversationId);
+        expect(next.body.context).toMatchObject({ version: '1.1.0-SNAPSHOT' });
+    });
+
+    it('saves the document from before the change over the snapshot again on Undo', async () => {
+        renderPane();
+        const user = await openChat();
+        const turn = await propose('Add a payments service');
+        await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+        expect(await screen.findByText(/Undone\. 1\.1\.0-SNAPSHOT is as it was before this change\./)).toBeInTheDocument();
+        expect(applied[1]).toEqual({
+            proposal: { label: 'Undo', resourceType: 'architectures', target: { namespace: 'finos', id: 'trading', baseVersion: '1.1.0-SNAPSHOT' }, document: before },
+            conversation: turn.body.conversationId,
+            undo: true,
+        });
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    });
+
+    it('offers Undo only for the last change', async () => {
+        renderPane();
+        await openChat();
+        await propose('Add a payments service');
+        await screen.findByRole('button', { name: 'Undo' });
+        show(undefined, '1.1.0-SNAPSHOT');
+        await propose('Add an audit service', proposal('1.1.0-SNAPSHOT'));
+        await waitFor(() => expect(screen.getAllByTestId('proposal-applied')).toHaveLength(2));
+        const [first, last] = screen.getAllByTestId('proposal-applied');
+        expect(within(first).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+        expect(within(last).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    });
+
+    it.each([
+        ['changes another version', () => proposal('0.9.0'), undefined, 'It does not change the version that you share.'],
+        ['comes while Apply changes is off', () => proposal(), 'off', 'Apply changes is off.'],
+        ['is refused by Hub', () => proposal(), 'refused', 'You cannot write to finos'],
+    ])('shows Review as the main action, with the reason, when the proposal %s', async (_case, make, mode, reason) => {
+        if (mode === 'refused') reply = () => HttpResponse.json({ error: 'You cannot write to finos' }, { status: 403 });
+        renderPane();
+        const user = await openChat();
+        if (mode === 'off') await user.click(screen.getByRole('checkbox', { name: 'Apply changes' }));
+        await propose('Add a payments service', make());
+
+        expect(await screen.findByText(`Not applied: ${reason}`)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Review: Add payments' })).toHaveClass('btn-primary');
+        expect(screen.getByTestId('location')).toHaveTextContent('/finos/architectures/trading/1.0.0');
+        expect(applied).toHaveLength(mode === 'refused' ? 1 : 0);
+    });
+
+    it('applies only the first change of a reply, and holds the next message until Hub has saved it', async () => {
+        let save!: () => void;
+        const saved = new Promise<void>((resolve) => (save = resolve));
+        reply = async ({ proposal: p }) => {
+            await saved;
+            return HttpResponse.json({ version: '1.1.0-SNAPSHOT', base: p.target.baseVersion, before });
+        };
+        renderPane();
+        const user = await openChat();
+        const turn = await ask(user, 'Add two services');
+        act(() => {
+            turn.send('proposal', proposal());
+            turn.send('proposal', { ...proposal(), label: 'Add audit' });
+            turn.send('done', {});
+        });
+
+        expect(await screen.findByText('Not applied: Hub applies only the first change of a reply.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Review: Add audit' })).toHaveClass('btn-primary');
+        // A message sent now would share 1.0.0, so its change would leave out the one that Hub is saving.
+        await user.type(screen.getByLabelText('Message to Ask Atlas'), 'And another{Enter}');
+        expect(calls).toHaveLength(1);
+
+        save();
+        expect(await screen.findByTestId('proposal-applied')).toBeInTheDocument();
+        expect(applied).toHaveLength(1);
+    });
+
+    it('opens the saved version when the chat shows again after it was closed during the save', async () => {
+        let save!: () => void;
+        const saved = new Promise<void>((resolve) => (save = resolve));
+        reply = async ({ proposal: p }) => {
+            await saved;
+            return HttpResponse.json({ version: '1.1.0-SNAPSHOT', base: p.target.baseVersion, before });
+        };
+        renderPane();
+        await openChat();
+        await propose('Add a payments service');
+        show(undefined, '1.0.0', false);
+        save();
+        await waitFor(() => expect(applied).toHaveLength(1));
+        await act(async () => {});
+        expect(screen.getByTestId('location')).toHaveTextContent('/finos/architectures/trading/1.0.0');
+
+        show(undefined, '1.0.0', true);
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/finos/architectures/trading/1.1.0-SNAPSHOT?exact=1'));
+    });
+
+    it('does not offer Retry for a stopped reply whose change Hub saved', async () => {
+        renderPane();
+        const user = await openChat();
+        const turn = await ask(user, 'Add a payments service');
+        act(() => turn.send('proposal', proposal()));
+        expect(await screen.findByTestId('proposal-applied')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Stop' }));
+        const retry = screen.queryByRole('button', { name: 'Retry' });
+        if (retry) await user.click(retry);
+
+        expect(calls).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    });
+
+    it('shows no Apply changes box and applies nothing when the operator did not turn it on', async () => {
+        applyProposals = undefined;
+        renderPane();
+        await openChat();
+        expect(screen.queryByRole('checkbox', { name: 'Apply changes' })).not.toBeInTheDocument();
+        await propose('Add a payments service');
+        expect(await screen.findByRole('button', { name: 'Review: Add payments' })).toBeInTheDocument();
+        expect(screen.queryByText(/Not applied/)).not.toBeInTheDocument();
+        expect(applied).toHaveLength(0);
     });
 });

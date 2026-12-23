@@ -142,15 +142,30 @@ describe('node-position-service', () => {
             expect(result.find((n) => n.id === 'node-2')!.position).toEqual({ x: 300, y: 400 });
         });
 
-        it('leaves nodes without a stored position untouched', () => {
-            saveNodePositions(key, [{ id: 'node-1', position: { x: 50, y: 60 }, data: {} }], storage);
+        it('places top-level nodes without a stored position in a column right of the stored nodes, in model order', () => {
+            saveNodePositions(key, [
+                { id: 'node-1', position: { x: 50, y: 60 }, data: {} },
+                { id: 'node-2', position: { x: 400, y: -20 }, width: 300, height: 100, data: {} },
+            ], storage);
+            // The auto-layout puts node-new on top of node-1; the column must not depend on that place.
             const parsed: Node[] = [
                 { id: 'node-1', position: { x: 0, y: 0 }, data: {} },
-                { id: 'node-new', position: { x: 7, y: 8 }, data: {} },
+                { id: 'node-new', position: { x: 50, y: 60 }, data: {} },
+                { id: 'node-2', position: { x: 0, y: 0 }, width: 300, height: 100, data: {} },
+                { id: 'node-later', position: { x: 999, y: 999 }, height: 40, data: {} },
             ];
             const result = applyStoredPositions(key, parsed, storage);
             expect(result.find((n) => n.id === 'node-1')!.position).toEqual({ x: 50, y: 60 });
-            expect(result.find((n) => n.id === 'node-new')!.position).toEqual({ x: 7, y: 8 });
+            // Right of node-2 (400 + 300) by half the rank separation, from the top of the stored nodes, then one node
+            // height (100 by default) and the node separation (80) lower.
+            expect(result.find((n) => n.id === 'node-new')!.position).toEqual({ x: 800, y: -20 });
+            expect(result.find((n) => n.id === 'node-later')!.position).toEqual({ x: 800, y: 160 });
+        });
+
+        it('keeps the auto-layout when no top-level node has a stored position', () => {
+            saveNodePositions(key, [{ id: 'gone', position: { x: 50, y: 60 }, data: {} }], storage);
+            const parsed: Node[] = [{ id: 'node-new', position: { x: 7, y: 8 }, data: {} }];
+            expect(applyStoredPositions(key, parsed, storage)[0].position).toEqual({ x: 7, y: 8 });
         });
 
         it('resizes containers to enclose restored children', () => {
