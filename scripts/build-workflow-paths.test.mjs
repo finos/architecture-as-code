@@ -52,7 +52,7 @@ const BUILDS = {
         // The extension tests read calm-hub-extensions through a Path.of relative to calm-hub.
         inputs: ['calm-hub-extensions/**'],
     },
-    'build-calm-hub-extensions.yml': { folders: ['calm-hub-extensions/c4', 'calm-hub-extensions/ea-layers'] },
+    'build-calm-hub-extensions.yml': { folders: ['calm-hub-extensions/c4', 'calm-hub-extensions/compliance', 'calm-hub-extensions/ea-layers'] },
     'build-vscode-extension.yml': { folders: ['calm-plugins/vscode'] },
     'build-docs.yml': { folders: ['docs'] },
     'build-calm-diagram.yml': { folders: ['calm-diagram', 'calm-docusaurus-plugin'] },
@@ -171,7 +171,7 @@ function pathsReadFrom(folder, { productionOnly = false } = {}) {
             const literal = glob < 0 ? rest : rest.slice(0, rest.lastIndexOf('/', glob) + 1);
             const path = relative(ROOT, normalize(join(ROOT, dirname(file), chain, literal))).replace(/\/+$/, '');
             const top = path.split('/')[0];
-            if (path === '' || path.startsWith('..') || path === folder || path.startsWith(`${folder}/`) || top === 'node_modules') {
+            if (path === '' || path.startsWith('..') || path === folder || path.startsWith(`${folder}/`) || top === 'node_modules' || top === 'sandbox') {
                 continue;
             }
             if (existsSync(join(ROOT, top)) && !found.has(path)) {

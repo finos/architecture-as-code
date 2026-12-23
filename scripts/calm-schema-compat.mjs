@@ -103,6 +103,16 @@ export const TOOLS = {
             'npm run build --workspace calm-hub-extensions/c4',
         ],
     },
+    'calm-hub-compliance': {
+        workflow: 'build-calm-hub-extensions.yml',
+        workspaces: ['calm-hub-extensions/compliance'],
+        extension: 'compliance',
+        commands: [
+            'npm run build --workspace calm-models',
+            'npm test --workspace calm-hub-extensions/compliance -- --coverage',
+            'npm run build --workspace calm-hub-extensions/compliance',
+        ],
+    },
     vscode: {
         workflow: 'build-vscode-extension.yml',
         workspaces: ['calm-plugins/vscode'],
@@ -121,7 +131,6 @@ export const TOOLS = {
 export const EXCLUDED_WORKSPACES = {
     'calm-ai': 'has no tests',
     'calm-hub-extensions/ea-layers': 'has no CALM dependencies',
-    'calm-hub-extensions/compliance': 'joins the extension build matrix when the sidecar is added',
     docs: 'uses the schema only through calm-docusaurus-plugin, which calm-diagram tests',
 };
 

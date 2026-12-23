@@ -49,21 +49,68 @@ at commit `56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac`. Rule set `0.1.0` records t
 
 ### Start the local demo Hub
 
-To start the local MongoDB-backed demo Hub and load the controls, architectures and assessments,
-run from the repository root with Docker, Java 21 and the repository's Node version:
+To start the compliance sidecar and the local MongoDB-backed demo Hub, run from the repository root
+with Docker, Java 21 and the repository's Node version:
 
 ```sh
 npm run setup-demo-hub --workspace calm-hub-extensions/compliance
 ```
 
+The script builds the sidecar and starts it as a local Node process. Docker runs MongoDB.
+You can start the demo without building the sidecar image.
+
 The script keeps Hub running at `http://127.0.0.1:8080`. Set `COMPLIANCE_HUB_PORT` to use another
-port. Send `Remote-User: compliance-writer` for write access. Use `compliance-reader` for
+port and `COMPLIANCE_SIDECAR_PORT` for the sidecar port (8095 by default).
+Send `Remote-User: compliance-writer` for write access. Use `compliance-reader` for
 read access or `compliance-denied` to check a denied request.
 The script publishes the demo requirement schemas to `demo-common-cloud-controls` and loads
 architectures with versioned Hub URLs for these schemas. The source fixtures use logical URLs
 that `fixtures/url-mapping.json` resolves for offline use. After you edit a requirement fixture, run
 `setup-demo-hub` again to publish it as a new version.
+The script publishes the reviewed rule set as `compliance-reviewer`. It exports the manifest,
+configures Hub to sign sidecar requests, and reserves the report and finding types for
+`compliance-service`. Set `COMPLIANCE_HUB_DATABASE` to start with a separate demo database.
 Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
+
+Open **Details & extensions → Compliance** in the architecture designer and select a version
+to run. Refresh the diagram and open **Threat findings** in the legend to see the saved findings. With
+`proxy-auth`, the browser must reach Hub through a local proxy that supplies `Remote-User`.
+To read the Compliance tab through the Hub API, use the architecture ID printed by the setup:
+
+```sh
+curl -H 'Remote-User: compliance-writer' \
+  http://127.0.0.1:8080/api/calm/extensions/compliance/api/tab/compliance-demo/architectures/1/1.0.0
+```
+
+### Sidecar settings
+
+From the repository root, run:
+
+```sh
+docker build -f calm-hub-extensions/compliance/Dockerfile -t finos/calm-hub-compliance .
+```
+
+The final `.` uses the repository root as the Docker build context. This command only builds the
+image. To run the local demo, use `setup-demo-hub` above.
+
+| Setting | Purpose |
+| --- | --- |
+| `CALM_HUB_URL` | Hub URL for requests and public keys. Defaults to `http://localhost:8080`. |
+| `CALM_HUB_ISSUER` | Assertion issuer, matching Hub's `calm.hub.base-url`. Defaults to `CALM_HUB_URL`. |
+| `CALM_COMPLIANCE_EXPORT_DIR` | Directory where the sidecar copies `compliance/extension.json` for Hub to read. |
+| `CALM_COMPLIANCE_DOMAINS` | Comma-separated control domains. Defaults to `demo-common-cloud-controls`. |
+| `CALM_COMPLIANCE_REVIEWER` | Hub principal reserved for `compliance-rule-set`. |
+| `CALM_COMPLIANCE_REMOTE_USER` | Service principal for local `proxy-auth`. |
+| `CALM_COMPLIANCE_BEARER_TOKEN` | Service credential for a Hub that uses bearer tokens. Set one of the two credential settings. |
+
+The service principal needs write access to the demo namespace and read access to the configured
+domains. See the [Hub extension settings](../../docs/docs/calm-hub/index.md#extensions) for
+manifest installation and signing.
+
+The sidecar validates the CALM decorator envelope and the STRIDE fields it uses with a
+[local schema](schemas/stride-assessment.schema.json). It checks the assessment's flow and
+element IDs against the architecture version. The fixture's STRIDE standard URL currently
+returns HTTP 404.
 
 ### Expected outcomes for the mapper fixtures
 
@@ -92,10 +139,10 @@ on `api-gateway` in a new copy of Submit Payment 1.1.0. Replace the logical requ
 versioned Hub URL and link the same assessment to the new version. The same threat, element and
 requirement should become **Declared** with the same rule set. The demo setup only loads the baseline.
 
-The writer and reader can open the fixture versions. The writer can run compliance analysis when the
-extension is available. The reader has read access only, and the denied user has no demo namespace access.
+The writer can run analysis. The reader can open the fixture versions and read saved reports.
+The denied user has no demo namespace access.
 
-### Browse the demo in Chrome with no-auth
+### Browse fixture architectures with no-auth
 
 Run the setup script first to load the demo fixtures and build the browser assets. When it prints
 `Demo Hub ready`, press **Ctrl+C** to stop Hub. Leave MongoDB running. From the repository root:
@@ -112,7 +159,7 @@ java -Dquarkus.profile=no-auth \
 ```
 
 Open `http://127.0.0.1:8080` in Chrome. This Hub uses the same seeded demo database and
-opens without a `Remote-User` header.
+opens without a `Remote-User` header. Use the `proxy-auth` setup above to run compliance analysis.
 
 For curl checks of permissions or writer identity, press **Ctrl+C** to stop this Hub and rerun
 `npm run setup-demo-hub --workspace calm-hub-extensions/compliance` to start Hub in `proxy-auth`.

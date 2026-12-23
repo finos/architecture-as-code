@@ -613,8 +613,9 @@ from; it fails if there is none.
 - Tests generate key pairs at run time (`ExtensionTestKeys`); `*.pem` is git-ignored. `FixtureBackend` is a
   loopback backend for proxy tests. A test that waits for `streamBroken()` or `brokenStreams()` must use
   `FixtureBackend.Stream.untilClosed`: a stream of a set size can end before Hub's close takes effect
-- `calm-hub-extensions/` holds the extensions we own (`c4`, `ea-layers`): real services, each with its own notation.
-  Each runs as a sidecar and copies its folder to the shared `calm.extensions.dir` volume (`deploy/docker-compose.yml`).
+- `calm-hub-extensions/` holds the extensions we own: `c4` and `ea-layers` provide diagram lenses, and `compliance` provides a local compliance demo.
+  Each sidecar can export its manifest to `calm.extensions.dir`. The Hub deployment Compose file
+  configures the published diagram lenses.
   `TestExtensionManifestLoaderShould` loads that folder, so a manifest or notation that Hub refuses fails the Java tests
 - A manifest `logo` names image files next to `extension.json`. `ExtensionManifestLoader` reads each one with
   `assets/ImageAsset.read`, which checks the type from the bytes, the size and the pixel size, and refuses active or

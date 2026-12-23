@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "STRIDE assessment fields used by CALM Hub Compliance",
+  "type": "object",
+  "required": ["$schema", "target-type", "applies-to", "data"],
+  "properties": {
+    "$schema": {
+      "const": "https://calm.finos.org/standards/threat-model/1.0/stride.threat-model.decorator.standard.json"
+    },
+    "type": { "const": "threat-model" },
+    "target-type": { "const": ["architecture"] },
+    "applies-to": { "$ref": "#/$defs/ids" },
+    "data": {
+      "type": "object",
+      "required": ["flow", "methodology", "threats"],
+      "properties": {
+        "flow": { "$ref": "#/$defs/id" },
+        "methodology": { "const": "STRIDE" },
+        "threats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["unique-id", "name", "applies-to", "classification"],
+            "properties": {
+              "unique-id": { "$ref": "#/$defs/id" },
+              "name": { "$ref": "#/$defs/id" },
+              "applies-to": { "$ref": "#/$defs/ids" },
+              "classification": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["scheme", "value"],
+                  "properties": {
+                    "scheme": { "$ref": "#/$defs/id" },
+                    "value": { "$ref": "#/$defs/id" }
+                  }
+                },
+                "contains": { "type": "object", "required": ["scheme"], "properties": { "scheme": { "const": "STRIDE" } } }
+              },
+              "sequence-numbers": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "integer" }
+              }
+            }
+          }
+        },
+        "trust-boundaries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["unique-id", "name", "elements"],
+            "properties": {
+              "unique-id": { "$ref": "#/$defs/id" },
+              "name": { "$ref": "#/$defs/id" },
+              "elements": { "$ref": "#/$defs/ids" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "\\S" },
+    "ids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/id" },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  }
+}
