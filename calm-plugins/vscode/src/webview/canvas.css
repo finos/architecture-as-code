@@ -98,6 +98,17 @@
     transition: opacity 0.15s, transform 0.15s;
 }
 
+/* React Flow centres each handle with a translate. A scale must keep it, or the handle moves. */
+.react-flow__handle-top,
+.react-flow__handle-bottom {
+    --calm-handle-centre: translate(-50%, 0);
+}
+
+.react-flow__handle-left,
+.react-flow__handle-right {
+    --calm-handle-centre: translate(0, -50%);
+}
+
 /* Enlarge the clickable target (without enlarging the visible dot) so wires are
    easy to start and drop on the first try. */
 .react-flow__handle::before {
@@ -109,7 +120,7 @@
 
 .react-flow__node:hover .react-flow__handle {
     opacity: 1;
-    transform: scale(1.3);
+    transform: var(--calm-handle-centre) scale(1.3);
 }
 
 .react-flow__handle:hover,
@@ -118,7 +129,7 @@
     background: var(--calm-link) !important;
     border-color: var(--calm-bg) !important;
     opacity: 1;
-    transform: scale(1.5);
+    transform: var(--calm-handle-centre) scale(1.5);
 }
 
 /* Connection line styling while dragging */
