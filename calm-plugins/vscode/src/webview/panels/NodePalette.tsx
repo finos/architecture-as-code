@@ -53,15 +53,7 @@ export function NodePalette({ renderFeatureContent }: NodePaletteProps) {
     const showContainers = !isSearching || 'container'.includes(lowerQuery);
 
     return (
-        <aside style={paletteStyle}>
-            <div style={headerStyle}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />
-                    <rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" />
-                </svg>
-                <span>COMPONENTS</span>
-            </div>
-
+        <>
             <div style={{ position: 'relative', padding: '0 8px 8px' }}>
                 <input
                     type="text"
@@ -120,12 +112,9 @@ export function NodePalette({ renderFeatureContent }: NodePaletteProps) {
                     ))}
                 </Section>
             ))}
-
-        </aside>
+        </>
     );
 }
 
-const paletteStyle: React.CSSProperties = { width: '180px', minWidth: '180px', height: '100%', overflowY: 'auto', borderRight: '1px solid var(--calm-border)', background: 'var(--calm-bg)', padding: '8px 0' };
-const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 12px 6px', fontSize: '11px', fontWeight: 700, letterSpacing: '0.5px', color: 'var(--calm-fg)' };
 const searchInputStyle: React.CSSProperties = { width: '100%', height: '28px', padding: '0 24px 0 8px', fontSize: '11px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '4px', outline: 'none' };
 const clearBtnStyle: React.CSSProperties = { position: 'absolute', right: '14px', top: '4px', width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg-muted)', fontSize: '14px' };

@@ -58,6 +58,7 @@ import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-in
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
 import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
+import { Sidebar } from './panels/Sidebar';
 import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -1033,16 +1034,20 @@ function CanvasApp() {
 
             {/* Main area */}
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-                {!store.readonlyMode && (
-                    <NodePalette renderFeatureContent={(paletteSearchQuery) => (
-                        <CanvasFeatureSlot
-                            slot="palette"
-                            definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
-                            enabledFeatures={enabledCanvasFeatures}
-                            runtime={{ ...featureRuntime, paletteSearchQuery }}
-                        />
-                    )} />
-                )}
+                <Sidebar panes={store.readonlyMode ? [] : [{
+                    id: 'components',
+                    title: 'Components',
+                    content: (
+                        <NodePalette renderFeatureContent={(paletteSearchQuery) => (
+                            <CanvasFeatureSlot
+                                slot="palette"
+                                definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
+                                enabledFeatures={enabledCanvasFeatures}
+                                runtime={{ ...featureRuntime, paletteSearchQuery }}
+                            />
+                        )} />
+                    ),
+                }]} />
 
                 <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDrop={handleDrop}>
                     <CanvasFeatureSlot

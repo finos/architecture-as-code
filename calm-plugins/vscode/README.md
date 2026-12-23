@@ -42,7 +42,7 @@ For example, if your build bundles a feature with ID `example-feature`:
 
 Feature IDs are build-specific and are not listed in the extension manifest.
 
-- **Visual editing:** add nodes from the palette, connect them, and edit node
+- **Visual editing:** add nodes from the **Components** pane of the sidebar, connect them, and edit node
   and relationship properties.
 - **Navigation:** pan, zoom, inspect selected elements, and drill into referenced
   standard nodes with breadcrumb navigation.
