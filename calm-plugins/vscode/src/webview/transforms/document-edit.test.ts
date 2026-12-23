@@ -159,4 +159,18 @@ describe('applyCanvasEdit: nodes with no unique-id', () => {
 
         expect(JSON.parse(result).nodes).toEqual([{ 'node-type': 'system', name: 'Orders' }]);
     });
+
+    it.each([
+        ['looks like a temporary ID', 'node-1'],
+        ['is null', null],
+    ])('renames a node whose name %s, and adds no second node', (_case, name) => {
+        const file = { nodes: [{ 'unique-id': 'a', name: 'A' }, { name }] };
+        setLastParsedArch(file);
+        const { nodes, edges } = parseCALMData(file);
+        const renamed = nodes.map((n) => (n.id === 'node-1' ? { ...n, data: { ...n.data, label: 'Orders' } } : n));
+
+        const result = applyCanvasEdit(JSON.stringify(file), flowToCalm(nodes, edges, {}, []), flowToCalm(renamed, edges, {}, []));
+
+        expect(JSON.parse(result).nodes).toEqual([file.nodes[0], { name: 'Orders' }]);
+    });
 });

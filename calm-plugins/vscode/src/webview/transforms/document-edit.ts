@@ -63,9 +63,7 @@ type Item = Record<string, unknown>;
 type Traits = (item: Item) => unknown[];
 
 const nodeTraits: Traits = (node) => {
-    // The canvas gives a node with no name its temporary ID as the name
-    const name = node.name === node['unique-id'] ? undefined : node.name;
-    const same = [name, node['node-type'] ?? 'system'];
+    const same = [node.name, node['node-type'] ?? 'system'];
     return [[...same, node.description ?? ''], same];
 };
 
@@ -104,7 +102,11 @@ function keyedOriginal(original: unknown[], was: Map<string, unknown>, traits: T
     for (let tier = 0; tier < traits({}).length; tier++) {
         for (const [, item] of unnamed) {
             if (matched.has(item)) continue;
-            const match = [...free].find(([, other]) => sameJson(traits(item as Item)[tier], traits(other as Item)[tier]));
+            const match = [...free].find(([, other]) => {
+                // The canvas gives a node with no name its temporary ID as the name
+                const named = { ...(item as Item), name: (item as Item).name ?? (other as Item)['unique-id'] };
+                return sameJson(traits(named)[tier], traits(other as Item)[tier]);
+            });
             if (!match) continue;
             matched.set(item, match[0]);
             free.delete(match[0]);
