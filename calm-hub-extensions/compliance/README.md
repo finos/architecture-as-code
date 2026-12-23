@@ -49,33 +49,79 @@ at commit `56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac`. Rule set `0.1.0` records t
 
 ### Start the local demo Hub
 
-To start the compliance sidecar and the local MongoDB-backed demo Hub, run from the repository root
-with Docker, Java 21 and the repository's Node version:
+#### 1. Prepare the worktree
+
+Start Docker and activate JDK 21 and the Node version pinned in `.nvmrc`. From the repository root:
+
+```sh
+nvm use
+node --version
+java -version
+docker compose version
+npm ci
+```
+
+If the pinned Node version is missing, run `nvm install` first. Skip `npm ci` if this worktree
+already has its dependencies installed.
+
+#### 2. Start Hub and the sidecar in Terminal 1
+
+From the repository root:
 
 ```sh
 npm run setup-demo-hub --workspace calm-hub-extensions/compliance
 ```
 
-The script builds the sidecar and starts it as a local Node process. Docker runs MongoDB.
-You can start the demo without building the sidecar image.
+Wait for `Demo Hub ready` and leave the terminal running. The script builds the Hub UI and starts
+the sidecar as a local Node process. Docker runs MongoDB. The script briefly starts Hub in
+`no-auth` to set up the demo admin, then restarts it in `proxy-auth` and loads the demo users,
+architectures, and STRIDE assessments.
 
 The script keeps Hub running at `http://127.0.0.1:8080`. Set `COMPLIANCE_HUB_PORT` to use another
 port and `COMPLIANCE_SIDECAR_PORT` for the sidecar port (8095 by default).
-Send `Remote-User: compliance-writer` for write access. Use `compliance-reader` for
-read access or `compliance-denied` to check a denied request.
 The script publishes the demo requirement schemas to `demo-common-cloud-controls` and loads
 architectures with versioned Hub URLs for these schemas. The source fixtures use logical URLs
 that `fixtures/url-mapping.json` resolves for offline use. After you edit a requirement fixture, run
 `setup-demo-hub` again to publish it as a new version.
 The script publishes the reviewed rule set as `compliance-reviewer`. It exports the manifest,
 configures Hub to sign sidecar requests, and reserves the report and finding types for
-`compliance-service`. Set `COMPLIANCE_HUB_DATABASE` to start with a separate demo database.
+`compliance-service`. To start with no saved reports, prefix the setup command with
+`COMPLIANCE_HUB_DATABASE=calmComplianceDemoFresh` or use another new database name.
 Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
 
-Open **Details & extensions → Compliance** in the architecture designer and select a version
-to run. Refresh the diagram and open **Threat findings** in the legend to see the saved findings. With
-`proxy-auth`, the browser must reach Hub through a local proxy that supplies `Remote-User`.
-To read the Compliance tab through the Hub API, use the architecture ID printed by the setup:
+#### 3. Start the browser proxy in Terminal 2
+
+From the repository root:
+
+```sh
+npm run demo-browser-proxy --workspace calm-hub-extensions/compliance
+```
+
+Open the URL printed by the proxy, normally `http://127.0.0.1:8081`. The proxy listens on
+loopback and supplies `Remote-User: compliance-writer` for the local demo. If you set
+`COMPLIANCE_HUB_PORT` in Terminal 1, set it to the same value in Terminal 2. Use
+`COMPLIANCE_BROWSER_PORT` to change the port you open in the browser.
+
+#### 4. Run and check the demo
+
+1. Open **Submit Payment** in the `compliance-demo` namespace and select version **1.0.0**.
+2. In the designer, open **Details & extensions → Compliance**. Open **Run compliance analysis**
+   and select **Run analysis**, then select **Send** to confirm the version.
+3. Check that the report lists six assessed threats and the **Outcome** column shows **Unmapped**
+   for the token replay threat.
+4. Refresh the diagram and open **Threat findings** in the legend to see the amber findings.
+   Run the analysis again and confirm the findings do not duplicate.
+5. Run the analysis for **Record Audit Event 1.1.0**. Look for **Control declared** in the
+   **Outcome** column and the note that the analysis does not check configuration values.
+
+If Hub fails to start, check `sandbox/compliance-demo-hub/proxy-auth.log`. If the run form is
+missing, check that you opened the proxy URL and selected an exact architecture version. If the
+form confirms the save but the report is missing, reload and open **Compliance** on the same version.
+
+#### Read the Compliance tab through the Hub API
+
+Use the architecture ID printed by the setup. Send `Remote-User: compliance-writer` for write
+access, `compliance-reader` for read access, or `compliance-denied` to check a denied request.
 
 ```sh
 curl -H 'Remote-User: compliance-writer' \
@@ -166,14 +212,14 @@ For curl checks of permissions or writer identity, press **Ctrl+C** to stop this
 
 ### Stop the demo Hub
 
-1. Press **Ctrl+C** in the terminal running `setup-demo-hub` to stop Hub.
+1. Press **Ctrl+C** in both terminals to stop the browser proxy, Hub, and the sidecar.
 2. From the repository root, stop MongoDB:
 
    ```sh
    docker compose -f calm-hub/local-dev/docker-compose.yml stop mongodb
    ```
 
-The stop command preserves the `calmComplianceDemo` database for the next run.
+The stop command preserves the demo database for the next run.
 
 #### Delete the demo database
 

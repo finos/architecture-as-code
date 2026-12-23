@@ -9,6 +9,7 @@
         "lint": "eslint src",
         "test": "npm run build && vitest run",
         "setup-demo-hub": "npm run build && node setup-demo-hub.mjs",
+        "demo-browser-proxy": "node demo-browser-proxy.mjs",
         "publish-demo-controls": "tsc && node dist/publish-demo-controls-cli.js",
         "offline-report": "tsc && node dist/offline-report-cli.js",
         "draft-rule-set": "tsc && node dist/draft-rule-set-cli.js",
