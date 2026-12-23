@@ -30,6 +30,14 @@
     --calm-overlay: rgba(0, 0, 0, 0.6);
 }
 
+/* VS Code gives the body a side padding, which pushes the full-width canvas off the page. */
+html,
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
 /* Override ReactFlow's default node selection box (ugly blue border + handles) */
 .react-flow__node.selected {
     outline: none !important;
