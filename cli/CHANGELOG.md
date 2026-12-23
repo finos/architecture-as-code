@@ -5,6 +5,12 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.77.0](https://github.com/finos/architecture-as-code/compare/cli-v1.76.1...cli-v1.77.0) (2026-12-23)
+
+### 🚀 Features
+
+* reject an actor as the container of a composed-of or deployed-in relationship ([#4174](https://github.com/finos/architecture-as-code/issues/4174)) ([5b31359](https://github.com/finos/architecture-as-code/commit/5b313591f4d3ecf147af3994d2db131aeb5fb9c3))
+
 ## [1.76.1](https://github.com/finos/architecture-as-code/compare/cli-v1.76.0...cli-v1.76.1) (2026-12-21)
 
 ### 🐛 Bug Fixes
