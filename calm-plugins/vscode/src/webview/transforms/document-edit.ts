@@ -1,4 +1,4 @@
-import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
+import { fallbackNodeId } from './fallback-ids';
 import { isObject, patchJsonText, sameJson } from './json-text';
 
 /**
@@ -48,40 +48,80 @@ function merge(original: unknown, before: unknown, after: unknown, name?: string
     }
     if (Array.isArray(original) && Array.isArray(before) && Array.isArray(after)) {
         if ([original, before, after].every((list) => list.every(isObject))) {
-            return mergeById(original, before, after, name === 'relationships' ? relationshipIdentity : nodeIdentity);
+            return mergeById(original, before, after, traitsOf[name ?? '']);
         }
     }
     return after;
 }
 
-type Identity = (item: Record<string, unknown>, index: number) => unknown;
+type Item = Record<string, unknown>;
 
-const nodeIdentity: Identity = (item, i) => item['unique-id'] ?? fallbackNodeId(i);
+/**
+ * What an item with no `unique-id` is matched by, best match first. Its place in the file cannot
+ * identify it: the canvas keeps its temporary ID when a deletion moves the item up.
+ */
+type Traits = (item: Item) => unknown[];
 
-/** The canvas writes a containment with no ID back without one, and can move it. Its container finds it. */
-const relationshipIdentity: Identity = (item, i) => {
-    if (item['unique-id'] !== undefined) return item['unique-id'];
-    const type = item['relationship-type'] as Record<string, { container?: unknown } | undefined> | undefined;
-    const variant = ['deployed-in', 'composed-of'].find((v) => type?.[v]);
-    return variant ? [variant, type![variant]!.container] : fallbackRelationshipId(i);
+const nodeTraits: Traits = (node) => {
+    // The canvas gives a node with no name its temporary ID as the name
+    const name = node.name === node['unique-id'] ? undefined : node.name;
+    const same = [name, node['node-type'] ?? 'system'];
+    return [[...same, node.description ?? ''], same];
 };
 
-/** Items by identity. A second item with an ID is matched with the second one, so none is lost. */
-function keyed(items: unknown[], identity: Identity): Map<string, unknown> {
+const relationshipTraits: Traits = (rel) => {
+    type Body = { container?: unknown; actor?: unknown; nodes?: unknown; source?: { node?: unknown }; destination?: { node?: unknown } };
+    const [variant, body] = Object.entries((rel['relationship-type'] ?? {}) as Record<string, Body>)[0] ?? [];
+    // What it connects. The members of a containment can change, so only its container counts.
+    const ends = [variant, body?.container, body?.source?.node, body?.destination?.node, body?.actor,
+        variant === 'interacts' ? body?.nodes : undefined];
+    const labelled = [...ends, rel.protocol ?? '', rel.description ?? ''];
+    return [[...labelled, rel.metadata ?? {}], labelled, ends];
+};
+
+const traitsOf: Record<string, Traits | undefined> = { nodes: nodeTraits, relationships: relationshipTraits };
+
+/** Keys for items by `unique-id`. A second item with an ID gets its own key, so none is lost. */
+function keyed(items: unknown[], traits: Traits | undefined): Map<string, unknown> {
     const seen = new Map<string, number>();
-    return new Map(items.map((item, i) => {
-        const id = JSON.stringify(identity(item as Record<string, unknown>, i));
+    return new Map(items.map((value, i) => {
+        const item = value as Item;
+        const id = JSON.stringify(item['unique-id'] ?? (traits ? traits(item).slice(-1)[0] : fallbackNodeId(i)));
         const count = seen.get(id) ?? 0;
         seen.set(id, count + 1);
-        return [JSON.stringify([id, count]), item];
+        return [JSON.stringify([id, count]), value];
     }));
 }
 
-function mergeById(original: unknown[], before: unknown[], after: unknown[], identity: Identity): unknown[] {
-    const was = keyed(before, identity);
-    const is = keyed(after, identity);
+/** The file's items, each under the key of the item that the canvas had for it. */
+function keyedOriginal(original: unknown[], was: Map<string, unknown>, traits: Traits | undefined): [string, unknown][] {
+    const entries = [...keyed(original, traits)];
+    if (!traits) return entries;
+    const unnamed = entries.filter(([, item]) => (item as Item)['unique-id'] === undefined);
+    const free = new Map(was);
+    for (const [key, item] of entries) if ((item as Item)['unique-id'] !== undefined) free.delete(key);
+    const matched = new Map<unknown, string>();
+    for (let tier = 0; tier < traits({}).length; tier++) {
+        for (const [, item] of unnamed) {
+            if (matched.has(item)) continue;
+            const match = [...free].find(([, other]) => sameJson(traits(item as Item)[tier], traits(other as Item)[tier]));
+            if (!match) continue;
+            matched.set(item, match[0]);
+            free.delete(match[0]);
+        }
+    }
+    return entries.map(([key, item]) => {
+        if ((item as Item)['unique-id'] !== undefined) return [key, item];
+        // With no match, the canvas does not have it: a key of its own keeps it as it is
+        return [matched.get(item) ?? `unmatched ${key}`, item];
+    });
+}
+
+function mergeById(original: unknown[], before: unknown[], after: unknown[], traits: Traits | undefined): unknown[] {
+    const was = keyed(before, traits);
+    const is = keyed(after, traits);
     const result: [string, unknown][] = [];
-    for (const [key, item] of keyed(original, identity)) {
+    for (const [key, item] of keyedOriginal(original, was, traits)) {
         if (!was.has(key)) result.push([key, item]);
         else if (is.has(key)) result.push([key, merge(item, was.get(key), is.get(key))]);
     }

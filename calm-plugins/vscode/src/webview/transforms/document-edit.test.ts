@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { Edge } from 'reactflow';
 import { applyCanvasEdit } from './document-edit';
 import { patchJsonText } from './json-text';
 import { parseCALMData } from './calm-parser';
@@ -117,5 +118,45 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
 
     it('removes a deleted line, and keeps the containment', () => {
         expect(edited((d) => { d.edges = []; })).toEqual([deployedIn]);
+    });
+
+    /** Deletes the first of two lines, writes, then makes a second edit to the other. */
+    const deleteThen = (second: (edges: Edge[]) => Edge[]) => {
+        const rel = (source: string, destination: string) =>
+            ({ 'relationship-type': { connects: { source: { node: source }, destination: { node: destination } } } });
+        const two = { nodes: file.nodes, relationships: [rel('a', 'b'), rel('b', 'c')] };
+        setLastParsedArch(two);
+        const { nodes, edges } = parseCALMData(two);
+        const left = edges.slice(1);
+        const loaded = flowToCalm(nodes, edges, {}, []);
+        const deleted = flowToCalm(nodes, left, {}, []);
+        const first = applyCanvasEdit(JSON.stringify(two), loaded, deleted);
+        const result = applyCanvasEdit(first, deleted, flowToCalm(nodes, second(left), {}, []));
+        return { rel: rel('b', 'c'), relationships: JSON.parse(result).relationships ?? [] };
+    };
+
+    it('restyles the line that moved up after a deletion', () => {
+        const { rel, relationships } = deleteThen((edges) => edges.map((e) => ({ ...e, data: { ...e.data, lineStyle: 'dashed' } })));
+
+        expect(relationships).toEqual([{ ...rel, metadata: { 'line-style': 'dashed' } }]);
+    });
+
+    it('deletes the line that moved up after a deletion', () => {
+        expect(deleteThen(() => []).relationships).toEqual([]);
+    });
+});
+
+describe('applyCanvasEdit: nodes with no unique-id', () => {
+    it('renames the node that moved up after a deletion', () => {
+        const file = JSON.stringify({ nodes: [{ 'node-type': 'database' }, { 'node-type': 'system' }] });
+        const second = { 'unique-id': 'node-1', 'node-type': 'system', name: 'node-1', description: '' };
+        // The canvas still calls the second node `node-1` after the first has gone
+        const result = applyCanvasEdit(
+            applyCanvasEdit(file, { nodes: [{ 'unique-id': 'node-0', 'node-type': 'database', name: 'node-0' }, second] }, { nodes: [second] }),
+            { nodes: [second] },
+            { nodes: [{ ...second, name: 'Orders' }] },
+        );
+
+        expect(JSON.parse(result).nodes).toEqual([{ 'node-type': 'system', name: 'Orders' }]);
     });
 });
