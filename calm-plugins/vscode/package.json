@@ -20,7 +20,8 @@
   ],
   "activationEvents": [
     "workspaceContains:**/*.calm.json",
-    "workspaceContains:**/*.architecture.json"
+    "workspaceContains:**/*.architecture.json",
+    "onLanguage:json"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -69,28 +70,28 @@
         "command": "calm.openCanvas",
         "key": "ctrl+shift+k",
         "mac": "cmd+shift+k",
-        "when": "resourceFilename =~ /\\.(calm|architecture)\\.json$/"
+        "when": "resourcePath in calm.documentPaths"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "command": "calm.openCanvas",
-          "when": "resourceFilename =~ /\\.(calm|architecture)\\.json$/",
+          "when": "resourcePath in calm.documentPaths",
           "group": "navigation"
         }
       ],
       "editor/context": [
         {
           "command": "calm.openCanvas",
-          "when": "resourceFilename =~ /\\.(calm|architecture)\\.json$/",
+          "when": "resourcePath in calm.documentPaths",
           "group": "navigation"
         }
       ],
       "explorer/context": [
         {
           "command": "calm.openCanvas",
-          "when": "resourceFilename =~ /\\.(calm|architecture)\\.json$/",
+          "when": "resourcePath in calm.documentPaths",
           "group": "navigation"
         },
         {
@@ -119,6 +120,17 @@
             "type": "string"
           },
           "markdownDescription": "Optional canvas feature IDs to enable. When unset, all bundled features are enabled; use an empty array to disable them. The core architecture canvas is always available."
+        },
+        "calm.files.globs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/*.calm.json",
+            "**/*.architecture.json"
+          ],
+          "markdownDescription": "`.json` files to treat as CALM architectures. An open `.json` file with CALM content is also one, whatever this setting says."
         },
         "calm.externalAssetsPath": {
           "type": "string",
@@ -157,7 +169,7 @@
         "calm.hub.autoConnect": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically connect to CalmHub on startup when URL is configured"
+          "description": "Connect to CalmHub when the project has a CALM document and a URL is configured"
         },
         "calm.hub.selectedNamespaces": {
           "type": "array",
@@ -176,6 +188,7 @@
     "vscode:prepublish": "npm run build",
     "test": "vitest run",
     "lint": "eslint src/",
+    "typecheck": "tsc -p tsconfig.extension.json && tsc -p tsconfig.webview.json",
     "changelog": "node ../../scripts/vscode-changelog.mjs"
   },
   "dependencies": {
@@ -187,6 +200,7 @@
     "react-dom": "^19.1.0",
     "reactflow": "^11.11.4",
     "html-to-image": "1.11.13",
+    "jsonc-parser": "^3.3.1",
     "yaml": "^2.7.0",
     "@dagrejs/dagre": "^3.1.3",
     "zustand": "^5.0.15",

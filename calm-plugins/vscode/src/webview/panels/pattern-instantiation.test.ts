@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { StandardNodeDef } from '../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../core/asset-types';
 import { instantiateFromPattern } from './pattern-instantiation';
 
 const node = (id: string) => ({

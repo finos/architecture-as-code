@@ -3,8 +3,8 @@
   "@id": "https://github.com/finos/architecture-as-code/blob/main/vex/calm.openvex.json",
   "author": "Architecture as Code (CALM) Maintainers",
   "role": "Project maintainers",
-  "timestamp": "2026-12-12T00:00:00Z",
-  "version": 35,
+  "timestamp": "2026-12-22T00:00:00Z",
+  "version": 38,
   "tooling": "Maintained by hand alongside osv-scanner.toml",
   "statements": [
     {
@@ -679,7 +679,283 @@
       "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "tar 7.5.22 is bundled inside npm 11.21.2, a dev dependency through semantic-release and @semantic-release/npm. It is not part of any published package. The flaw is in reading a tar archive. The release workflows run semantic-release only as a dry run with npmPublish: false, so @semantic-release/npm never starts npm. npm is hoisted to node_modules/.bin, so npm run scripts that call npm or npx use it. In CI they only run scripts and installed binaries, so this npm never fetches, packs, lists or extracts an archive. The release workflows pack and publish with the npm of the runner. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (8.0.0) yet: npm 12.2.3 also bundles tar ^7.5.22."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-wp8c-jm64-5g84",
+        "aliases": [
+          "CVE-2026-133245"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-cli",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/parse5@7.3.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "parse5 7.3.0 is not a dependency of any published CALM package. It is used when Docusaurus builds a site: the CALM documentation site, and sites that calm docify generates, which install their own dependencies. The flaw is an uncaught RangeError on two consecutive low surrogates in the parsed string. rehype-raw (hast-util-raw) parses Markdown that is read from UTF-8 files, and only for CommonMark (format: md) content; the Docusaurus default is mdx. cheerio, in the blog feed, parses built HTML that is read back from UTF-8 files. A UTF-8 decode cannot produce a lone surrogate, and character references do not pass through the affected code. Docusaurus pins cheerio 1.0.0-rc.12, which requires parse5 ^7.0.0."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-fc4x-77cm-c82f",
+        "aliases": [
+          "CVE-2026-127109"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-cli",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/promzard@3.0.1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "promzard 3.0.1 is bundled inside npm 11.21.2, a dev dependency through semantic-release and @semantic-release/npm. It is not part of any published package. The flaw is that promzard puts the property names of its context object into generated code without escaping them. In npm, only npm init calls promzard, through init-package-json. The CLI tests run npm init -y with the toolchain npm. They remove node_modules/.bin from PATH, so they do not use the npm bundled with the release tools. init-package-json also passes a fixed set of context property names (yes, config, filename, dirname, basename, package), so an attacker cannot set them. npm overrides cannot change a bundled dependency, and no promzard release has the fix: 4.0.0, the latest, is in the affected range, and npm 12.2.3 bundles it."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-42h4-gpjh-8xhf",
+        "aliases": [
+          "CVE-2026-145165"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-docusaurus-plugin",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:github/finos/architecture-as-code#docs",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils 2.8.0 and 3.2.2 come in only through Docusaurus: cheerio in @docusaurus/plugin-content-blog, svgo through @docusaurus/bundler, and renderkid through html-webpack-plugin. @finos/calm-docusaurus-plugin has @docusaurus/core as a peer dependency. All run only when a site is built, on the pages, SVG files and error messages of that site, which its authors control. The flaw is high CPU use or a stack overflow on deeply nested or wide documents, so it can only slow or stop that build. The fix is in 4.1.0, a new major version that these packages do not accept."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-5pwf-qwq7-cwxj",
+        "aliases": [
+          "CVE-2026-145166"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-docusaurus-plugin",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:github/finos/architecture-as-code#docs",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils 2.8.0 and 3.2.2 come in only through Docusaurus: cheerio in @docusaurus/plugin-content-blog, svgo through @docusaurus/bundler, and renderkid through html-webpack-plugin. @finos/calm-docusaurus-plugin has @docusaurus/core as a peer dependency. All run only when a site is built, on the pages, SVG files and error messages of that site, which its authors control. The flaw is high CPU use or a stack overflow on deeply nested or wide documents, so it can only slow or stop that build. The fix is in 4.1.0, a new major version that these packages do not accept."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-67qx-9g9r-35qr",
+        "aliases": [
+          "CVE-2026-145164"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-docusaurus-plugin",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:github/finos/architecture-as-code#docs",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils 2.8.0 and 3.2.2 come in only through Docusaurus: cheerio in @docusaurus/plugin-content-blog, svgo through @docusaurus/bundler, and renderkid through html-webpack-plugin. @finos/calm-docusaurus-plugin has @docusaurus/core as a peer dependency. All run only when a site is built, on the pages, SVG files and error messages of that site, which its authors control. The flaw is high CPU use or a stack overflow on deeply nested or wide documents, so it can only slow or stop that build. The fix is in 4.1.0, a new major version that these packages do not accept."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-f3vc-4w2g-4762",
+        "aliases": [
+          "CVE-2026-145167"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-docusaurus-plugin",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:github/finos/architecture-as-code#docs",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils 2.8.0 and 3.2.2 come in only through Docusaurus: cheerio in @docusaurus/plugin-content-blog, svgo through @docusaurus/bundler, and renderkid through html-webpack-plugin. @finos/calm-docusaurus-plugin has @docusaurus/core as a peer dependency. All run only when a site is built, on the pages, SVG files and error messages of that site, which its authors control. The flaw is high CPU use or a stack overflow on deeply nested or wide documents, so it can only slow or stop that build. The fix is in 4.1.0, a new major version that these packages do not accept."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-pvqx-4ghw-x6gp",
+        "aliases": [
+          "CVE-2026-145158"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-docusaurus-plugin",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:github/finos/architecture-as-code#docs",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@2.8.0"
+            },
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils 2.8.0 and 3.2.2 come in only through Docusaurus: cheerio in @docusaurus/plugin-content-blog, svgo through @docusaurus/bundler, and renderkid through html-webpack-plugin. @finos/calm-docusaurus-plugin has @docusaurus/core as a peer dependency. All run only when a site is built, on the pages, SVG files and error messages of that site, which its authors control. The flaw is high CPU use or a stack overflow on deeply nested or wide documents, so it can only slow or stop that build. The fix is in 4.1.0, a new major version that these packages do not accept."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-qx47-vpjg-465w",
+        "aliases": [
+          "CVE-2026-145168"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-docusaurus-plugin",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        },
+        {
+          "@id": "pkg:github/finos/architecture-as-code#docs",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/domutils@3.2.2"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils 2.8.0 and 3.2.2 come in only through Docusaurus: cheerio in @docusaurus/plugin-content-blog, svgo through @docusaurus/bundler, and renderkid through html-webpack-plugin. @finos/calm-docusaurus-plugin has @docusaurus/core as a peer dependency. All run only when a site is built, on the pages, SVG files and error messages of that site, which its authors control. The flaw is high CPU use or a stack overflow on deeply nested or wide documents, so it can only slow or stop that build. The fix is in 4.1.0, a new major version that these packages do not accept."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-67xj-gfww-g738",
+        "aliases": [
+          "CVE-2026-144684"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40finos/calm-cli",
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/postcss-selector-parser@7.1.6"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Review again by 2027-03-31, when the suppression in osv-scanner.toml expires.",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "postcss-selector-parser 7.1.6 is bundled inside npm 11.21.2, which is pulled in only by @semantic-release/npm for the CLI release job. It is not part of the published @finos/calm-cli package. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (7.1.8): npm 12.2.3 also bundles 7.1.6. The release job runs npm version and npm publish, which parse no selector from untrusted input. The other copies in the lockfile have the fix."
     }
   ],
-  "last_updated": "2026-12-12T00:00:00Z"
+  "last_updated": "2026-12-22T00:00:00Z"
 }

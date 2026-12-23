@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Node } from 'reactflow';
 import { parseCALMData } from './calm-parser';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
-import { deleteDrawings, unparentDrawing, withIssueCounts, pastedNode, originalsOf } from './canvas-edits';
+import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './canvas-edits';
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -167,21 +167,6 @@ describe('a container that an edit empties', () => {
     });
 });
 
-describe('withIssueCounts', () => {
-    it('shows the counts of a node on every drawing of it', () => {
-        const { nodes } = load(sharedNamespace());
-        const counted = withIssueCounts(nodes, [
-            { severity: 'error', message: 'x', nodeId: 'svc' },
-            { severity: 'warning', message: 'y', nodeId: 'svc' },
-            { severity: 'info', message: 'z' },
-        ]);
-        const svc = counted.filter((n) => n.data.calmId === 'svc');
-        expect(svc).toHaveLength(2);
-        expect(svc.map((n) => [n.data.validationErrors, n.data.validationWarnings])).toEqual([[1, 1], [1, 1]]);
-        expect(byId(counted, 'client').data.validationErrors).toBe(0);
-    });
-});
-
 describe('pastedNode', () => {
     it('makes an independent node with no memberships', () => {
         const { nodes } = load(sharedNamespace());
@@ -192,6 +177,70 @@ describe('pastedNode', () => {
         expect(pasted.data).toEqual(expect.objectContaining({ calmId: 'svc-2', label: 'svc (copy)' }));
         expect(pasted.data.otherParents).toBeUndefined();
         expect(pasted.data['definition-id']).toBeUndefined();
+    });
+
+    it('gives pasted interfaces readable unique-ids and increments on a second paste', () => {
+        const { nodes, edges } = load({
+            nodes: [{
+                'unique-id': 'svc',
+                'node-type': 'service',
+                name: 'Service',
+                description: 'Service',
+                interfaces: [
+                    { 'unique-id': 'svc-https', protocol: 'HTTPS', port: 443 },
+                    { 'unique-id': 'svc-grpc', protocol: 'gRPC' },
+                ],
+            } as Record<string, unknown>],
+        });
+        const src = byId(nodes, 'svc');
+
+        const firstPaste = pastedNode(src, 'svc-2', usedIdsOf(nodes, edges));
+        expect(firstPaste.data.interfaces).toEqual([
+            { 'unique-id': 'svc-https-1', protocol: 'HTTPS', port: 443 },
+            { 'unique-id': 'svc-grpc-1', protocol: 'gRPC' },
+        ]);
+
+        const secondPaste = pastedNode(src, 'svc-3', usedIdsOf([...nodes, firstPaste], edges));
+        expect(secondPaste.data.interfaces).toEqual([
+            { 'unique-id': 'svc-https-2', protocol: 'HTTPS', port: 443 },
+            { 'unique-id': 'svc-grpc-2', protocol: 'gRPC' },
+        ]);
+
+        // Original node interfaces stay unchanged
+        expect((src.data.interfaces as Array<Record<string, unknown>>).map((i) => i['unique-id'])).toEqual(['svc-https', 'svc-grpc']);
+    });
+
+    it('skips interface IDs that are already used in the architecture', () => {
+        const { nodes, edges } = load({
+            nodes: [
+                {
+                    'unique-id': 'svc',
+                    'node-type': 'service',
+                    name: 'Service',
+                    description: 'Service',
+                    interfaces: [{ 'unique-id': 'svc-https', protocol: 'HTTPS' }],
+                } as Record<string, unknown>,
+                {
+                    'unique-id': 'other',
+                    'node-type': 'service',
+                    name: 'Other',
+                    description: 'Other',
+                    interfaces: [{ 'unique-id': 'svc-https-1', protocol: 'HTTPS' }],
+                } as Record<string, unknown>,
+                {
+                    'unique-id': 'svc-https-2',
+                    'node-type': 'service',
+                    name: 'Existing Node',
+                    description: 'Existing Node',
+                },
+            ],
+        });
+        const src = byId(nodes, 'svc');
+
+        const pasted = pastedNode(src, 'svc-2', usedIdsOf(nodes, edges));
+        expect(pasted.data.interfaces).toEqual([
+            { 'unique-id': 'svc-https-3', protocol: 'HTTPS' },
+        ]);
     });
 });
 

@@ -32,7 +32,9 @@ describe('HubStatusBar', () => {
         );
     });
 
-    it('shows the status bar item on creation', () => {
+    it('shows the status bar item only when asked', () => {
+        expect(mockItem.show).not.toHaveBeenCalled();
+        statusBar.show();
         expect(mockItem.show).toHaveBeenCalled();
     });
 

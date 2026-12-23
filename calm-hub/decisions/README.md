@@ -31,9 +31,10 @@ assuming anything here reflects current behaviour.
 | [0012](0012-extension-manifest-registry-and-versioning.md) | Extension manifest, registry and versioning | Accepted — built |
 | [0013](0013-extension-ui-is-tiered-with-hub-rendered-blocks-by-default.md) | Extension UI is tiered, with Hub-rendered blocks by default | Accepted — blocks, decorator views, diagram lenses and the diagram inspector built; iframe tier not built |
 | [0014](0014-extension-commands-in-the-cli-and-mcp.md) | Extension commands in the CLI and MCP | Accepted — CLI and MCP built |
-| [0015](0015-architecture-validation-is-a-hub-feature-behind-an-spi.md) | Architecture validation is a Hub feature behind an SPI, recorded async first | Accepted — not built |
+| [0015](0015-architecture-validation-is-a-hub-feature-behind-an-spi.md) | Architecture validation is a Hub feature behind an SPI, recorded async first | Accepted — not built. The `applies-to` sentinel is superseded by 0024 |
 | [0016](0016-store-write-seam-and-outbox-for-post-write-events.md) | Store write seam and outbox for post-write events | Accepted — not built |
 | [0017](0017-reserved-decorator-types-and-decorator-history.md) | Reserved decorator types and decorator history | Accepted — reserved types, Standard check, `supersedes` history and one document per decorator built; `validation`, `system` flag, key supersede not built |
 | [0018](0018-personal-namespaces.md) | Personal namespaces | Accepted |
 | [0019](0019-convention-type-registry-and-namespace-defaults.md) | Convention type registry and namespace defaults | Implemented |
 | [0020](0020-decorator-storage-one-document-per-decorator.md) | Decorator storage — one document per decorator | Implemented |
+| [0024](0024-whole-target-decorators-have-no-applies-to.md) | A decorator for the whole target has no `applies-to` | Accepted |

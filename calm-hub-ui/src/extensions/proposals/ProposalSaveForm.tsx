@@ -20,6 +20,8 @@ interface ProposalSaveFormProps {
     calmService?: CalmService;
 }
 
+const canonicalVersion = (version: string) => version.replace(/^(\d+)[-.](\d+)[-.](\d+)/, '$1.$2.$3');
+
 /** The first choice of namespace: the target when the user can write it, else the first one they can write. */
 function firstNamespace(proposal: ExtensionProposal, namespaces: string[], canWrite: (ns: string) => boolean) {
     const target = proposal.target?.namespace;
@@ -45,7 +47,9 @@ export function ProposalSaveForm({ proposal, check, saved, onSave, calmService }
     const shownTitle = title ?? (found?.title || proposal.label);
     const [description, setDescription] = useState<string>();
     const shownDescription = description ?? found?.description ?? '';
-    const replaces = !!found && found.versions.includes(shownVersion);
+    // Hub lists each version in its canonical spelling, with dots.
+    const exists = !!found && found.versions.includes(canonicalVersion(shownVersion));
+    const replaces = exists && shownVersion.endsWith('-SNAPSHOT');
     const phase = saved ?? { kind: 'editing' as const };
 
     const problems = [
@@ -53,6 +57,12 @@ export function ProposalSaveForm({ proposal, check, saved, onSave, calmService }
         shownNamespace && !canWrite(shownNamespace) && `You cannot write to ${shownNamespace}.`,
         !(NAME.test(shownName) || (PROPOSAL_ID.test(shownName) && sameTarget)) && 'The name must start with a letter and have only letters, digits and single dashes.',
         !PROPOSAL_VERSION.test(shownVersion) && 'The version must be like 1.0.0 or 1.0.0-SNAPSHOT.',
+        exists && !replaces && `${shownNamespace} / ${shownName} already has release ${shownVersion}, and a release cannot be saved again. Choose another version.`,
+        // Without the architecture, a save would write the proposal's title and description over its own.
+        existing.status === 'failed' && `CALM Hub could not read ${shownNamespace} / ${shownName}. Close the review and open it again.`,
+        existing.status === 'none' &&
+            !NAME.test(shownName) &&
+            `${shownNamespace} has no architecture ${shownName}. Save the proposal under a new name.`,
         !shownTitle.trim() && 'Enter a title.',
     ].filter((p): p is string => !!p);
     // After an unknown outcome the user can save again: a snapshot is overwritten with the same content, and a release

@@ -8,8 +8,7 @@ describe('canvas-store', () => {
             edges: [],
             selectedNodeId: null,
             selectedEdgeId: null,
-            validationIssues: [],
-            showValidation: false,
+            problems: null,
             readonlyMode: false,
             layoutDirection: 'DOWN',
             drillStack: [],
@@ -77,12 +76,12 @@ describe('canvas-store', () => {
         expect(useCanvasStore.getState().layoutDirection).toBe('RIGHT');
     });
 
-    it('setValidationIssues stores issues', () => {
-        useCanvasStore.getState().setValidationIssues([
-            { severity: 'error', message: 'Missing name', nodeId: 'n1' },
-        ]);
-        expect(useCanvasStore.getState().validationIssues).toHaveLength(1);
-        expect(useCanvasStore.getState().validationIssues[0].severity).toBe('error');
+    it('setProblems replaces the problems', () => {
+        const problems = {
+            nodes: { a: { errors: ['m'], warnings: [] } }, errors: 1, warnings: 0, checked: { nodes: 1, controls: 0 },
+        };
+        useCanvasStore.getState().setProblems(problems);
+        expect(useCanvasStore.getState().problems).toBe(problems);
     });
 
     it('hubLoading defaults to false', () => {

@@ -45,7 +45,6 @@ describe('canvas feature registry', () => {
             'import-export',
             'patterns',
             'standards-controls',
-            'validation',
         ]));
     });
 

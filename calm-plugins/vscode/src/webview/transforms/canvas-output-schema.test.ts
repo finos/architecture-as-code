@@ -7,6 +7,7 @@ import { newControl } from '../panels/control-metadata';
 import { instantiateFromPattern } from '../panels/pattern-instantiation';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
 import { parseCALMData } from './calm-parser';
+import { makeContainment } from '../utils/containment';
 
 const releases = [...CALM_SCHEMAS.keys()];
 const position = { x: 0, y: 0 };
@@ -30,6 +31,8 @@ describe.each(releases)('canvas output against CALM %s', (release) => {
         ['puts a node in a container', () => flowToCalm([node('c', true), { ...node('a'), parentId: 'c' }], [])],
         ['makes a node part of its container', () =>
             flowToCalm([node('c', true), { ...withData(node('a'), { membershipChoice: { c: 'composed-of' } }), parentId: 'c' }], [])],
+        ['makes a node a container by dropping another node on it', () =>
+            flowToCalm(makeContainment('b', 'a', [node('b'), node('a')]), [])],
         ['connects two nodes', () => flowToCalm([node('a'), node('b')], [edge()])],
         ['makes a relationship bidirectional', () => flowToCalm([node('a'), node('b')], [edge({ direction: 'bidirectional' })])],
         ['changes a relationship to interacts', () => flowToCalm([node('a'), node('b')], [edge({ calmVariant: 'interacts' })])],

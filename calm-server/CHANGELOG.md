@@ -5,6 +5,16 @@ All notable changes to the CALM Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0](https://github.com/finos/architecture-as-code/compare/calm-server-v0.12.0...calm-server-v0.13.0) (2026-12-22)
+
+### 🚀 Features
+
+* reject an actor as the container of a composed-of or deployed-in relationship ([#4174](https://github.com/finos/architecture-as-code/issues/4174)) ([5b31359](https://github.com/finos/architecture-as-code/commit/5b313591f4d3ecf147af3994d2db131aeb5fb9c3))
+
+### 🐛 Bug Fixes
+
+* ignore a relationship protocol that is not a string in C4 and EA layers ([0d145f9](https://github.com/finos/architecture-as-code/commit/0d145f910a67dc87dc85f7c0eb5172a719835e5d))
+
 ## [0.12.0](https://github.com/finos/architecture-as-code/compare/calm-server-v0.11.2...calm-server-v0.12.0) (2026-12-15)
 
 ### 🚀 Features

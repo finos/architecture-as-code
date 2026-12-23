@@ -20,8 +20,8 @@ on:
 jobs:
     build-and-push:
         name: Build and Push the ${{ matrix.extension }} Image
-        # A manual run from another branch must not push the main tags.
-        if: github.ref == 'refs/heads/main'
+        # Forks have no Docker Hub secrets. A manual run from another branch must not push the main tags.
+        if: github.repository == 'finos/architecture-as-code' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         concurrency:
             group: docker-publish-calm-hub-${{ matrix.extension }}

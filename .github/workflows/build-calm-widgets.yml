@@ -8,13 +8,25 @@ on:
         branches:
             - 'main'
             - 'release*'
+        # The files that the build reads. scripts/build-workflow-paths.test.mjs checks the list.
+        paths:
+            - 'calm-widgets/**'
+            - 'calm-models/**'
+            - 'package.json'
+            - 'package-lock.json'
+            - '.nvmrc'
+            - '.npmrc'
+            - 'tsconfig.base.json'
+            - 'vitest-globals.d.ts'
+            - '.github/workflows/build-calm-widgets.yml'
+    # A push runs the build for every change, so a path that the pull_request list misses fails on main.
     push:
         branches:
             - 'main'
             - 'release*'
 
 jobs:
-    shared:
+    calm-widgets:
         name: Build, Test, and Lint Calm Widgets Module
         runs-on: ubuntu-latest
 
@@ -30,7 +42,7 @@ jobs:
             - name: Install workspace
               run: npm ci
 
-            - name: Lint Shared Module
+            - name: Lint Calm Widgets Module
               run: npm run lint --workspace=calm-widgets
 
             - name: Build workspace

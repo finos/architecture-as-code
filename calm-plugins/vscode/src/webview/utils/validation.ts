@@ -1,11 +1,21 @@
-import type { ValidationIssue } from '../stores/canvas-store';
 import type { CalmArchitecture } from '../transforms/calm-editor-transformer';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import { getResolvedRequirement, type ControlEntry } from '../panels/control-metadata';
-import { validateCalmArchitecture, type SchemaOptions } from '../../core/validation.js';
+import { validateCalmArchitecture, type SchemaOptions, type ValidationIssue as CoreIssue } from '../../core/validation.js';
 import { checkRequirementConfig } from './requirement-validator';
 
+export interface ValidationIssue {
+    severity: 'error' | 'warning' | 'info';
+    message: string;
+    nodeId?: string;
+    relationshipId?: string;
+    controlId?: string;
+}
+
 export type ResolvedRequirements = Record<string, ParsedRequirement>;
+
+/** The canvas uses the ids of an issue, and the Problems panel uses its JSON pointers. */
+export type HostIssue = ValidationIssue & Pick<CoreIssue, 'path' | 'property' | 'relatedPath'>;
 
 /**
  * Validate a control's inline config against its resolved requirement schema. A control whose
@@ -16,16 +26,19 @@ export function validateControlConfig(
     control: ControlEntry,
     scopeLabel: string,
     nodeId?: string,
-    resolved: ResolvedRequirements = {}
-): ValidationIssue[] {
+    resolved: ResolvedRequirements = {},
+    ownerPath = ''
+): HostIssue[] {
     const requirement = control?.requirements?.[0];
     const requirementUrl = requirement?.['requirement-url'];
-    if (!requirementUrl) return [];
+    // The schema check reports a `requirement-url` that is not a string.
+    if (!requirementUrl || typeof requirementUrl !== 'string') return [];
     // A config-url document is not part of the architecture. `calm validate` checks it.
     if (!requirement.config && requirement['config-url']) return [];
 
-    const issue = (severity: ValidationIssue['severity'], message: string): ValidationIssue =>
-        ({ severity, message, nodeId, controlId });
+    const pointer = `${ownerPath}/controls/${controlId.replace(/~/g, '~0').replace(/\//g, '~1')}/requirements/0`;
+    const issue = (severity: ValidationIssue['severity'], message: string): HostIssue =>
+        ({ severity, message, nodeId, controlId, path: `${pointer}/${requirement.config ? 'config' : 'requirement-url'}` });
 
     const schema = getResolvedRequirement(control, resolved)?.schema;
     if (!schema) {
@@ -45,10 +58,10 @@ export function validateControlConfig(
 export function validateControls(
     arch: CalmArchitecture,
     resolved: ResolvedRequirements = {}
-): ValidationIssue[] {
-    const issues: ValidationIssue[] = [];
+): HostIssue[] {
+    const issues: HostIssue[] = [];
 
-    for (const node of arch.nodes ?? []) {
+    for (const [index, node] of (Array.isArray(arch.nodes) ? arch.nodes : []).entries()) {
         const controls = node?.controls as
             | Record<string, ControlEntry>
             | undefined;
@@ -58,7 +71,7 @@ export function validateControls(
         const label = `"${name || id}"`;
         for (const [controlId, control] of Object.entries(controls)) {
             issues.push(
-                ...validateControlConfig(controlId, control, label, id, resolved)
+                ...validateControlConfig(controlId, control, label, id, resolved, `/nodes/${index}`)
             );
         }
     }
@@ -86,11 +99,11 @@ export function validateArchitecture(
     arch: CalmArchitecture,
     resolved: ResolvedRequirements = {},
     schemaOptions: SchemaOptions = {}
-): ValidationIssue[] {
-    const issues: ValidationIssue[] = [];
+): HostIssue[] {
+    const issues: HostIssue[] = [];
     try {
         issues.push(
-            ...(validateCalmArchitecture(arch as any, schemaOptions) as ValidationIssue[])
+            ...(validateCalmArchitecture(arch as any, schemaOptions) as HostIssue[])
         );
     } catch {
         // calm-core threw on malformed input — the control checks below still run.

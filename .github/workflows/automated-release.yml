@@ -37,7 +37,7 @@ jobs:
   analyze:
     runs-on: ubuntu-latest
     # Only run analysis on schedule or manual trigger, not on PR merge
-    if: github.event_name != 'pull_request'
+    if: github.repository == 'finos/architecture-as-code' && github.event_name != 'pull_request'
     outputs:
       should-release: ${{ steps.check.outputs.should-release }}
       release-type: ${{ steps.check.outputs.release-type }}
@@ -439,6 +439,7 @@ jobs:
   publish-on-merge:
     runs-on: ubuntu-latest
     if: |
+      github.repository == 'finos/architecture-as-code' &&
       github.event.pull_request.merged == true &&
       contains(github.event.pull_request.labels.*.name, 'automated-release') &&
       startsWith(github.event.pull_request.head.ref, 'release/cli-v')

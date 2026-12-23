@@ -259,7 +259,7 @@ describe('planReport', () => {
             plan.body,
             /npm install -D -E --package-lock-only @finos\/calm-schema@1\.3\.0 calm-schema-1\.3@npm:@finos\/calm-schema@1\.3\.0\nnpm ci\n/,
         );
-        assert.match(plan.body, /\*\*calm-hub\*\* \(in `calm-hub`\):\n\n```bash\nmvn -P integration clean verify\n```/);
+        assert.match(plan.body, /\*\*calm-hub\*\* \(in `calm-hub`\):\n\n```bash\nmvn clean verify\nmvn -P integration clean verify -DskipUnitTests -Djacoco\.skip=true -Dquarkus\.jacoco\.enabled=false\n```/);
         assert.match(plan.body, /npm run test --workspace=calm-lab/);
         assert.match(plan.body, /- Pin `@finos\/calm-schema` and the `calm-schema-1\.3` alias to 1\.3\.0\./);
         assert.match(plan.body, /- If 1\.3 is a new release, add it to the calm-hub `versions\.txt` and `files\.txt`/);

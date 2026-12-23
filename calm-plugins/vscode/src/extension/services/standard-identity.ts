@@ -1,5 +1,5 @@
 import type { StandardIdentity } from '../types/messages';
-import type { StandardNodeDef } from './workspace-asset-service';
+import type { StandardNodeDef } from '../../core/asset-types';
 
 /** Internal node metadata key that carries Hub identity across save and reopen. */
 export const STANDARD_IDENTITY_METADATA_KEY = 'hub-identity';

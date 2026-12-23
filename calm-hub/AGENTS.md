@@ -651,7 +651,9 @@ from; it fails if there is none.
   validity with `OutputFormat.Flag`, and lists errors only up to `MAX_LISTED_VALUES`, because the validator makes every
   error before it returns; both endpoints refuse a body over the extension's `max-response-bytes`) and saves it
   with the caller's grant through `MappingControllerService.createOrAddVersion`, with the title and description from the
-  request (`Details`). It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
+  request (`Details`). A number with a name saves on the name; a number with no name saves through
+  `MappingControllerService.addArchitectureVersion`, which applies the same version rules to the numeric id (#4107).
+  It stages the audit entry before its own `canWrite` check. The save runs in `ProposalWrites.run`,
   so the version-document helpers write `metadata.calm.proposal` in the same write as the content, and any other
   version write clears it. Mongo cannot set `metadata` and a path below it in one update, so an upsert sets the
   proposal path to the proposal or to `null` in the same update as the content; a read takes `null` as absent. A
@@ -759,7 +761,14 @@ If coverage drops below 90% for a class you've modified, add tests for uncovered
 ### Integration Tests
 ```bash
 ../mvnw -P integration verify  # Requires Docker running
+# Only the integration tests, without coverage data:
+../mvnw -P integration verify -DskipUnitTests -Djacoco.skip=true -Dquarkus.jacoco.enabled=false
 ```
+
+CI runs the unit tests and the integration tests as two parallel jobs in `build-calm-hub.yml`.
+The integration tests write to the same JaCoCo data as the unit tests, through the JaCoCo agent and
+the `quarkus-jacoco` extension. The integration job turns off both, so only the unit tests count for
+the coverage check.
 
 ### Test Structure
 - `src/test/java/` - Unit tests (fast, no containers)

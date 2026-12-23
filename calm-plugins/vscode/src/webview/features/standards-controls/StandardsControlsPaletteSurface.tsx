@@ -3,7 +3,7 @@ import { useCanvasStore } from '../../stores/canvas-store';
 import { theme } from '../../canvas/theme-colors';
 import { CollapsibleSub, hubBlockIcon, humanizeNs, PaletteItem, Section, subgroupStyle } from '../../panels/PalettePrimitives';
 import { standardIdentity, standardKey } from '../../../extension/services/standard-identity';
-import type { StandardNodeDef } from '../../../extension/services/workspace-asset-service';
+import type { StandardNodeDef } from '../../../core/asset-types';
 import type { CanvasFeatureRuntime } from '../types';
 
 type StandardNode = StandardNodeDef;

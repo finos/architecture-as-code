@@ -2,6 +2,8 @@
 // Only the surface touched by the code under test is implemented; tests may
 // reassign the mutable `workspace.*` members to control behaviour.
 
+import { matchesGlob } from 'node:path';
+
 export class Uri {
     private constructor(public readonly fsPath: string) {}
     static file(p: string): Uri {
@@ -29,6 +31,43 @@ export interface Command {
     command: string;
     arguments?: unknown[];
 }
+
+export enum DiagnosticSeverity {
+    Error = 0,
+    Warning = 1,
+    Information = 2,
+    Hint = 3,
+}
+
+export class Location {
+    constructor(
+        public readonly uri: Uri,
+        public readonly range: Range
+    ) {}
+}
+
+export class DiagnosticRelatedInformation {
+    constructor(
+        public readonly location: Location,
+        public readonly message: string
+    ) {}
+}
+
+export class Diagnostic {
+    source?: string;
+    relatedInformation?: DiagnosticRelatedInformation[];
+    constructor(
+        public readonly range: Range,
+        public readonly message: string,
+        public readonly severity: DiagnosticSeverity
+    ) {}
+}
+
+export class TabInputText {
+    constructor(public readonly uri: Uri) {}
+}
+
+const disposable = () => ({ dispose: () => {} });
 
 export class CodeLens {
     constructor(
@@ -99,13 +138,20 @@ export const workspace: {
     findFiles: (...args: unknown[]) => Promise<Uri[]>;
     applyEdit: (edit: WorkspaceEdit) => Promise<boolean>;
     openTextDocument: (uri: Uri) => Promise<unknown>;
-    createFileSystemWatcher: () => {
+    createFileSystemWatcher: (...args: unknown[]) => {
         onDidChange: () => { dispose: () => void };
         onDidCreate: () => { dispose: () => void };
         onDidDelete: () => { dispose: () => void };
         dispose: () => void;
     };
-    onDidSaveTextDocument: () => { dispose: () => void };
+    onDidSaveTextDocument: (listener?: unknown) => { dispose: () => void };
+    onDidOpenTextDocument: (listener?: unknown) => { dispose: () => void };
+    onDidCloseTextDocument: (listener?: unknown) => { dispose: () => void };
+    textDocuments: unknown[];
+    onDidChangeConfiguration: (listener?: unknown) => { dispose: () => void };
+    onDidChangeWorkspaceFolders: (listener: () => void) => { dispose: () => void };
+    onDidRenameFiles: (listener: () => void) => { dispose: () => void };
+    onDidChangeTextDocument: (listener: (event: { document: unknown }) => void) => { dispose: () => void };
 } = {
     workspaceFolders: [],
     fs: {
@@ -133,6 +179,13 @@ export const workspace: {
         dispose: () => {},
     }),
     onDidSaveTextDocument: () => ({ dispose: () => {} }),
+    onDidOpenTextDocument: () => ({ dispose: () => {} }),
+    onDidCloseTextDocument: () => ({ dispose: () => {} }),
+    textDocuments: [],
+    onDidChangeConfiguration: () => ({ dispose: () => {} }),
+    onDidChangeWorkspaceFolders: () => ({ dispose: () => {} }),
+    onDidRenameFiles: () => ({ dispose: () => {} }),
+    onDidChangeTextDocument: () => ({ dispose: () => {} }),
 };
 
 export interface StatusBarItem {
@@ -158,6 +211,11 @@ function createMockStatusBarItem(): StatusBarItem {
 }
 
 export const window = {
+    onDidChangeActiveTextEditor: (_listener: unknown) => disposable(),
+    tabGroups: {
+        all: [] as Array<{ tabs: Array<{ input: unknown }> }>,
+        onDidChangeTabs: (_listener: unknown) => disposable(),
+    },
     visibleTextEditors: [] as Array<{ document: { uri: Uri }; viewColumn?: ViewColumn }>,
     activeTextEditor: undefined as { document: { uri: Uri }; viewColumn?: ViewColumn } | undefined,
     showWarningMessage: () => Promise.resolve(undefined),
@@ -200,7 +258,51 @@ export const commands = {
     executeCommand: async () => undefined,
 };
 
+export class EventEmitter<T> {
+    private listeners: Array<(value: T) => void> = [];
+    event = (listener: (value: T) => void) => {
+        this.listeners.push(listener);
+        return { dispose: () => {} };
+    };
+    fire(value: T): void {
+        this.listeners.forEach((listener) => listener(value));
+    }
+}
+
+export class MarkdownString {
+    value = '';
+    appendText(text: string): this {
+        this.value += text;
+        return this;
+    }
+}
+
+export class Hover {
+    constructor(
+        public readonly contents: unknown,
+        public readonly range?: unknown
+    ) {}
+}
+
 export const languages = {
+    match: (selector: { pattern: string | RelativePattern }, document: { uri: Uri }): number => {
+        const { pattern } = selector;
+        const glob = typeof pattern === 'string' ? pattern : pattern.pattern;
+        return matchesGlob(document.uri.fsPath, glob) ? 10 : 0;
+    },
+    registerHoverProvider: (_selector: unknown, _provider: unknown) => ({
+        dispose: () => {},
+    }),
+    createDiagnosticCollection: (_name: string) => {
+        const entries = new Map<string, unknown[]>();
+        return {
+            set: (uri: Uri, diagnostics: unknown[]) => void entries.set(uri.toString(), diagnostics),
+            get: (uri: Uri) => entries.get(uri.toString()),
+            has: (uri: Uri) => entries.has(uri.toString()),
+            delete: (uri: Uri) => void entries.delete(uri.toString()),
+            dispose: () => entries.clear(),
+        };
+    },
     registerCodeLensProvider: (_selector: unknown, _provider: unknown) => ({
         dispose: () => {},
     }),

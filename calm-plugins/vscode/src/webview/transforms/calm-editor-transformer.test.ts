@@ -246,6 +246,7 @@ describe('node layout dimensions', () => {
             position: { x: 25, y: 40 },
             width: 40,
             height: 40,
+            style: { width: 40, height: 40 },
             data: { calmId: 'service-1', calmType: 'service', label: 'API' },
         };
 
@@ -265,6 +266,41 @@ describe('node layout dimensions', () => {
             height: 40,
             style: { width: 40, height: 40 },
         });
+    });
+
+    it('does not save the measured size of a node that the user did not resize, so its label shows after a reload', () => {
+        const measured: Node = {
+            id: 'service-1',
+            type: 'service',
+            position: { x: 25, y: 40 },
+            width: 40,
+            height: 40,
+            data: { calmId: 'service-1', calmType: 'service', label: 'API' },
+        };
+
+        const metadata = flowToCalm([measured], []).metadata as Record<string, unknown>;
+        const restored = applyLayoutFromMetadata([{ ...measured, width: undefined, height: undefined }], metadata);
+
+        expect((metadata._layout as Record<string, unknown>)['service-1']).toEqual({ x: 25, y: 40 });
+        expect(restored[0].style).toBeUndefined();
+    });
+
+    it('saves the size of a resized node that has a size in pixels', () => {
+        const node: Node = {
+            id: 'service-1', type: 'service', position: { x: 0, y: 0 }, width: 150, height: 90,
+            style: { width: '150px', height: '90px' }, data: { calmId: 'service-1', calmType: 'service', label: 'API' },
+        };
+
+        expect((flowToCalm([node], []).metadata as any)._layout['service-1']).toMatchObject({ w: 150, h: 90 });
+    });
+
+    it('saves the size of a container that has no style', () => {
+        const container: Node = {
+            id: 'c-1', type: 'container', position: { x: 0, y: 0 }, width: 400, height: 300,
+            data: { calmId: 'c-1', calmType: 'system', label: 'C', containerRole: 'default', containmentType: 'deployed-in' },
+        };
+
+        expect((flowToCalm([container], []).metadata as any)._layout['c-1']).toMatchObject({ w: 400, h: 300 });
     });
 
     it('keeps parser defaults for older layout entries without dimensions', () => {

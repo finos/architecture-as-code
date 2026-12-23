@@ -6,6 +6,7 @@ import { nodeIdExists } from './functions/architecture/node-id-exists';
 import { interfaceIdExists } from './functions/architecture/interface-id-exists';
 import { nodeHasRelationship } from './functions/architecture/node-has-relationship';
 import { interfaceIdExistsOnNode } from './functions/architecture/interface-id-exists-on-node';
+import { containerIsNotActor } from './functions/architecture/container-is-not-actor';
 import { relationshipIdExists } from './functions/architecture/relationship-id-exists';
 
 const architectureRules: RulesetDefinition = {
@@ -129,6 +130,17 @@ const architectureRules: RulesetDefinition = {
             given: '$.relationships[*].relationship-type.*.nodes[*]',
             then: {
                 function: nodeIdExists
+            },
+        },
+
+        'containers-must-not-be-actors-in-architecture': {
+            description: 'An actor cannot be the container of a composed-of or deployed-in relationship.',
+            severity: 'error',
+            message: '{{error}}',
+            given: '$.relationships[*].relationship-type[\'composed-of\',\'deployed-in\']',
+            then: {
+                field: 'container',
+                function: containerIsNotActor
             },
         },
 
