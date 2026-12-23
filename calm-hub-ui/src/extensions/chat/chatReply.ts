@@ -1,20 +1,23 @@
 import { ChatRequest } from '../../model/extensions.js';
 import { ChatCallError, ExtensionService } from '../../service/extension-service.js';
-import { parseProposalEvent } from '../proposals/proposal.js';
+import { ExtensionProposal, parseProposalEvent } from '../proposals/proposal.js';
 import { ChatTurn, eventText, MAX_CITATIONS, MAX_PROPOSALS, parseCitation, parseStatus, parseSuggestions } from './chatSession.js';
 
 /**
  * Streams one reply into its turn. `update` must change only the streaming turn of this attempt. A terminal event ends
  * the request, so the stream does not stay open and hold a stream slot in Hub. Settles when the reply ends, with true
  * when Hub refused the request as too large (413), so the caller can give the message's files back to the draft.
+ * `onProposal` gets each proposal that the turn keeps, with its index.
  */
 export function streamReply(
     service: ExtensionService,
     provider: { extension: string; contribution: { id: string } },
     request: ChatRequest,
     controller: AbortController,
-    update: (change: (turn: ChatTurn) => ChatTurn) => void
+    update: (change: (turn: ChatTurn) => ChatTurn) => void,
+    onProposal?: (proposal: ExtensionProposal, index: number) => void
 ): Promise<boolean> {
+    let proposals = 0;
     const finish = (change: (t: ChatTurn) => ChatTurn) => {
         update(change);
         controller.abort();
@@ -39,10 +42,11 @@ export function streamReply(
                         );
                 } else if (event.name === 'proposal') {
                     const proposal = parseProposalEvent(event.data);
-                    if (proposal)
-                        update((t) =>
-                            (t.proposals?.length ?? 0) >= MAX_PROPOSALS ? t : { ...t, proposals: [...(t.proposals ?? []), proposal] }
-                        );
+                    if (proposal && proposals < MAX_PROPOSALS) {
+                        const index = proposals++;
+                        update((t) => ({ ...t, proposals: [...(t.proposals ?? []), proposal] }));
+                        onProposal?.(proposal, index);
+                    }
                 } else if (event.name === 'suggestions') {
                     const suggestions = parseSuggestions(event.data);
                     if (suggestions) update((t) => ({ ...t, suggestions }));

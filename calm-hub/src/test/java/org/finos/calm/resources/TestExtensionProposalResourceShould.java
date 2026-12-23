@@ -233,6 +233,16 @@ class TestExtensionProposalResourceShould {
 
     @Test
     @TestSecurity(user = "alice")
+    void refuse_to_apply_a_proposal_of_an_extension_that_the_operator_did_not_allow() {
+        given().contentType("application/json").body("{\"conversation\":\"c1\",\"proposal\":" + proposal(VALID) + "}")
+                .when().post(BASE + "apply")
+                .then().statusCode(403).body("error", is("The operator has not let this extension apply changes"));
+        given().contentType("application/json").body("{}")
+                .when().post("/api/calm/extensions/nope/proposals/apply").then().statusCode(404);
+    }
+
+    @Test
+    @TestSecurity(user = "alice")
     void refuse_a_save_for_an_extension_that_does_not_exist() {
         given().contentType("application/json").body(save("users.alice", "payments", "1.0.0", VALID, "null"))
                 .when().post("/api/calm/extensions/nope/proposals/save").then().statusCode(404);

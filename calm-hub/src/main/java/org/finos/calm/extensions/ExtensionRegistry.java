@@ -39,7 +39,7 @@ public class ExtensionRegistry {
     private static final List<String> PER_ID_KEYS = List.of("enabled", "order", "backend-url", "allow-http", "send-identity",
             "connect-timeout-seconds", "request-timeout-seconds", "max-request-bytes", "max-response-bytes",
             "max-concurrent-calls", "max-concurrent-streams", "max-concurrent-chat-streams", "max-concurrent-streams-per-user",
-            "stream-idle-timeout-seconds", "max-stream-seconds");
+            "stream-idle-timeout-seconds", "max-stream-seconds", "apply-proposals");
     private static final Pattern PER_ID_SETTING = Pattern.compile(
             "^calm\\.extensions\\.(?:\"([a-z][a-z0-9-]*)\"|([a-z][a-z0-9-]*))\\.(?:" + String.join("|", PER_ID_KEYS) + ")$");
     /** The same settings as environment variables, such as {@code CALM_EXTENSIONS__TEAM_SERVICES__ENABLED}. */
@@ -99,6 +99,7 @@ public class ExtensionRegistry {
             boolean allowHttp = booleanSetting(id, "allow-http", errors).orElse(false);
             boolean sendIdentity = booleanSetting(id, "send-identity", errors).orElse(true);
             ExtensionLimits limits = limits(id, errors);
+            boolean appliesProposals = applyProposalsSetting(id, errors);
             if (!isEnabled.orElse(true)) {
                 LOG.info("Extension {} is disabled", id);
                 continue;
@@ -145,7 +146,8 @@ public class ExtensionRegistry {
             // The UI reads maxBytes, so a file field gets the most that the extension's request limit can carry.
             ExtensionManifest withFileLimits = ExtensionFormFiles.withFileLimits(manifest, key(id, "max-request-bytes"),
                     limits.maxRequestBytes(), errors);
-            enabled.add(new RegisteredExtension(withFileLimits, order.orElse(0), backendUrl, limits, sendIdentity));
+            enabled.add(new RegisteredExtension(withFileLimits, order.orElse(0), backendUrl, limits, sendIdentity,
+                    appliesProposals));
         }
         // With auth off every caller is a global admin, so every route would be open (ADR 0011).
         boolean authEnabled = properties.getOptionalValue("calm.auth.enabled", Boolean.class).orElse(false);
@@ -153,7 +155,7 @@ public class ExtensionRegistry {
             errors.add("an enabled extension has routes, but calm.auth.enabled is false. Every caller would be a global "
                     + "admin. Turn auth on, or set calm.extensions.allow-without-auth=true for local development");
         }
-        ChatProvider chat = chatProvider(enabled, errors);
+        ChatProvider chat = withApplyProposals(chatProvider(enabled, errors), enabled);
         warnAboutUnknownIds(ids);
         if (!errors.isEmpty()) {
             throw new IllegalStateException("Invalid calm.extensions configuration: " + String.join("; ", errors));
@@ -242,6 +244,23 @@ public class ExtensionRegistry {
             return null;
         }
         return new ChatProvider(extensionId, entry.get().id());
+    }
+
+    /** {@code apply-proposals}: absent, or {@code snapshot}, the only way that Hub applies a proposal (#4108). */
+    private boolean applyProposalsSetting(String id, List<String> errors) {
+        return setting(id, "apply-proposals").map(value -> {
+            if (!value.equals("snapshot")) {
+                errors.add(key(id, "apply-proposals") + " must be snapshot, but was '" + value + "'");
+            }
+            return value.equals("snapshot");
+        }).orElse(false);
+    }
+
+    /** The UI offers Apply changes only when Hub can write, so a read-only Hub never names the setting. */
+    private ChatProvider withApplyProposals(ChatProvider chat, List<RegisteredExtension> enabled) {
+        boolean applies = chat != null && !readOnly
+                && enabled.stream().anyMatch(e -> e.id().equals(chat.extension()) && e.appliesProposals());
+        return applies ? new ChatProvider(chat.extension(), chat.contribution(), "snapshot") : chat;
     }
 
     /** True on a read-only Hub, where the proxy allows a non-GET method only on a {@code readOnly} route. */

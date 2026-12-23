@@ -86,6 +86,9 @@ public interface ExtensionsConfig {
         Optional<String> streamIdleTimeoutSeconds();
 
         Optional<String> maxStreamSeconds();
+
+        /** {@code snapshot}: Hub applies the chat proposals of this extension as snapshot versions (#4108). */
+        Optional<String> applyProposals();
     }
 
     interface Identity {

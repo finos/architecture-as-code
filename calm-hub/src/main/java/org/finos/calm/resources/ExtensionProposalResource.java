@@ -18,12 +18,16 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.finos.calm.domain.NumericResourceId;
 import org.finos.calm.domain.ResourceMapping;
 import org.finos.calm.domain.ResourceType;
+import org.finos.calm.domain.ResourceVersion;
 import org.finos.calm.domain.audit.AuditAction;
 import org.finos.calm.domain.audit.AuditEntityType;
+import org.finos.calm.domain.exception.ArchitectureNotFoundException;
 import org.finos.calm.domain.exception.MappingNotFoundException;
 import org.finos.calm.domain.exception.NamespaceNotFoundException;
+import org.finos.calm.domain.metadata.ItemMetadata;
 import org.finos.calm.extensions.ExtensionProposals;
 import org.finos.calm.extensions.RegisteredExtension;
 import org.finos.calm.extensions.ExtensionRegistry;
@@ -32,13 +36,18 @@ import org.finos.calm.security.CalmHubPermissionChecker;
 import org.finos.calm.services.ArchitectureSchemaValidator;
 import org.finos.calm.services.MappingControllerService;
 import org.finos.calm.store.ResourceMappingStore;
+import org.finos.calm.store.ResourceMetadataStore;
+import org.finos.calm.store.util.CanonicalVersion;
 import org.finos.calm.store.util.ProposalWrites;
+import org.finos.calm.store.util.StampedFamily;
 
 import java.net.URISyntaxException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.finos.calm.resources.ResourceValidationConstants.CUSTOM_ID_REGEX;
@@ -70,6 +79,11 @@ public class ExtensionProposalResource {
     private static final Pattern NAME = Pattern.compile(CUSTOM_ID_REGEX);
     private static final Pattern NUMERIC_ID = Pattern.compile("^[1-9][0-9]{0,8}$");
     private static final Pattern CONTROL = Pattern.compile("\\p{Cc}");
+    private static final Set<String> APPLY_FIELDS = Set.of("proposal", "conversation", "undo");
+    private static final int APPLY_ATTEMPTS = 3;
+    /** A chat conversation id, as {@code ExtensionChat} takes it. */
+    private static final Pattern CONVERSATION = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
+    private static final Pattern MAJOR_MINOR = Pattern.compile("^(\\d+)\\.(\\d+)\\.");
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
@@ -78,17 +92,20 @@ public class ExtensionProposalResource {
     private final CalmHubPermissionChecker permissions;
     private final MappingControllerService mappings;
     private final ResourceMappingStore mappingStore;
+    private final ResourceMetadataStore metadataStore;
     private final SecurityIdentity identity;
 
     @Inject
     public ExtensionProposalResource(ExtensionRegistry registry, ArchitectureSchemaValidator validator,
                                      CalmHubPermissionChecker permissions, MappingControllerService mappings,
-                                     ResourceMappingStore mappingStore, SecurityIdentity identity) {
+                                     ResourceMappingStore mappingStore, ResourceMetadataStore metadataStore,
+                                     SecurityIdentity identity) {
         this.registry = registry;
         this.validator = validator;
         this.permissions = permissions;
         this.mappings = mappings;
         this.mappingStore = mappingStore;
+        this.metadataStore = metadataStore;
         this.identity = identity;
     }
 
@@ -214,6 +231,181 @@ public class ExtensionProposalResource {
         });
     }
 
+    @POST
+    @Path("apply")
+    @Operation(summary = "Apply a chat proposal as a snapshot version",
+            description = "For the chat provider, when it has apply-proposals=snapshot, saves a chat proposal with the "
+                    + "caller's WRITE grant, without a review, as a snapshot version of the architecture that target "
+                    + "names. A change whose baseVersion is a snapshot that the same conversation of this extension "
+                    + "saved, and that nothing has written since, saves over it. Any other change saves the next minor "
+                    + "snapshot of baseVersion whose release and snapshot do not exist. Never writes a release or over "
+                    + "another snapshot. With undo=true, baseVersion must be such a snapshot of the conversation, else "
+                    + "409. The reply has version, base and before, the document of base before the write, which Undo "
+                    + "applies again. The version metadata has calm.proposal with conversation and applied.")
+    public Response apply(@PathParam("id") String extensionId, String body) throws URISyntaxException {
+        Optional<RegisteredExtension> extension = registry.find(extensionId);
+        if (extension.isEmpty()) {
+            return error(404, "There is no such extension");
+        }
+        // Only the chat that the operator chose, on a Hub that can write: the same rule as the UI's Apply changes.
+        if (registry.chatProvider().filter(chat -> extensionId.equals(chat.extension())
+                && "snapshot".equals(chat.applyProposals())).isEmpty()) {
+            return error(403, "The operator has not let this extension apply changes");
+        }
+        JsonNode request = read(body);
+        if (request == null || !only(request, APPLY_FIELDS)) {
+            return error(400, "The request must be a JSON object with proposal and conversation");
+        }
+        JsonNode proposal = request.get("proposal");
+        String problem = ExtensionProposals.problem(proposal);
+        if (problem != null) {
+            return error(400, problem);
+        }
+        String conversation = text(request, "conversation");
+        if (conversation == null || !CONVERSATION.matcher(conversation).matches()) {
+            return error(400, "The conversation must be the id of a chat conversation");
+        }
+        JsonNode undoField = request.get("undo");
+        if (undoField != null && !undoField.isBoolean()) {
+            return error(400, "undo must be true or false");
+        }
+        boolean undo = undoField != null && undoField.booleanValue();
+        // Undo puts back a document that Hub itself returned, so the extension's size limit and the schema check
+        // apply to a change only. Undo writes over the conversation's own snapshot only, which is checked below.
+        if (!undo && tooLarge(body, extension.get())) {
+            return error(413, "The proposal is larger than the extension can send");
+        }
+        JsonNode target = proposal.path("target");
+        String namespace = target.path("namespace").asText(null);
+        String id = target.path("id").asText(null);
+        String base = target.path("baseVersion").asText(null);
+        if (namespace == null || id == null || base == null || !ExtensionProposals.isVersion(base)) {
+            return error(409, "The proposal does not name a version of an architecture, so review it");
+        }
+
+        AuditRequestFilter.stage(new AuditRequestFilter.AuditContext(AuditEntityType.ARCHITECTURE, AuditAction.CREATE,
+                namespace, null, id, null));
+        if (!permissions.canWrite(identity, namespace)) {
+            return error(403, "You cannot write to " + STRICT_SANITIZATION_POLICY.sanitize(namespace));
+        }
+        if (!undo) {
+            ArchitectureSchemaValidator.Result checked =
+                    validator.validate(new JsonObject(proposal.get("document").toString()));
+            if (!checked.valid()) {
+                return Response.status(422).entity(result(checked)).build();
+            }
+        }
+
+        int numericId;
+        try {
+            numericId = NUMERIC_ID.matcher(id).matches()
+                    ? Integer.parseInt(id)
+                    : mappingStore.getMapping(namespace, ResourceType.ARCHITECTURE, id).getNumericId();
+        } catch (MappingNotFoundException e) {
+            return error(404, "There is no architecture " + STRICT_SANITIZATION_POLICY.sanitize(id));
+        } catch (NamespaceNotFoundException e) {
+            return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
+        }
+
+        ObjectNode stored = ((ObjectNode) proposal.get("document")).deepCopy();
+        stored.remove("$id");
+        String json = stored.toString();
+        String canonicalBase = CanonicalVersion.of(base);
+        NumericResourceId resourceId = new NumericResourceId(numericId);
+        // A new snapshot is written only if it is still free, so a change made at the same time is never saved over.
+        // A write that loses that race chooses again.
+        for (int attempt = 1; ; attempt++) {
+            String version;
+            String before;
+            MappingControllerService.Details details;
+            boolean own;
+            try {
+                List<String> versions = mappings.getVersions(namespace, ResourceType.ARCHITECTURE, resourceId);
+                if (!versions.contains(canonicalBase)) {
+                    return error(409, "The architecture has no version " + STRICT_SANITIZATION_POLICY.sanitize(base)
+                            + ", so review the proposal");
+                }
+                own = ResourceVersion.isSnapshot(canonicalBase)
+                        && fromConversation(namespace, resourceId, canonicalBase, extensionId, conversation);
+                if (undo && !own) {
+                    return error(409, "The version has changed since this conversation saved it, so the change "
+                            + "cannot be undone");
+                }
+                version = own ? canonicalBase : nextSnapshot(versions, canonicalBase);
+                before = mappings.getResourceJson(namespace, ResourceType.ARCHITECTURE, resourceId, canonicalBase);
+                details = mappings.architectureDetails(namespace, numericId);
+            } catch (ArchitectureNotFoundException e) {
+                return error(404, "There is no architecture " + STRICT_SANITIZATION_POLICY.sanitize(id));
+            } catch (NamespaceNotFoundException e) {
+                return CalmResourceErrorResponses.invalidNamespaceResponse(namespace);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            if (details == null) {
+                return error(404, "There is no architecture " + STRICT_SANITIZATION_POLICY.sanitize(id));
+            }
+
+            AuditRequestFilter.stage(new AuditRequestFilter.AuditContext(AuditEntityType.ARCHITECTURE,
+                    AuditAction.CREATE, namespace, null, id, version));
+            CalmDocumentParser.VersionSpec versionSpec = new CalmDocumentParser.VersionSpec(version, true);
+            boolean mustBeNew = !own;
+            Response written = ProposalWrites.run(new ProposalWrites.Proposal(extensionId, false, conversation), () -> {
+                try {
+                    return mappings.addArchitectureVersion(namespace, numericId, json, versionSpec, details, mustBeNew);
+                } catch (URISyntaxException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            if (written.getStatus() == 409 && mustBeNew && attempt < APPLY_ATTEMPTS) {
+                continue;
+            }
+            if (written.getStatus() >= 300) {
+                // The mapping service refuses in plain text, and the chat shows only an error field.
+                return written.getEntity() instanceof String message && !message.isBlank()
+                        ? error(written.getStatus(), message) : written;
+            }
+            ObjectNode entity = MAPPER.createObjectNode();
+            entity.put("version", version);
+            entity.put("base", canonicalBase);
+            entity.set("before", readTree(before));
+            return Response.ok(entity.toString(), MediaType.APPLICATION_JSON).build();
+        }
+    }
+
+    /** The next minor snapshot of the base whose release and snapshot do not exist. Never one that exists. */
+    static String nextSnapshot(List<String> versions, String base) {
+        Matcher parts = MAJOR_MINOR.matcher(base);
+        if (!parts.find()) {
+            throw new IllegalStateException("Not a semantic version: " + base);
+        }
+        String major = parts.group(1);
+        for (long minor = Long.parseLong(parts.group(2)) + 1; ; minor++) {
+            String release = major + "." + minor + ".0";
+            if (!versions.contains(release) && !versions.contains(release + "-SNAPSHOT")) {
+                return release + "-SNAPSHOT";
+            }
+        }
+    }
+
+    /** Whether Hub applied this version for this extension's conversation, and nothing has written it since. */
+    private boolean fromConversation(String namespace, NumericResourceId id, String version, String extensionId,
+                                     String conversation) {
+        ItemMetadata metadata = metadataStore.getVersionMetadata(StampedFamily.ARCHITECTURE, null, namespace, id, version);
+        Map<String, Object> proposal = metadata == null ? null : metadata.proposal();
+        return proposal != null && extensionId.equals(proposal.get("extension"))
+                && Boolean.TRUE.equals(proposal.get("applied")) && conversation.equals(proposal.get("conversation"));
+    }
+
+    private static JsonNode readTree(String json) {
+        try {
+            return MAPPER.readTree(json);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Whether the user saved somewhere other than the target that the extension proposed. */
     static boolean targetChanged(JsonNode proposed, String namespace, String name) {
         if (proposed == null || proposed.isNull()) {
@@ -233,8 +425,12 @@ public class ExtensionProposalResource {
     }
 
     private static boolean only(JsonNode request) {
+        return only(request, SAVE_FIELDS);
+    }
+
+    private static boolean only(JsonNode request, Set<String> fields) {
         for (var names = request.fieldNames(); names.hasNext(); ) {
-            if (!SAVE_FIELDS.contains(names.next())) {
+            if (!fields.contains(names.next())) {
                 return false;
             }
         }

@@ -15,20 +15,28 @@ type Base = { status: 'none' } | { status: 'loading' } | { status: 'failed' } | 
 interface ProposalDiagramProps {
     proposal: ExtensionProposal;
     calmService?: CalmService;
+    /** The document to compare with, in place of the base version that Hub holds now. */
+    base?: { version: string; document: Record<string, unknown> };
 }
 
 /**
  * The proposed diagram. With a base version in the target, the base and the proposal side by side with the changes
  * marked, and a list of the changes. The base is read with the user's own read access.
  */
-export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps) {
+export function ProposalDiagram({ proposal, calmService, base: given }: ProposalDiagramProps) {
     const service = useMemo(() => calmService ?? new CalmService(), [calmService]);
-    const { namespace, id, baseVersion } = proposal.target ?? {};
+    const { namespace, id } = proposal.target ?? {};
+    const baseVersion = given?.version ?? proposal.target?.baseVersion;
     const hasBase = !!(namespace && id && baseVersion);
-    const [base, setBase] = useState<Base>(hasBase ? { status: 'loading' } : { status: 'none' });
+    const [fetched, setBase] = useState<Base>(hasBase ? { status: 'loading' } : { status: 'none' });
+    const givenDocument = given?.document;
+    const base = useMemo<Base>(
+        () => (givenDocument ? { status: 'loaded', document: givenDocument as CalmArchitectureSchema } : fetched),
+        [givenDocument, fetched]
+    );
 
     useEffect(() => {
-        if (!namespace || !id || !baseVersion) return;
+        if (givenDocument || !namespace || !id || !baseVersion) return;
         let cancelled = false;
         fetchVersionData(service, namespace, 'Architectures', id, baseVersion)
             .then((data) => {
@@ -41,7 +49,7 @@ export function ProposalDiagram({ proposal, calmService }: ProposalDiagramProps)
         return () => {
             cancelled = true;
         };
-    }, [service, namespace, id, baseVersion]);
+    }, [givenDocument, service, namespace, id, baseVersion]);
 
     const proposed = proposal.document as CalmArchitectureSchema;
     // The proposal alone, also while the base loads, so it shows at once. CompareView lays out the comparison itself.

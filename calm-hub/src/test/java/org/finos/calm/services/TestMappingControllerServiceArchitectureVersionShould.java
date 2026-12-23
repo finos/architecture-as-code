@@ -4,7 +4,9 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.core.Response;
 import org.finos.calm.domain.Architecture;
 import org.finos.calm.domain.exception.ArchitectureNotFoundException;
+import org.finos.calm.domain.exception.ArchitectureVersionExistsException;
 import org.finos.calm.domain.exception.GitHubWriteNotSupportedException;
+import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.resources.CalmDocumentParser;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
@@ -99,6 +101,38 @@ class TestMappingControllerServiceArchitectureVersionShould {
         assertThat(response.getStatus(), equalTo(200));
         verify(architectureStore).updateArchitectureForVersion(any());
         verify(architectureStore, never()).createArchitectureForVersion(any());
+    }
+
+    @Test
+    void refuse_to_save_over_a_snapshot_that_must_be_new() throws Exception {
+        when(architectureStore.getArchitectureVersions(any(Architecture.class)))
+                .thenReturn(List.of("1.0.0", "1.1.0-SNAPSHOT"));
+
+        Response response = service.addArchitectureVersion("demo", 1, JSON, version("1.1.0-SNAPSHOT"), DETAILS, true);
+
+        assertThat(response.getStatus(), equalTo(409));
+        verify(architectureStore, never()).updateArchitectureForVersion(any());
+    }
+
+    @Test
+    void answer_409_when_another_write_creates_the_version_first() throws Exception {
+        when(architectureStore.getArchitectureVersions(any(Architecture.class))).thenReturn(List.of("1.0.0"));
+        when(documentParser.stripId(anyString())).then(returnsFirstArg());
+        when(architectureStore.createArchitectureForVersion(any())).thenThrow(new ArchitectureVersionExistsException());
+
+        Response response = service.addArchitectureVersion("demo", 1, JSON, version("1.1.0-SNAPSHOT"), DETAILS, true);
+
+        assertThat(response.getStatus(), equalTo(409));
+    }
+
+    @Test
+    void give_the_title_and_description_of_the_architecture_with_the_number() throws Exception {
+        when(architectureStore.getArchitecturesForNamespace("demo")).thenReturn(List.of(
+                new NamespaceResourceSummary("Other", "Not this one", 11, 1),
+                new NamespaceResourceSummary(null, null, 1, 1)));
+
+        assertThat(service.architectureDetails("demo", 1), equalTo(new MappingControllerService.Details("", "")));
+        assertThat(service.architectureDetails("demo", 7), equalTo(null));
     }
 
     @Test

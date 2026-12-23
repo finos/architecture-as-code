@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NavigationType, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router-dom';
+import { matchPath, NavigationType, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router-dom';
 import { IoCompassOutline } from 'react-icons/io5';
 import { RESOURCE_ROUTE } from './routes.js';
 import { ExploreRail } from './components/explore-rail/ExploreRail.js';
@@ -117,6 +117,13 @@ const newWriteId = () => Math.random().toString(36).slice(2, 12);
 interface HubProps {
     /** Where the selection of each history entry is kept. Injected for tests; defaults to `sessionStorage`. */
     storage?: Storage;
+}
+
+/** Whether two resource paths name the same resource, at any version. */
+function sameResource(from: string, to: string): boolean {
+    const a = matchPath(RESOURCE_ROUTE, from)?.params;
+    const b = matchPath(RESOURCE_ROUTE, to)?.params;
+    return !!a && !!b && a.namespace === b.namespace && a.type === b.type && a.id === b.id;
 }
 
 export default function Hub({ storage }: HubProps) {
@@ -282,12 +289,13 @@ export default function Hub({ storage }: HubProps) {
     // interface would otherwise flash before the new fetch resolves (detailContent
     // evaluates controlData first). The clear happens during render, so a stale panel
     // never paints. A change to the query only, such as a diagram tab, keeps the
-    // resource (useResourceNavigationKey).
+    // resource (useResourceNavigationKey). The resource on show, at the same or another version, such as one that the
+    // timeline or the chat opens, stays on show until the route loads it again, so the page does not go blank.
     const resourceKey = useResourceNavigationKey(location, resourceLoadFailed);
-    const [clearedForKey, setClearedForKey] = useState(resourceKey);
-    if (resourceKey !== clearedForKey) {
-        setClearedForKey(resourceKey);
-        setData(undefined);
+    const [cleared, setCleared] = useState({ key: resourceKey, pathname: location.pathname });
+    if (resourceKey !== cleared.key) {
+        setCleared({ key: resourceKey, pathname: location.pathname });
+        if (resourceLoadFailed || !sameResource(cleared.pathname, location.pathname)) setData(undefined);
         setAdrData(undefined);
         setControlData(undefined);
         setInterfaceData(undefined);
@@ -372,6 +380,8 @@ export default function Hub({ storage }: HubProps) {
 
     const handleResourceLoadError = useCallback((error: unknown) => {
         console.error('%s', 'Failed to load routed resource:', error);
+        // The version before can still be on show.
+        setData(undefined);
         setResourceLoadFailed(true);
     }, []);
 
@@ -821,7 +831,8 @@ export default function Hub({ storage }: HubProps) {
             // from — never carries over from the previously-viewed diagram.
             // Without this, a fast navigation to a new architecture could let
             // "Save as default layout" persist the previous architecture's
-            // on-screen positions under the new architecture's key.
+            // on-screen positions under the new architecture's key. Another version
+            // of the same diagram keeps the section mounted, so it renders in place.
             key={`${data.calmType}:${data.name}:${data.id}`}
             data={data}
             onItemSelect={handleItemSelect}

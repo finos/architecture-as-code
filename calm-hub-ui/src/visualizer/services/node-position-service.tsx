@@ -227,7 +227,28 @@ export function applyPositions(nodes: Node[], positions: StoredNodePosition[] | 
             return stored ? stored.width != null && stored.height != null : !!parentOf.get(id);
         });
 
-    return allContainersDimensioned ? placeNewChildren(merged, positionsById) : reflowContainersToFitChildren(merged);
+    const placed = allContainersDimensioned ? placeNewChildren(merged, positionsById) : reflowContainersToFitChildren(merged);
+    return placeNewTopLevel(placed, positionsById);
+}
+
+/**
+ * Places each top-level node with no stored position, such as one that a chat change adds, in a column to the right
+ * of the stored nodes, in model order. Its auto-layout place ignores the stored places, so it could cover a stored
+ * node, and it moves each time the model changes.
+ */
+function placeNewTopLevel(nodes: Node[], positionsById: Map<string, StoredNodePosition>): Node[] {
+    const topLevel = nodes.filter((n) => !n.parentId);
+    const stored = topLevel.filter((n) => positionsById.has(n.id));
+    const added = topLevel.filter((n) => !positionsById.has(n.id));
+    if (stored.length === 0 || added.length === 0) return nodes;
+    const right = Math.max(...stored.map((n) => n.position.x + getNodeWidth(n)));
+    let y = Math.min(...stored.map((n) => n.position.y));
+    const moved = new Map<string, Node>();
+    for (const node of added) {
+        moved.set(node.id, { ...node, position: { x: right + GRAPH_LAYOUT.RANK_SEPARATION / 2, y } });
+        y += getNodeHeight(node) + GRAPH_LAYOUT.NODE_SEPARATION;
+    }
+    return nodes.map((n) => moved.get(n.id) ?? n);
 }
 
 /**

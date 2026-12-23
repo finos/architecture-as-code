@@ -254,6 +254,19 @@ describe('Drawer', () => {
         expect(screen.getByTestId('viewport-key')).toHaveTextContent('(none)');
     });
 
+    it('stops showing a dropped file when another version of the resource shows', async () => {
+        const onDroppedFileChange = vi.fn();
+        const { rerender } = render(<Drawer data={architectureData} onDroppedFileChange={onDroppedFileChange} />);
+        await act(async () => {
+            await mockDropzone.onDrop?.([fakeFile(JSON.stringify({ nodes: [], relationships: [] }))]);
+        });
+        expect(onDroppedFileChange).toHaveBeenLastCalledWith(true);
+
+        rerender(<Drawer data={{ ...architectureData, version: '9.9.9' }} onDroppedFileChange={onDroppedFileChange} />);
+
+        expect(onDroppedFileChange).toHaveBeenLastCalledWith(false);
+    });
+
     it('surfaces an error (and does not throw) when a non-JSON file is dropped', async () => {
         render(<Drawer />);
 
