@@ -93,7 +93,8 @@ export function useExtensions() {
 }
 
 export interface ChatChoice {
-    chat: { extension: string; contribution: ExtensionContribution };
+    /** `applyProposals` when Hub applies the chat's proposals as snapshot versions (#4108). */
+    chat: { extension: string; contribution: ExtensionContribution; applyProposals?: 'snapshot' };
     /**
      * `shown`, or for a chat with `availability: 'caller'`: `loading` while the menu route reply loads, `failed` when it
      * failed, and `hidden` when the reply does not list the chat for the user.
@@ -113,7 +114,9 @@ export function useChatChoice(): ChatChoice | undefined {
         const contribution = extensions
             .find((extension) => extension.id === ref?.extension)
             ?.contributes.chat?.find((entry) => entry.id === ref?.contribution);
-        return ref && contribution ? { extension: ref.extension, contribution } : undefined;
+        return ref && contribution
+            ? { extension: ref.extension, contribution, ...(ref.applyProposals ? { applyProposals: ref.applyProposals } : {}) }
+            : undefined;
     }, [ref, extensions]);
     const byCaller = chat?.contribution.availability === 'caller';
     const subscribe = (listener: () => void) => service.subscribeCallerMenus(listener);

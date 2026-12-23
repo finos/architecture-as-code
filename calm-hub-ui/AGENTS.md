@@ -545,6 +545,14 @@ per-extension toolbar button or tab: it does not scale to many extensions.
   (`useExistingArchitecture`) it starts with the header's title and description, because the save writes both, and
   warns when the chosen version exists. A numeric name finds the architecture by its numeric id, also one with no
   name (#4107).
+  When the chat provider has `applyProposals` (#4108), `ChatPanes.apply` sends the first proposal of a reply for the
+  shared version to `ExtensionService.applyProposal`, never one of an opening, and `ChatTurn.applies` holds the outcome
+  at the proposal's index. Hub answers after the reply can end, so find the turn by the conversation, never by the pane
+  key. While a save or an Undo runs (`savingChange()`), the pane sends nothing and Undo waits, because the next message
+  must share the saved version. A saved version moves the pane to the key of the new version (`moved`), and the
+  `ChatPane` that `follow`s the old key navigates there; when no pane shows, the pane opens it when it shows again
+  (`unopened`). Undo is only for the last applied change, and sends `undo`, so Hub refuses it after another write. A
+  retry never replaces a reply whose change Hub saved. `ChatPage` never applies.
   A wizard keeps the proposal of the last saved step and shows Review in its saved and completed notices.
   `useWritableNamespaces()` only offers choices; Hub checks the grant. Call `refresh(extensionId)` only after a save
 - `ExtensionInspector` shows one extension at a time; `ExtensionInspectorSection` shows its actions and one chosen resource or node view. Each view mounts when it first shows and stays mounted, hidden, after

@@ -129,23 +129,125 @@ function chatReply(claims, request) {
     } else {
         words.push('Share a resource with your question to ask about it.');
     }
-    words.push(`You asked: "${question}". This example backend has no model, so it gives the same kind of answer each time.`);
+    const command = editCommand(question, context);
+    if (command) {
+        return { status, text: command.text.split(/(?<= )/), citations, proposal: command.proposal, suggestions: command.suggestions };
+    }
+    words.push(`You asked: "${question}". This example backend has no model, so it gives the same kind of answer each time.`,
+        'Send help to see the commands that change the architecture.');
     const proposal = /propose/i.test(question) ? proposeServices(mine, context) : undefined;
     return { status, text: words.join(' ').split(/(?<= )/), citations, proposal, slow: /slow/i.test(question), fail: /fail/i.test(question) };
 }
 
-// A made-up architecture with one node for each service that the caller owns. With a shared architecture it proposes a
-// new version of it, else a new architecture. Hub does not save it: the user reviews it and saves it.
+// The shared architecture with a node for each service that the caller owns and that it does not have yet. Without a
+// shared architecture, those nodes alone. The user reviews it and saves it, or Hub applies it when the operator lets it.
 function proposeServices(mine, context) {
-    const nodes = mine.map((s) => ({ 'unique-id': s.name, 'node-type': 'service', name: s.name, description: `Owned in ${s.namespace}` }));
-    const target = context?.resourceType === 'architectures'
-        ? { namespace: context.namespace, id: context.resourceId, baseVersion: context.version } : undefined;
+    const shared = context?.resourceType === 'architectures' ? context : undefined;
+    const base = shared?.document ?? {};
+    const nodes = Array.isArray(base.nodes) ? base.nodes : [];
+    const added = mine
+        .filter((s) => !nodes.some((node) => node['unique-id'] === s.name))
+        .map((s) => ({ 'unique-id': s.name, 'node-type': 'service', name: s.name, description: `Owned in ${s.namespace}` }));
+    return architectureProposal('My services', shared, { ...base, nodes: [...nodes, ...added] });
+}
+
+function architectureProposal(label, shared, document) {
+    const target = shared && { namespace: shared.namespace, id: shared.resourceId, baseVersion: shared.version };
     return {
-        label: 'My services',
+        label,
         resourceType: 'architectures',
         ...(target && { target }),
-        document: { $schema: 'https://calm.finos.org/release/1.2/meta/calm.json', nodes, relationships: [] },
+        document: {
+            ...document,
+            $schema: document.$schema ?? 'https://calm.finos.org/release/1.2/meta/calm.json',
+            nodes: document.nodes ?? [],
+            relationships: Array.isArray(document.relationships) ? document.relationships : [],
+        },
     };
+}
+
+const NODE_TYPES = ['actor', 'ecosystem', 'system', 'service', 'database', 'network', 'ldap', 'webclient', 'data-asset'];
+const COMMANDS = [
+    'add node <id> [type]',
+    'remove node <id>',
+    'connect <from> to <to>',
+    'disconnect <from> from <to>',
+];
+
+// Fixed commands that change the shared architecture, so the chat can be tested without a model. A node is named by its
+// unique-id or its name, in quotes when it has a space. Returns undefined for a message that is not a command.
+function editCommand(question, context) {
+    const words = [...question.trim().matchAll(/"([^"]+)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+    const [verb, kind] = words.map((w) => w.toLowerCase());
+    const known = verb === 'help' && words.length === 1
+        || (verb === 'add' || verb === 'remove') && kind === 'node'
+        || verb === 'connect' || verb === 'disconnect';
+    if (!known) return undefined;
+    const help = `Commands: ${COMMANDS.join('; ')}. Node types: ${NODE_TYPES.join(', ')}.`;
+    const fail = (text) => ({ text: `${text} ${help}` });
+    if (verb === 'help') return { text: help };
+
+    const shared = context?.resourceType === 'architectures' ? context : undefined;
+    if (!shared) return fail('Share an architecture to change it.');
+    const base = shared.document ?? {};
+    const nodes = Array.isArray(base.nodes) ? base.nodes : [];
+    const relationships = Array.isArray(base.relationships) ? base.relationships : [];
+    const find = (ref) => nodes.find((node) => [node['unique-id'], node.name].some((v) => String(v).toLowerCase() === ref.toLowerCase()));
+    const done = (text, label, document) => ({ text, proposal: architectureProposal(label, shared, { ...base, ...document }) });
+
+    if (verb === 'add' && kind === 'node') {
+        const [id, type = 'service'] = words.slice(2);
+        if (!id || words.length > 4 || !/^[a-z0-9][a-z0-9-]*$/i.test(id)) return fail('Give the node an id of letters, digits and dashes.');
+        if (!NODE_TYPES.includes(type.toLowerCase())) return fail(`${type} is not a node type.`);
+        if (find(id)) return fail(`The architecture already has a node ${id}.`);
+        const node = { 'unique-id': id, 'node-type': type.toLowerCase(), name: id, description: 'Added in the chat' };
+        return done(`Added the ${node['node-type']} node ${id}.`, `Add node ${id}`, { nodes: [...nodes, node] });
+    }
+    if (verb === 'remove' && kind === 'node') {
+        const node = words.length === 3 && find(words[2]);
+        if (!node) return fail(`There is no node ${words[2] ?? ''}.`.replace(' .', '.'));
+        const id = node['unique-id'];
+        const kept = relationships.filter((r) => !mentions(r, id));
+        const gone = relationships.length - kept.length;
+        return done(`Removed the node ${id} and ${gone} relationship(s) with it.`, `Remove node ${id}`,
+            { nodes: nodes.filter((n) => n !== node), relationships: kept });
+    }
+    const joiner = verb === 'connect' ? 'to' : 'from';
+    const at = words.findIndex((w, i) => i > 1 && w.toLowerCase() === joiner);
+    if (at < 0 || at !== words.length - 2) return fail(`Write ${verb} <from> ${joiner} <to>.`);
+    const [from, to] = [find(words.slice(1, at).join(' ')), find(words[at + 1])];
+    if (!from || !to) return fail(`There is no node ${!from ? words.slice(1, at).join(' ') : words[at + 1]}.`);
+    const [source, destination] = [from['unique-id'], to['unique-id']];
+    const between = (r) => r['relationship-type']?.connects?.source?.node === source && r['relationship-type']?.connects?.destination?.node === destination;
+    if (verb === 'connect') {
+        if (relationships.some(between)) return fail(`${source} already connects to ${destination}.`);
+        let id = `${source}-to-${destination}`;
+        for (let n = 2; relationships.some((r) => r['unique-id'] === id); n++) id = `${source}-to-${destination}-${n}`;
+        const relationship = { 'unique-id': id, description: `${source} connects to ${destination}`,
+            'relationship-type': { connects: { source: { node: source }, destination: { node: destination } } } };
+        return done(`Connected ${source} to ${destination} as ${id}.`, `Connect ${source} to ${destination}`,
+            { relationships: [...relationships, relationship] });
+    }
+    if (!relationships.some(between)) return fail(`${source} does not connect to ${destination}.`);
+    return done(`Disconnected ${source} from ${destination}.`, `Disconnect ${source} from ${destination}`,
+        { relationships: relationships.filter((r) => !between(r)) });
+}
+
+// Whether a relationship has the node at one of its ends: connects, interacts, composed-of or deployed-in.
+function mentions(relationship, id) {
+    const type = relationship['relationship-type'] ?? {};
+    const list = (value) => (Array.isArray(value) ? value : []);
+    const ends = [
+        type.connects?.source?.node,
+        type.connects?.destination?.node,
+        type.interacts?.actor,
+        ...list(type.interacts?.nodes),
+        type['composed-of']?.container,
+        ...list(type['composed-of']?.nodes),
+        type['deployed-in']?.container,
+        ...list(type['deployed-in']?.nodes),
+    ];
+    return ends.includes(id);
 }
 
 // Hub sends the patterns and standards of the shared namespace and its parents, as the hubData of the chat route asks.
@@ -161,7 +263,7 @@ function chatOpening({ namespace, resourceType, resourceId, version, document },
     }
     const nodes = Array.isArray(document?.nodes) ? document.nodes : [];
     const text = `I have read ${resourceType}/${resourceId} ${version} in ${namespace}. It has ${nodes.length} node(s). Ask me about any of them.`;
-    const suggestions = ['Which services do I own?', ...nodes.slice(0, 2).map((node) => `What does ${node['unique-id']} do?`)];
+    const suggestions = ['help', 'Which services do I own?', ...nodes.slice(0, 2).map((node) => `What does ${node['unique-id']} do?`)];
     return { text: text.split(/(?<= )/), citations: [], suggestions };
 }
 

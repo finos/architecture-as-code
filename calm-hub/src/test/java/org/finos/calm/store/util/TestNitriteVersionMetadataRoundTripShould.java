@@ -117,4 +117,18 @@ class TestNitriteVersionMetadataRoundTripShould {
 
         assertThat(store.getVersionMetadata(NAMESPACE, ID, "3.0.0-SNAPSHOT").proposal(), is(proposal.asMap()));
     }
+
+    @Test
+    void drop_the_conversation_of_an_applied_change_when_a_reviewed_proposal_saves_over_it() {
+        ProposalWrites.run(new ProposalWrites.Proposal("assistant", false, "c1"),
+                () -> store.createVersion(NAMESPACE, ID, "3.0.0-SNAPSHOT", "{\"title\":\"v3\"}"));
+        ProposalWrites.Proposal reviewed = new ProposalWrites.Proposal("assistant", true);
+
+        ProposalWrites.run(reviewed, () -> {
+            store.upsertVersion(NAMESPACE, ID, "3.0.0-SNAPSHOT", "{\"title\":\"v3 reviewed\"}");
+            return null;
+        });
+
+        assertThat(store.getVersionMetadata(NAMESPACE, ID, "3.0.0-SNAPSHOT").proposal(), is(reviewed.asMap()));
+    }
 }

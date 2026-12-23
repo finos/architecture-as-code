@@ -131,6 +131,27 @@ describe('ProposalReviewDialog', () => {
         expect(screen.getByLabelText('Version')).toHaveValue('1.3.0-SNAPSHOT');
     });
 
+    it('shows a change that Hub applied compared with the document from before it, and offers no save', async () => {
+        vi.spyOn(CalmService.prototype, 'fetchResourceByCustomId');
+        const before = { nodes: [{ 'unique-id': 'old', 'node-type': 'service', name: 'Old', description: 'Gone' }], relationships: [] };
+        render(
+            <MemoryRouter>
+                <ExtensionsProvider>
+                    <ProposalReviewButton extension={extension} proposal={VERSION} applied={{ version: '1.3.0-SNAPSHOT', base: '1.2.0', before }} />
+                </ExtensionsProvider>
+            </MemoryRouter>
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Show changes' }));
+
+        expect(await screen.findByRole('heading', { name: 'Changes: Payments platform' })).toBeInTheDocument();
+        expect(screen.getByText(/CALM Hub saved it as 1\.3\.0-SNAPSHOT, from 1\.2\.0\./)).toBeInTheDocument();
+        expect(screen.getByTestId('proposal-compare')).toBeInTheDocument();
+        // It compares with the document that Hub replied with, which a later change may have saved over.
+        expect(CalmService.prototype.fetchResourceByCustomId).not.toHaveBeenCalled();
+        expect(ExtensionService.prototype.checkProposal).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+    });
+
     it('offers every namespace to a global admin, as to each caller when auth is off', async () => {
         vi.mocked(PersonalNamespaceService.prototype.fetchPersonalNamespace).mockResolvedValue({ status: 'unavailable' });
         vi.spyOn(CalmService.prototype, 'fetchNamespaces').mockResolvedValue(['finos', 'demo']);

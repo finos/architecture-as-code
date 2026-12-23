@@ -209,6 +209,15 @@ export type ProposalSaveOutcome =
     | { kind: 'failed'; status?: number; message?: string; check?: ProposalCheck }
     | { kind: 'unknown' };
 
+/**
+ * A chat proposal that Hub applied, or why not. `before` is the document of `base` before the write, which Undo applies
+ * again. After `unknown` Hub may have saved it.
+ */
+export type ProposalApplyOutcome =
+    | { kind: 'applied'; version: string; base: string; before: Record<string, unknown> }
+    | { kind: 'failed'; message: string }
+    | { kind: 'unknown' };
+
 /** The header in which Hub says whether it sent a submission to the backend. A backend cannot set it. */
 export const DISPATCH_HEADER = 'calm-extension-dispatch';
 
@@ -261,7 +270,7 @@ interface Registry {
 
 const chatProviderRef = (value: unknown): ChatProviderRef | undefined =>
     isObject(value) && typeof value.extension === 'string' && typeof value.contribution === 'string'
-        ? { extension: value.extension, contribution: value.contribution }
+        ? { extension: value.extension, contribution: value.contribution, ...(value.applyProposals === 'snapshot' ? { applyProposals: 'snapshot' as const } : {}) }
         : undefined;
 
 /** A failed chat message. `status` is the HTTP status, or undefined when no reply came. */
@@ -541,6 +550,36 @@ export class ExtensionService {
             })
             .catch((error): ProposalSaveOutcome => {
                 console.error('%s', 'Error saving a proposal:', error);
+                return { kind: 'unknown' };
+            });
+    }
+
+    /**
+     * Applies a chat proposal as a snapshot version, with the user's own grant and no review (#4108). Never throws: a
+     * request with no reply is `unknown`, because Hub may have saved it. With `undo`, Hub saves only over the snapshot
+     * that the conversation saved, and refuses when another write changed it since.
+     */
+    public async applyProposal(id: string, proposal: ExtensionProposal, conversation: string, undo = false): Promise<ProposalApplyOutcome> {
+        let headers: Record<string, string>;
+        try {
+            headers = await getAuthHeaders();
+        } catch {
+            return { kind: 'failed', message: 'Sign in again.' };
+        }
+        return this.ax
+            .post<unknown>(`/api/calm/extensions/${encodeURIComponent(id)}/proposals/apply`, { proposal, conversation, ...(undo ? { undo } : {}) }, { headers, validateStatus: () => true })
+            .then((res): ProposalApplyOutcome => {
+                const body = isObject(res.data) ? res.data : {};
+                if (res.status === 200 && typeof body.version === 'string' && typeof body.base === 'string' && isObject(body.before)) {
+                    return { kind: 'applied', version: body.version, base: body.base, before: body.before };
+                }
+                if (res.status >= 500 && res.status !== 501) return { kind: 'unknown' };
+                if (res.status === 422) return { kind: 'failed', message: 'The document does not match the CALM schema.' };
+                if (res.status === 405) return { kind: 'failed', message: 'This CALM Hub is read-only.' };
+                return { kind: 'failed', message: typeof body.error === 'string' ? body.error.slice(0, 500) : 'CALM Hub did not apply the change.' };
+            })
+            .catch((error): ProposalApplyOutcome => {
+                console.error('%s', 'Error applying a proposal:', error);
                 return { kind: 'unknown' };
             });
     }

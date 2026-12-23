@@ -20,6 +20,9 @@ interface ChatComposerProps {
     attachments?: ChatAttachmentRules;
     files?: ChatAttachment[];
     onFilesChange?: (files: ChatAttachment[]) => void;
+    /** Whether Hub applies the proposals of this conversation. Without it, there is no Apply changes box (#4108). */
+    applyChanges?: boolean;
+    onApplyChanges?: (apply: boolean) => void;
 }
 
 /** The message box, the choice to share the offered resource, and Send or Stop. */
@@ -38,9 +41,12 @@ export function ChatComposer({
     attachments,
     files = [],
     onFilesChange,
+    applyChanges,
+    onApplyChanges,
 }: ChatComposerProps) {
     const inputId = useId();
     const shareId = useId();
+    const applyId = useId();
     const errorId = useId();
     const attached = attachments && onFilesChange ? files : [];
     const [reading, setReading] = useState(false);
@@ -106,6 +112,18 @@ export function ChatComposer({
                             ? 'Continue this conversation'
                             : 'Nothing is shared. Open the chat from a namespace or an architecture to offer it.'}
                     </span>
+                )}
+                {applyChanges !== undefined && onApplyChanges && (
+                    <label htmlFor={applyId} className="flex items-start gap-2 text-sm cursor-pointer">
+                        <input
+                            id={applyId}
+                            type="checkbox"
+                            className="checkbox checkbox-sm mt-0.5"
+                            checked={applyChanges}
+                            onChange={(event) => onApplyChanges(event.target.checked)}
+                        />
+                        <span>Apply changes</span>
+                    </label>
                 )}
                 {busy ? (
                     <button type="button" className="btn btn-outline btn-sm gap-2" onClick={onStop}>

@@ -149,6 +149,8 @@ export interface WizardState {
 export interface ChatProviderRef {
     extension: string;
     contribution: string;
+    /** `snapshot` when Hub applies the chat's proposals as snapshot versions, without a review (#4108). */
+    applyProposals?: 'snapshot';
 }
 // A type, not an interface: an interface has no index signature, so it would not match ExtensionQuery.
 export type ExtensionContext = {

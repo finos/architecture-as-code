@@ -24,6 +24,32 @@ export const newId = () =>
 
 export type ReplyStatus = 'streaming' | 'done' | 'stopped' | 'failed';
 
+/**
+ * What Hub did with a proposal of a reply when the chat applies proposals (#4108). `not-applied` gives the reason that
+ * the UI shows beside Review. A proposal with no state shows Review alone.
+ */
+export type ProposalApply =
+    | { kind: 'applying' }
+    | {
+          kind: 'applied';
+          version: string;
+          base: string;
+          /** The document of `base` before the change, which Undo saves over the snapshot again. */
+          before: Record<string, unknown>;
+          undo?: { kind: 'undoing' } | { kind: 'undone' } | { kind: 'failed'; message: string };
+      }
+    | { kind: 'not-applied'; reason: string };
+
+/**
+ * Whether Hub is saving a change of this conversation, or its Undo. The next message waits for it: it must share the
+ * version that the save makes, else its change would be made from the version before.
+ */
+export const savingChange = (turns: ChatTurn[]) =>
+    turns.some((turn) => turn.applies?.some((apply) => apply?.kind === 'applying' || (apply?.kind === 'applied' && apply.undo?.kind === 'undoing')));
+
+/** Whether Hub is saving or saved a change of this reply. Such a reply is not retried: a retry would lose its Undo. */
+export const savedChange = (turn: ChatTurn) => !!turn.applies?.some((apply) => apply && apply.kind !== 'not-applied');
+
 /** One question and its reply. `id` is the message id that a retry sends again; `attempt` is new for each try. */
 export interface ChatTurn {
     id: string;
@@ -39,6 +65,8 @@ export interface ChatTurn {
     citations: ScreenLinkValue[];
     /** Documents that the provider proposed in this reply, for the user to review and save (#4048). */
     proposals?: ExtensionProposal[];
+    /** What Hub did with each proposal, at the same index. */
+    applies?: (ProposalApply | undefined)[];
     /** Replies that the user can send next, from the last `suggestions` event of this reply. */
     suggestions?: string[];
     /** What the route is doing, from the last `status` event before the reply had text. Not part of the reply. */

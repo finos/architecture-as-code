@@ -146,8 +146,10 @@ A document and each of its versions have metadata that CALM Hub keeps outside th
 
 `calm.proposal` is `{"extension": "<extension id>", "targetChanged": true}`. `targetChanged` is
 `true` when the user saved the proposal somewhere other than the target that the extension
-proposed. The key describes the write that set the content of the version: a later write of a
-snapshot that is not a proposal removes it. A metadata `PATCH` does not change it.
+proposed. A proposal that CALM Hub [applied without a review](extension-points.md#apply-without-a-review)
+also has `"conversation": "<chat conversation id>"` and `"applied": true`. The key describes the write
+that set the content of the version: a later write of a snapshot that is not a proposal removes it. A
+metadata `PATCH` does not change it.
 
 A `PATCH` is a JSON merge patch ([RFC 7396](https://datatracker.ietf.org/doc/html/rfc7396)) with `Content-Type: application/merge-patch+json`. Any other content type gets `415`. A key other than `status` and `user`, a bad value or a limit that is exceeded gets `400`. A `null` removes a key.
 
