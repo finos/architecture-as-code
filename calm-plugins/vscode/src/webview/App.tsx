@@ -118,6 +118,8 @@ function CanvasApp() {
     const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
     /** The Model pane row whose elements are highlighted and not selected. */
     const [highlighted, setHighlighted] = useState<{ group: ModelGroup['id']; item: ModelItem } | null>(null);
+    /** The last row that was picked. One line can stand for two relationships. */
+    const [pickedKey, setPickedKey] = useState<string>();
     const selectDrawing = useCallback((node: Node) => {
         setSelectedNode(node);
         setSelectedPlace(pathOf(node, new Map(reactFlowInstance.getNodes().map((n) => [n.id, n]))));
@@ -710,6 +712,7 @@ function CanvasApp() {
         setNodes((nds) => nds.map((n) => (!!n.selected === (n.id === nodeId) ? n : { ...n, selected: n.id === nodeId })));
         setEdges((eds) => eds.map((e) => (!!e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })));
         setHighlighted(target?.kind === 'highlight' ? { group, item } : null);
+        setPickedKey(modelKey(group, item.id));
 
         if (target?.kind === 'node') {
             selectDrawing(target.node);
@@ -995,7 +998,10 @@ function CanvasApp() {
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
     // The node that a dragged node would go into is outlined, with the type of the membership
     // A selection on the canvas replaces the highlight
-    const canvasKeys = selectedModelKeys(nodes, edges);
+    const selectedKeys = selectedModelKeys(nodes, edges);
+    const canvasKeys = pickedKey && selectedKeys.includes(pickedKey)
+        ? [pickedKey, ...selectedKeys.filter((key) => key !== pickedKey)]
+        : selectedKeys;
     const activeHighlight = canvasKeys.length ? null : highlighted;
     const active = activeHighlight
         ? { kind: activeHighlight.group, id: activeHighlight.item.id }

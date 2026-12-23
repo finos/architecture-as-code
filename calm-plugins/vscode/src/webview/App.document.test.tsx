@@ -115,6 +115,22 @@ describe('App: the document and the canvas', () => {
         expect(saves()).toHaveLength(0);
     });
 
+    it('reports the picked relationship of two that share a line', () => {
+        const connects = (id: string, from: string, to: string) => ({
+            'unique-id': id, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } },
+        });
+        fileChanges(JSON.stringify({
+            nodes: ['a', 'b'].map((id) => ({ 'unique-id': id, 'node-type': 'system', name: id })),
+            relationships: [connects('there', 'a', 'b'), connects('back', 'b', 'a')],
+        }));
+        settle();
+
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'selectElement', element: { kind: 'relationships', id: 'back' } } })); });
+        settle();
+
+        expect(posted.filter((m) => m.type === 'revealElement').pop()?.element).toEqual({ kind: 'relationships', id: 'back' });
+    });
+
     it('keeps the node selected when the file changes', () => {
         act(() => flow.onNodesChange([{ id: 'a', type: 'select', selected: true }]));
 
