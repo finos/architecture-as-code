@@ -370,3 +370,48 @@ describe('App: custom metadata of a node', () => {
         expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual(expected);
     });
 });
+
+describe('App: an edit that a timer makes', () => {
+    const node = { 'unique-id': 'a', 'node-type': 'system', name: 'A', description: 'old', metadata: { one: '1', two: '2' } };
+    const open = () => {
+        fileChanges(JSON.stringify({
+            nodes: [node, { ...node, 'unique-id': 'b' }],
+            relationships: [{ 'unique-id': 'r', description: 'calls', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } }],
+        }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+    };
+    const field = (value: string) => Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).find((f) => f.value === value)!;
+    const type = (input: HTMLInputElement | HTMLTextAreaElement, text: string) => act(() => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it.each([['node metadata value', '1'], ['relationship description', 'calls']])('saves the %s, with no edit after it', (_name, value) => {
+        open();
+        if (value === 'calls') act(() => flow.onEdgeClick({}, flow.edges[0]!));
+
+        // The second edit is the one that the canvas does not apply at once
+        type(field(value), 'first');
+        settle();
+        type(field('first'), 'new');
+        // All in one step: the canvas does not get to draw between the timers, as in a browser
+        settle();
+
+        expect(saves().pop()?.json).toContain('"new"');
+    });
+
+    it('keeps the focus in the value after a rename of the first field', () => {
+        open();
+        const value = field('1');
+        const key = field('one') as HTMLInputElement;
+
+        act(() => key.focus());
+        type(key, 'renamed');
+        act(() => value.focus());
+        settle();
+
+        expect(document.activeElement).toBe(value);
+        expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual({ renamed: '1', two: '2' });
+    });
+});
