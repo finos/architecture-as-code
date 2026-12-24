@@ -54,6 +54,13 @@ export function NodeAppearance({
 }: NodeAppearanceProps) {
     const [bg, setBg] = useState(style?.background ?? '');
     const [text, setText] = useState(style?.text ?? '');
+    // The style can change in the document, outside this panel
+    const [shown, setShown] = useState({ bg: style?.background, text: style?.text });
+    if (shown.bg !== style?.background || shown.text !== style?.text) {
+        setShown({ bg: style?.background, text: style?.text });
+        setBg(style?.background ?? '');
+        setText(style?.text ?? '');
+    }
     const defaultBg = useResolvedHex(defaults.background, THEME_BG_FALLBACK);
     const defaultText = useResolvedHex(defaults.text, THEME_TEXT_FALLBACK);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { SyncedInput } from './SyncedField';
 
 interface CalmInterface { 'unique-id': string; [key: string]: unknown }
 
@@ -106,7 +107,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
                                     <div style={cardBodyStyle}>
                                         <div style={rowStyle}>
                                             <span style={{ ...rowLabelStyle, color: 'var(--calm-fg)' }}>unique-id *</span>
-                                            <input style={{ ...inputStyle, flex: 1 }} type="text" defaultValue={iface['unique-id']}
+                                            <SyncedInput style={{ ...inputStyle, flex: 1 }} type="text" value={iface['unique-id']}
                                                 key={`${idx}-uid`}
                                                 onChange={(e) => handleFieldChange(idx, 'unique-id', e.target.value)} readOnly={readonly} />
                                         </div>
@@ -164,8 +165,8 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
             <div style={{ marginBottom: '4px', marginLeft: depth > 0 ? '12px' : 0 }}>
                 <div style={{ ...rowStyle, marginBottom: '2px' }}>
                     <span style={nestedChevronStyle} onClick={() => setExpanded(!expanded)}>{expanded ? '▾' : '▸'}</span>
-                    <input style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
-                        type="text" defaultValue={propKey} readOnly={readonly}
+                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
+                        type="text" value={propKey} readOnly={readonly}
                         onBlur={(e) => onKeyRename(e.target.value)} />
                     <span style={{ fontSize: '9px', color: 'var(--calm-fg-muted)' }}>{`{${entries.length}}`}</span>
                     {!readonly && <button onClick={onDelete} style={propDeleteBtnStyle}>&times;</button>}
@@ -207,11 +208,11 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
 
     return (
         <div style={{ ...rowStyle, marginLeft: depth > 0 ? '12px' : 0 }}>
-            <input style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
-                type="text" defaultValue={propKey} readOnly={readonly}
+            <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
+                type="text" value={propKey} readOnly={readonly}
                 onBlur={(e) => onKeyRename(e.target.value)} />
-            <input style={{ ...inputStyle, flex: 1, fontSize: '10px' }}
-                type="text" defaultValue={String(value ?? '')} readOnly={readonly}
+            <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }}
+                type="text" value={String(value ?? '')} readOnly={readonly}
                 onChange={(e) => onValueChange(e.target.value)} />
             {!readonly && <button onClick={onDelete} style={propDeleteBtnStyle}>&times;</button>}
         </div>
