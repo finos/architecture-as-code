@@ -49,7 +49,13 @@ public class GitHubFixtureResource implements QuarkusTestResourceLifecycleManage
                     Map.entry("patterns/foo.json", "{\"unique-id\":\"foo\"}"),
                     Map.entry("patterns/foo.dev.json", "{\"unique-id\":\"foo-dev\"}"),
                     Map.entry("conventions/c4-mapping/team-a/acme.json", "{\"unique-id\":\"acme\",\"node-types\":{}}"),
-                    Map.entry("conventions/c4-mapping/team-b/acme.json", "{\"unique-id\":\"acme\",\"node-types\":{}}")
+                    Map.entry("conventions/c4-mapping/team-b/acme.json", "{\"unique-id\":\"acme\",\"node-types\":{}}"),
+                    Map.entry("adrs/0001-use-oauth2.json", "{\"title\":\"Use OAuth2\",\"status\":\"accepted\","
+                            + "\"context-and-problem-statement\":\"We need auth\","
+                            + "\"considered-options\":[{\"name\":\"OAuth2\",\"description\":\"Standard\"}],"
+                            + "\"decision-outcome\":{\"chosen-option\":\"OAuth2\",\"rationale\":\"Common\"}}"),
+                    Map.entry("adrs/kafka.json", "{\"slug\":\"event-streaming\",\"title\":\"Use Kafka\",\"status\":\"proposed\","
+                            + "\"contextAndProblemStatement\":\"We need events\"}")
             ));
             createRepo(originRoot.resolve("other-repo.git"), Map.of(
                     "controls/finance/other-control.json", "{}",
