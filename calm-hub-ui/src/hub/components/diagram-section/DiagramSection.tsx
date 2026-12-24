@@ -671,7 +671,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                 <div className="join" role="group" aria-label="Layout source">
                     <button
                         type="button"
-                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource === 'document' || (defaultLayoutState.layoutSource === 'auto' && defaultLayoutState.documentLayout) ? 'btn-active' : ''}`}
+                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource === 'document' ? 'btn-active' : ''}`}
                         onClick={() => defaultLayoutState.setLayoutSource('document')}
                         title="Use layout from document"
                     >
@@ -679,7 +679,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                     </button>
                     <button
                         type="button"
-                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource === 'server' || (defaultLayoutState.layoutSource === 'auto' && !defaultLayoutState.documentLayout) ? 'btn-active' : ''}`}
+                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource !== 'document' ? 'btn-active' : ''}`}
                         onClick={() => defaultLayoutState.setLayoutSource('server')}
                         title="Use saved layout from server"
                     >
