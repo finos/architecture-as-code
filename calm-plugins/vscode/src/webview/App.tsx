@@ -53,6 +53,7 @@ import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
 import { acceptEdit } from './stores/schema-guard';
+import { withMetadataKey } from './transforms/metadata-key';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
@@ -205,7 +206,7 @@ function CanvasApp() {
             pendingNodesRef.current = null;
             const currentEdges = edgesRef.current;
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
-            if (reload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
+            if (reload) arch.metadata = withMetadataKey(arch.metadata, '_layout', relayoutByPath(arch, currentNodes));
             let json = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, arch);
             const renumbered = renumbers(lastEmittedJson.current ?? '', json);
             if (renumbered) {
@@ -216,8 +217,21 @@ function CanvasApp() {
                 return;
             }
             if (!acceptEdit(lastEmittedJson.current, json)) {
-                restoreDocument();
-                return;
+                // A pattern can reject `_layout`. Then write the model edit without it.
+                const model = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, {
+                    ...arch,
+                    metadata: baseline.current.metadata,
+                });
+                if (model === json || !acceptEdit(lastEmittedJson.current, model)) {
+                    restoreDocument();
+                    return;
+                }
+                json = model;
+                useCanvasStore.setState({ layoutNotSaved: true });
+                if (json === lastEmittedJson.current) {
+                    baseline.current = arch;
+                    return;
+                }
             }
             // Push undo state
             if (lastEmittedJson.current !== null) {
@@ -358,7 +372,7 @@ function CanvasApp() {
             const { nodes: parsedNodes, edges: parsedEdges, copiesLimited } = parseCALMData(arch);
             useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>).controls as Record<string, unknown> ?? {}, copiesLimited });
             const parsedFlows = arch.flows ?? [];
-            const metadata = (arch as Record<string, unknown>).metadata as Record<string, unknown> | undefined;
+            const metadata = (arch as Record<string, unknown>).metadata;
             const layoutedNodes = applyLayoutFromMetadata(parsedNodes, metadata);
             setNodes((current) => keepSelectedNodes(layoutedNodes, current));
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
@@ -419,7 +433,7 @@ function CanvasApp() {
                     debounceTimer.current = null;
                 }
             }
-            useCanvasStore.setState({ rejectedEdit: null });
+            useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false });
             loadArchitecture(json);
             setInitialized(true);
         });

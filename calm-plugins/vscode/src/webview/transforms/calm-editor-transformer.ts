@@ -2,6 +2,7 @@ import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 import { joinEdgeMetadata } from './edge-metadata';
+import { metadataValue, withMetadataKey } from './metadata-key';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
@@ -65,9 +66,8 @@ export function buildLayoutMap(nodes: Node[]): LayoutMap {
     return layout;
 }
 
-export function applyLayoutFromMetadata(nodes: Node[], metadata: Record<string, unknown> | undefined): Node[] {
-    if (!metadata) return nodes;
-    const layoutData = metadata._layout as LayoutMap | undefined;
+export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[] {
+    const layoutData = metadataValue(metadata, '_layout') as LayoutMap | undefined;
     if (!layoutData) return nodes;
     return nodes.map((n) => {
         const entry = layoutData[n.id];
@@ -338,9 +338,7 @@ export function flowToCalm(
 
     // Persist layout, in file order
     const layout = buildLayoutMap([...nodes].sort((a, b) => orderOf(a) - orderOf(b)));
-    const rawMetadata = lastParsedArch?.metadata as Record<string, unknown> | undefined;
-    const existingMetadata = (rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata)) ? rawMetadata : {};
-    arch.metadata = { ...existingMetadata, _layout: layout };
+    arch.metadata = withMetadataKey(lastParsedArch?.metadata, '_layout', layout);
 
     return arch;
 }

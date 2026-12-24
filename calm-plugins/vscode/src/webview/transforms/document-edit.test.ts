@@ -3,7 +3,7 @@ import type { Edge } from 'reactflow';
 import { applyCanvasEdit } from './document-edit';
 import { patchJsonText } from './json-text';
 import { parseCALMData } from './calm-parser';
-import { flowToCalm, setLastParsedArch } from './calm-editor-transformer';
+import { applyLayoutFromMetadata, flowToCalm, setLastParsedArch } from './calm-editor-transformer';
 
 // Deliberately not in the layout that JSON.stringify gives
 const text = `{
@@ -61,13 +61,13 @@ describe('applyCanvasEdit', () => {
             .toEqual(['renamed', 'second']);
     });
 
-    it('keeps metadata that is not an object', () => {
-        const file = JSON.stringify({ nodes: [], metadata: [{ owner: 'me' }] });
+    it('keeps metadata that is neither an object nor a list of objects', () => {
+        const file = JSON.stringify({ nodes: [], metadata: 'text' });
 
-        const result = applyCanvasEdit(file, { nodes: [], metadata: { _layout: {} } },
-            { nodes: [{ 'unique-id': 'a' }], metadata: { _layout: { a: { x: 1, y: 1 } } } });
+        const result = applyCanvasEdit(file, { nodes: [], metadata: 'text' },
+            { nodes: [{ 'unique-id': 'a' }], metadata: 'text' });
 
-        expect(JSON.parse(result).metadata).toEqual([{ owner: 'me' }]);
+        expect(JSON.parse(result).metadata).toBe('text');
     });
 
     it('writes a document into a blank file', () => {
@@ -170,6 +170,34 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
 
     it('deletes the line that moved up after a deletion', () => {
         expect(deleteThen(() => []).relationships).toEqual([]);
+    });
+});
+
+describe('applyCanvasEdit: array metadata', () => {
+    const file = { nodes: [{ 'unique-id': 'a', name: 'A' }, { 'unique-id': 'c', name: 'C' }], metadata: [{ owner: 'payments' }] };
+
+    it('keeps the list when a node moves, and reads the position and an empty container back', () => {
+        setLastParsedArch(file);
+        const { nodes } = parseCALMData(file);
+        const before = flowToCalm(nodes, [], {}, []);
+        const moved = nodes.map((n) => (n.id === 'a' ? { ...n, position: { x: 40, y: 50 } }
+            : { ...n, type: 'container', data: { ...n.data, containmentType: 'composed-of' } }));
+
+        const result = JSON.parse(applyCanvasEdit(JSON.stringify(file), before, flowToCalm(moved, [], {}, [])));
+
+        expect(result.metadata).toHaveLength(1);
+        expect(result.metadata[0]).toMatchObject({ owner: 'payments', _layout: { a: { x: 40, y: 50 }, c: { container: 'composed-of' } } });
+        const reloaded = parseCALMData(result).nodes;
+        expect(applyLayoutFromMetadata(reloaded, result.metadata).find((n) => n.id === 'a')!.position).toEqual({ x: 40, y: 50 });
+        expect(reloaded.find((n) => n.id === 'c')!.type).toBe('container');
+    });
+
+    it('writes nothing for an unchanged document', () => {
+        setLastParsedArch(file);
+        const { nodes } = parseCALMData(file);
+        const text = JSON.stringify(file);
+
+        expect(applyCanvasEdit(text, flowToCalm(nodes, [], {}, []), flowToCalm(nodes, [], {}, []))).toBe(text);
     });
 });
 

@@ -99,6 +99,10 @@ Acceptable values: `light`, `dark`, `high-contrast-light`, `high-contrast-dark`,
 
 ---
 
+## Saved layout
+
+CALM Canvas keeps node positions and sizes in the architecture, as `metadata._layout`. If `metadata` is a list, the key goes in one of its items. If the schema of the document does not allow the key, CALM Canvas saves your change without the layout and tells you. A layout that you save in CALM Hub wins over `_layout`.
+
 ## Layout Engines
 
 The diagram supports two layout engines, configured by `calm.preview.layout`:

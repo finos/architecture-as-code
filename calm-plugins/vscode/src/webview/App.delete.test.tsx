@@ -833,7 +833,7 @@ describe('App: an edit that would fail the schema', () => {
         act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noRelationships] } }));
     };
 
-    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null }));
+    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null, layoutNotSaved: false }));
 
     it('is not written, is removed from the canvas, and says why', () => {
         openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [] });
@@ -842,6 +842,22 @@ describe('App: an edit that would fail the schema', () => {
         expect(saves()).toHaveLength(0);
         expect(flow.edges).toHaveLength(0);
         expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    it('is written without the layout when only the layout breaks the schema, and says so', () => {
+        const noLayout = { $id: $schema, type: 'object', properties: { metadata: { not: { required: ['_layout'] } } } };
+        open({ $schema, nodes: [node('a'), node('b')], relationships: [] });
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noLayout] } }));
+        connect();
+
+        expect(saves()).toHaveLength(1);
+        expect(saves()[0].relationships).toHaveLength(1);
+        expect(saves()[0].metadata?._layout).toBeUndefined();
+        act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
+        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => vi.runAllTimers());
+        expect(saves()).toHaveLength(1);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Layout not saved');
     });
 
     // The host has not answered the request for the schemas of the document

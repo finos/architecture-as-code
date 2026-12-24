@@ -39,6 +39,8 @@ export interface CanvasState {
     schemaOptions: { ref?: unknown; patternSchema?: string; localSchemas: LocalSchema[] };
     /** Why the last canvas edit was not written. */
     rejectedEdit: string[] | null;
+    /** The schema did not allow `_layout`, so the last edit was written without it. */
+    layoutNotSaved: boolean;
     /** The text of the shown document. */
     documentText: string;
 
@@ -81,6 +83,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     protocols: { release: CALM_SCHEMA_RELEASE, values: protocolValues(CALM_SCHEMA_RELEASE) },
     schemaOptions: { localSchemas: [] },
     rejectedEdit: null,
+    layoutNotSaved: false,
     documentText: '',
 
     setNodes: (nodes) => set({ nodes }),

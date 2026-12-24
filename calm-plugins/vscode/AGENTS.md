@@ -56,7 +56,8 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   document before and after the edit into the file text, and keeps its formatting.
   Change `baseline` in `App.tsx` for each change that is not a user edit.
 - What the canvas writes must pass the schema. A containment relationship needs a
-  member, so `metadata._layout` records a new container that has none. A container
+  member, so `metadata._layout` records a new container that has none. `metadata` can be an object
+  or a list: read and write tool keys with `src/webview/transforms/metadata-key.ts`. A container
   that an edit empties is an ordinary node again, with no record. Add each new
   canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
 - `acceptEdit` (`src/webview/stores/schema-guard.ts`) refuses a canvas write that

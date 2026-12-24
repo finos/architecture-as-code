@@ -1,5 +1,6 @@
 import { fallbackNodeId } from './fallback-ids';
 import { isObject, patchJsonText, sameJson } from './json-text';
+import { metadataValue, withMetadataKey } from './metadata-key';
 
 /**
  * The document after a canvas edit. `before` and `after` are the documents that the canvas builds
@@ -13,24 +14,16 @@ export function applyCanvasEdit(text: string, before: unknown, after: unknown): 
 
     const result = merge(original, before, after) as Record<string, unknown>;
 
-    // The canvas reads and writes its layout only in an object. Do not replace metadata of another form.
-    if (original.metadata !== undefined && !isObject(original.metadata)) {
-        result.metadata = original.metadata;
-    } else {
-        // Once a node moves, record them all: the automatic layout would move the others on the next load
-        const layout = layoutOf(after);
-        if (layout && !sameJson(layoutOf(before), layout)) {
-            result.metadata = {
-                ...(result.metadata as object | undefined),
-                _layout: { ...layout, ...layoutOf(result) },
-            };
-        }
+    // Once a node moves, record them all: the automatic layout would move the others on the next load
+    const layout = layoutOf(after);
+    if (layout && !sameJson(layoutOf(before), layout)) {
+        result.metadata = withMetadataKey(result.metadata, '_layout', { ...layout, ...layoutOf(result) });
     }
     return sameJson(original, result) ? text : patchJsonText(text, result);
 }
 
 function layoutOf(doc: Record<string, unknown>): Record<string, unknown> | undefined {
-    const layout = isObject(doc.metadata) ? doc.metadata._layout : undefined;
+    const layout = metadataValue(doc.metadata, '_layout');
     return isObject(layout) ? layout : undefined;
 }
 
