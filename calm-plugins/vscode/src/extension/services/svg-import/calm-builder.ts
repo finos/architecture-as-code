@@ -24,7 +24,7 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
 
         const style = extractNodeStyle(n.styleProps);
         if (style) {
-            node.metadata = { 'standard-node-style': style };
+            node.metadata = { _style: style };
         }
 
         return node;
