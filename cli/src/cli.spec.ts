@@ -165,6 +165,14 @@ describe('CLI Commands', () => {
             }));
         });
 
+        it('should pass --include-layout through', async () => {
+            await program.parseAsync([
+                'node', 'cli.js', 'diff', '-a', 'before.json', '-b', 'after.json', '--include-layout',
+            ]);
+
+            expect(diffModule.runDiffCommand).toHaveBeenCalledWith(expect.objectContaining({ includeLayout: true }));
+        });
+
         it('should pass the document type through when --type is set', async () => {
             await program.parseAsync([
                 'node', 'cli.js', 'diff',

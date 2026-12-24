@@ -44,4 +44,5 @@ export type {
     PatternObligation,
     MinItemsChange,
     MinItemsChanged,
+    PresentationChanges,
 } from './diff-types.js';
