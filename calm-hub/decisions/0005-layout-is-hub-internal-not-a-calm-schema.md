@@ -87,3 +87,5 @@ is a convention of the CALM tools and not part of the schema.
 | Array-form `metadata` | `_layout` goes in the item that has it, else the first item. An item is added only to an empty array, as a pattern can require a fixed number |
 | A schema that rejects the key | CALM Canvas saves the model edit without the layout, and tells the user |
 | CALM Hub | A layout saved in the Hub wins over `_layout`. The viewer can switch to the document layout |
+| Semantic diff | A layout change is reported apart from model changes. `calm diff --exit-code` counts it only with `--include-layout` |
+| Versions | A layout change is a document change and needs a patch version |
