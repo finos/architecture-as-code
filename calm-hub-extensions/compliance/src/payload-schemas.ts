@@ -18,6 +18,17 @@ export const findingType = 'compliance-threat-finding';
 export const ruleSetType = 'compliance-rule-set';
 export const ruleSetTarget = '/compliance/rule-sets/ccc-core';
 
+const segmentPatterns = {
+    namespace: /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/,
+    resourceId: /^[A-Za-z0-9_-]+$/,
+    version: /^\d+(?:\.\d+\.\d+|-\d+-\d+)(?:-SNAPSHOT)?$/,
+};
+
+export function requireSegment(kind: keyof typeof segmentPatterns, value: string) {
+    if (!segmentPatterns[kind].test(value)) throw new Problem(400, `Invalid ${kind}`);
+    return value;
+}
+
 export function requireTarget(target: string) {
     if (!/^[A-Za-z0-9_/.-]+$/.test(target)) throw new Problem(400, 'Invalid decorator target');
 }

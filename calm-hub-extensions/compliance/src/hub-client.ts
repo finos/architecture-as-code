@@ -1,7 +1,7 @@
 import type { CalmArchitectureSchema } from '@finos/calm-models/types';
 import { isRecord } from './inputs.js';
 import type { HubRequirementSchema } from './mapper.js';
-import { requireTarget } from './payload-schemas.js';
+import { requireSegment, requireTarget } from './payload-schemas.js';
 import { Problem } from './problem.js';
 
 type Values<T> = { values: T[] };
@@ -19,21 +19,29 @@ export interface HubDecorator {
 }
 
 const domainPath = '/api/calm/domains/';
+const hubPath = /^(?:\/api)?\/calm\/[A-Za-z0-9_./-]*$/;
 const requirementPath = /^(?:\/api)?\/calm\/domains\/([\w.-]+)\/controls\/([\w.-]+)\/requirement\/versions\/([\w.-]+)$/;
 
 export class HubClient {
     private readonly origins: Set<string>;
+    private readonly hubOrigin: string;
 
     constructor(private readonly hubUrl: string, private readonly credential: Credential, publicUrl = hubUrl) {
+        this.hubOrigin = new URL(hubUrl).origin;
         this.origins = new Set([new URL(hubUrl).origin, new URL(publicUrl).origin]);
     }
 
     private async request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+        // The credential must only go to the Hub, whatever a caller passes in.
+        const url = new URL(path, this.hubUrl);
+        if (url.origin !== this.hubOrigin || !hubPath.test(url.pathname) || url.pathname.split('/').includes('..')) {
+            throw new Problem(400, 'Invalid CALM Hub path');
+        }
         const headers = new Headers({ Accept: 'application/json' });
         if ('remoteUser' in this.credential) headers.set('Remote-User', this.credential.remoteUser);
         else headers.set('Authorization', `Bearer ${this.credential.bearerToken}`);
         if (body) headers.set('Content-Type', 'application/json');
-        const response = await fetch(new URL(path, this.hubUrl), {
+        const response = await fetch(url, {
             method, headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10_000),
         });
         if (response.status === 404 && method === 'GET') throw new Problem(404, 'Hub resource not found');
@@ -42,6 +50,9 @@ export class HubClient {
     }
 
     async architectureTarget(namespace: string, resourceId: string, version: string) {
+        requireSegment('namespace', namespace);
+        requireSegment('resourceId', resourceId);
+        requireSegment('version', version);
         const architectures = `/api/calm/namespaces/${namespace}/architectures`;
         let id = resourceId;
         if (!/^\d+$/.test(id)) {
@@ -59,6 +70,7 @@ export class HubClient {
     }
 
     async decorators(namespace: string, target: string, type: string) {
+        requireSegment('namespace', namespace);
         requireTarget(target);
         const base = `/api/calm/namespaces/${namespace}/decorators`;
         const query = new URLSearchParams({ target, type });
@@ -67,7 +79,8 @@ export class HubClient {
         return records.filter(({ value }) => value.target.includes(target)).sort((a, b) => b.id - a.id);
     }
 
-    saveDecorator(namespace: string, body: object, id?: number) {
+    async saveDecorator(namespace: string, body: object, id?: number) {
+        requireSegment('namespace', namespace);
         const base = `/api/calm/namespaces/${namespace}/decorators`;
         return id === undefined ? this.request(base, 'POST', body) : this.request(`${base}/${id}`, 'PUT', body);
     }

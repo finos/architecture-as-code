@@ -163,4 +163,25 @@ describe('Hub requirement versions', () => {
         requests.mockResolvedValueOnce(new Response(null, { status: 403 }));
         await expect(hub.requirements(document, ['demo-controls'])).rejects.toMatchObject({ status: 502 });
     });
+
+    it('rejects route values that could redirect a Hub request, without sending a request', async () => {
+        const { hub, requests } = mockHub();
+        for (const bad of ['../x', '//evil.test', '%2e%2e', 'a/b', 'a?b', '']) {
+            await expect(hub.architectureTarget(bad, '7', '1.0.0')).rejects.toMatchObject({ status: 400 });
+            await expect(hub.architectureTarget(namespace, bad, '1.0.0')).rejects.toMatchObject({ status: 400 });
+            await expect(hub.architectureTarget(namespace, '7', bad)).rejects.toMatchObject({ status: 400 });
+            await expect(hub.decorators(bad, target, 'compliance-report')).rejects.toMatchObject({ status: 400 });
+            await expect(hub.saveDecorator(bad, {})).rejects.toMatchObject({ status: 400 });
+        }
+        expect(requests).not.toHaveBeenCalled();
+    });
+
+    it('refuses to send a credential to another host or outside the Hub API', async () => {
+        const { hub, requests } = mockHub();
+        const request = (path: string) => (hub as unknown as { request(path: string): Promise<unknown> }).request(path);
+        for (const path of ['//evil.test/api/calm/x', 'https://evil.test/api/calm/x', '/other/path', '/api/calm/../admin']) {
+            await expect(request(path)).rejects.toMatchObject({ status: 400 });
+        }
+        expect(requests).not.toHaveBeenCalled();
+    });
 });
