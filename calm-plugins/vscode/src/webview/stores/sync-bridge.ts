@@ -162,6 +162,9 @@ export function initBridge(): void {
                 case 'canvasProblems':
                     useCanvasStore.getState().setProblems(msg.problems);
                     break;
+                case 'saveRequested':
+                    saveAfterEdits();
+                    break;
                 case 'selectElement':
                     selectElementCallback?.(msg.element);
                     break;
@@ -213,6 +216,17 @@ export function showProblems(): void {
 }
 
 /** `base` is the text that `json` was made from. The host does not write over any other text. */
+// A field delays its edit by 300 ms, and the canvas can delay the write by 300 ms more
+const EDIT_DELAY_MS = 700;
+
+/** Asks for a save after the edit in progress is written. A field with focus gives its edit on blur. */
+function saveAfterEdits(): void {
+    const field = document.activeElement as HTMLElement | null;
+    field?.blur();
+    field?.focus();
+    setTimeout(() => postMessage({ type: 'saveDocument' }), EDIT_DELAY_MS);
+}
+
 export function notifyCanvasChanged(json: string, base: string): void {
     postMessage({ type: 'canvasChanged', json, base });
 }

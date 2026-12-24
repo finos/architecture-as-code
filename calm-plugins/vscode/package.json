@@ -36,6 +36,11 @@
         }
       },
       {
+        "command": "calm.saveDocument",
+        "title": "Save CALM Document",
+        "category": "CALM"
+      },
+      {
         "command": "calm.connectToHub",
         "title": "CALM: Connect to Hub"
       },
@@ -71,9 +76,21 @@
         "key": "ctrl+shift+k",
         "mac": "cmd+shift+k",
         "when": "resourcePath in calm.documentPaths"
+      },
+      {
+        "command": "calm.saveDocument",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeWebviewPanelId == 'calmCanvas'"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "calm.saveDocument",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "calm.openCanvas",

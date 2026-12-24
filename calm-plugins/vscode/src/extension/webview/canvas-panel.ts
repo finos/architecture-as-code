@@ -102,6 +102,7 @@ export class CanvasPanel {
     /** Canvas changes waiting to be written, applied one at a time (#3972). */
     private pendingCanvasEdits: Array<{ document: vscode.TextDocument; base: string; json: string }> = [];
     private applyingCanvasEdits = false;
+    private canvasWrite: Promise<void> = Promise.resolve();
     private textChangeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Resolves once the initial local asset scan completes. */
     private scanReadyPromise: Promise<void> = Promise.resolve();
@@ -305,6 +306,20 @@ export class CanvasPanel {
         for (const cb of this.disposeCallbacks) cb();
     }
 
+    /** VS Code saves the active tab, which is the canvas and not the file. */
+    requestSave(): void {
+        this.postMessage({ type: 'saveRequested' });
+    }
+
+    private async saveDocument(): Promise<void> {
+        const uri = this.currentDocument?.uri;
+        if (!uri || this.currentReadonly) return;
+        await this.canvasWrite;
+        // The file tab can be closed and opened again, which gives a new document object
+        const document = await vscode.workspace.openTextDocument(uri);
+        await document.save();
+    }
+
     private postMessage(message: ExtToWebviewMessage): void {
         this.panel?.webview.postMessage(message);
         // The canvas now shows a document, which can be another one.
@@ -457,6 +472,9 @@ export class CanvasPanel {
                 break;
             case 'revealElement':
                 this.selectionSync.reveal(message.element);
+                break;
+            case 'saveDocument':
+                void this.saveDocument();
                 break;
             case 'showProblems':
                 void vscode.commands.executeCommand('workbench.action.problems.focus');
@@ -1239,7 +1257,7 @@ export class CanvasPanel {
             this.pendingCanvasEdits.push({ document, base, json });
         }
         if (!this.applyingCanvasEdits) {
-            void this.applyPendingCanvasEdits();
+            this.canvasWrite = this.applyPendingCanvasEdits();
         }
     }
 

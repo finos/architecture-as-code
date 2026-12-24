@@ -187,3 +187,21 @@ describe('hubLoading callback', () => {
         expect(cb).toHaveBeenCalledWith(false);
     });
 });
+
+describe('save request', () => {
+    it('gives the focused field its blur, then asks for the save after the edit delays', () => {
+        vi.useFakeTimers();
+        const field = { blur: vi.fn(), focus: vi.fn() };
+        vi.stubGlobal('document', { activeElement: field });
+
+        posted.length = 0;
+        dispatch({ type: 'saveRequested' });
+
+        expect(field.blur).toHaveBeenCalled();
+        expect(field.focus).toHaveBeenCalled();
+        vi.advanceTimersByTime(600);
+        expect(posted).toEqual([]);
+        vi.advanceTimersByTime(100);
+        expect(posted).toEqual([{ type: 'saveDocument' }]);
+    });
+});
