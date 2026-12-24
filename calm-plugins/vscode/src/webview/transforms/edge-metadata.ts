@@ -38,6 +38,17 @@ function withoutStyle(value: unknown): unknown {
 
 const userElements = (metadata: unknown[]) => metadata.filter((e) => !isStyleElement(e));
 
+// Beside other data, only a direction that the canvas writes is its own. Another value is the user's.
+const holdsDirection = (value: unknown): value is Item =>
+    isItem(value) && (value.direction === 'none' || value.direction === 'target-to-source');
+
+function withoutToolKeys(value: unknown): unknown {
+    const rest = withoutStyle(value);
+    if (!holdsDirection(rest)) return rest;
+    const { direction: _direction, ...others } = rest;
+    return others;
+}
+
 /** The canvas holds the style and direction apart from the other metadata of a relationship. */
 export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     const old: Item = Array.isArray(metadata)
@@ -47,9 +58,9 @@ export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     const {
         'line-style': lineStyle, routing, 'source-handle': sourceHandle, 'target-handle': targetHandle,
     } = { ...old, ...style } as Item;
-    const direction = old.direction;
+    const direction = old.direction ?? (Array.isArray(metadata) ? metadata.find(holdsDirection)?.direction : undefined);
     const edgeMetadata = Array.isArray(metadata)
-        ? { ...userElements(metadata).map(withoutStyle) } as Item
+        ? { ...userElements(metadata).map(withoutToolKeys) } as Item
         : Object.fromEntries(Object.entries(old).filter(([k]) => k !== '_style' && !OLD_KEYS.includes(k)));
     return {
         lineStyle: (lineStyle as string | undefined) ?? 'solid',
