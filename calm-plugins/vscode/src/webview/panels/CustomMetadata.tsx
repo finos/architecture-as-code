@@ -37,7 +37,7 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
     const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
     const items = listOf(metadata);
     const filtered = items.flatMap((item, at) => isItem(item)
-        ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value]) => ({ at, key, value }))
+        ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value], row) => ({ at, row, key, value }))
         : []);
 
     const itemAt = (at: number) => listOf(latest.current)[at] as Item;
@@ -56,9 +56,8 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
     };
 
     const handleRename = (at: number, key: string, name: string) => {
-        const updated = { ...itemAt(at), [name]: itemAt(at)[key] };
-        delete updated[key];
-        replace(at, updated);
+        // The field keeps its place, and so its row and the focus in it
+        replace(at, Object.fromEntries(Object.entries(itemAt(at)).map(([k, v]) => [k === key ? name : k, v])));
     };
 
     const handleDelete = (at: number, key: string) => {
@@ -86,8 +85,8 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
                 {filtered.length > 0 && <span style={badgeStyle}>{filtered.length}</span>}
             </div>
 
-            {filtered.map(({ at, key, value }) => (
-                <div key={`${at}:${key}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
+            {filtered.map(({ at, row, key, value }) => (
+                <div key={`${at}:${row}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
                     <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={key} readOnly={readonly}
                         onBlur={(e) => {
                             if (e.target.value !== key) handleRename(at, key, e.target.value);

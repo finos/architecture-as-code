@@ -1,4 +1,5 @@
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import ReactFlow, {
     Panel,
     ReactFlowProvider,
@@ -841,7 +842,8 @@ function CanvasApp() {
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {
-        setNodes((nds) => {
+        // Applied at once: an edit can come from a timer, and the save must not run before it
+        flushSync(() => setNodes((nds) => {
             const result = updateInstances(nds, nodeId, (n) => {
                 const data = { ...(n.data as Record<string, unknown>) };
                 switch (field) {
@@ -863,7 +865,7 @@ function CanvasApp() {
             });
             pendingNodesRef.current = result;
             return result;
-        });
+        }));
         setTimeout(() => emitChange(field !== 'name' && field !== 'description'), 0);
     }, [setNodes, emitChange]);
 
@@ -989,7 +991,8 @@ function CanvasApp() {
 
     // --- Edge update ---
     const onEdgeUpdate = useCallback((edgeId: string, field: string, value: unknown) => {
-        setEdges((eds) => {
+        // Applied at once: an edit can come from a timer, and the save must not run before it
+        flushSync(() => setEdges((eds) => {
             // An `interacts` relationship has a line to each target, and is written from one of them,
             // so an edit goes to all of them. A new type applies to the chosen line only.
             const chosen = eds.find((e) => e.id === edgeId)?.data as Record<string, unknown> | undefined;
@@ -1022,7 +1025,7 @@ function CanvasApp() {
                 if (e.id === edgeId) setSelectedEdge(updated);
                 return updated;
             });
-        });
+        }));
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange]);
 
