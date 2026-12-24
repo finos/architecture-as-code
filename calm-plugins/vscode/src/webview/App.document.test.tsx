@@ -312,3 +312,43 @@ describe('App: an interacts relationship with more than one target', () => {
         expect(flow.edges.map((e) => e.data.lineStyle)).toEqual(['dashed', 'dashed']);
     });
 });
+
+describe('App: custom metadata typed quickly', () => {
+    const type = (value: string, text: string) => {
+        const input = Array.from(document.querySelectorAll('input')).find((i) => i.value === value)!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    };
+    const node = (id: string, metadata: object) => ({ 'unique-id': id, 'node-type': 'system', name: id, metadata });
+    const open = () => {
+        fileChanges(JSON.stringify({ nodes: [node('a', { one: '1', two: '2' }), node('b', { one: '3' })] }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+    };
+    const saved = () => JSON.parse(saves().pop()!.json!).nodes.map((n: { metadata: unknown }) => n.metadata);
+
+    it('keeps both fields', () => {
+        open();
+
+        type('1', 'first');
+        act(() => vi.advanceTimersByTime(50));
+        type('2', 'second');
+        // Step by step, so that the canvas draws again between the timers, as in a browser
+        for (let ms = 0; ms < 400; ms += 10) act(() => vi.advanceTimersByTime(10));
+        settle();
+
+        expect(saved()).toEqual([{ one: 'first', two: 'second' }, { one: '3' }]);
+    });
+
+    it('saves to the element it was typed in', () => {
+        open();
+
+        type('1', 'first');
+        act(() => flow.onNodeClick({}, flow.nodes[1]));
+        settle();
+
+        expect(saved()).toEqual([{ one: 'first', two: '2' }, { one: '3' }]);
+    });
+});

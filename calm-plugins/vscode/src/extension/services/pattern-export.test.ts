@@ -196,4 +196,30 @@ describe('buildArchitecturePattern', () => {
 
         expect(json).toBe(JSON.stringify(JSON.parse(json), null, 2));
     });
+
+    it('leaves styles out, so that they can change under the pattern', () => {
+        const doc = {
+            nodes: [
+                { 'unique-id': 'n', metadata: { owner: 'x', _style: { background: '#111111' } } },
+                { 'unique-id': 'm', metadata: { 'standard-node-style': { text: '#222222' } } },
+            ],
+            relationships: [
+                { 'unique-id': 'a', metadata: [{ 'line-style': 'dashed' }, { direction: 'none', _style: { routing: 'straight' } }] },
+                { 'unique-id': 'b', metadata: { _style: { 'line-style': 'dotted' } } },
+            ],
+        };
+
+        const { properties } = JSON.parse(buildArchitecturePattern(doc, 'p').json);
+        const [n, m] = properties.nodes.prefixItems;
+        const [a, b] = properties.relationships.prefixItems;
+
+        expect(n.properties.metadata).toEqual({ type: 'object', properties: { owner: { const: 'x' } } });
+        expect(m.properties).not.toHaveProperty('metadata');
+
+        expect(a.properties.metadata.prefixItems).toEqual([
+            { type: 'object', properties: {} },
+            { type: 'object', properties: { direction: { const: 'none' } } },
+        ]);
+        expect(b.properties).not.toHaveProperty('metadata');
+    });
 });
