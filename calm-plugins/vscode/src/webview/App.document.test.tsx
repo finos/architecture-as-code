@@ -352,3 +352,21 @@ describe('App: custom metadata typed quickly', () => {
         expect(saved()).toEqual([{ one: 'first', two: '2' }, { one: '3' }]);
     });
 });
+
+describe('App: custom metadata of a node', () => {
+    const remove = () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === '×' && b.previousElementSibling)!;
+
+    it.each([
+        ['object', { owner: 'team' }, undefined],
+        ['list', [{ owner: 'team' }, { tier: '1' }], [{}, { tier: '1' }]],
+    ])('deletes a field from %s metadata, and keeps its form', (_form, metadata, expected) => {
+        fileChanges(JSON.stringify({ nodes: [{ 'unique-id': 'a', 'node-type': 'system', name: 'A', metadata }] }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+
+        act(() => remove().click());
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual(expected);
+    });
+});

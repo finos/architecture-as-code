@@ -6,7 +6,8 @@ export interface EdgeMetadataFields {
     sourceHandle?: string;
     targetHandle?: string;
     direction?: string;
-    edgeMetadata: Record<string, unknown>;
+    /** A list when the relationship has list metadata. */
+    edgeMetadata: Record<string, unknown> | unknown[];
 }
 
 /** Kept under `_style` (#3194). Older documents have them beside the other metadata. */
@@ -66,7 +67,7 @@ export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     const direction = old.direction
         ?? (Array.isArray(metadata) ? (metadata.find(holdsDirection) ?? metadata.find(isDirectionItem))?.direction : undefined);
     const edgeMetadata = Array.isArray(metadata)
-        ? { ...userElements(metadata).map(withoutToolKeys) } as Item
+        ? userElements(metadata).map(withoutToolKeys)
         : Object.fromEntries(Object.entries(old).filter(([k]) => k !== '_style' && !OLD_KEYS.includes(k)));
     return {
         lineStyle: (lineStyle as string | undefined) ?? 'solid',
@@ -107,7 +108,7 @@ export function joinEdgeMetadata(
         ...(direction ? { direction } : {}),
         ...(Object.keys(style).length > 0 ? { _style: style } : {}),
     };
-    if (Array.isArray(originalMetadata)) return joinArrayMetadata(edgeMetadata, tool, originalMetadata, unchanged);
+    if (Array.isArray(edgeMetadata)) return joinArrayMetadata(edgeMetadata, tool, originalMetadata, unchanged);
     const meta: Item = { ...edgeMetadata, ...tool };
     if (Object.keys(meta).length === 0) return undefined;
     // Keep the keys where they were
@@ -115,33 +116,30 @@ export function joinEdgeMetadata(
     return { ...Object.fromEntries(originalKeys.filter((k) => k in meta).map((k) => [k, meta[k]])), ...meta };
 }
 
-function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[], keepDirections: boolean): unknown[] | undefined {
-    const isIndex = (k: string) => /^\d+$/.test(k);
-    // The schema needs each element to be an object
-    const elements = Object.entries(edgeMetadata).filter(([k]) => isIndex(k))
-        .map(([k, v]) => (v && typeof v === 'object' ? v : { [k]: v }) as Item);
-    // Fields added on the canvas have names, not indexes, so they go into an element of their own
-    const added = Object.fromEntries(Object.entries(edgeMetadata).filter(([k]) => !isIndex(k)));
-    if (Object.keys(added).length > 0) elements.push(added);
+function joinArrayMetadata(userMetadata: unknown[], tool: Item, original: unknown, keepDirections: boolean): unknown[] | undefined {
+    const elements = [...userMetadata];
+    const originalItems: unknown[] = Array.isArray(original) ? original : [];
     if (keepDirections) {
-        userElements(original).forEach((item, i) => {
-            if ((holdsDirection(item) || isDirectionItem(item)) && elements[i]) elements[i] = { ...elements[i], direction: item['direction'] };
+        userElements(originalItems).forEach((item, i) => {
+            const element = elements[i];
+            if ((holdsDirection(item) || isDirectionItem(item)) && isItem(element)) elements[i] = { ...element, direction: item['direction'] };
         });
     }
     // A direction that had an item to itself gets it back
     const own = keepDirections
-        ? original.flatMap((e, at) => (isStyleElement(e) && typeof e['direction'] === 'string' ? [{ at, item: { direction: e['direction'] } }] : []))
+        ? originalItems.flatMap((e, at) => (isStyleElement(e) && typeof e['direction'] === 'string' ? [{ at, item: { direction: e['direction'] } }] : []))
         : [];
     // With no other item, one of these takes the style
     const onlyOwn = elements.length === 0;
     if (onlyOwn) elements.push(...own.map(({ item }) => item));
     // A pattern can fix the number of elements, so add one only when there is none
     if (Object.keys(tool).length > 0) {
-        const styled = Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e));
+        const styled = Array.isArray(original) ? Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e)) : 0;
         // An item with a direction of the user cannot take the direction of the canvas
-        const free = (e: Item | undefined) => !!e && (!('direction' in tool) || e.direction === undefined);
+        const free = (e: unknown): e is Item => isItem(e) && (!('direction' in tool) || e.direction === undefined);
         const at = free(elements[styled]) ? styled : elements.findIndex(free);
-        if (at >= 0) elements[at] = { ...elements[at], ...tool };
+        const element = elements[at];
+        if (isItem(element)) elements[at] = { ...element, ...tool };
         else elements.push(tool);
     }
     // Apart from the style, so that the direction that counts stays the same
