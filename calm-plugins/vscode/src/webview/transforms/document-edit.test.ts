@@ -116,6 +116,19 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
         expect(result).toEqual([deployedIn, { ...connects, metadata: { 'line-style': 'dashed' } }]);
     });
 
+    it('keeps list metadata as a list when the line changes', () => {
+        const listed = { ...connects, metadata: [{ owner: 'payments' }] };
+        const withList = { nodes: file.nodes, relationships: [deployedIn, listed] };
+        setLastParsedArch(withList);
+        const { nodes, edges } = parseCALMData(withList);
+        const before = flowToCalm(nodes, edges, {}, []);
+        edges[0].data.lineStyle = 'dashed';
+
+        const result = JSON.parse(applyCanvasEdit(JSON.stringify(withList), before, flowToCalm(nodes, edges, {}, [])));
+
+        expect(result.relationships[1].metadata).toEqual([{ owner: 'payments' }, { 'line-style': 'dashed' }]);
+    });
+
     it('removes a deleted line, and keeps the containment', () => {
         expect(edited((d) => { d.edges = []; })).toEqual([deployedIn]);
     });
