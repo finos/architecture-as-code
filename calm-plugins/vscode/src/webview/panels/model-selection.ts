@@ -24,7 +24,7 @@ export function selectedModelKeys(nodes: Node[], edges: Edge[]): string[] {
 export type ModelTarget =
     | { kind: 'node'; node: Node }
     | { kind: 'edge'; edge: Edge }
-    /** What has no single element to select. It is not selected, so that Delete cannot remove it. */
+    /** What has no element of its own to select. It is not selected, so that Delete cannot remove it. */
     | { kind: 'highlight'; nodeIds: string[]; edgeIds: string[] };
 
 /** What a row of the Model pane stands for on the canvas. */
@@ -37,7 +37,8 @@ export function resolveModelTarget(group: ModelGroup['id'], item: ModelItem, nod
 
     const relIds = group === 'relationships' ? [item.id] : item.relationshipIds ?? [];
     const lines = edges.filter((e) => relIdsOf(e).some((id) => relIds.includes(id)));
-    if (group === 'relationships' && lines.length === 1) return { kind: 'edge', edge: lines[0] };
+    // A line can stand for two relationships, and Delete would remove both
+    if (group === 'relationships' && lines.length === 1 && !lines[0]!.data?.calmReverseRelId) return { kind: 'edge', edge: lines[0] };
 
     // A relationship with no line is shown by the nodes at its ends
     const ends = new Set(item.ends ?? []);

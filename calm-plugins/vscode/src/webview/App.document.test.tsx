@@ -2,10 +2,13 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { Node, NodeChange } from 'reactflow';
+import type { Edge, EdgeChange, Node, NodeChange } from 'reactflow';
 
 type FlowProps = {
     nodes: Node[];
+    edges: Edge[];
+    onEdgesChange: (changes: EdgeChange[]) => void;
+    onNodesDelete: (nodes: Node[]) => void;
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
 };
@@ -32,6 +35,7 @@ vi.stubGlobal('acquireVsCodeApi', () => ({
 }));
 
 const { App } = await import('./App');
+const { useCanvasStore } = await import('./stores/canvas-store');
 
 // Not valid against the schema: the nodes have no description
 const text = `{
@@ -129,6 +133,96 @@ describe('App: the document and the canvas', () => {
         settle();
 
         expect(posted.filter((m) => m.type === 'revealElement').pop()?.element).toEqual({ kind: 'relationships', id: 'back' });
+        expect(flow.edges.map((e) => [!!e.selected, e.className])).toEqual([[false, 'calm-highlight']]);
+    });
+
+    const connects = (id: string | undefined, from: string, to: string) => ({
+        ...(id ? { 'unique-id': id } : {}), 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } },
+    });
+    const system = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+    const revealed = () => posted.filter((m) => m.type === 'revealElement').pop()?.element;
+    const marked = () => [...document.querySelectorAll('li [aria-current]')].map((row) => row.textContent);
+    const row = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('li button')].find((b) => b.textContent === label)!;
+    const lineClasses = () => flow.edges.map((e) => [e.id, e.className ?? '']);
+
+    const deleteFirst = () => {
+        const [first, ...rest] = flow.nodes;
+        act(() => {
+            flow.onNodesDelete([first!]);
+            flow.onNodesChange([{ id: first!.id, type: 'remove' }]);
+        });
+        settle();
+        return rest;
+    };
+
+    it('selects the picked node after a delete, when nodes have no unique-id', () => {
+        const unnamed = (name: string) => ({ 'node-type': 'system', name });
+        fileChanges(JSON.stringify({ nodes: [system('a'), unnamed('B'), unnamed('C')] }));
+        settle();
+
+        deleteFirst();
+        act(() => row('C').click());
+
+        expect(flow.nodes.filter((n) => n.selected).map((n) => n.data.label)).toEqual(['C']);
+    });
+
+    it('selects the picked relationship after a delete, when relationships have no unique-id', () => {
+        fileChanges(JSON.stringify({
+            nodes: ['a', 'b', 'c', 'd'].map(system),
+            relationships: [connects('gone', 'a', 'b'), connects(undefined, 'b', 'c'), connects(undefined, 'c', 'd')],
+        }));
+        settle();
+
+        act(() => flow.onEdgesChange([{ id: 'gone', type: 'remove' }]));
+        settle();
+        act(() => row('edge-1').click());
+
+        expect(flow.edges.filter((e) => e.selected).map((e) => [e.source, e.target])).toEqual([['c', 'd']]);
+    });
+
+    it('updates the highlight of a flow when the file changes what it joins', () => {
+        const document = (relationship: string) => JSON.stringify({
+            nodes: ['a', 'b', 'c'].map(system),
+            relationships: [connects('one', 'a', 'b'), connects('two', 'b', 'c')],
+            flows: [{ 'unique-id': 'pay', name: 'Pay', transitions: [{ 'relationship-unique-id': relationship }] }],
+        });
+        fileChanges(document('one'));
+        settle();
+        act(() => row('Pay').click());
+
+        fileChanges(document('two'));
+        settle();
+
+        expect(lineClasses()).toEqual([['one', ''], ['two', 'calm-highlight']]);
+    });
+
+    it('marks and reveals a relationship that the canvas does not draw', () => {
+        fileChanges(JSON.stringify({
+            nodes: [system('a')],
+            relationships: [{ 'unique-id': 'choice', 'relationship-type': { options: [] } }],
+        }));
+        settle();
+
+        act(() => row('choice').click());
+
+        expect(marked()).toEqual(['choice']);
+        expect(revealed()).toEqual({ kind: 'relationships', id: 'choice' });
+    });
+
+    it('marks and clears the row of a line in a read-only drill-down', () => {
+        const json = JSON.stringify({ nodes: ['a', 'b'].map(system), relationships: [connects('one', 'a', 'b')] });
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'drillResult', json, label: 'child', filePath: '/c.json', readonly: true } })); });
+        settle();
+
+        act(() => flow.onEdgesChange([{ id: 'one', type: 'select', selected: true }]));
+        expect(marked()).toEqual(['one']);
+
+        act(() => flow.onEdgesChange([{ id: 'one', type: 'select', selected: false }, { id: 'one', type: 'remove' }]));
+        expect(marked()).toEqual([]);
+        expect(flow.edges).toHaveLength(1);
+        expect(saves()).toHaveLength(0);
+        // The store outlives the test
+        act(() => useCanvasStore.getState().resetDrill());
     });
 
     it('keeps the node selected when the file changes', () => {

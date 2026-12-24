@@ -5,8 +5,9 @@ import { EditorSelectionSync } from './editor-selection-sync';
 const text = '{"nodes":[{"unique-id":"a"},{"unique-id":"b"}]}';
 const uri = vscode.Uri.file('/model.json');
 const editorFor = (cursor: number, documentUri = uri) => ({
-    document: { uri: documentUri, getText: () => text, offsetAt: (p: number) => p, positionAt: (o: number) => o },
-    selection: { active: cursor },
+    document: { uri: documentUri, getText: () => text, offsetAt: (p: { offset: number }) => p.offset, positionAt: (offset: number) => ({ line: 0, offset }) },
+    selection: { active: { line: 0, offset: cursor } },
+    visibleRanges: [{ start: { line: 0 }, end: { line: 0 } }],
     setDecorations: vi.fn(),
     revealRange: vi.fn(),
 });
@@ -59,7 +60,16 @@ describe('EditorSelectionSync', () => {
         expect(editor.revealRange).toHaveBeenCalledOnce();
     });
 
-    it('does not scroll when the cursor is in the element, and clears with no element', () => {
+    it('scrolls back to an element whose cursor is out of view', () => {
+        const editor = { ...editorFor(text.indexOf('"b"')), visibleRanges: [{ start: { line: 5 }, end: { line: 9 } }] };
+        vscode.window.visibleTextEditors = [editor] as never;
+
+        sync.reveal({ kind: 'nodes', id: 'b' });
+
+        expect(editor.revealRange).toHaveBeenCalledOnce();
+    });
+
+    it('does not scroll when the cursor is in view in the element, and clears with no element', () => {
         const editor = editorFor(text.indexOf('"b"'));
         vscode.window.visibleTextEditors = [editor] as never;
 
@@ -67,6 +77,6 @@ describe('EditorSelectionSync', () => {
         sync.reveal(undefined);
 
         expect(editor.revealRange).not.toHaveBeenCalled();
-        expect(editor.setDecorations.mock.calls.map((call) => call[1])).toEqual([[], []]);
+        expect(editor.setDecorations.mock.calls.map((call) => call[1])).toEqual([expect.objectContaining({ length: 1 }), []]);
     });
 });

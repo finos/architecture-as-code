@@ -23,8 +23,14 @@ describe('resolveModelTarget', () => {
         expect(resolveModelTarget('nodes', item('web'), nodes, edges)).toMatchObject({ kind: 'node', node: { id: 'web@2' } });
     });
 
-    it('finds the line of a relationship, also of a merged pair', () => {
-        expect(resolveModelTarget('relationships', item('back'), nodes, edges)).toMatchObject({ kind: 'edge', edge: { id: 'there' } });
+    it('highlights a line that two relationships share, so that Delete cannot remove both', () => {
+        expect(resolveModelTarget('relationships', item('back'), nodes, edges))
+            .toEqual({ kind: 'highlight', nodeIds: ['web', 'db'], edgeIds: ['there'] });
+    });
+
+    it('takes the line of one relationship', () => {
+        const single: Edge[] = [{ id: 'one', source: 'web', target: 'db', data: { calmRelId: 'one' } }];
+        expect(resolveModelTarget('relationships', item('one'), nodes, single)).toMatchObject({ kind: 'edge', edge: { id: 'one' } });
     });
 
     it('highlights a relationship with several lines', () => {

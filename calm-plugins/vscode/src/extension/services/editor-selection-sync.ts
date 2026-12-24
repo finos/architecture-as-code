@@ -43,11 +43,14 @@ export class EditorSelectionSync {
                 document.positionAt(span.offset),
                 document.positionAt(span.offset + span.length),
             );
-            // The user is already there, so do not scroll away from the cursor
-            const cursor = document.offsetAt(editor.selection.active);
-            const inside = span && cursor >= span.offset && cursor <= span.offset + span.length;
-            editor.setDecorations(this.highlight, range && !inside ? [range] : []);
-            if (range && !inside) editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+            editor.setDecorations(this.highlight, range ? [range] : []);
+            if (!span || !range) continue;
+            // Do not scroll away from a cursor that the user can see in the element
+            const { active } = editor.selection;
+            const cursor = document.offsetAt(active);
+            const atCursor = cursor >= span.offset && cursor <= span.offset + span.length
+                && editor.visibleRanges.some(({ start, end }) => active.line >= start.line && active.line <= end.line);
+            if (!atCursor) editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
         }
     }
 

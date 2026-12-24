@@ -44,7 +44,7 @@ Feature IDs are build-specific and are not listed in the extension manifest.
 
 - **Model pane:** search the nodes, relationships and flows of the document.
   Click a row to show it on the canvas. A canvas selection marks its row, and highlights the element
-  in a visible editor. Moving the editor cursor into an element selects it. Drag the line below the
+  in a visible editor. A flow, or a relationship with no line of its own, is highlighted and not selected. Moving the editor cursor into an element selects it. Drag the line below the
   pane to resize it.
 - **Visual editing:** add nodes from the **Components** pane of the sidebar, connect them, and edit node
   and relationship properties.
