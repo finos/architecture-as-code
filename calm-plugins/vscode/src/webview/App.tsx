@@ -986,33 +986,40 @@ function CanvasApp() {
 
     // --- Edge update ---
     const onEdgeUpdate = useCallback((edgeId: string, field: string, value: unknown) => {
-        setEdges((eds) => eds.map((e) => {
-            if (e.id !== edgeId) return e;
-            const data = { ...((e.data ?? {}) as Record<string, unknown>) };
-            switch (field) {
-                case 'calmVariant': data.calmVariant = value; break;
-                // Clearing the field removes the protocol. Any other value, as read from the file, stays.
-                case 'protocol': data.protocol = value === '' ? undefined : value; break;
-                case 'description': data.description = value; break;
-                case 'controls': data.controls = value; break;
-                case 'direction': data.direction = value; break;
-                case 'lineStyle': data.lineStyle = value; break;
-                case 'routing': data.routing = value; break;
-                case 'edgeMetadata': data.edgeMetadata = value; break;
-            }
-            const variant = (data.calmVariant as string) ?? 'connects';
-            const STANDARD_VARIANTS = new Set(['connects', 'interacts', 'deployed-in', 'composed-of', 'options']);
-            const customVariantLabel = !STANDARD_VARIANTS.has(variant) ? variant : '';
-            const rawLabel = (data.protocol as string) || (data.description as string) || customVariantLabel;
-            const label = rawLabel && rawLabel.length > 30 ? rawLabel.slice(0, 30) + '...' : rawLabel;
-            const direction = (data.direction as string) ?? 'source-to-target';
-            const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-            const markerEnd = (direction === 'source-to-target' || direction === 'bidirectional') ? arrow : undefined;
-            const markerStart = (direction === 'target-to-source' || direction === 'bidirectional') ? arrow : undefined;
-            const updated = { ...e, data, label, markerEnd, markerStart };
-            setSelectedEdge(updated);
-            return updated;
-        }));
+        setEdges((eds) => {
+            // An `interacts` relationship has a line to each target, and is written from one of them,
+            // so an edit goes to all of them. A new type applies to the chosen line only.
+            const chosen = eds.find((e) => e.id === edgeId)?.data as Record<string, unknown> | undefined;
+            const sharedId = field !== 'calmVariant' && chosen?.calmVariant === 'interacts' ? chosen.calmRelId : undefined;
+            return eds.map((e) => {
+                const sibling = sharedId !== undefined && e.data?.calmVariant === 'interacts' && e.data.calmRelId === sharedId;
+                if (e.id !== edgeId && !sibling) return e;
+                const data = { ...((e.data ?? {}) as Record<string, unknown>) };
+                switch (field) {
+                    case 'calmVariant': data.calmVariant = value; break;
+                    // Clearing the field removes the protocol. Any other value, as read from the file, stays.
+                    case 'protocol': data.protocol = value === '' ? undefined : value; break;
+                    case 'description': data.description = value; break;
+                    case 'controls': data.controls = value; break;
+                    case 'direction': data.direction = value; break;
+                    case 'lineStyle': data.lineStyle = value; break;
+                    case 'routing': data.routing = value; break;
+                    case 'edgeMetadata': data.edgeMetadata = value; break;
+                }
+                const variant = (data.calmVariant as string) ?? 'connects';
+                const STANDARD_VARIANTS = new Set(['connects', 'interacts', 'deployed-in', 'composed-of', 'options']);
+                const customVariantLabel = !STANDARD_VARIANTS.has(variant) ? variant : '';
+                const rawLabel = (data.protocol as string) || (data.description as string) || customVariantLabel;
+                const label = rawLabel && rawLabel.length > 30 ? rawLabel.slice(0, 30) + '...' : rawLabel;
+                const direction = (data.direction as string) ?? 'source-to-target';
+                const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
+                const markerEnd = (direction === 'source-to-target' || direction === 'bidirectional') ? arrow : undefined;
+                const markerStart = (direction === 'target-to-source' || direction === 'bidirectional') ? arrow : undefined;
+                const updated = { ...e, data, label, markerEnd, markerStart };
+                if (e.id === edgeId) setSelectedEdge(updated);
+                return updated;
+            });
+        });
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange]);
 

@@ -11,6 +11,7 @@ type FlowProps = {
     onNodesDelete: (nodes: Node[]) => void;
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
+    onEdgeClick: (event: unknown, edge: Edge) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -286,5 +287,28 @@ describe('App: the document and the canvas', () => {
         settle();
 
         expect(saves().map((m) => m.json)).toEqual([text.replace('"name": "A"', '"name": "B"')]);
+    });
+});
+
+describe('App: an interacts relationship with more than one target', () => {
+    const system = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+
+    it.each([0, 1])('saves a line style chosen on line %i, and draws it on every line', (line) => {
+        fileChanges(JSON.stringify({
+            nodes: ['a', 'b', 'c'].map(system),
+            relationships: [{ 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b', 'c'] } } }],
+        }));
+        settle();
+        act(() => flow.onEdgeClick({}, flow.edges[line]!));
+        const select = Array.from(document.querySelectorAll('select')).find((s) => s.querySelector('option[value="dashed"]'))!;
+
+        act(() => {
+            select.value = 'dashed';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).relationships[0].metadata).toEqual({ _style: { 'line-style': 'dashed' } });
+        expect(flow.edges.map((e) => e.data.lineStyle)).toEqual(['dashed', 'dashed']);
     });
 });
