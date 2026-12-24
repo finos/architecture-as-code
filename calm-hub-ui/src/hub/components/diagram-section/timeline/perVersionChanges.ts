@@ -1,5 +1,6 @@
 import {
     diffArchitectures,
+    type PresentationChanges,
     diffPatterns,
     type NodesAndRelationshipsDiffResult,
     type ObligationChange,
@@ -70,6 +71,12 @@ function diffResultToChanges(diff: NodesAndRelationshipsDiffResult): VersionChan
         if (listedEdges.has(c.item['unique-id'])) continue;
         const id = c.item['unique-id'] ?? 'relationship';
         changes.push({ kind: 'mod', text: `Modified relationship ${id}${edgeObligation(c.item['unique-id'])}` });
+    }
+    const presentation = 'presentationChanges' in diff ? diff.presentationChanges as PresentationChanges : undefined;
+    if (presentation?.layout) changes.push({ kind: 'mod', text: 'Changed layout' });
+    for (const id of presentation?.styles.nodes ?? []) changes.push({ kind: 'mod', text: `Changed style of node ${id}` });
+    for (const id of presentation?.styles.relationships ?? []) {
+        changes.push({ kind: 'mod', text: `Changed style of relationship ${id}` });
     }
     const minItems = diff.minItemsChanged;
     if (minItems?.nodes) {

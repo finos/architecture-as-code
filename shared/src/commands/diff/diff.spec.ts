@@ -513,3 +513,15 @@ describe('diff core', () => {
         expect(diffs).toHaveLength(1);
     });
 });
+
+describe('diffDocuments: layout changes', () => {
+    const architecture = (x: number) => ({ nodes: [], relationships: [], metadata: { _layout: { a: { x, y: 0 } } } });
+
+    it('reports them, and counts them only with includeLayout', () => {
+        const plain = diffDocuments(architecture(1), architecture(2), { format: 'summary' });
+
+        expect(plain.formatted).toContain('Layout:        changed');
+        expect(plain.hasChanges).toBe(false);
+        expect(diffDocuments(architecture(1), architecture(2), { includeLayout: true }).hasChanges).toBe(true);
+    });
+});

@@ -34,6 +34,7 @@ The command finds the document type automatically. Use `--type` to set it.
 - **`-t, --type <type>`**: Set the document type: `architecture` or `pattern`.
 - **`-o, --output <file>`**: Path of the file for the diff output. If you do not supply it, the output goes to stdout.
 - **`--exit-code`**: Exit with a non-zero status code when there are changes.
+- **`--include-layout`**: With `--exit-code`, also count layout and style changes.
 - **`-v, --verbose`**: Enable verbose logging.
 
 The command resolves the `detailed-architecture` references of timeline moments relative to the directory of the timeline file.
@@ -75,9 +76,13 @@ When both versions declare an item at a different obligation, the diff counts it
 
 `minItems` sets how many items an architecture must have. The diff reports a change to it on its own line, for example `Nodes minItems: 1 -> 2`, and under `minItemsChanged` in the JSON output. A pattern without `minItems` counts as 0. A change to `minItems` can also change the obligation of a plain entry, for example `cache (required -> optional-beyond-minimum)`.
 
+## Layout and Styles
+
+The tools keep diagram layout in `metadata._layout` and styles in `metadata._style`. These do not change the model, so the diff of two architectures reports them apart, under `presentationChanges` in the JSON output and on the `Layout:` and `Styles:` lines of the summary. Older style keys count as styles too, so a move to `_style` is not a change.
+
 ## Using `diff` in CI
 
-`--exit-code` makes the command fail when it finds a change. A change includes items that the command skipped because they have no `unique-id`, and pattern items whose obligation changed. Use it to make sure that a changed document also gets a new version:
+`--exit-code` makes the command fail when it finds a change. A change includes items that the command skipped because they have no `unique-id`, and pattern items whose obligation changed. Use it to make sure that a changed document also gets a new version. A layout or style change counts only with `--include-layout`:
 
 ```shell
 calm diff -a ./baseline.arch.json -b ./updated.arch.json --exit-code

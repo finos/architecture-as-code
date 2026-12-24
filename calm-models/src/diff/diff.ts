@@ -24,7 +24,16 @@ import type {
     ChangeType,
     MetadataDiffResult,
     MetadataItemDiffResult,
+    PresentationChanges,
 } from './diff-types.js';
+import {
+    architectureModel,
+    layoutOf,
+    nodeModel,
+    nodeStyle,
+    relationshipModel,
+    relationshipStyle,
+} from './presentation.js';
 
 function normalizeValue(value: unknown): unknown {
     if (Array.isArray(value)) {
@@ -60,6 +69,14 @@ function omitUniqueId(item: Record<string, unknown>): Record<string, unknown> {
     void _omit;
     return rest;
 }
+
+/** What each node and relationship is compared by. */
+interface Comparison {
+    node: (node: CalmNodeSchema) => CalmNodeSchema;
+    relationship: (relationship: CalmRelationshipSchema) => CalmRelationshipSchema;
+}
+
+const WHOLE_ITEM: Comparison = { node: (n) => n, relationship: (r) => r };
 
 export function nodeStructureMatches(a: CalmNodeSchema, b: CalmNodeSchema): boolean {
     return valuesEqual(
@@ -162,6 +179,7 @@ export function diffArchitectures(
         archB.nodes ?? [],
         archA.relationships ?? [],
         archB.relationships ?? [],
+        { node: nodeModel, relationship: relationshipModel },
     );
 
     const adrDiff = diffAdrs(archA.adrs ?? [], archB.adrs ?? []);
@@ -169,7 +187,11 @@ export function diffArchitectures(
     const controlsDiff = diffControls(archA.controls ?? {}, archB.controls ?? {});
     const flowsDiff = diffFlows(archA.flows ?? [], archB.flows ?? []);
 
-    const metadataDiff = diffMetadata(archA.metadata ?? {}, archB.metadata ?? {});
+    const metadataDiff = diffMetadata(
+        architectureModel(archA).metadata ?? {},
+        architectureModel(archB).metadata ?? {},
+    );
+    const presentationChanges = diffPresentation(archA, archB);
 
     return {
         ...nodesAndRelationshipsDiff,
@@ -177,12 +199,33 @@ export function diffArchitectures(
         ...controlsDiff,
         ...flowsDiff,
         ...metadataDiff,
+        ...(presentationChanges && { presentationChanges }),
         invalidItems: {
             nodes: nodesAndRelationshipsDiff.invalidItems?.nodes ?? [],
             relationships: nodesAndRelationshipsDiff.invalidItems?.relationships ?? [],
             flows: flowsDiff.invalidItems?.flows ?? [],
         },
     };
+}
+
+/** Undefined when the layout and every style are the same. */
+function diffPresentation(
+    archA: CalmArchitectureSchema,
+    archB: CalmArchitectureSchema,
+): PresentationChanges | undefined {
+    const changed = <T extends { 'unique-id'?: string }>(a: T[], b: T[], style: (item: T) => unknown) => {
+        const before = new Map(a.map((item) => [item['unique-id'], style(item)]));
+        return b.flatMap((item) => {
+            const id = item['unique-id'];
+            return id && before.has(id) && !valuesEqual(before.get(id), style(item)) ? [id] : [];
+        });
+    };
+    const layout = !valuesEqual(layoutOf(archA), layoutOf(archB));
+    const styles = {
+        nodes: changed(archA.nodes ?? [], archB.nodes ?? [], nodeStyle),
+        relationships: changed(archA.relationships ?? [], archB.relationships ?? [], relationshipStyle),
+    };
+    return layout || styles.nodes.length > 0 || styles.relationships.length > 0 ? { layout, styles } : undefined;
 }
 
 /**
@@ -230,6 +273,7 @@ export function diffNodesAndRelationships(
     allNodesB: CalmNodeSchema[],
     allEdgesA: CalmRelationshipSchema[],
     allEdgesB: CalmRelationshipSchema[],
+    compareBy: Comparison = WHOLE_ITEM,
 ): NodesAndRelationshipsDiffResult {
     const validNodesA = allNodesA.filter((n) => n['unique-id']);
     const validNodesB = allNodesB.filter((n) => n['unique-id']);
@@ -261,7 +305,7 @@ export function diffNodesAndRelationships(
         for (const added of nodesAddedList) {
             const addedId = added['unique-id'] as string;
             if (!nodesAddedUnmatched.has(addedId)) continue;
-            if (nodeStructureMatches(removed, added)) {
+            if (nodeStructureMatches(compareBy.node(removed), compareBy.node(added))) {
                 nodesRenamed.push({
                     oldId: removed['unique-id'] as string,
                     newId: addedId,
@@ -285,7 +329,7 @@ export function diffNodesAndRelationships(
         for (const added of edgesAddedList) {
             const addedId = added['unique-id'] as string;
             if (!edgesAddedUnmatched.has(addedId)) continue;
-            if (relationshipStructureMatches(removed, added)) {
+            if (relationshipStructureMatches(compareBy.relationship(removed), compareBy.relationship(added))) {
                 edgesRenamed.push({
                     oldId: removed['unique-id'] as string,
                     newId: addedId,
@@ -303,7 +347,7 @@ export function diffNodesAndRelationships(
     for (const [id, nodeA] of nodesA) {
         if (!nodesB.has(id)) continue;
         const nodeB = nodesB.get(id)!;
-        if (valuesEqual(nodeA, nodeB)) {
+        if (valuesEqual(compareBy.node(nodeA), compareBy.node(nodeB))) {
             nodesSame.push(nodeA);
         } else {
             nodesModified.push({ original: nodeA, updated: nodeB });
@@ -315,7 +359,7 @@ export function diffNodesAndRelationships(
     for (const [id, edgeA] of edgesA) {
         if (!edgesB.has(id)) continue;
         const edgeB = edgesB.get(id)!;
-        if (valuesEqual(edgeA, edgeB)) {
+        if (valuesEqual(compareBy.relationship(edgeA), compareBy.relationship(edgeB))) {
             edgesSame.push(edgeA);
         } else {
             edgesModified.push({ original: edgeA, updated: edgeB });

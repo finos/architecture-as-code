@@ -9,6 +9,7 @@ export interface DiffCommandOptions {
     outputFormat: DiffOutputFormat;
     outputPath?: string;
     documentType?: DiffDocumentType;
+    includeLayout?: boolean;
     verbose: boolean;
 }
 
@@ -18,6 +19,7 @@ export interface TimelineDiffCommandOptions {
     toMomentId?: string;
     outputFormat: DiffOutputFormat;
     outputPath?: string;
+    includeLayout?: boolean;
     verbose: boolean;
 }
 
@@ -28,6 +30,7 @@ export async function runDiffCommand(options: DiffCommandOptions): Promise<boole
             format: options.outputFormat,
             outputPath: options.outputPath,
             documentType: options.documentType,
+            includeLayout: options.includeLayout,
             verbose: options.verbose,
         });
 
@@ -83,7 +86,7 @@ export async function runTimelineDiffCommand(options: TimelineDiffCommandOptions
             if (!formatted.endsWith('\n')) process.stdout.write('\n');
         }
 
-        return result.diffs.some((momentDiff) => diffHasChanges(momentDiff.diff));
+        return result.diffs.some((momentDiff) => diffHasChanges(momentDiff.diff, { includeLayout: options.includeLayout }));
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         logger.error('An error occurred while diffing the CALM timeline: ' + message);
