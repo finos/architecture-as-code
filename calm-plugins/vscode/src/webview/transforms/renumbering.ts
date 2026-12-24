@@ -3,6 +3,7 @@ import { fallbackNodeId } from './fallback-ids';
 import { isObject, patchJsonText } from './json-text';
 import { buildLayoutMap } from './calm-editor-transformer';
 import { calmIdOf } from './node-instances';
+import { withMetadataKey } from './metadata-key';
 
 type Item = Record<string, unknown>;
 
@@ -32,8 +33,6 @@ export function relayoutRenumbered(json: string, writtenIds: string[], drawings:
         return id && n.id === calmIdOf(n) ? { ...n, id, data: { ...n.data, calmId: id } } : n;
     });
     const document = JSON.parse(json) as Item;
-    // As in applyCanvasEdit, metadata of another form is not replaced
-    if (document.metadata !== undefined && !isObject(document.metadata)) return json;
-    const metadata = document.metadata as Item | undefined;
-    return patchJsonText(json, { ...document, metadata: { ...metadata, _layout: buildLayoutMap(renamed) } });
+    const metadata = withMetadataKey(document.metadata, '_layout', buildLayoutMap(renamed));
+    return patchJsonText(json, { ...document, metadata });
 }

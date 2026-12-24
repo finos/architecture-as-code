@@ -1,11 +1,13 @@
+import { metadataValue, withMetadataKey } from '../../transforms/metadata-key';
+
 type Doc = Record<string, unknown>;
 type Items = Array<Record<string, unknown>>;
 
 /** The document with the patterns it applied, plus `patternId`. */
 export function withPattern(doc: Doc, patternId: string): Doc {
-    const metadata = (doc.metadata ?? {}) as Doc;
-    const applied = (metadata.patterns as string[] | undefined) ?? [];
-    return { ...doc, metadata: { ...metadata, patterns: applied.includes(patternId) ? applied : [...applied, patternId] } };
+    const applied = (metadataValue(doc.metadata, 'patterns') as string[] | undefined) ?? [];
+    const patterns = applied.includes(patternId) ? applied : [...applied, patternId];
+    return { ...doc, metadata: withMetadataKey(doc.metadata, 'patterns', patterns) };
 }
 
 /**

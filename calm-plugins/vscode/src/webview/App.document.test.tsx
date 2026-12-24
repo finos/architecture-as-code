@@ -180,7 +180,7 @@ describe('App: the document and the canvas', () => {
         expect(flow.edges.filter((e) => e.selected).map((e) => [e.source, e.target])).toEqual([['c', 'd']]);
     });
 
-    it.each(['node', 'relationship'])('keeps metadata that is not an object after a %s delete renumbers', (deleted) => {
+    it.each(['node', 'relationship'])('keeps list metadata as a list after a %s delete renumbers', (deleted) => {
         const metadata = [{ owner: 'team' }];
         fileChanges(JSON.stringify({
             metadata,
@@ -195,7 +195,7 @@ describe('App: the document and the canvas', () => {
             settle();
         }
 
-        expect(JSON.parse(saves().pop()!.json!).metadata).toEqual(metadata);
+        expect(JSON.parse(saves().pop()!.json!).metadata).toEqual([{ ...metadata[0], _layout: expect.any(Object) }]);
     });
 
     it('updates the highlight of a flow when the file changes what it joins', () => {
