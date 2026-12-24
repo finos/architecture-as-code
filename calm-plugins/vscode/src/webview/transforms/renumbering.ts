@@ -32,6 +32,8 @@ export function relayoutRenumbered(json: string, writtenIds: string[], drawings:
         return id && n.id === calmIdOf(n) ? { ...n, id, data: { ...n.data, calmId: id } } : n;
     });
     const document = JSON.parse(json) as Item;
-    const metadata = isObject(document.metadata) ? document.metadata as Item : {};
+    // As in applyCanvasEdit, metadata of another form is not replaced
+    if (document.metadata !== undefined && !isObject(document.metadata)) return json;
+    const metadata = document.metadata as Item | undefined;
     return patchJsonText(json, { ...document, metadata: { ...metadata, _layout: buildLayoutMap(renamed) } });
 }

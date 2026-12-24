@@ -180,6 +180,24 @@ describe('App: the document and the canvas', () => {
         expect(flow.edges.filter((e) => e.selected).map((e) => [e.source, e.target])).toEqual([['c', 'd']]);
     });
 
+    it.each(['node', 'relationship'])('keeps metadata that is not an object after a %s delete renumbers', (deleted) => {
+        const metadata = [{ owner: 'team' }];
+        fileChanges(JSON.stringify({
+            metadata,
+            nodes: [system('a'), { 'node-type': 'system', name: 'B' }, { 'node-type': 'system', name: 'C' }],
+            relationships: [connects('gone', 'a', 'b'), connects(undefined, 'b', 'c')],
+        }));
+        settle();
+
+        if (deleted === 'node') deleteFirst();
+        else {
+            act(() => flow.onEdgesChange([{ id: 'gone', type: 'remove' }]));
+            settle();
+        }
+
+        expect(JSON.parse(saves().pop()!.json!).metadata).toEqual(metadata);
+    });
+
     it('updates the highlight of a flow when the file changes what it joins', () => {
         const document = (relationship: string) => JSON.stringify({
             nodes: ['a', 'b', 'c'].map(system),
