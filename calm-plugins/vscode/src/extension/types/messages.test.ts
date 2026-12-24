@@ -27,7 +27,7 @@ describe('message types', () => {
     });
 
     it('canvasChanged carries JSON', () => {
-        const msg: WebviewToExtMessage = { type: 'canvasChanged', json: '{"nodes":[]}' };
+        const msg: WebviewToExtMessage = { type: 'canvasChanged', json: '{"nodes":[]}', base: '{}' };
         expect(msg.json).toContain('nodes');
     });
 });

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { SyncedInput } from './SyncedField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
 const INTERNAL_KEYS = new Set([
@@ -48,7 +49,7 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
 
             {filtered.map(([key, value]) => (
                 <div key={key} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
-                    <input style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" defaultValue={key} readOnly={readonly}
+                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={key} readOnly={readonly}
                         onBlur={(e) => {
                             if (e.target.value !== key) {
                                 const updated = { ...metadata };
@@ -57,7 +58,7 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
                                 onUpdate(updated);
                             }
                         }} />
-                    <input style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" defaultValue={value} readOnly={readonly}
+                    <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={value} readOnly={readonly}
                         onChange={(e) => handleValueChange(key, e.target.value)} />
                     {!readonly && <button onClick={() => handleDelete(key)} style={deleteBtnStyle}>&times;</button>}
                 </div>

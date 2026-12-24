@@ -204,8 +204,9 @@ export function showProblems(): void {
     postMessage({ type: 'showProblems' });
 }
 
-export function notifyCanvasChanged(json: string): void {
-    postMessage({ type: 'canvasChanged', json });
+/** `base` is the text that `json` was made from. The host does not write over any other text. */
+export function notifyCanvasChanged(json: string, base: string): void {
+    postMessage({ type: 'canvasChanged', json, base });
 }
 
 export function notifyDrillInto(

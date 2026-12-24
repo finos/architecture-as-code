@@ -42,9 +42,13 @@ import {
     applyLayoutFromMetadata,
     type CalmArchitecture,
     type ContainmentType,
+    stripResolvedNoise,
 } from './transforms/calm-editor-transformer';
+import { applyCanvasEdit } from './transforms/document-edit';
+import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { markComposed } from './transforms/containment-membership';
+import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
 import { acceptEdit } from './stores/schema-guard';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
@@ -120,6 +124,8 @@ function CanvasApp() {
     const undoStack = useRef<string[]>([]);
     const redoStack = useRef<string[]>([]);
     const lastEmittedJson = useRef<string | null>(null);
+    // The document as the canvas builds it from the drawing of lastEmittedJson. An edit is what differs from this.
+    const baseline = useRef<CalmArchitecture>({});
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const positionDebounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const suppressFileUpdatesUntil = useRef(0);
@@ -191,7 +197,11 @@ function CanvasApp() {
             const currentEdges = edgesRef.current;
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
             if (reload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
-            const json = JSON.stringify(arch, null, 2);
+            const json = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, arch);
+            if (json === lastEmittedJson.current) {
+                baseline.current = arch;
+                return;
+            }
             if (!acceptEdit(lastEmittedJson.current, json)) {
                 restoreDocument();
                 return;
@@ -202,12 +212,13 @@ function CanvasApp() {
                 if (undoStack.current.length > 50) undoStack.current.shift();
                 redoStack.current = [];
             }
-            const changed = json !== lastEmittedJson.current;
+            const base = lastEmittedJson.current ?? '';
             lastEmittedJson.current = json;
-            notifyCanvasChanged(json);
+            baseline.current = arch;
+            notifyCanvasChanged(json, base);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
             // The write can come after the schema reply, so the redraw follows the write and not the call
-            if (reload && changed) loadArchitectureRef.current?.(json);
+            if (reload) loadArchitectureRef.current?.(json);
         };
 
         if (immediate) flush();
@@ -239,7 +250,9 @@ function CanvasApp() {
     const resolveAndEnrich = useCallback((
         controls: Record<string, ControlEntry>,
         generation: number,
-        apply: (ckey: string, enrich: (c: ControlEntry) => ControlEntry) => void
+        apply: (ckey: string, enrich: (c: ControlEntry) => ControlEntry) => void,
+        /** The controls of the baseline, when what is resolved is not an edit. */
+        unedited?: () => unknown,
     ) => {
         for (const [ckey, ctrl] of Object.entries(controls)) {
             const ref = getRequirementUrl(ctrl);
@@ -258,23 +271,32 @@ function CanvasApp() {
                 console.log(`[CALM] Control resolved for ${ref}: ${Object.keys(result.parsed.properties).length} properties`);
                 useCanvasStore.getState().setResolvedRequirement(requirementCacheKey(ref, ctrl.hubIdentity), result.parsed);
                 apply(ckey, (c) => enrichControlWithRequirement(c, result.parsed));
+                const controls = unedited?.() as Record<string, ControlEntry> | undefined;
+                if (controls?.[ckey]) controls[ckey] = enrichControlWithRequirement(controls[ckey], result.parsed);
             }, ctrl.hubIdentity);
         }
     }, []);
 
-    const enrichNodeControls = useCallback((nodeList: Node[], generation: number) => {
+    const baselineNode = useCallback(
+        (nodeId: string) => (baseline.current.nodes ?? []).find((n) => n['unique-id'] === nodeId),
+        [],
+    );
+
+    const enrichNodeControls = useCallback((nodeList: Node[], generation: number, onLoad = false) => {
         for (const node of nodeList) {
             const controls = (node.data as Record<string, unknown>)?.controls as Record<string, ControlEntry> | undefined;
             if (controls && Object.keys(controls).length > 0) {
-                resolveAndEnrich(controls, generation, (ckey, enrich) => updateNodeControl(node.id, ckey, enrich));
+                resolveAndEnrich(controls, generation, (ckey, enrich) => updateNodeControl(node.id, ckey, enrich),
+                    onLoad ? () => baselineNode(node.id)?.controls : undefined);
             }
         }
-    }, [resolveAndEnrich, updateNodeControl]);
+    }, [resolveAndEnrich, updateNodeControl, baselineNode]);
 
-    const enrichAllControls = useCallback((nodeList: Node[], generation: number) => {
-        enrichNodeControls(nodeList, generation);
+    const enrichAllControls = useCallback((nodeList: Node[], generation: number, onLoad = false) => {
+        enrichNodeControls(nodeList, generation, onLoad);
         const docControls = (useCanvasStore.getState().documentControls as Record<string, ControlEntry>) ?? {};
-        resolveAndEnrich(docControls, generation, (ckey, enrich) => updateDocControl(ckey, enrich));
+        resolveAndEnrich(docControls, generation, (ckey, enrich) => updateDocControl(ckey, enrich),
+            onLoad ? () => baseline.current.controls : undefined);
     }, [enrichNodeControls, resolveAndEnrich, updateDocControl]);
 
     // --- Load architecture ---
@@ -295,6 +317,7 @@ function CanvasApp() {
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setFlows([]);
             lastEmittedJson.current = json;
+            baseline.current = flowToCalm([], [], {}, []);
             return;
         }
         try {
@@ -307,6 +330,8 @@ function CanvasApp() {
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
                 lastEmittedJson.current = json;
+                const { documentControls, flows } = useCanvasStore.getState();
+                baseline.current = flowToCalm([], [], documentControls, flows);
                 return;
             }
             setLastParsedArch(arch);
@@ -317,10 +342,11 @@ function CanvasApp() {
             const parsedFlows = arch.flows ?? [];
             const metadata = (arch as Record<string, unknown>).metadata as Record<string, unknown> | undefined;
             const layoutedNodes = applyLayoutFromMetadata(parsedNodes, metadata);
-            setNodes(layoutedNodes);
-            setEdges(parsedEdges);
+            setNodes((current) => keepSelectedNodes(layoutedNodes, current));
+            setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.getState().setFlows(parsedFlows);
             lastEmittedJson.current = json;
+            baseline.current = flowToCalm(layoutedNodes, parsedEdges, useCanvasStore.getState().documentControls, parsedFlows);
             // Request resolution for any nodes with definition-id references, once per CALM node:
             // the result is applied to every drawing of it
             const originals = originalsOf(layoutedNodes);
@@ -340,7 +366,7 @@ function CanvasApp() {
             // load, drill, file-watcher, SVG import, undo/redo). Both node-level and
             // document-level controls are scanned; local refs always re-resolve.
             const generation = loadGeneration.current;
-            setTimeout(() => enrichAllControls(originals, generation), 0);
+            setTimeout(() => enrichAllControls(originals, generation, true), 0);
         } catch (err) {
             console.error('[CALM Canvas] Failed to load architecture:', err);
         }
@@ -364,9 +390,12 @@ function CanvasApp() {
     // --- Bridge setup ---
     useEffect(() => {
         setModelUpdateCallback((json, source) => {
-            if (source === 'file') {
-                if (Date.now() < suppressFileUpdatesUntil.current) return;
-                if (lastEmittedJson.current && json === lastEmittedJson.current) return;
+            if (source !== 'import') {
+                if (source === 'file' && Date.now() < suppressFileUpdatesUntil.current) return;
+                if (lastEmittedJson.current !== null && json === lastEmittedJson.current) return;
+                // Undo would write an older text over the change made outside the canvas
+                undoStack.current = [];
+                redoStack.current = [];
                 if (debounceTimer.current) {
                     clearTimeout(debounceTimer.current);
                     debounceTimer.current = null;
@@ -388,9 +417,15 @@ function CanvasApp() {
             store.selectEdge(null);
             store.pushDrill({ label, filePath: _filePath, readonly });
             store.setReadonlyMode(readonly ?? false);
+            setNodes([]); setEdges([]);
             loadArchitecture(json);
         });
         setDefinitionResolvedCallback((nodeId, controls) => {
+            const unedited = baselineNode(nodeId);
+            if (unedited && !Object.keys((unedited.controls as object | undefined) ?? {}).length
+                && Object.keys(controls).length) {
+                unedited.controls = stripResolvedNoise(controls);
+            }
             setNodes((nds) => updateInstances(nds, nodeId, (n) => {
                 const data = n.data as Record<string, unknown>;
                 // Only set controls if node doesn't already have them (from saved file)
@@ -437,11 +472,12 @@ function CanvasApp() {
                 e.preventDefault();
                 if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const prev = undoStack.current.pop()!;
-                if (lastEmittedJson.current) redoStack.current.push(lastEmittedJson.current);
+                const base = lastEmittedJson.current ?? '';
+                if (base) redoStack.current.push(base);
                 lastEmittedJson.current = prev;
                 undoingOrRedoing.current = true;
                 loadArchitecture(prev);
-                notifyCanvasChanged(prev);
+                notifyCanvasChanged(prev, base);
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
@@ -450,11 +486,12 @@ function CanvasApp() {
                 e.preventDefault();
                 if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
                 const next = redoStack.current.pop()!;
-                if (lastEmittedJson.current) undoStack.current.push(lastEmittedJson.current);
+                const base = lastEmittedJson.current ?? '';
+                if (base) undoStack.current.push(base);
                 lastEmittedJson.current = next;
                 undoingOrRedoing.current = true;
                 loadArchitecture(next);
-                notifyCanvasChanged(next);
+                notifyCanvasChanged(next, base);
                 suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                 setTimeout(() => { undoingOrRedoing.current = false; }, 100);
             }
@@ -502,10 +539,11 @@ function CanvasApp() {
 
         let structural = false;
         let positionOnly = true;
-        let hasDimensions = false;
+        // React Flow also reports the size of each node that it measures. Only a resize by the user is an edit.
+        let resized = false;
         for (const c of changes) {
             if (c.type === 'remove') structural = true;
-            if (c.type === 'dimensions') hasDimensions = true;
+            if (c.type === 'dimensions' && c.resizing !== undefined) resized = true;
             if (c.type !== 'position') positionOnly = false;
         }
 
@@ -521,7 +559,7 @@ function CanvasApp() {
             }
             if (!reloadPending.current) emitChange(true);
         }, 0);
-        else if (hasDimensions) {
+        else if (resized) {
             if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
             positionDebounceTimer.current = setTimeout(() => emitChange(true), 800);
         }
@@ -745,12 +783,13 @@ function CanvasApp() {
 
     // Expose capabilities, not feature IDs, so core composition stays independent of bundled modules.
     const liveSelectedNode = resolveLiveSelectedNode(selectedNode, nodes, selectedPlace);
+    const liveSelectedEdge = selectedEdge ? edges.find((e) => e.id === selectedEdge.id) ?? null : null;
     const featureRuntime = {
         readonlyMode: store.readonlyMode,
         nodes,
         edges,
         selectedNode: liveSelectedNode,
-        selectedEdge,
+        selectedEdge: liveSelectedEdge,
         expandControlKey,
         containerRef,
         setSelectedNode,
@@ -767,6 +806,8 @@ function CanvasApp() {
         afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
         loadArchitecture,
+        documentText: () => lastEmittedJson.current ?? '',
+        editedDocument: (architecture: unknown) => applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, architecture),
     };
 
     // --- Drop from palette ---
@@ -812,7 +853,8 @@ function CanvasApp() {
             const arch = JSON.parse(lastEmittedJson.current) as CalmArchitecture;
             if (!arch?.nodes?.length) return;
             const { nodes: laid, edges: parsedEdges, copiesLimited } = parseCALMData(arch, direction);
-            setNodes(laid); setEdges(parsedEdges);
+            setNodes((current) => keepSelectedNodes(laid, current));
+            setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.setState({ copiesLimited });
             useCanvasStore.getState().setFlows(arch.flows ?? []);
             setTimeout(() => emitChange(true), 0);
@@ -833,6 +875,8 @@ function CanvasApp() {
     // --- Breadcrumb ---
     const handleBreadcrumbNavigate = useCallback((index: number) => {
         // index 0 = Root (editable); index N = the Nth drilled entry.
+        // The last crumb is the document that is shown
+        if (index === store.drillStack.length) return;
         // Read the target before popping so we can restore its file + readonly.
         const target = index > 0 ? store.drillStack[index - 1] : undefined;
         const readonly = target?.readonly ?? false;
@@ -847,11 +891,14 @@ function CanvasApp() {
         store.selectNode(null);
         store.selectEdge(null);
         store.popDrill(index);
+        setNodes([]); setEdges([]);
+        // The next document must be drawn, also when its text is the same as this one's
+        lastEmittedJson.current = null;
         store.setReadonlyMode(readonly);
         // Clear echo suppression so the returning model update gets through
         suppressFileUpdatesUntil.current = 0;
         notifyDrillUp(index, target?.filePath, readonly);
-    }, [store]);
+    }, [store, setNodes, setEdges]);
 
     // --- Edge update ---
     const onEdgeUpdate = useCallback((edgeId: string, field: string, value: unknown) => {
@@ -909,10 +956,11 @@ function CanvasApp() {
             redoStack.current = [];
         }
         const emptyJson = '{}';
+        const base = lastEmittedJson.current ?? '';
         loadArchitecture(emptyJson);
-        notifyCanvasChanged(emptyJson);
+        notifyCanvasChanged(emptyJson, base);
         suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
-    }, [loadArchitecture]);
+    }, [loadArchitecture, setShowClearConfirm]);
 
     useEffect(() => {
         if (!showClearConfirm) return;
@@ -1054,9 +1102,9 @@ function CanvasApp() {
                                 <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--calm-fg)' }}>PROPERTIES</span>
                                 <button onClick={() => setPanelCollapsed(true)} title="Collapse panel" style={collapseToggleStyle}>›</button>
                             </div>
-                            {selectedEdge && !liveSelectedNode ? (
+                            {liveSelectedEdge && !liveSelectedNode ? (
                                 <>
-                                <EdgeProperties edge={selectedEdge} hasReverseEdge={hasSeparateReverseEdge(selectedEdge, edges)} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
+                                <EdgeProperties edge={liveSelectedEdge} hasReverseEdge={hasSeparateReverseEdge(liveSelectedEdge, edges)} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
                                 <CanvasFeatureSlot
                                     slot="properties"
                                     definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
@@ -1069,12 +1117,12 @@ function CanvasApp() {
                                     <div style={{ padding: '12px' }}>
                                         <Field label="ID"><span style={{ fontFamily: 'monospace', fontSize: '11px', opacity: 0.8 }}>{data.calmId as string ?? liveSelectedNode.id}</span></Field>
                                         <Field label="Name">
-                                            <input type="text" defaultValue={String(data.label ?? '')} key={`${liveSelectedNode.id}-name`}
+                                            <SyncedInput type="text" value={String(data.label ?? '')} key={`${liveSelectedNode.id}-name`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'name', e.target.value)} style={inputStyle} readOnly={store.readonlyMode} />
                                         </Field>
                                         <Field label="Type"><span style={{ fontSize: '12px', color: 'var(--calm-fg)' }}>{data.calmType as string ?? 'system'}</span></Field>
                                         <Field label="Description">
-                                            <textarea defaultValue={String(data.description ?? '')} key={`${liveSelectedNode.id}-desc`}
+                                            <SyncedTextarea value={String(data.description ?? '')} key={`${liveSelectedNode.id}-desc`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'description', e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', minHeight: '60px' }} readOnly={store.readonlyMode} />
                                         </Field>
                                         <MembershipField

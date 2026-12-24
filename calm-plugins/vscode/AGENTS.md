@@ -51,6 +51,10 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   to the webview using the contracts in `src/extension/types/messages.ts`.
 - Canvas edits return as `canvasChanged` messages and are applied with
   `vscode.WorkspaceEdit`. They update the document; they do not save it to disk.
+- The canvas does not write the document that it builds. `applyCanvasEdit`
+  (`src/webview/transforms/document-edit.ts`) puts the difference between that
+  document before and after the edit into the file text, and keeps its formatting.
+  Change `baseline` in `App.tsx` for each change that is not a user edit.
 - What the canvas writes must pass the schema. A containment relationship needs a
   member, so `metadata._layout` records a new container that has none. A container
   that an edit empties is an ordinary node again, with no record. Add each new
@@ -59,7 +63,8 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   would make a valid document fail the schema. Call it for each new write path.
   It never blocks a document that already fails, or a VS Code save.
 - `SyncCoordinator` suppresses the echo of a canvas write to prevent a sync loop.
-  File watchers and save events send file changes back to the canvas.
+  File watchers, save events and unsaved editor changes send the file back to the
+  canvas. The host does not write over text that is not valid JSON.
 - `WorkspaceAssetService` scans workspace roots and `calm.externalAssetsPath`
   for standard nodes, patterns, and controls.
 - `calm.canvas.enabledFeatures` selects statically bundled optional canvas

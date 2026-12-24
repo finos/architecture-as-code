@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.11](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.10...vscode-v0.9.11) (2026-12-24)
+
+### 🚀 Features
+
+* **calm-diagram:** draw each node type with the same card, icon and colour in the docs and CALM Hub ([#4138](https://github.com/finos/architecture-as-code/issues/4138)) ([687b520](https://github.com/finos/architecture-as-code/commit/687b5205db716d11559db5c885df30c47a0e0267))
+* **vscode:** choose whether a node is part of its container or deployed in it ([7b95b9d](https://github.com/finos/architecture-as-code/commit/7b95b9d0b2769ab5069978201558c32632c6dcbd))
+* **vscode:** find CALM files by content or glob, and restore the id hover ([#4188](https://github.com/finos/architecture-as-code/issues/4188)) ([5e0323b](https://github.com/finos/architecture-as-code/commit/5e0323be5d798b5ad945ed72ea97242e3ee08b30)), closes [#3678](https://github.com/finos/architecture-as-code/issues/3678) [#3677](https://github.com/finos/architecture-as-code/issues/3677)
+* **vscode:** make a node a container when another node is dropped on it ([da71fd2](https://github.com/finos/architecture-as-code/commit/da71fd2f4017e3ae507e27aa893a36db0294403b))
+* **vscode:** report CALM validation in the Problems panel ([#4191](https://github.com/finos/architecture-as-code/issues/4191)) ([31bbf33](https://github.com/finos/architecture-as-code/commit/31bbf33c1f4b4759bcaefb2bf39c60a0941002ef)), closes [#3670](https://github.com/finos/architecture-as-code/issues/3670)
+* **vscode:** show where a dragged node will go, and the membership type ([ab92c32](https://github.com/finos/architecture-as-code/commit/ab92c32837f144acd3f4d1e9cc4cb51a87903078))
+* **vscode:** take the schema release from the pattern a document names ([074ff01](https://github.com/finos/architecture-as-code/commit/074ff01ee5ca57b8be5efb82930a6feaf4fc1872))
+* **vscode:** validate against local CALM schema folders ([#4154](https://github.com/finos/architecture-as-code/issues/4154)) ([f635b4d](https://github.com/finos/architecture-as-code/commit/f635b4de789cc14aee1f98014f482d7105a37176)), closes [#3675](https://github.com/finos/architecture-as-code/issues/3675)
+* **vscode:** validate against the schema release a document declares ([d8ba288](https://github.com/finos/architecture-as-code/commit/d8ba2881b072b279089d3dc0eb18c1ffad60e303))
+
+### 🐛 Bug Fixes
+
+* **vscode:** do not offer a relationship type that deletes the relationship ([29d3673](https://github.com/finos/architecture-as-code/commit/29d36737b9ba4cde9c2d9998f54cf309cfb85805))
+* **vscode:** draw architectures that have a container ([8003021](https://github.com/finos/architecture-as-code/commit/80030212986a927fdf5a115ed0c46dbb40c48b48))
+* **vscode:** fix visual and editing glitches in CALM Canvas ([#4202](https://github.com/finos/architecture-as-code/issues/4202)) ([1c3d37b](https://github.com/finos/architecture-as-code/commit/1c3d37b743007998134159d023a35156a8cc82c2)), closes [#4190](https://github.com/finos/architecture-as-code/issues/4190)
+* **vscode:** offer relationship protocols for the document's schema release ([bfcad37](https://github.com/finos/architecture-as-code/commit/bfcad37b4ceebf46849411cd2f19d51a5aa33160))
+* **vscode:** refuse a canvas edit that makes a valid document fail the schema ([be155d3](https://github.com/finos/architecture-as-code/commit/be155d3827ae86741bbe0f5adc792da989a72cf3)), closes [#3549](https://github.com/finos/architecture-as-code/issues/3549)
+* **vscode:** regenerate interface unique-ids when pasting a node ([#4187](https://github.com/finos/architecture-as-code/issues/4187)) ([57b0959](https://github.com/finos/architecture-as-code/commit/57b0959f002ac00ea9676a99e6ab173f78dfec62))
+* **vscode:** show the label of a node that fits its label, and hide it only for a size the user set ([#4172](https://github.com/finos/architecture-as-code/issues/4172)) ([7197b23](https://github.com/finos/architecture-as-code/commit/7197b23845d1b5acee36926392948bb13c9752fa))
+* **vscode:** stop the canvas writing architectures that fail the schema ([b10657a](https://github.com/finos/architecture-as-code/commit/b10657aaf64cee400c110d7b28b7a1ee39e556ea))
+
 ## [0.9.10](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.9...vscode-v0.9.10) (2026-12-17)
 
 ### 🚀 Features

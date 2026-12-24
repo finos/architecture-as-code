@@ -214,6 +214,7 @@ export const window = {
     onDidChangeActiveTextEditor: (_listener: unknown) => disposable(),
     tabGroups: {
         all: [] as Array<{ tabs: Array<{ input: unknown }> }>,
+        activeTabGroup: { tabs: [] as Array<{ input: unknown }> },
         onDidChangeTabs: (_listener: unknown) => disposable(),
     },
     visibleTextEditors: [] as Array<{ document: { uri: Uri }; viewColumn?: ViewColumn }>,

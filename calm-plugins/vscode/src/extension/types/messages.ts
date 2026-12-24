@@ -107,7 +107,7 @@ export type ExtToWebviewMessage =
 
 export type WebviewToExtMessage =
     | { type: 'ready' }
-    | { type: 'canvasChanged'; json: string }
+    | { type: 'canvasChanged'; json: string; base: string }
     | { type: 'showProblems' }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }

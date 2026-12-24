@@ -57,9 +57,58 @@ describe('CanvasPanel current integration', () => {
             pendingCanvasEdits: [],
             applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
         };
-        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, [json]);
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, [json, '{}']);
         expect(applyEdit).toHaveBeenCalledOnce();
         expect(save).not.toHaveBeenCalled();
+    });
+
+    it('does not write over text that is not valid JSON', () => {
+        const applyEdit = vi.spyOn(vscode.workspace, 'applyEdit');
+        const warning = vi.spyOn(vscode.window, 'showWarningMessage');
+        const harness = {
+            currentDocument: { uri: vscode.Uri.file('model.calm.json'), getText: () => '{ "nodes": [', positionAt: () => 0 },
+            syncCoordinator: { canvasChanged: () => true },
+            pendingCanvasEdits: [],
+            applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
+        };
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, ['{}', '{}']);
+        expect(applyEdit).not.toHaveBeenCalled();
+        expect(warning).toHaveBeenCalledOnce();
+    });
+
+    it('does not write over text that the canvas has not seen, and shows it', () => {
+        const applyEdit = vi.spyOn(vscode.workspace, 'applyEdit');
+        const postMessage = vi.fn();
+        const harness = {
+            currentDocument: { uri: vscode.Uri.file('model.calm.json'), getText: () => '{"name":"typed"}', positionAt: () => 0 },
+            syncCoordinator: { canvasChanged: () => true },
+            pendingCanvasEdits: [],
+            applyPendingCanvasEdits: Reflect.get(CanvasPanel.prototype, 'applyPendingCanvasEdits'),
+            log: { appendLine: () => undefined },
+            postMessage,
+        };
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleCanvasChanged'), harness, ['{"name":"old","x":1}', '{"name":"old"}']);
+        expect(applyEdit).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledWith({ type: 'modelUpdated', json: '{"name":"typed"}', source: 'text-editor' });
+    });
+
+    it('sends unsaved editor changes once the typing stops, but not its own writes', () => {
+        vi.useFakeTimers();
+        const postMessage = vi.fn();
+        let text = '{}';
+        const document = { uri: vscode.Uri.file('model.calm.json'), getText: () => text };
+        const harness = { currentDocument: document, currentReadonly: false, applyingCanvasEdits: true, postMessage };
+        const change = () => Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleTextChanged'), harness, [document]);
+
+        change();
+        harness.applyingCanvasEdits = false;
+        change();
+        text = '{"nodes":[]}';
+        change();
+        vi.runAllTimers();
+        vi.useRealTimers();
+
+        expect(postMessage.mock.calls).toEqual([[{ type: 'modelUpdated', json: text, source: 'text-editor' }]]);
     });
 });
 
@@ -278,6 +327,56 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         vi.restoreAllMocks();
     });
 
+    it.each([
+        { groups: 1, applied: 1 },
+        { groups: 2, applied: 0 },
+    ])('sizes the columns once when the canvas loads with $groups editor group(s)', ({ groups, applied }) => {
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+        const layouts = () => execute.mock.calls.filter(([command]) => command === 'vscode.setEditorLayout');
+        vi.spyOn(vscode.window.tabGroups, 'all', 'get').mockReturnValue(
+            Array.from({ length: groups }, () => ({ tabs: [] })) as unknown as typeof vscode.window.tabGroups.all,
+        );
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+        expect(layouts()).toHaveLength(0);
+
+        messageHandler!({ type: 'ready' });
+        messageHandler!({ type: 'ready' });
+
+        expect(layouts()).toHaveLength(applied);
+    });
+
+    it.each([
+        { tabs: 1, locks: 1 },
+        { tabs: 2, locks: 0 },
+    ])('locks the canvas group only when the canvas is alone in it ($tabs tabs)', async ({ tabs, locks }) => {
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+        const webviewPanel = vscode.window.createWebviewPanel('calmCanvas', '', vscode.ViewColumn.One) as vscode.WebviewPanel;
+        vscode.window.createWebviewPanel = () => Object.assign(webviewPanel, { active: true });
+        vi.spyOn(vscode.window.tabGroups, 'activeTabGroup', 'get').mockReturnValue(
+            { tabs: Array.from({ length: tabs }) } as unknown as vscode.TabGroup,
+        );
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!({ type: 'ready' });
+        messageHandler!({ type: 'ready' });
+
+        await vi.waitFor(() => expect(
+            execute.mock.calls.filter(([command]) => command === 'workbench.action.lockEditorGroup'),
+        ).toHaveLength(locks));
+    });
+
+    it('names the panel after the file that it shows', async () => {
+        const webviewPanel = vscode.window.createWebviewPanel('calmCanvas', '', vscode.ViewColumn.One) as vscode.WebviewPanel;
+        vscode.window.createWebviewPanel = () => webviewPanel;
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!({ type: 'drillInto', label: 'CALM Hub API', path: 'calm-hub-detail.architecture.json', calmType: 'service' });
+        await vi.waitFor(() => expect(webviewPanel.title).toBe(`CALM Canvas — ${path.basename(childPath)}`));
+
+        messageHandler!({ type: 'drillUp', index: 0 });
+        await vi.waitFor(() => expect(webviewPanel.title).toBe(`CALM Canvas — ${path.basename(parentPath)}`));
+    });
+
     it('opens the child detailed-architecture in the editor and applies subsequent canvas edits to the child, not the parent', async () => {
         const parentDoc = docs.get(parentPath)!;
         panel.reveal(parentDoc as unknown as vscode.TextDocument);
@@ -316,6 +415,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({
             type: 'canvasChanged',
             json: updatedChildJson,
+            base: childContent,
         });
 
         expect(appliedEdits).toEqual([
@@ -369,6 +469,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({
             type: 'canvasChanged',
             json: updatedParentJson,
+            base: parentContent,
         });
 
         expect(appliedEdits).toEqual([
@@ -412,9 +513,9 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         const intermediateJson = JSON.stringify({ ...base, metadata: { step: 'intermediate' } });
         const finalJson = JSON.stringify({ ...base, metadata: { step: 'final' } });
 
-        messageHandler!({ type: 'canvasChanged', json: longerJson });
-        messageHandler!({ type: 'canvasChanged', json: intermediateJson });
-        messageHandler!({ type: 'canvasChanged', json: finalJson });
+        messageHandler!({ type: 'canvasChanged', json: longerJson, base: parentContent });
+        messageHandler!({ type: 'canvasChanged', json: intermediateJson, base: longerJson });
+        messageHandler!({ type: 'canvasChanged', json: finalJson, base: intermediateJson });
 
         await vi.waitFor(() => {
             expect(docs.get(parentPath)!.getText().trimEnd()).toBe(finalJson);
@@ -452,6 +553,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({
             type: 'canvasChanged',
             json: standardNodeContent,
+            base: parentContent,
         });
 
         expect(appliedEdits).toEqual([]);

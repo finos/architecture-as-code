@@ -28,6 +28,10 @@ Rules for `overrides` in the root `package.json`:
   major version at the next regeneration.
 - If the tree holds a package at more than one major version, use a version-scoped key, for
   example `"brace-expansion@^1.0.0": "^1.1.16"`. A plain key forces all copies to one major.
+- The `domutils` override breaks `cheerio`, which only the Docusaurus blog plugin uses, to make its
+  feeds. `docs` sets `blog: false`, so no build loads it. With a published post and the default feeds,
+  the build fails with `adapter.isTag is not a function`. Remove this override and the `css-select`
+  override under `renderkid` when Docusaurus, `svgo` and `renderkid` accept `domutils` 4.1.
 - The `@types/node` override is `$@types/node`, which refers to the root `devDependencies` entry.
   npm refuses an override that differs from a direct dependency of the root package.
 - `postUpdateOptions: ["npmDedupe"]` in `renovate.json` is intentional. Do not remove it to fix a
