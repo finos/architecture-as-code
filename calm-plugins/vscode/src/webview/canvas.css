@@ -30,10 +30,29 @@
     --calm-overlay: rgba(0, 0, 0, 0.6);
 }
 
+/* VS Code gives the body a side padding, which pushes the full-width canvas off the page. */
+html,
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
 /* Override ReactFlow's default node selection box (ugly blue border + handles) */
 .react-flow__node.selected {
     outline: none !important;
     box-shadow: none !important;
+}
+
+/* What a row of the Model pane points at, when there is no single element to select */
+.react-flow__node.calm-highlight {
+    outline: 2px solid var(--calm-focus) !important;
+    outline-offset: 2px;
+}
+
+.react-flow__edge.calm-highlight .react-flow__edge-path {
+    stroke: var(--calm-focus) !important;
+    stroke-width: 3px !important;
 }
 
 /* Hide ReactFlow attribution */

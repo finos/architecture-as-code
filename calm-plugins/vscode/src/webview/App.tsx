@@ -26,6 +26,7 @@ import {
     setStandardNodesLoadedCallback,
     setHubLoadingCallback,
     setDrillResultCallback,
+    setSelectElementCallback,
     setDefinitionResolvedCallback,
     setDefinitionResolutionFailedCallback,
     setControlsChangedCallback,
@@ -45,6 +46,7 @@ import {
     stripResolvedNoise,
 } from './transforms/calm-editor-transformer';
 import { applyCanvasEdit } from './transforms/document-edit';
+import { relayoutRenumbered, renumbers } from './transforms/renumbering';
 import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { markComposed } from './transforms/containment-membership';
@@ -58,6 +60,11 @@ import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-in
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
 import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
+import { Sidebar } from './panels/Sidebar';
+import { ModelPane } from './panels/ModelPane';
+import { modelKey, parseModelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
+import { buildModelTree, type ModelGroup, type ModelItem } from './panels/model-tree';
+import type { ModelElement } from '../extension/types/messages';
 import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -111,6 +118,8 @@ function CanvasApp() {
     const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
     // Where the selected drawing is. A load can give the drawing at that place another id, or give its id to another drawing.
     const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
+    /** The picked Model pane row that has nothing to select on the canvas. */
+    const [highlighted, setHighlighted] = useState<ModelElement | null>(null);
     const selectDrawing = useCallback((node: Node) => {
         setSelectedNode(node);
         setSelectedPlace(pathOf(node, new Map(reactFlowInstance.getNodes().map((n) => [n.id, n]))));
@@ -197,7 +206,11 @@ function CanvasApp() {
             const currentEdges = edgesRef.current;
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
             if (reload) (arch.metadata as Record<string, unknown>)._layout = relayoutByPath(arch, currentNodes);
-            const json = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, arch);
+            let json = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, arch);
+            const renumbered = renumbers(lastEmittedJson.current ?? '', json);
+            if (renumbered) {
+                json = relayoutRenumbered(json, (arch.nodes ?? []).map((n) => n['unique-id'] as string), currentNodes);
+            }
             if (json === lastEmittedJson.current) {
                 baseline.current = arch;
                 return;
@@ -213,17 +226,22 @@ function CanvasApp() {
                 redoStack.current = [];
             }
             const base = lastEmittedJson.current ?? '';
-            lastEmittedJson.current = json;
+            setEmittedDocument(lastEmittedJson, json);
             baseline.current = arch;
             notifyCanvasChanged(json, base);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
             // The write can come after the schema reply, so the redraw follows the write and not the call
-            if (reload) loadArchitectureRef.current?.(json);
+            if (renumbered) {
+                // The selection is kept by id, which now names another element
+                setSelectedNode(null); setSelectedEdge(null);
+                setNodes([]); setEdges([]);
+            }
+            if (reload || renumbered) loadArchitectureRef.current?.(json);
         };
 
         if (immediate) flush();
         else debounceTimer.current = setTimeout(() => flush(), 300);
-    }, [store.readonlyMode, restoreDocument]);
+    }, [store.readonlyMode, restoreDocument, setNodes, setEdges]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -316,7 +334,7 @@ function CanvasApp() {
             void refreshDocumentSchemas();
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setFlows([]);
-            lastEmittedJson.current = json;
+            setEmittedDocument(lastEmittedJson, json);
             baseline.current = flowToCalm([], [], {}, []);
             return;
         }
@@ -329,7 +347,7 @@ function CanvasApp() {
                 void refreshDocumentSchemas();
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
-                lastEmittedJson.current = json;
+                setEmittedDocument(lastEmittedJson, json);
                 const { documentControls, flows } = useCanvasStore.getState();
                 baseline.current = flowToCalm([], [], documentControls, flows);
                 return;
@@ -345,7 +363,7 @@ function CanvasApp() {
             setNodes((current) => keepSelectedNodes(layoutedNodes, current));
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.getState().setFlows(parsedFlows);
-            lastEmittedJson.current = json;
+            setEmittedDocument(lastEmittedJson, json);
             baseline.current = flowToCalm(layoutedNodes, parsedEdges, useCanvasStore.getState().documentControls, parsedFlows);
             // Request resolution for any nodes with definition-id references, once per CALM node:
             // the result is applied to every drawing of it
@@ -415,6 +433,7 @@ function CanvasApp() {
             setSelectedEdge(null);
             store.selectNode(null);
             store.selectEdge(null);
+            setHighlighted(null);
             store.pushDrill({ label, filePath: _filePath, readonly });
             store.setReadonlyMode(readonly ?? false);
             setNodes([]); setEdges([]);
@@ -474,7 +493,7 @@ function CanvasApp() {
                 const prev = undoStack.current.pop()!;
                 const base = lastEmittedJson.current ?? '';
                 if (base) redoStack.current.push(base);
-                lastEmittedJson.current = prev;
+                setEmittedDocument(lastEmittedJson, prev);
                 undoingOrRedoing.current = true;
                 loadArchitecture(prev);
                 notifyCanvasChanged(prev, base);
@@ -488,7 +507,7 @@ function CanvasApp() {
                 const next = redoStack.current.pop()!;
                 const base = lastEmittedJson.current ?? '';
                 if (base) undoStack.current.push(base);
-                lastEmittedJson.current = next;
+                setEmittedDocument(lastEmittedJson, next);
                 undoingOrRedoing.current = true;
                 loadArchitecture(next);
                 notifyCanvasChanged(next, base);
@@ -566,7 +585,11 @@ function CanvasApp() {
     }, [onNodesChangeBase, emitChange, store.readonlyMode]);
 
     const onEdgesChange = useCallback((changes: EdgeChange[]) => {
-        if (store.readonlyMode) return;
+        if (store.readonlyMode) {
+            const safe = changes.filter((c) => c.type === 'select');
+            if (safe.length > 0) onEdgesChangeBase(safe);
+            return;
+        }
         onEdgesChangeBase(changes);
         const removals = changes.filter((c) => c.type === 'remove');
         if (removals.length > 0) {
@@ -652,6 +675,7 @@ function CanvasApp() {
 
     // --- Node click (select) ---
     const handleNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {
+        setHighlighted(null);
         selectDrawing(node);
         setSelectedEdge(null);
         store.selectNode(node.id);
@@ -687,12 +711,55 @@ function CanvasApp() {
     }, [store, selectDrawing]);
 
     const handleEdgeClick = useCallback((_event: React.MouseEvent, edge: Edge) => {
+        setHighlighted(null);
         setSelectedEdge(edge);
         setSelectedNode(null);
         store.selectEdge(edge.id);
     }, [store]);
 
+    // --- Model pane ---
+    const handleModelSelect = useCallback((group: ModelGroup['id'], item: ModelItem) => {
+        const target = resolveModelTarget(group, item, nodes, edges);
+        const nodeId = target?.kind === 'node' ? target.node.id : undefined;
+        const edgeId = target?.kind === 'edge' ? target.edge.id : undefined;
+        setNodes((nds) => nds.map((n) => (!!n.selected === (n.id === nodeId) ? n : { ...n, selected: n.id === nodeId })));
+        setEdges((eds) => eds.map((e) => (!!e.selected === (e.id === edgeId) ? e : { ...e, selected: e.id === edgeId })));
+        setHighlighted(target?.kind === 'node' || target?.kind === 'edge' ? null : { kind: group, id: item.id });
+
+        if (target?.kind === 'node') {
+            selectDrawing(target.node);
+            setSelectedEdge(null);
+            store.selectNode(target.node.id);
+        } else {
+            setSelectedNode(null);
+            setSelectedEdge(target?.kind === 'edge' ? target.edge : null);
+            if (target?.kind === 'edge') store.selectEdge(target.edge.id);
+            else { store.selectNode(null); store.selectEdge(null); }
+        }
+
+        if (!target) return;
+        const focus = target.kind === 'node' ? [target.node.id]
+            : target.kind === 'edge' ? [target.edge.source, target.edge.target]
+                : target.nodeIds;
+        reactFlowInstance.fitView({ nodes: focus.map((id) => ({ id })), duration: 300, maxZoom: 1.2, padding: 0.3 });
+    }, [nodes, edges, setNodes, setEdges, selectDrawing, store, reactFlowInstance]);
+
+    // --- Editor cursor ---
+    const activeKeyRef = useRef<string | undefined>(undefined);
+    const modelSelectRef = useRef(handleModelSelect);
+    useEffect(() => { modelSelectRef.current = handleModelSelect; }, [handleModelSelect]);
+    useEffect(() => {
+        setSelectElementCallback(({ kind, id }) => {
+            // A second centre of the same element would undo a pan
+            if (activeKeyRef.current === modelKey(kind, id)) return;
+            const item = buildModelTree(useCanvasStore.getState().documentText)
+                .find((group) => group.id === kind)?.items.find((i) => i.id === id);
+            if (item) modelSelectRef.current(kind, item);
+        });
+    }, []);
+
     const handlePaneClick = useCallback(() => {
+        setHighlighted(null);
         setSelectedNode(null); setSelectedEdge(null);
         store.selectNode(null); store.selectEdge(null);
     }, [store]);
@@ -890,10 +957,11 @@ function CanvasApp() {
         setSelectedEdge(null);
         store.selectNode(null);
         store.selectEdge(null);
+        setHighlighted(null);
         store.popDrill(index);
         setNodes([]); setEdges([]);
         // The next document must be drawn, also when its text is the same as this one's
-        lastEmittedJson.current = null;
+        setEmittedDocument(lastEmittedJson, null);
         store.setReadonlyMode(readonly);
         // Clear echo suppression so the returning model update gets through
         suppressFileUpdatesUntil.current = 0;
@@ -941,10 +1009,36 @@ function CanvasApp() {
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
     // The node that a dragged node would go into is outlined, with the type of the membership
-    const displayNodes = useMemo(() => markComposed(canvasView.nodes).map((n) => (
-        drop && n.id === drop.targetId ? { ...n, className: [n.className, `calm-drop-target-${drop.type}`].filter(Boolean).join(' ') } : n
-    )), [canvasView.nodes, drop]);
-    const displayEdges = canvasView.edges;
+    // A selection on the canvas replaces the highlight
+    const canvasKeys = selectedModelKeys(nodes, edges);
+    const activeHighlight = canvasKeys.length ? null : highlighted;
+    const active = activeHighlight
+        ?? (canvasKeys[0] ? parseModelKey(canvasKeys[0]) : undefined);
+    const activeKey = active && modelKey(active.kind, active.id);
+    // Shows the selection in the editor
+    useEffect(() => {
+        if (activeKeyRef.current === activeKey) return;
+        activeKeyRef.current = activeKey;
+        postMessage({ type: 'revealElement', element: activeKey ? parseModelKey(activeKey) : undefined });
+    }, [activeKey]);
+    // Read from the current document, which can change what a flow or relationship joins
+    const highlight = useMemo(() => {
+        if (!activeHighlight) return null;
+        const item = buildModelTree(store.documentText)
+            .find((group) => group.id === activeHighlight.kind)?.items.find((i) => i.id === activeHighlight.id);
+        const target = item && resolveModelTarget(activeHighlight.kind, item, nodes, edges);
+        return target?.kind === 'highlight' ? target : null;
+    }, [activeHighlight, store.documentText, nodes, edges]);
+    const displayNodes = useMemo(() => markComposed(canvasView.nodes).map((n) => {
+        const extra = [
+            drop && n.id === drop.targetId ? `calm-drop-target-${drop.type}` : '',
+            highlight?.nodeIds.includes(n.id) ? 'calm-highlight' : '',
+        ].filter(Boolean);
+        return extra.length ? { ...n, className: [n.className, ...extra].filter(Boolean).join(' ') } : n;
+    }), [canvasView.nodes, drop, highlight]);
+    const displayEdges = useMemo(() => (highlight
+        ? canvasView.edges.map((e) => (highlight.edgeIds.includes(e.id) ? { ...e, className: 'calm-highlight' } : e))
+        : canvasView.edges), [canvasView.edges, highlight]);
 
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
@@ -1033,16 +1127,30 @@ function CanvasApp() {
 
             {/* Main area */}
             <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-                {!store.readonlyMode && (
-                    <NodePalette renderFeatureContent={(paletteSearchQuery) => (
-                        <CanvasFeatureSlot
-                            slot="palette"
-                            definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
-                            enabledFeatures={enabledCanvasFeatures}
-                            runtime={{ ...featureRuntime, paletteSearchQuery }}
+                <Sidebar panes={[{
+                    id: 'model',
+                    title: 'Model',
+                    content: (
+                        <ModelPane
+                            documentText={store.documentText}
+                            selected={activeHighlight ? [modelKey(activeHighlight.kind, activeHighlight.id)] : canvasKeys}
+                            onSelect={handleModelSelect}
                         />
-                    )} />
-                )}
+                    ),
+                }, ...(store.readonlyMode ? [] : [{
+                    id: 'components',
+                    title: 'Components',
+                    content: (
+                        <NodePalette renderFeatureContent={(paletteSearchQuery) => (
+                            <CanvasFeatureSlot
+                                slot="palette"
+                                definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
+                                enabledFeatures={enabledCanvasFeatures}
+                                runtime={{ ...featureRuntime, paletteSearchQuery }}
+                            />
+                        )} />
+                    ),
+                }])]} />
 
                 <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDrop={handleDrop}>
                     <CanvasFeatureSlot
@@ -1211,6 +1319,12 @@ const clearOverlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, ba
 const clearModalStyle: React.CSSProperties = { width: '380px', maxWidth: '90vw', background: 'var(--calm-bg)', border: '1px solid var(--calm-border-heavy)', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' };
 const clearCancelBtnStyle: React.CSSProperties = { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', border: '1px solid var(--calm-border)', borderRadius: '4px' };
 const clearConfirmBtnStyle: React.CSSProperties = { fontSize: '12px', fontWeight: 600, padding: '6px 14px', cursor: 'pointer', background: 'var(--vscode-editorError-foreground, #f14c4c)', color: 'var(--vscode-button-foreground, #fff)', border: 'none', borderRadius: '4px' };
+
+/** Keeps the text of the document, and shows it to the Model pane. */
+function setEmittedDocument(ref: React.MutableRefObject<string | null>, json: string | null) {
+    ref.current = json;
+    useCanvasStore.setState({ documentText: json ?? '' });
+}
 
 export function App() {
     return <ReactFlowProvider><CanvasApp /></ReactFlowProvider>;
