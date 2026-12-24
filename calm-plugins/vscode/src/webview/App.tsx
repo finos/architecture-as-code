@@ -1278,6 +1278,8 @@ function CanvasApp() {
                                         runtime={featureRuntime}
                                     />
                                     <CustomMetadata
+                                        // A delayed edit of one element must not build on another's metadata
+                                        key={liveSelectedNode.id}
                                         metadata={(data.metadata as Record<string, string>) ?? {}}
                                         onUpdate={(meta) => onNodeUpdate(liveSelectedNode.id, 'metadata', meta)}
                                         readonly={store.readonlyMode}

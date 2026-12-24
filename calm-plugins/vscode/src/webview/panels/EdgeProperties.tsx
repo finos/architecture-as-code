@@ -129,6 +129,8 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
             </Field>
 
             <CustomMetadata
+                // A delayed edit of one element must not build on another's metadata
+                key={edge.id}
                 metadata={(data.edgeMetadata as Record<string, string>) ?? {}}
                 onUpdate={(meta) => onEdgeUpdate?.(edge.id, 'edgeMetadata', meta)}
                 readonly={readonlyMode}

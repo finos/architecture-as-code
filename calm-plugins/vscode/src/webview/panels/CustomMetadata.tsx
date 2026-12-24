@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { SyncedInput } from './SyncedField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
@@ -11,6 +11,9 @@ const INTERNAL_KEYS = new Set([
     STANDARD_IDENTITY_METADATA_KEY,
 ]);
 
+// Outside the component, as the lint rule takes a clock read in it for one during render
+const newKey = () => `custom-${Date.now()}`;
+
 interface CustomMetadataProps {
     metadata: Record<string, string>;
     onUpdate: (metadata: Record<string, string>) => void;
@@ -19,24 +22,31 @@ interface CustomMetadataProps {
 
 export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: CustomMetadataProps) {
     const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+    // A delayed edit adds to the metadata as it is then, so that it keeps an edit made before it
+    const latest = useRef(metadata);
+    useLayoutEffect(() => { latest.current = metadata; });
+    const update = (next: Record<string, string>) => {
+        latest.current = next;
+        onUpdate(next);
+    };
     const filtered = Object.entries(metadata).filter(([k]) => !INTERNAL_KEYS.has(k));
 
     const handleValueChange = (key: string, value: string) => {
         clearTimeout(timers.current[key]);
         timers.current[key] = setTimeout(() => {
-            onUpdate({ ...metadata, [key]: value });
+            if (key in latest.current) update({ ...latest.current, [key]: value });
         }, 300);
     };
 
     const handleDelete = (key: string) => {
-        const updated = { ...metadata };
+        const updated = { ...latest.current };
         delete updated[key];
-        onUpdate(updated);
+        update(updated);
     };
 
     const handleAdd = () => {
-        const key = `custom-${Date.now()}`;
-        onUpdate({ ...metadata, [key]: '' });
+        const key = newKey();
+        update({ ...latest.current, [key]: '' });
     };
 
     if (filtered.length === 0 && readonly) return null;
@@ -53,10 +63,10 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
                     <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={key} readOnly={readonly}
                         onBlur={(e) => {
                             if (e.target.value !== key) {
-                                const updated = { ...metadata };
+                                const updated = { ...latest.current };
                                 delete updated[key];
                                 updated[e.target.value] = value;
-                                onUpdate(updated);
+                                update(updated);
                             }
                         }} />
                     <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={value} readOnly={readonly}
