@@ -130,4 +130,19 @@ describe('_style', () => {
         expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), routing: 'bezier' }, original))
             .toEqual([{ owner: 'a' }, { tier: 1, _style: { width: 2 } }]);
     });
+
+    it('reads back a direction that was written beside other data', () => {
+        const original = [{ owner: 'a' }];
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), direction: 'none' }, original);
+
+        expect(written).toEqual([{ owner: 'a', direction: 'none' }]);
+        expect(splitEdgeMetadata(written)).toMatchObject({ direction: 'none', edgeMetadata: { 0: { owner: 'a' } } });
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(written), direction: 'source-to-target' }, written))
+            .toEqual([{ owner: 'a' }]);
+    });
+
+    it('leaves a direction of the user beside other data', () => {
+        expect(splitEdgeMetadata([{ owner: 'a', direction: 'inbound' }]))
+            .toMatchObject({ edgeMetadata: { 0: { owner: 'a', direction: 'inbound' } } });
+    });
 });
