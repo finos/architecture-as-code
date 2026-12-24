@@ -6,7 +6,8 @@ export interface EdgeMetadataFields {
     sourceHandle?: string;
     targetHandle?: string;
     direction?: string;
-    edgeMetadata: Record<string, unknown>;
+    /** A list when the relationship has list metadata. */
+    edgeMetadata: Record<string, unknown> | unknown[];
 }
 
 /** Kept under `_style` (#3194). Older documents have them beside the other metadata. */
@@ -60,7 +61,7 @@ export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     } = { ...old, ...style } as Item;
     const direction = old.direction ?? (Array.isArray(metadata) ? metadata.find(holdsDirection)?.direction : undefined);
     const edgeMetadata = Array.isArray(metadata)
-        ? { ...userElements(metadata).map(withoutToolKeys) } as Item
+        ? userElements(metadata).map(withoutToolKeys)
         : Object.fromEntries(Object.entries(old).filter(([k]) => k !== '_style' && !OLD_KEYS.includes(k)));
     return {
         lineStyle: (lineStyle as string | undefined) ?? 'solid',
@@ -99,7 +100,7 @@ export function joinEdgeMetadata(
         ...(direction ? { direction } : {}),
         ...(Object.keys(style).length > 0 ? { _style: style } : {}),
     };
-    if (Array.isArray(originalMetadata)) return joinArrayMetadata(edgeMetadata, tool, originalMetadata);
+    if (Array.isArray(edgeMetadata)) return joinArrayMetadata(edgeMetadata, tool, originalMetadata);
     const meta: Item = { ...edgeMetadata, ...tool };
     if (Object.keys(meta).length === 0) return undefined;
     // Keep the keys where they were
@@ -107,18 +108,14 @@ export function joinEdgeMetadata(
     return { ...Object.fromEntries(originalKeys.filter((k) => k in meta).map((k) => [k, meta[k]])), ...meta };
 }
 
-function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[]): unknown[] | undefined {
-    const isIndex = (k: string) => /^\d+$/.test(k);
-    // The schema needs each element to be an object
-    const elements = Object.entries(edgeMetadata).filter(([k]) => isIndex(k))
-        .map(([k, v]) => (v && typeof v === 'object' ? v : { [k]: v }) as Item);
-    // Fields added on the canvas have names, not indexes, so they go into an element of their own
-    const added = Object.fromEntries(Object.entries(edgeMetadata).filter(([k]) => !isIndex(k)));
-    if (Object.keys(added).length > 0) elements.push(added);
+function joinArrayMetadata(userMetadata: unknown[], tool: Item, original: unknown): unknown[] | undefined {
+    const elements = [...userMetadata];
     // A pattern can fix the number of elements, so add one only when there is none
     if (Object.keys(tool).length > 0) {
-        const at = Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e));
-        if (elements[at]) elements[at] = { ...elements[at], ...tool };
+        const holder = Array.isArray(original) ? userElements(original).findIndex((e) => isItem(e) && '_style' in e) : -1;
+        const at = Math.max(0, holder);
+        const element = elements[at];
+        if (isItem(element)) elements[at] = { ...element, ...tool };
         else elements.push(tool);
     }
     return elements.length > 0 ? elements : undefined;

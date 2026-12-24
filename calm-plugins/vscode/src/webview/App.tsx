@@ -92,6 +92,8 @@ import { useFeatureRuntimeRevision } from './features/runtime-invalidation';
 import { isEmptyDocument } from './utils/empty-document';
 
 const SUPPRESS_ECHO_MS = 1200;
+const isEmptyObject = (value: unknown) => JSON.stringify(value) === '{}';
+
 function isInputDOMNode(e: KeyboardEvent): boolean {
     const tag = (e.target as HTMLElement)?.tagName;
     return tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable === true;
@@ -848,7 +850,8 @@ function CanvasApp() {
                     case 'node-type': data.calmType = value; break;
                     case 'interfaces': data.interfaces = value; break;
                     case 'controls': data.controls = value; break;
-                    case 'metadata': data.metadata = { ...((data.metadata as Record<string, unknown>) ?? {}), ...(value as Record<string, unknown>) }; break;
+                    // The panel gives the whole value: a merge would restore a deleted field
+                    case 'metadata': data.metadata = isEmptyObject(value) ? undefined : value; break;
                     case 'appearance': data.metadata = withNodeStyle(data.metadata, value as NodeStyleOverride | undefined); break;
                     case 'containerRole': data.containerRole = value; break;
                     case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
@@ -1280,7 +1283,7 @@ function CanvasApp() {
                                     <CustomMetadata
                                         // A delayed edit of one element must not build on another's metadata
                                         key={liveSelectedNode.id}
-                                        metadata={(data.metadata as Record<string, string>) ?? {}}
+                                        metadata={data.metadata}
                                         onUpdate={(meta) => onNodeUpdate(liveSelectedNode.id, 'metadata', meta)}
                                         readonly={store.readonlyMode}
                                     />

@@ -14,39 +14,67 @@ const INTERNAL_KEYS = new Set([
 // Outside the component, as the lint rule takes a clock read in it for one during render
 const newKey = () => `custom-${Date.now()}`;
 
+type Item = Record<string, unknown>;
+
+const isItem = (value: unknown): value is Item => !!value && typeof value === 'object' && !Array.isArray(value);
+
 interface CustomMetadataProps {
-    metadata: Record<string, string>;
-    onUpdate: (metadata: Record<string, string>) => void;
+    /** An object or a list of objects. An edit gives back the same form. */
+    metadata?: unknown;
+    onUpdate: (metadata: unknown) => void;
     readonly?: boolean;
 }
 
 export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: CustomMetadataProps) {
     const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
     // A delayed edit adds to the metadata as it is then, so that it keeps an edit made before it
-    const latest = useRef(metadata);
+    const latest = useRef<unknown>(metadata);
     useLayoutEffect(() => { latest.current = metadata; });
-    const update = (next: Record<string, string>) => {
+    const update = (next: unknown) => {
         latest.current = next;
         onUpdate(next);
     };
-    const filtered = Object.entries(metadata).filter(([k]) => !INTERNAL_KEYS.has(k));
+    const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
+    const items = listOf(metadata);
+    const filtered = items.flatMap((item, at) => isItem(item)
+        ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value]) => ({ at, key, value }))
+        : []);
 
-    const handleValueChange = (key: string, value: string) => {
-        clearTimeout(timers.current[key]);
-        timers.current[key] = setTimeout(() => {
-            if (key in latest.current) update({ ...latest.current, [key]: value });
+    const itemAt = (at: number) => listOf(latest.current)[at] as Item;
+    const replace = (at: number, item: Item) => {
+        const now = latest.current;
+        update(Array.isArray(now) ? now.map((other, i) => (i === at ? item : other)) : item);
+    };
+
+    const handleValueChange = (at: number, key: string, value: string) => {
+        const timer = `${at}:${key}`;
+        clearTimeout(timers.current[timer]);
+        timers.current[timer] = setTimeout(() => {
+            const item = itemAt(at);
+            if (isItem(item) && key in item) replace(at, { ...item, [key]: value });
         }, 300);
     };
 
-    const handleDelete = (key: string) => {
-        const updated = { ...latest.current };
+    const handleRename = (at: number, key: string, name: string) => {
+        const updated = { ...itemAt(at), [name]: itemAt(at)[key] };
         delete updated[key];
-        update(updated);
+        replace(at, updated);
     };
 
+    const handleDelete = (at: number, key: string) => {
+        const updated = { ...itemAt(at) };
+        delete updated[key];
+        replace(at, updated);
+    };
+
+    // The field goes into the first item: a pattern can fix the number of items
     const handleAdd = () => {
-        const key = newKey();
-        update({ ...latest.current, [key]: '' });
+        const field = { [newKey()]: '' };
+        const now = latest.current;
+        const at = listOf(now).findIndex(isItem);
+        if (at >= 0) replace(at, { ...itemAt(at), ...field });
+        else if (now === undefined) update(field);
+        else if (Array.isArray(now) && now.length === 0) update([field]);
     };
 
     if (filtered.length === 0 && readonly) return null;
@@ -58,20 +86,15 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
                 {filtered.length > 0 && <span style={badgeStyle}>{filtered.length}</span>}
             </div>
 
-            {filtered.map(([key, value]) => (
-                <div key={key} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
+            {filtered.map(({ at, key, value }) => (
+                <div key={`${at}:${key}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
                     <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={key} readOnly={readonly}
                         onBlur={(e) => {
-                            if (e.target.value !== key) {
-                                const updated = { ...latest.current };
-                                delete updated[key];
-                                updated[e.target.value] = value;
-                                update(updated);
-                            }
+                            if (e.target.value !== key) handleRename(at, key, e.target.value);
                         }} />
-                    <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={value} readOnly={readonly}
-                        onChange={(e) => handleValueChange(key, e.target.value)} />
-                    {!readonly && <button onClick={() => handleDelete(key)} style={deleteBtnStyle}>&times;</button>}
+                    <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={value as string} readOnly={readonly}
+                        onChange={(e) => handleValueChange(at, key, e.target.value)} />
+                    {!readonly && <button onClick={() => handleDelete(at, key)} style={deleteBtnStyle}>&times;</button>}
                 </div>
             ))}
 
