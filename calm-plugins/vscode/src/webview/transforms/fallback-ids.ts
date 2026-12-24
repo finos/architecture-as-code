@@ -4,3 +4,4 @@
  */
 export const fallbackNodeId = (index: number) => `node-${index}`;
 export const fallbackRelationshipId = (index: number) => `edge-${index}`;
+export const fallbackFlowId = (index: number) => `flow-${index}`;
