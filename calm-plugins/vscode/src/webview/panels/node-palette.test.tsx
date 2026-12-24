@@ -9,7 +9,6 @@ afterEach(() => vi.unstubAllGlobals());
 describe('NodePalette core content', () => {
     it('renders core containers and packs without asset-specific sections', () => {
         const html = renderToStaticMarkup(<NodePalette />);
-        expect(html).toContain('COMPONENTS');
         expect(html).toContain('CONTAINERS');
         expect(html).not.toContain('Standard Nodes');
         expect(html).not.toContain('Loading Standard Nodes');

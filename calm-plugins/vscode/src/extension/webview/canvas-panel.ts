@@ -4,6 +4,7 @@ import * as nodePath from 'path';
 import { changedLines } from '../services/changed-lines';
 import { getWebviewHtml } from './html-provider';
 import { SyncCoordinator } from '../services/sync-coordinator';
+import { EditorSelectionSync } from '../services/editor-selection-sync';
 import { WorkspaceAssetService } from '../services/workspace-asset-service';
 import { DiagramExportService } from '../services/diagram-export-service';
 import { HubClient, describeHubError, tagsFromIdentity, type Tags } from '../services/hub-client';
@@ -77,6 +78,10 @@ export class CanvasPanel {
     private readonlyPath: string | undefined;
     private editorViewColumn: vscode.ViewColumn = vscode.ViewColumn.One;
     private syncCoordinator = new SyncCoordinator();
+    private selectionSync = new EditorSelectionSync(
+        () => this.shownUri(),
+        (element) => this.postMessage({ type: 'selectElement', element }),
+    );
     private assetService: WorkspaceAssetService | undefined;
     private exportService = new DiagramExportService();
     private hubClient: HubClient | undefined;
@@ -292,6 +297,7 @@ export class CanvasPanel {
         this.panel = undefined;
         this.fileWatcher?.dispose();
         this.syncCoordinator.dispose();
+        this.selectionSync.dispose();
         clearTimeout(this.textChangeTimer);
         this.assetService?.dispose();
         for (const d of this.disposables) d.dispose();
@@ -448,6 +454,9 @@ export class CanvasPanel {
                     message.controlName,
                     message
                 );
+                break;
+            case 'revealElement':
+                this.selectionSync.reveal(message.element);
                 break;
             case 'showProblems':
                 void vscode.commands.executeCommand('workbench.action.problems.focus');
