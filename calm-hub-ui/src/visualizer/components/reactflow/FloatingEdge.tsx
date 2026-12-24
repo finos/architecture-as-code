@@ -1,6 +1,7 @@
 import { memo, useState, useCallback, useEffect, useId, useRef } from 'react';
 import { EdgeProps, getBezierPath, getSmoothStepPath, getStraightPath, EdgeLabelRenderer, useStore } from '@xyflow/react';
 import { getEdgeParams, sameNodeGeometry } from './utils/floatingEdges.js';
+import { relationshipStyle } from './utils/styleMetadata.js';
 import { nodeGeometry, type NodeGeometrySource } from './utils/nodeGeometry.js';
 import { THEME } from './theme.js';
 import { EdgeBadge, EdgeTooltip, getBadgeStyle } from './edge-components/index.js';
@@ -64,7 +65,7 @@ function FloatingEdgeComponent({
     const route = data?.route;
     const path = sourceNode && targetNode
         ? (route && getRoutedEdgePath(route, sourceNode, targetNode))
-            ?? getFloatingEdgePath(sourceNode, targetNode, direction, data?.metadata?.routing)
+            ?? getFloatingEdgePath(sourceNode, targetNode, direction, relationshipStyle(data?.metadata).routing)
         : undefined;
     const zoomedIn = useStore((store) => store.transform[2] >= ROUTED_LABEL_ZOOM);
     const exporting = useExporting(useStore((store) => store.domNode));
@@ -324,7 +325,7 @@ function getFloatingEdgePath(
     sourceNode: NodeGeometrySource,
     targetNode: NodeGeometrySource,
     direction: EdgeData['direction'],
-    routing: NonNullable<EdgeData['metadata']>['routing'],
+    routing: unknown,
 ) {
     // Every routing attaches at the node border nearest the other node. A native handle
     // position is fixed per handle, so it cannot do that.
