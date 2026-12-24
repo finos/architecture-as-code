@@ -40,6 +40,21 @@ function shortHash(input: string): string {
 
 const describeError = describeHubError;
 
+/** Line endings and the final newline are the editor's, not a change. */
+const comparable = (text: string) => text.replace(/\r\n/g, '\n').trimEnd();
+
+/** How long the typing in the editor must stop before the canvas reads the document again. */
+const TEXT_CHANGE_DELAY_MS = 300;
+
+function isWritable(text: string): boolean {
+    try {
+        if (text.trim()) JSON.parse(text);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** The Hub namespaces that the user's settings select. */
 function selectedNamespaces(service: HubAssetService | undefined) {
     const all = service?.getNamespaces().map((ns) => ns.name) ?? [];
@@ -76,10 +91,13 @@ export class CanvasPanel {
     private disposed = false;
     private scanReady = false;
     private webviewReady = false;
+    private applyLayoutWhenReady = false;
+    private lockGroupWhenReady = false;
     private hubRefreshing = false;
     /** Canvas changes waiting to be written, applied one at a time (#3972). */
-    private pendingCanvasEdits: Array<{ document: vscode.TextDocument; json: string }> = [];
+    private pendingCanvasEdits: Array<{ document: vscode.TextDocument; base: string; json: string }> = [];
     private applyingCanvasEdits = false;
+    private textChangeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Resolves once the initial local asset scan completes. */
     private scanReadyPromise: Promise<void> = Promise.resolve();
     private hubReadyPromise: Promise<void> = new Promise<void>(() => {});
@@ -201,6 +219,9 @@ export class CanvasPanel {
 
         if (!this.panel) {
             const docFileName = nodePath.basename(document.uri.fsPath);
+            // A layout that the user arranged is left as it is
+            this.applyLayoutWhenReady = vscode.window.tabGroups.all.length <= 1;
+            this.lockGroupWhenReady = true;
             this.panel = vscode.window.createWebviewPanel(
                 'calmCanvas',
                 `CALM Canvas — ${docFileName}`,
@@ -230,11 +251,6 @@ export class CanvasPanel {
             );
 
             this.registerFileWatcher(document);
-
-            void vscode.commands.executeCommand('vscode.setEditorLayout', {
-                orientation: 0,
-                groups: [{ size: 0.2 }, { size: 0.8 }],
-            });
         }
 
         this.panel.webview.html = getWebviewHtml(
@@ -244,6 +260,24 @@ export class CanvasPanel {
         );
         this.panel.title = `CALM Canvas — ${nodePath.basename(document.uri.fsPath)}`;
         this.panel.reveal(vscode.ViewColumn.Beside);
+    }
+
+    /** Once for each new panel, so that a later change by the user stays. */
+    private async arrangeEditorGroups(): Promise<void> {
+        const applyLayout = this.applyLayoutWhenReady;
+        const lockGroup = this.lockGroupWhenReady;
+        this.applyLayoutWhenReady = this.lockGroupWhenReady = false;
+        if (applyLayout) {
+            await vscode.commands.executeCommand('vscode.setEditorLayout', {
+                orientation: 0,
+                groups: [{ size: 0.3 }, { size: 0.7 }],
+            });
+        }
+        // A locked group does not take the files that the user opens while the canvas has the focus.
+        // The command locks the active group. A group that has other tabs is the user's own.
+        if (lockGroup && this.panel?.active && vscode.window.tabGroups.activeTabGroup.tabs.length === 1) {
+            await vscode.commands.executeCommand('workbench.action.lockEditorGroup');
+        }
     }
 
     onDispose(callback: () => void): void {
@@ -258,6 +292,7 @@ export class CanvasPanel {
         this.panel = undefined;
         this.fileWatcher?.dispose();
         this.syncCoordinator.dispose();
+        clearTimeout(this.textChangeTimer);
         this.assetService?.dispose();
         for (const d of this.disposables) d.dispose();
         this.disposables = [];
@@ -267,7 +302,15 @@ export class CanvasPanel {
     private postMessage(message: ExtToWebviewMessage): void {
         this.panel?.webview.postMessage(message);
         // The canvas now shows a document, which can be another one.
-        if (message.type === 'modelUpdated' || message.type === 'drillResult') void this.followShownDocument();
+        if (message.type === 'modelUpdated' || message.type === 'drillResult') {
+            this.showTitle();
+            void this.followShownDocument();
+        }
+    }
+
+    private showTitle(): void {
+        const uri = this.shownUri();
+        if (this.panel && uri) this.panel.title = `CALM Canvas — ${nodePath.basename(uri.fsPath)}`;
     }
 
     /** A read-only drill-down does not change the current document. */
@@ -306,6 +349,8 @@ export class CanvasPanel {
         switch (message.type) {
             case 'ready':
                 this.webviewReady = true;
+                // Only now is the canvas in its editor group
+                void this.arrangeEditorGroups();
                 this.log.appendLine(
                     `[CanvasPanel] Webview ready. scanReady=${this.scanReady}`
                 );
@@ -328,7 +373,7 @@ export class CanvasPanel {
                 }
                 break;
             case 'canvasChanged':
-                this.handleCanvasChanged(message.json);
+                this.handleCanvasChanged(message.json, message.base);
                 break;
             case 'exportDiagram':
                 void this.exportService.exportDiagram(
@@ -1171,18 +1216,18 @@ export class CanvasPanel {
         this.postMessage({ type: 'schemasResult', requestId, patternSchema, localSchemas });
     }
 
-    private handleCanvasChanged(json: string): void {
+    private handleCanvasChanged(json: string, base: string): void {
         if (!this.currentDocument || this.currentReadonly) return;
         if (!this.syncCoordinator.canvasChanged()) return;
 
-        // Each change carries the whole document, so a queued change for the same
-        // document can be replaced by the newer one.
+        // Each change carries the whole document, so a queued change that the new one
+        // was made from can be replaced by it.
         const document = this.currentDocument;
         const last = this.pendingCanvasEdits[this.pendingCanvasEdits.length - 1];
-        if (last && last.document === document) {
+        if (last && last.document === document && last.json === base) {
             last.json = json;
         } else {
-            this.pendingCanvasEdits.push({ document, json });
+            this.pendingCanvasEdits.push({ document, base, json });
         }
         if (!this.applyingCanvasEdits) {
             void this.applyPendingCanvasEdits();
@@ -1199,7 +1244,22 @@ export class CanvasPanel {
         try {
             let next = this.pendingCanvasEdits.shift();
             while (next) {
-                const { document, json } = next;
+                const { document, base, json } = next;
+                // The canvas shows the last text that it could read. Do not write it over newer text.
+                if (!isWritable(document.getText())) {
+                    void vscode.window.showWarningMessage(
+                        'CALM Canvas did not save your change. Correct the JSON errors in the file first.'
+                    );
+                    next = this.pendingCanvasEdits.shift();
+                    continue;
+                }
+                // The text changed before the canvas saw it. Keep it, and show it.
+                if (comparable(document.getText()) !== comparable(base)) {
+                    this.log.appendLine('[CanvasPanel] Skipped a canvas edit of older text');
+                    this.postMessage({ type: 'modelUpdated', json: document.getText(), source: 'text-editor' });
+                    next = this.pendingCanvasEdits.shift();
+                    continue;
+                }
                 const edit = new vscode.WorkspaceEdit();
                 const { start, end, text } = changedLines(document.getText(), json);
                 const range = new vscode.Range(document.positionAt(start), document.positionAt(end));
@@ -1237,6 +1297,25 @@ export class CanvasPanel {
             null,
             this.disposables
         );
+
+        vscode.workspace.onDidChangeTextDocument(
+            ({ document }) => this.handleTextChanged(document),
+            null,
+            this.disposables
+        );
+    }
+
+    /** Sends unsaved changes made outside the canvas, so that it does not show or write older text. */
+    private handleTextChanged(document: vscode.TextDocument): void {
+        const isShown = () => !this.currentReadonly
+            && document.uri.toString() === this.currentDocument?.uri.toString();
+        // The canvas has its own write already
+        if (this.applyingCanvasEdits || !isShown()) return;
+        clearTimeout(this.textChangeTimer);
+        this.textChangeTimer = setTimeout(() => {
+            if (this.applyingCanvasEdits || !isShown()) return;
+            this.postMessage({ type: 'modelUpdated', json: document.getText(), source: 'text-editor' });
+        }, TEXT_CHANGE_DELAY_MS);
     }
 
     private async pushFileToWebview(uri: vscode.Uri): Promise<void> {
@@ -1247,7 +1326,8 @@ export class CanvasPanel {
             const bytes = await vscode.workspace.fs.readFile(uri);
             this.postMessage({
                 type: 'modelUpdated',
-                json: Buffer.from(bytes).toString('utf-8'),
+                // The editor's text has no byte order mark, and the two must compare equal
+                json: Buffer.from(bytes).toString('utf-8').replace(/^\uFEFF/, ''),
                 source: 'file',
             });
         } catch {

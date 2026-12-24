@@ -605,7 +605,8 @@ describe('App: edits on a canvas with copies', () => {
         open({ nodes: [node('a'), node('b'), node('c')], relationships: [deployedIn('r1', 'a', ['b', 'c'])] });
         deleteDrawings(['b']);
 
-        expect(saves()).toHaveLength(2);
+        // The second queued save finds nothing more to write
+        expect(saves()).toHaveLength(1);
     });
 });
 
@@ -640,7 +641,7 @@ describe('App: the node under the pointer is the drop target', () => {
         release('a', { x: over.x + 5, y: over.y + 5 }, { x: 3000, y: 3000 });
 
         expect(parents()).toEqual([]);
-        expect(lastSave().relationships ?? []).toEqual([]);
+        expect(saves()).toHaveLength(0);
     });
 });
 
@@ -932,7 +933,7 @@ describe('App: an edit that would fail the schema', () => {
     });
 
     it('is written when the document already fails the schema', () => {
-        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [connects('c', 'a', 'b')] });
+        openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [connects('c', 'b', 'a')] });
         connect();
 
         expect(saves()).toHaveLength(1);
