@@ -8,6 +8,7 @@ const INTERNAL_KEYS = new Set([
     'standard-node-type',
     'standard-node-behaviour',
     'standard-node-style',
+    '_style',
     STANDARD_IDENTITY_METADATA_KEY,
 ]);
 
