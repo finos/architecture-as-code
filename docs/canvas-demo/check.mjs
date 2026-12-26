@@ -15,8 +15,13 @@ const server = createServer((request, response) => {
 }).listen(0, '127.0.0.1');
 
 const browser = await chromium.launch();
-let failed = false;
-for (const demo of ['containers']) {
+const list = await browser.newPage();
+await list.goto(`http://127.0.0.1:${server.address().port}/player.html`);
+const demos = await list.evaluate(() => Object.keys(window.DEMOS));
+await list.close();
+
+let failed = demos.length === 0;
+for (const demo of demos) {
     const page = await browser.newPage({viewport: {width: 1200, height: 660}});
     const errors = [];
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));

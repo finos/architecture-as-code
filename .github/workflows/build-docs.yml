@@ -64,3 +64,10 @@ jobs:
 
             - name: Build Docs
               run: npm run build:docs
+
+            - name: Install Playwright browsers
+              run: npm exec --workspace=docs -- playwright install --with-deps chromium
+
+            # Fails when a change to the canvas breaks a demo on the docs site.
+            - name: Check CALM Canvas demos
+              run: npm run check:canvas-demo --workspace=docs

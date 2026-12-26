@@ -167,4 +167,4 @@ window.addEventListener('message', (event) => {
 window.addEventListener('resize', fit);
 fit();
 followTheme();
-ready = load();
+if (demo) ready = load();
