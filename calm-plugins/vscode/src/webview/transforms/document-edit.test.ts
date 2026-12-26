@@ -139,7 +139,7 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
 
         const result = JSON.parse(applyCanvasEdit(JSON.stringify(clash), before, flowToCalm(nodes, edges, {}, [])));
 
-        expect(result.relationships[0].metadata).toEqual([{ owner: 'payments' }, { 'line-style': 'dashed' }]);
+        expect(result.relationships[0].metadata).toEqual([{ owner: 'payments', _style: { 'line-style': 'dashed' } }]);
         expect(result.relationships[1]).toEqual(deployedIn);
     });
 
