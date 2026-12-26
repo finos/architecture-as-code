@@ -129,6 +129,20 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
         expect(result.relationships[1].metadata).toEqual([{ owner: 'payments' }, { 'line-style': 'dashed' }]);
     });
 
+    it('keeps the metadata of a line whose unique-id is the fallback ID of another relationship', () => {
+        // The containment has no unique-id, and comes second: its fallback ID is `edge-1`
+        const clash = { nodes: file.nodes, relationships: [{ ...connects, 'unique-id': 'edge-1', metadata: [{ owner: 'payments' }] }, deployedIn] };
+        setLastParsedArch(clash);
+        const { nodes, edges } = parseCALMData(clash);
+        const before = flowToCalm(nodes, edges, {}, []);
+        edges[0].data.lineStyle = 'dashed';
+
+        const result = JSON.parse(applyCanvasEdit(JSON.stringify(clash), before, flowToCalm(nodes, edges, {}, [])));
+
+        expect(result.relationships[0].metadata).toEqual([{ owner: 'payments' }, { 'line-style': 'dashed' }]);
+        expect(result.relationships[1]).toEqual(deployedIn);
+    });
+
     it('removes a deleted line, and keeps the containment', () => {
         expect(edited((d) => { d.edges = []; })).toEqual([deployedIn]);
     });
