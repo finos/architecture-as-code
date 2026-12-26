@@ -9,6 +9,7 @@ Explore, visualize, and manage CALM architecture models through an interactive w
 ## ✨ Features
 
 ### 🎯 Interactive Architecture Visualization
+- **Styles**: node colours and line routing come from `metadata._style`. The older `standard-node-style` and `routing` keys still work
 - **Graph-Based Rendering**: ReactFlow-powered diagrams with automatic layout via ELK, which runs in a web worker. The layout and the line routing are the ones the docs site draws with, from `@finos/calm-diagram`. Two or more top-level containers are laid out one by one and packed into a near-square. **Fold** shows a container as one node, with the relationships of its nodes, and **Open** shows its nodes again. The browser remembers the folds of each diagram until **Reset to default layout**
 - **Smart Node Rendering**: Each node shows the icon and colour of its node type from the node packs in `calm-diagram`, as the docs diagrams do, also for pack types such as `aws:lambda`, with the node type under its name
 - **Group Nodes**: Automatic container grouping for `deployed-in` and `composed-of` relationships
