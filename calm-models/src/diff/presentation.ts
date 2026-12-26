@@ -22,18 +22,20 @@ function holdsOldStyle(item: Item, inArray: boolean): boolean {
     return !inArray || Object.keys(item).every((k) => k === 'direction' || OLD_RELATIONSHIP_STYLE_KEYS.includes(k));
 }
 
-/** `item` with `metadata` less `drop`. Elements and metadata that this empties are removed. */
+const isEmpty = (value: unknown): boolean => !!value && typeof value === 'object' && Object.keys(value).length === 0;
+
+/**
+ * `item` with `metadata` less `drop`. Empty elements and empty metadata are removed, also where there is
+ * nothing to drop, so that both sides of a comparison lose them.
+ */
 function withoutKeys<T>(item: T, drop: (element: Item) => string[]): T {
     const { metadata, ...rest } = item as Item;
-    // An item with nothing to remove is compared as it is
-    if (!itemsOf(metadata).some((element) => drop(element).some((k) => k in element))) return item;
+    if (metadata === undefined) return item;
     const strip = (element: unknown) => isItem(element)
         ? Object.fromEntries(Object.entries(element).filter(([k]) => !drop(element).includes(k)))
         : element;
-    const stripped = Array.isArray(metadata)
-        ? metadata.map(strip).filter((element) => !isItem(element) || Object.keys(element).length > 0)
-        : strip(metadata) as Item;
-    return (Object.keys(stripped as object).length > 0 ? { ...rest, metadata: stripped } : rest) as T;
+    const stripped = Array.isArray(metadata) ? metadata.map(strip).filter((element) => !isEmpty(element)) : strip(metadata);
+    return (isEmpty(stripped) ? rest : { ...rest, metadata: stripped }) as T;
 }
 
 export const nodeModel = <T>(node: T): T => withoutKeys(node, () => ['_style', 'standard-node-style']);
