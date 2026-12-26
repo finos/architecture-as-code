@@ -6,6 +6,8 @@ sidebar_label: Patterns
 
 # Patterns
 
+import CanvasDemo from '@site/src/components/CanvasDemo';
+
 A [pattern](../core-concepts/patterns.md) is a JSON Schema that sets the shape of an architecture.
 
 ## Where patterns come from
@@ -15,6 +17,8 @@ A [pattern](../core-concepts/patterns.md) is a JSON Schema that sets the shape o
 - [CALM Hub](calm-hub.md)
 
 ## Start from a pattern
+
+<CanvasDemo name="patterns" title="Demo: start from a pattern" />
 
 Select **⋮ → New from Pattern** and choose a pattern. The canvas replaces the architecture with the nodes, relationships and flows of the pattern.
 

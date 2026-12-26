@@ -37,6 +37,16 @@ jobs:
                   npm run build --workspace=@finos/calm-widgets
                   npm run build --workspace=@finos/calm-shared
 
+            # The docs pages show screenshots of the extension in VS Code. They are made here, not committed.
+            # The browser install also gives VS Code the system libraries that it needs.
+            - name: Install Playwright browsers
+              run: npm exec --workspace=docs -- playwright install --with-deps chromium
+
+            - name: Take CALM Canvas screenshots
+              run: |
+                  npm run build --workspace=calm-vscode-plugin
+                  npm run screenshots --workspace=docs
+
             - name: Build website
               run: npm run build
               working-directory: "docs"

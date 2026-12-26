@@ -8,6 +8,7 @@
         "build:canvas-demo": "node canvas-demo/build.mjs",
         "check:canvas-demo": "node canvas-demo/check.mjs",
         "prestart": "npm run build:canvas-demo",
+        "screenshots": "node screenshots/shoot.mjs",
         "prebuild": "npm run build:canvas-demo",
         "start": "docusaurus start",
         "build": "docusaurus build && node ../scripts/add-llms-directive.mjs build",
@@ -34,6 +35,7 @@
     "devDependencies": {
         "@docusaurus/module-type-aliases": "3.9.2",
         "@docusaurus/types": "3.9.2",
+        "@vscode/test-electron": "^4.0.0",
         "docusaurus-plugin-llms": "^0.7.0",
         "express": "^5.2.1",
         "playwright": "^1.62.1",

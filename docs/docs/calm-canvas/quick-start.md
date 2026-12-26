@@ -6,7 +6,12 @@ sidebar_label: Quick start
 
 # Create your first architecture
 
+import Screenshot from '@site/src/components/Screenshot';
+import CanvasDemo from '@site/src/components/CanvasDemo';
+
 Make a small architecture: a user who calls a service.
+
+<CanvasDemo name="first-nodes" title="Demo: add and connect two nodes" />
 
 ## Create the file
 
@@ -24,6 +29,8 @@ Make a small architecture: a user who calls a service.
 `$schema` tells the tools which CALM release the file uses.
 
 ## Open the canvas
+
+<Screenshot name="open-canvas" alt="The View in CALM Canvas link above an architecture file" />
 
 Select **View in CALM Canvas** at the top of the file. You can also use `Ctrl+Shift+K` (`Cmd+Shift+K` on macOS), the editor title button, or a context menu.
 

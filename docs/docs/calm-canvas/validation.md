@@ -6,7 +6,11 @@ sidebar_label: Validation
 
 # Validation
 
+import Screenshot from '@site/src/components/Screenshot';
+
 The extension checks CALM files as you edit. The canvas does not have to be open.
+
+<Screenshot name="problems" alt="One error in the Problems panel and on the canvas" />
 
 ## See problems
 

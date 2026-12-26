@@ -8,5 +8,5 @@ body { background: var(--vscode-editor-background); color: var(--vscode-foregrou
 #shield { position: absolute; inset: 0; }
 #pointer { position: absolute; width: 32px; height: 32px; pointer-events: none; background: no-repeat 0 0; }
 #play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 12px 22px; font: 600 18px system-ui, sans-serif; cursor: pointer; border: 0; border-radius: 8px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-#play.again { top: auto; bottom: 12px; left: 440px; font-size: 15px; }
+#play.again { top: 76px; left: 440px; padding: 8px 14px; font-size: 14px; }
 #caption { margin: 8px 0 0; height: 24px; text-align: center; font-size: 17px; }

@@ -6,6 +6,8 @@ sidebar_label: Find and navigate
 
 # Find and navigate
 
+import CanvasDemo from '@site/src/components/CanvasDemo';
+
 ## Model pane
 
 The model pane lists the nodes, relationships and flows of the file, and has a search box.
@@ -17,6 +19,8 @@ The model pane lists the nodes, relationships and flows of the file, and has a s
 The canvas shows and highlights [flows](../core-concepts/flows.md). It does not edit them.
 
 ## Open a detailed architecture
+
+<CanvasDemo name="navigate" title="Demo: search and open a detailed architecture" />
 
 A node can name a file that describes it in more detail, in `details.detailed-architecture`. Double-click the node to open that file. Use the breadcrumbs to go back.
 

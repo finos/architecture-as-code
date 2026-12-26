@@ -6,6 +6,8 @@ sidebar_label: CALM Hub
 
 # Connect to CALM Hub
 
+import Screenshot from '@site/src/components/Screenshot';
+
 Connect to [CALM Hub](../working-with-calm/calm-hub.md) to use the standard nodes, controls and patterns that your organisation shares.
 
 ## Connect
@@ -17,6 +19,8 @@ Connect to [CALM Hub](../working-with-calm/calm-hub.md) to use the standard node
 The extension saves the URL in `calm.hub.url`. When `calm.hub.autoConnect` is on, it connects by itself in a project that has a CALM file.
 
 ## The status bar menu
+
+<Screenshot name="calm-hub" alt="The CALM Hub status bar menu, with Hub components in the canvas" />
 
 Select **CALM Hub** in the status bar to open its menu:
 

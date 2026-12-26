@@ -6,7 +6,11 @@ sidebar_label: Overview
 
 # CALM Canvas
 
+import Screenshot from '@site/src/components/Screenshot';
+
 CALM Canvas is a visual editor for [CALM](../core-concepts/index.md) architectures in VS Code. You edit a diagram, and it changes the JSON file.
+
+<Screenshot name="problems" alt="CALM Canvas beside its JSON file, with one error in the Problems panel" />
 
 ## What you can do
 
