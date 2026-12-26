@@ -165,4 +165,26 @@ describe('_style', () => {
         expect(written.map((item) => item['direction'])).toEqual(['target-to-source', 'none']);
         expect(splitEdgeMetadata(written)).toMatchObject({ lineStyle: 'dashed', direction: splitEdgeMetadata(original).direction });
     });
+
+    it.each([
+        ['one direction item', [{ direction: 'none' }], 'none'],
+        ['two direction items', [{ direction: 'none' }, { direction: 'target-to-source' }], 'target-to-source'],
+    ])('keeps %s, and adds no item for the style', (_form, original, shown) => {
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original) as Array<Record<string, unknown>>;
+
+        expect(written.map((item) => item['direction'])).toEqual(original.map((item) => item.direction));
+        expect(splitEdgeMetadata(written)).toMatchObject({ direction: shown, lineStyle: 'dashed' });
+
+        // A second save starts from what the first wrote
+        const again = joinEdgeMetadata({ ...splitEdgeMetadata(written), lineStyle: 'dotted' }, written) as Array<Record<string, unknown>>;
+        expect(again.map((item) => item['direction'])).toEqual(original.map((item) => item.direction));
+        expect(splitEdgeMetadata(again)).toMatchObject({ direction: shown, lineStyle: 'dotted' });
+    });
+
+    it('replaces the direction of an item that has the style and nothing else', () => {
+        const original = [{ direction: 'none', _style: { 'line-style': 'dashed' } }];
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), direction: 'target-to-source' }, original);
+
+        expect(written).toEqual([{ direction: 'target-to-source', _style: { 'line-style': 'dashed' } }]);
+    });
 });

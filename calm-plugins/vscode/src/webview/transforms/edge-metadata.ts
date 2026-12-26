@@ -42,7 +42,12 @@ const userElements = (metadata: unknown[]) => metadata.filter((e) => !isStyleEle
 const holdsDirection = (value: unknown): value is Item =>
     isItem(value) && (value.direction === 'none' || value.direction === 'target-to-source');
 
+// A direction item can get the style, and it is then not a style element
+const isDirectionItem = (value: unknown): value is Item => isItem(value) && typeof value.direction === 'string'
+    && Object.keys(value).every((k) => k === 'direction' || k === '_style');
+
 function withoutToolKeys(value: unknown): unknown {
+    if (isDirectionItem(value)) return {};
     const rest = withoutStyle(value);
     if (!holdsDirection(rest)) return rest;
     const { direction: _direction, ...others } = rest;
@@ -58,7 +63,8 @@ export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     const {
         'line-style': lineStyle, routing, 'source-handle': sourceHandle, 'target-handle': targetHandle,
     } = { ...old, ...style } as Item;
-    const direction = old.direction ?? (Array.isArray(metadata) ? metadata.find(holdsDirection)?.direction : undefined);
+    const direction = old.direction
+        ?? (Array.isArray(metadata) ? (metadata.find(holdsDirection) ?? metadata.find(isDirectionItem))?.direction : undefined);
     const edgeMetadata = Array.isArray(metadata)
         ? { ...userElements(metadata).map(withoutToolKeys) } as Item
         : Object.fromEntries(Object.entries(old).filter(([k]) => k !== '_style' && !OLD_KEYS.includes(k)));
@@ -119,9 +125,16 @@ function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[], 
     if (Object.keys(added).length > 0) elements.push(added);
     if (keepDirections) {
         userElements(original).forEach((item, i) => {
-            if (holdsDirection(item) && elements[i]) elements[i] = { ...elements[i], direction: item['direction'] };
+            if ((holdsDirection(item) || isDirectionItem(item)) && elements[i]) elements[i] = { ...elements[i], direction: item['direction'] };
         });
     }
+    // A direction that had an item to itself gets it back
+    const own = keepDirections
+        ? original.flatMap((e, at) => (isStyleElement(e) && typeof e['direction'] === 'string' ? [{ at, item: { direction: e['direction'] } }] : []))
+        : [];
+    // With no other item, one of these takes the style
+    const onlyOwn = elements.length === 0;
+    if (onlyOwn) elements.push(...own.map(({ item }) => item));
     // A pattern can fix the number of elements, so add one only when there is none
     if (Object.keys(tool).length > 0) {
         const styled = Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e));
@@ -131,8 +144,7 @@ function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[], 
         if (at >= 0) elements[at] = { ...elements[at], ...tool };
         else elements.push(tool);
     }
-    // A direction that had an item to itself gets it back, apart from the style, so that it stays the one that counts
-    const own = keepDirections ? original.findIndex((e) => isStyleElement(e) && holdsDirection(e)) : -1;
-    if (own >= 0) elements.splice(own, 0, { direction: (original[own] as Item)['direction'] });
+    // Apart from the style, so that the direction that counts stays the same
+    if (!onlyOwn) own.forEach(({ at, item }) => elements.splice(at, 0, item));
     return elements.length > 0 ? elements : undefined;
 }
