@@ -371,6 +371,19 @@ describe('useDefaultLayout', () => {
             );
         });
 
+        it.each([
+            ['object', { _layout: { 'node-a': null } }],
+            ['array', [{ _layout: { 'node-a': null } }]],
+        ])('has no document layout when no entry of %s metadata is valid, and keeps the saved one', async (_form, metadata) => {
+            layoutServiceMock.getDefaultLayout.mockResolvedValue({ nodes: { 'node-a': { x: 999, y: 999 } } });
+            const { result } = renderHook(() => useDefaultLayout(namespace, '5', 'Architectures', { metadata }));
+
+            expect(result.current.documentLayout).toBeNull();
+            await waitFor(() =>
+                expect(result.current.defaultLayout).toEqual([{ id: 'node-a', position: { x: 999, y: 999 } }])
+            );
+        });
+
         it('uses _layout when no layout is saved', async () => {
             layoutServiceMock.getDefaultLayout.mockResolvedValue(null);
             const { result } = renderHook(() => useDefaultLayout(namespace, '5', 'Architectures', documentData));

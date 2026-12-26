@@ -113,7 +113,8 @@ export function useDefaultLayout(
             .map((item) => (item as Record<string, unknown> | null | undefined)?._layout)
             .find((layout) => layout !== undefined);
         if (!layoutData || typeof layoutData !== 'object' || Array.isArray(layoutData)) return null;
-        return layoutMapToStoredPositions(layoutData as LayoutMap);
+        const positions = layoutMapToStoredPositions(layoutData as LayoutMap);
+        return positions.length > 0 ? positions : null;
     }, [isSupportedType, architectureData]);
 
     const needsResolution = isSupportedType && isSlug(id);

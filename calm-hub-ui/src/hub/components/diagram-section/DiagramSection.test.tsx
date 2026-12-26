@@ -1824,6 +1824,27 @@ describe('DiagramSection', () => {
             restore();
         });
 
+        it('switches between the document and the saved layout on mobile', async () => {
+            const restore = mockMobileViewport();
+            layoutServiceMock.getDefaultLayout.mockResolvedValueOnce({ nodes: { a: { x: 9, y: 9 } } });
+            const user = userEvent.setup();
+            render(
+                <MemoryRouter>
+                    <DiagramSection data={{ ...patternData, id: '99', data: { metadata: { _layout: { a: { x: 1, y: 1 } } } } as never }} />
+                </MemoryRouter>
+            );
+            const openMenu = () => user.click(screen.getByRole('button', { name: /view options/i }));
+            const choice = (name: string) => screen.getByRole('button', { name });
+
+            await openMenu();
+            expect(await screen.findByRole('button', { name: 'Saved layout' })).toHaveAttribute('aria-pressed', 'true');
+            await user.click(choice('Document layout'));
+            await openMenu();
+            expect(choice('Document layout')).toHaveAttribute('aria-pressed', 'true');
+            expect(choice('Saved layout')).toHaveAttribute('aria-pressed', 'false');
+            restore();
+        });
+
         it('shows "Reset to default layout" for architectures regardless of write access, disabled with no scratch layout', async () => {
             render(
                 <MemoryRouter>
