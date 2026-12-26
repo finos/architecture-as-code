@@ -400,7 +400,7 @@ CALM Hub makes one tool for each command of an enabled [extension](index.md#exte
 ### Example Tool Call
 
 ```bash
-# List all namespaces via MCP
+# List the namespaces that you can read via MCP
 curl -s -X POST http://localhost:8080/mcp \
   -H 'Content-Type: application/json' \
   -d '{
@@ -408,7 +408,7 @@ curl -s -X POST http://localhost:8080/mcp \
     "id": 2,
     "method": "tools/call",
     "params": {
-      "name": "list_namespaces",
+      "name": "listNamespaces",
       "arguments": {}
     }
   }'
