@@ -1,6 +1,6 @@
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
-import { fallbackNodeId } from './fallback-ids';
+import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 import { joinEdgeMetadata } from './edge-metadata';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import { parseCALMData } from './calm-parser';
@@ -90,7 +90,12 @@ export function flowToCalm(
     const calmNodes: Array<Record<string, unknown>> = [];
     const calmRelationships: Array<Record<string, unknown>> = [];
     const originalNodes = new Map((lastParsedArch?.nodes ?? []).map((n) => [n['unique-id'] as string, n]));
-    const originalRels = new Map((lastParsedArch?.relationships ?? []).map((r) => [r['unique-id'] as string, r]));
+    // A `unique-id` in the file wins over a fallback ID that has the same text
+    const originalRels = new Map<string, Record<string, unknown>>();
+    for (const [i, rel] of (lastParsedArch?.relationships ?? []).entries()) {
+        const id = (rel['unique-id'] as string) ?? fallbackRelationshipId(i);
+        if (rel['unique-id'] != null || !originalRels.has(id)) originalRels.set(id, rel);
+    }
 
     // A node drawn in several containers has one flow node per container, all with the same calmId
     const calmIdByDrawing = new Map(nodes.map((n) => [n.id, calmIdOf(n)]));
