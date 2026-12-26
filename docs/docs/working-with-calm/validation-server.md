@@ -79,6 +79,7 @@ calm-server --schema-directory /path/to/calm/schemas
 | `-c, --calm-hub-url <url>` | URL to CALMHub instance for remote schema resolution | - |
 | `--rate-limit-window <ms>` | Rate limit window in milliseconds | `900000` (15 min) |
 | `--rate-limit-max <requests>` | Max requests per IP within rate limit window | `100` |
+| `--validation-timeout <ms>` | Time limit for one validation request in milliseconds | `10000` (10 s) |
 | `-h, --help` | Display help information | - |
 
 ## API Endpoints
@@ -278,6 +279,20 @@ When rate limits are exceeded, the server returns:
 
 ```html
 Too many requests, please try again later.
+```
+
+## Validation Time Limit
+
+The server stops a validation request that takes longer than 10 seconds. The limit starts when the server has received the request, and includes the time that the request waits while the server validates other requests. Use `--validation-timeout` to change it, for example when your schemas come from a slow host.
+
+When a request reaches the limit, the server returns:
+
+**HTTP 503 Service Unavailable**
+
+```json
+{
+  "error": "Validation did not finish within 10000 ms"
+}
 ```
 
 ## Troubleshooting

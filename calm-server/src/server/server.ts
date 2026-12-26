@@ -1,19 +1,20 @@
 import express, { Application } from 'express';
 import { ServerRoutes } from './routes/routes';
-import { initLogger, SchemaDirectory } from '@finos/calm-shared';
+import type { Validator } from './routes/validation-route';
+import { initLogger } from '@finos/calm-shared';
 import { Server } from 'http';
 
 export function startServer(
     port: string,
     host: string,
-    schemaDirectory: SchemaDirectory,
+    validator: Validator,
     verbose: boolean,
     rateLimitWindowMs: number = 900000, // 15 minutes
     rateLimitMaxRequests: number = 100
 ): Server {
     const app: Application = express();
     const serverRoutesInstance = new ServerRoutes(
-        schemaDirectory,
+        validator,
         verbose,
         rateLimitWindowMs,
         rateLimitMaxRequests
