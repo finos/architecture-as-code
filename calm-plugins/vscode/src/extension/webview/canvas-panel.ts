@@ -292,9 +292,11 @@ export class CanvasPanel {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
-        this.diagnostics?.setCanvasDocument(undefined);
-        this.panel?.dispose();
+        const panel = this.panel;
+        // First: the diagnostics report the change to this panel, and a closed panel rejects messages
         this.panel = undefined;
+        this.diagnostics?.setCanvasDocument(undefined);
+        panel?.dispose();
         this.fileWatcher?.dispose();
         this.syncCoordinator.dispose();
         this.selectionSync.dispose();
