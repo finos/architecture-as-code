@@ -37,6 +37,7 @@ src/
 `package.json` is the source of truth for the public surface:
 
 - Command: `calm.openCanvas` (**CALM: View in CALM Canvas**).
+- Command: `calm.saveDocument` (Ctrl+S or Cmd+S in the canvas). It saves the file that the canvas shows.
 - CALM documents: files that `calm.files.globs` matches, and other JSON files that
   `src/extension/services/calm-document.ts` identifies from their content.
 - Settings: `calm.files.globs`, `calm.externalAssetsPath`, `calm.packs.enabled`,
