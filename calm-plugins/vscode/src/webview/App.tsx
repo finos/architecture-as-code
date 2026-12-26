@@ -49,6 +49,7 @@ import { applyCanvasEdit } from './transforms/document-edit';
 import { relayoutRenumbered, renumbers } from './transforms/renumbering';
 import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
+import { ContainerHandleHoles } from './canvas/handle-holes';
 import { stackForClicks } from './utils/stacking';
 import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
@@ -1178,6 +1179,7 @@ function CanvasApp() {
                             selectionKeyCode="Shift"
                         >
                             <Background />
+                            <ContainerHandleHoles />
                             <Controls />
                             <Panel position="top-right"><ProblemSummary /></Panel>
                             <MiniMap nodeClassName={minimapNodeClassName} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom right' }} />
