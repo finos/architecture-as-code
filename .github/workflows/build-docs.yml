@@ -14,6 +14,9 @@ on:
             - 'calm-docusaurus-plugin/**'
             - 'calm-diagram/**'
             - 'calm-models/**'
+            - 'calm-plugins/vscode/**'
+            - 'calm-widgets/**'
+            - 'shared/**'
             - 'scripts/add-llms-directive.mjs'
             - 'package.json'
             - 'package-lock.json'
@@ -52,6 +55,12 @@ jobs:
                   npm run build --workspace=@finos/calm-models
                   npm run build --workspace=@finos/calm-diagram
                   npm run build --workspace=@finos/calm-docusaurus-plugin
+
+            # The CALM Canvas demos build the extension webview, which imports the shared package.
+            - name: Build CALM Canvas demo deps
+              run: |
+                  npm run build --workspace=@finos/calm-widgets
+                  npm run build --workspace=@finos/calm-shared
 
             - name: Build Docs
               run: npm run build:docs

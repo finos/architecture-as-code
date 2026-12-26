@@ -5,6 +5,10 @@
     "license": "Apache-2.0",
     "scripts": {
         "docusaurus": "docusaurus",
+        "build:canvas-demo": "node canvas-demo/build.mjs",
+        "check:canvas-demo": "node canvas-demo/check.mjs",
+        "prestart": "npm run build:canvas-demo",
+        "prebuild": "npm run build:canvas-demo",
         "start": "docusaurus start",
         "build": "docusaurus build && node ../scripts/add-llms-directive.mjs build",
         "swizzle": "docusaurus swizzle",
