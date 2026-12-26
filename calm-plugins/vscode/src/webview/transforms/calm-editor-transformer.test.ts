@@ -982,3 +982,13 @@ describe('flowToCalm - nodes with several parents', () => {
         ]);
     });
 });
+
+describe('applyLayoutFromMetadata: an entry without two coordinates', () => {
+    const drawn = [{ id: 'a', position: { x: 1, y: 2 }, data: {} }] as Node[];
+
+    it.each([null, { x: 5 }, { y: 5 }, { x: '5', y: 5 }])('leaves the node where it is for %j', (entry) => {
+        for (const metadata of [{ _layout: { a: entry } }, [{ _layout: { a: entry } }]]) {
+            expect(applyLayoutFromMetadata(drawn, metadata)).toEqual(drawn);
+        }
+    });
+});

@@ -955,4 +955,18 @@ describe('App: an edit that would fail the schema', () => {
         expect(saves()).toHaveLength(1);
         expect(document.querySelector('[role="alert"]')).toBeNull();
     });
+
+    // The canvas draws the document with `_layout`, which the file does not have and this schema rejects
+    it('refuses a pattern that the file cannot record, although the drawing already fails the schema', () => {
+        const ownerOnly = { $id: $schema, type: 'object', properties: { metadata: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { owner: {} } } } } };
+        open({ $schema, nodes: [node('a')], relationships: [], metadata: [{ owner: 'team' }] });
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [ownerOnly] } }));
+
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern({ nodes: [node('from-pattern')], relationships: [] }, 'p1'));
+        act(() => vi.runAllTimers());
+
+        expect(saves()).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
 });

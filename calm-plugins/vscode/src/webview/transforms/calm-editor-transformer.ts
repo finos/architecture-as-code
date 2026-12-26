@@ -71,7 +71,8 @@ export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[
     if (!layoutData) return nodes;
     return nodes.map((n) => {
         const entry = layoutData[n.id];
-        if (!entry) return n;
+        // The entry comes from the file, so it can hold anything
+        if (!Number.isFinite(entry?.x) || !Number.isFinite(entry?.y)) return n;
         const shouldApplySize = typeof entry.w === 'number' && typeof entry.h === 'number';
         return {
             ...n,

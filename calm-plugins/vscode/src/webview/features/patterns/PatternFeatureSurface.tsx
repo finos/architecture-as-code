@@ -26,15 +26,15 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
                 useCanvasStore.getState().documentControls,
                 useCanvasStore.getState().flows,
             ) as Record<string, unknown>;
-            const before = JSON.stringify(current);
             let architecture: Record<string, unknown> = pattern;
             if (applying && patternId) architecture = applyPatternTo(current, pattern, patternId);
             else if (patternId) architecture = withPattern(pattern, patternId);
 
             // A new document from a pattern replaces the text. A merge changes it.
             const json = applying && patternId ? runtime.editedDocument(architecture) : JSON.stringify(architecture, null, 2);
-            if (acceptEdit(before, json)) {
-                const base = runtime.documentText();
+            // Against the text of the file: the rebuilt document can fail where the file passes
+            const base = runtime.documentText();
+            if (acceptEdit(base, json)) {
                 runtime.loadArchitecture(json);
                 notifyCanvasChanged(json, base);
             }

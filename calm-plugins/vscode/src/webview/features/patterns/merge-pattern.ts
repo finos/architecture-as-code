@@ -5,7 +5,8 @@ type Items = Array<Record<string, unknown>>;
 
 /** The document with the patterns it applied, plus `patternId`. */
 export function withPattern(doc: Doc, patternId: string): Doc {
-    const recorded: unknown = metadataValue(doc.metadata, 'patterns') ?? [];
+    const value = metadataValue(doc.metadata, 'patterns');
+    const recorded: unknown = value === undefined ? [] : value;
     // Another form is the user's own data, and the pattern is then not recorded
     if (!Array.isArray(recorded) || !recorded.every((id) => typeof id === 'string')) return doc;
     const applied = recorded as string[];
