@@ -894,7 +894,12 @@ function CanvasApp() {
         postMessage: (message: unknown) => postMessage(message as any),
         loadArchitecture,
         documentText: () => lastEmittedJson.current ?? '',
-        editedDocument: (architecture: unknown) => applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, architecture),
+        editedDocument: (architecture: unknown) => {
+            const edited = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, architecture);
+            const checked = withoutUncheckedLayout(lastEmittedJson.current, edited);
+            if (checked !== edited) useCanvasStore.setState({ layoutNotSaved: true });
+            return checked;
+        },
     };
 
     // --- Drop from palette ---

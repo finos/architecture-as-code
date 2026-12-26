@@ -1000,14 +1000,19 @@ describe('App: list metadata in a document that names a pattern', () => {
         expect(notice()).toContain('Layout not saved');
     });
 
-    it('records an applied pattern without a layout', () => {
-        open(file([{ owner: 'team' }]));
+    it.each([
+        ['a list', [{ owner: 'team' }], [{ owner: 'team', patterns: ['p1'] }], false],
+        ['an empty list', [], [{ patterns: ['p1'] }], true],
+    ])('records an applied pattern without a layout in %s', (_form, metadata, written, told) => {
+        open(file(metadata));
         act(() => openPatternPicker.emit('apply'));
         act(() => applyPattern({ nodes: [node('from-pattern')], relationships: [] }, 'p1'));
         act(() => vi.runAllTimers());
 
-        expect(saves().at(-1).nodes).toHaveLength(3);
-        expect(saves().at(-1).metadata).toEqual([{ owner: 'team', patterns: ['p1'] }]);
+        expect(saves()[0].nodes).toHaveLength(3);
+        for (const saved of saves()) expect(saved.metadata).toEqual(written);
+        // A list with items gets no layout from a pattern, so there is nothing to tell
+        if (told) expect(notice()).toContain('Layout not saved');
     });
 
     it('updates a layout that the file has', () => {
