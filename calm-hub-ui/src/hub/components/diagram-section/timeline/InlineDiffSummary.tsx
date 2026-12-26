@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { IoTriangleSharp } from 'react-icons/io5';
-import type { DiffResult, ObligationChange } from '@finos/calm-models/diff';
+import type { DiffResult, ObligationChange, PresentationChanges } from '@finos/calm-models/diff';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import { colors } from '../../../../theme/colors.js';
 
@@ -99,6 +99,9 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
     });
     const total = totalNodes + totalEdges + minItems.length;
     const unchanged = diffResult.nodesSame.length + diffResult.edgesSame.length;
+    const presentation = 'presentationChanges' in diffResult ? diffResult.presentationChanges as PresentationChanges : undefined;
+    const styled = (presentation?.styles.nodes.length ?? 0) + (presentation?.styles.relationships.length ?? 0);
+    const presented = [presentation?.layout && 'Layout changed', styled > 0 && `Styles changed on ${styled} item(s)`].filter(Boolean);
 
     return (
         <div
@@ -107,7 +110,8 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
             style={{ padding: '14px 22px 18px', gap: 14 }}
         >
             <div className="flex items-center" style={{ gap: 22 }}>
-                <Stat n={total} label="Total Changes" />
+                {/* A layout or style change is not in the counts, so they say what they count */}
+                <Stat n={total} label={presented.length > 0 ? 'Model Changes' : 'Total Changes'} />
                 <Stat n={totalNodes} label="Node Changes" />
                 <Stat n={totalEdges} label="Relationship Changes" />
             </div>
@@ -226,6 +230,12 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
                 )}
             </div>
 
+            {presented.length > 0 && (
+                <div data-testid="timeline-presentation-changes" style={{ fontSize: 12.5, color: colors.ink[500] }}>
+                    {presented.join('. ')}
+                </div>
+            )}
+
             {unchanged > 0 && (
                 <div>
                     <button
@@ -250,7 +260,7 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
                                 transition: 'transform 150ms ease',
                             }}
                         />
-                        Unchanged items ({unchanged})
+                        {presented.length > 0 ? 'Unchanged in the model' : 'Unchanged items'} ({unchanged})
                     </button>
                     {unchangedOpen && (
                         <ul

@@ -76,6 +76,7 @@ export const BROWSER_COMMAND_SUPPORT: readonly BrowserCommandSupport[] = [
             { flags: '-t, --type <type>', description: 'Force the document type instead of auto-detecting it.', supported: false, choices: ['architecture', 'pattern'] },
             { flags: '-o, --output <file>', description: 'Path location at which to write the diff output. If omitted, prints to stdout.', supported: false },
             { flags: '--exit-code', description: 'Exit with a non-zero status code when changes are detected. Useful in CI to gate version bumps.', supported: false },
+            { flags: '--include-layout', description: 'With --exit-code, also count layout and style changes.', supported: false },
             { flags: '-v, --verbose', description: 'Enable verbose logging.', supported: false },
         ],
     },

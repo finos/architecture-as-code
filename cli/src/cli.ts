@@ -400,6 +400,7 @@ Timeline moment 'detailed-architecture' references are resolved relative to the 
         )
         .option(OUTPUT_OPTION, 'Path location at which to write the diff output. If omitted, prints to stdout.')
         .option('--exit-code', 'Exit with a non-zero status code when changes are detected. Useful in CI to gate version bumps.', false)
+        .option('--include-layout', 'With --exit-code, also count layout and style changes.', false)
         .option(VERBOSE_OPTION, 'Enable verbose logging.', false)
         .action(async (options, command) => {
             if (options.timeline) {
@@ -418,6 +419,7 @@ Timeline moment 'detailed-architecture' references are resolved relative to the 
                     toMomentId: options.to,
                     outputFormat: options.format,
                     outputPath: options.output,
+                    includeLayout: options.includeLayout,
                     verbose: !!options.verbose,
                 });
                 if (options.exitCode && hasChanges) {
@@ -445,6 +447,7 @@ Timeline moment 'detailed-architecture' references are resolved relative to the 
                 outputFormat: options.format,
                 outputPath: options.output,
                 documentType: options.type,
+                includeLayout: options.includeLayout,
                 verbose: !!options.verbose,
             });
             if (options.exitCode && hasChanges) {
