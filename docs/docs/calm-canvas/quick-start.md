@@ -6,20 +6,49 @@ sidebar_label: Quick start
 
 # Create your first architecture
 
-A short task from an empty file to a valid architecture.
+Make a small architecture: a user who calls a service.
 
 ## Create the file
 
-- `*.calm.json` or `*.architecture.json`.
+1. Open a folder in VS Code.
+2. Make a file with the name `shop.architecture.json` and this content:
+
+```json
+{
+  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+  "nodes": [],
+  "relationships": []
+}
+```
+
+`$schema` tells the tools which CALM release the file uses.
 
 ## Open the canvas
 
-- **View in CALM Canvas**: Command Palette, editor title, context menus, CodeLens, `Ctrl+Shift+K` / `Cmd+Shift+K`.
+Select **View in CALM Canvas** at the top of the file. You can also use `Ctrl+Shift+K` (`Cmd+Shift+K` on macOS), the editor title button, or a context menu.
 
-## Add two nodes and connect them
+The canvas opens beside the file.
 
-- Screenshot: after the connection.
+## Add two nodes
 
-## Set properties and save
+1. In the **Components** pane, open **CALM Core**.
+2. Drag **Actor** onto the canvas.
+3. Drag **Service** onto the canvas.
 
-## Next steps
+## Connect them
+
+Drag from a connection point on the actor to a connection point on the service. The canvas adds a `connects` relationship. To make it an `interacts` relationship, select the line and change **Relationship Type**.
+
+## Set properties
+
+Select a node. In the **Properties** panel, type a name and a description. Watch the file change.
+
+## Save
+
+Press `Ctrl+S` (`Cmd+S` on macOS). The **Problems** panel lists anything that is wrong or missing.
+
+## Next
+
+- [Put nodes in containers](nodes-and-containers.md)
+- [Add controls](standards-and-controls.md)
+- [Start from a pattern](patterns.md)

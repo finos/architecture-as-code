@@ -8,16 +8,28 @@ sidebar_label: Relationships
 
 ## Connect two nodes
 
-- A line that crosses a container (#4227).
+Drag from a connection point on one node to a connection point on another. To move an end of a line, drag it to another connection point.
 
 ## Relationship types
 
-- `connects` and `interacts`. Containment is on [Nodes and containers](nodes-and-containers.md).
+A new line is a `connects` [relationship](../core-concepts/relationships.md). Select the line to change it to `interacts`.
+
+For `deployed-in` and `composed-of`, see [Containers](nodes-and-containers.md#containers).
 
 ## Properties
 
-- Protocol (the list comes from the schema release of the document), description, custom metadata.
+| Field | Notes |
+| --- | --- |
+| Relationship Type | `connects` or `interacts` |
+| Protocol | The list comes from the CALM release in `$schema`. CALM 1.4 has no protocol on a relationship: put it on an interface, or in the description of an `interacts` relationship. |
+| Description | Free text |
 
-## Line appearance
+## Appearance
 
-- Direction, line style, routing (curve, elbow, straight), connection points.
+| Field | Choices |
+| --- | --- |
+| Direction | Source to target, target to source, bidirectional, no arrows |
+| Line Style | Solid, dashed, dotted |
+| Routing | Curve, elbow, straight |
+
+A line cannot be bidirectional when the opposite relationship has its own line.

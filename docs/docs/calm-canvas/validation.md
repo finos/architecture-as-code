@@ -6,20 +6,28 @@ sidebar_label: Validation
 
 # Validation
 
+The extension checks CALM files as you edit. The canvas does not have to be open.
+
 ## See problems
 
-- **Problems** panel (also with the canvas closed), badges on nodes, total on the canvas.
-- Screenshot: one error in both places.
+- The **Problems** panel lists each problem, and underlines the value at fault in the file. Type `@source:CALM` in its filter to see only CALM problems.
+- On the canvas, each node shows its count. A problem on a relationship shows on the nodes that it connects.
+- The total on the canvas shows **✓ Valid** when there are none. Select it to open the panel.
 
 ## What is checked
 
-- The schema release in `$schema`, semantic rules, control requirements.
-- Pattern constraints are not checked. Use [`calm validate`](../calm-cli/validate.md).
+- The schema of the CALM release in `$schema`. With no `$schema`, the latest release.
+- CALM rules, such as duplicate ids and references to nodes that do not exist.
+- The configuration of [controls](standards-and-controls.md#controls) against their requirements.
 
-## When the canvas refuses an edit
+The extension does not check the constraints of a pattern. To do that, use [`calm validate`](../calm-cli/validate.md).
 
-- An edit that makes a valid document fail its schema.
+## When the canvas does not make a change
 
-## Test draft or local schemas
+The canvas does not make a change that would cause a valid file to fail its schema. A **Change not made** message says why.
 
-- `calm.schemas.additionalFolders`.
+A file that already fails is not blocked, so that you can repair it.
+
+## Check against draft or local schemas
+
+Set `calm.schemas.additionalFolders` to folders that hold CALM schemas. A schema replaces the built-in one with the same `$id`.

@@ -6,19 +6,33 @@ sidebar_label: Overview
 
 # CALM Canvas
 
-CALM Canvas is a visual editor for CALM architectures in VS Code. You edit a diagram, and it changes the JSON file.
+CALM Canvas is a visual editor for [CALM](../core-concepts/index.md) architectures in VS Code. You edit a diagram, and it changes the JSON file.
 
 ## What you can do
 
-- Task table with a link to each page in this section.
-- Screenshot: the canvas beside its JSON file.
+| Task | Page |
+| --- | --- |
+| Install the extension | [Install](installation.md) |
+| Make your first architecture | [Quick start](quick-start.md) |
+| Find your way around the canvas | [Canvas basics](canvas-basics.md) |
+| Add nodes and put them in containers | [Nodes and containers](nodes-and-containers.md) |
+| Connect nodes | [Relationships](relationships.md) |
+| Search the model and open detailed architectures | [Find and navigate](navigate.md) |
+| See and correct problems | [Validation](validation.md) |
+| Reuse nodes and add controls | [Standards and controls](standards-and-controls.md) |
+| Start from a pattern, or make one | [Patterns](patterns.md) |
+| Use shared assets from CALM Hub | [CALM Hub](calm-hub.md) |
+| Import and export diagrams and bundles | [Import, export and generate](import-export.md) |
+| Look up a setting or shortcut | [Reference](reference.md) |
 
-## How the canvas and the file work together
+## The canvas and the file
 
-- The file is the model. The canvas has no other storage.
-- A canvas edit changes only the applicable parts of the file. The formatting stays.
-- A JSON editor change shows on the canvas before you save.
+The JSON file is your architecture. The canvas has no storage of its own.
 
-## CALM Canvas and CALM Tools
+- A change on the canvas changes only the applicable parts of the file. Your formatting stays.
+- A change in the JSON editor shows on the canvas before you save.
+- The files work with the other CALM tools, such as the [CALM CLI](../working-with-calm/cli.md) and CALM Hub.
 
-- CALM Canvas replaces CALM Tools under the same Marketplace ID. Link to [Move from CALM Tools](move-from-calm-tools.md).
+## If you used CALM Tools
+
+CALM Canvas replaces the CALM Tools extension under the same Marketplace ID. See [Move from CALM Tools](move-from-calm-tools.md).

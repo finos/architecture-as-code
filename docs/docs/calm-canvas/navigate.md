@@ -8,17 +8,23 @@ sidebar_label: Find and navigate
 
 ## Model pane
 
-- Nodes, relationships and flows, with search. Selection syncs with the editor.
+The model pane lists the nodes, relationships and flows of the file, and has a search box.
+
+- Select a row to show the item on the canvas.
+- Select an item on the canvas to mark its row. A visible JSON editor highlights it.
+- Move the editor cursor into an item to select it on the canvas.
+
+The canvas shows and highlights [flows](../core-concepts/flows.md). It does not edit them.
 
 ## Open a detailed architecture
 
-- Double-click a node with `detailed-architecture`. Breadcrumbs go back.
-- Relative paths only. URL references wait for #3672.
+A node can name a file that describes it in more detail, in `details.detailed-architecture`. Double-click the node to open that file. Use the breadcrumbs to go back.
 
-## Editor helpers
+The canvas opens relative paths. It does not open URLs yet ([#3672](https://github.com/finos/architecture-as-code/issues/3672)).
 
-- Hover on a `unique-id`. CodeLens.
+Double-click a node that you made from a workspace [standard node](standards-and-controls.md#reusable-nodes) to see its definition. This view is read-only. The node in your architecture stays editable.
 
-## Flows
+## In the JSON editor
 
-- The model pane shows and highlights flows. The canvas does not edit them.
+- Hover over a `unique-id`, or a reference to one, to see the CALM id.
+- Select **View in CALM Canvas** above a node to open the canvas.

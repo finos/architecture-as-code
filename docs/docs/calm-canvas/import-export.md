@@ -8,16 +8,32 @@ sidebar_label: Import and export
 
 ## Import an SVG diagram
 
-- draw.io and general SVG. From the Explorer it makes a new file. From the canvas it replaces the document.
-- Check the result: the import is an estimate.
+You can turn a draw.io or other SVG diagram into an architecture.
+
+- In the Explorer, right-click the `.svg` file and select **Import SVG as CALM Architecture**. This makes a new file.
+- On the canvas, select **Import SVG**. This **replaces** the current architecture, after you confirm.
+
+The import estimates node types from shapes and labels. Check the result.
 
 ## Export an SVG
 
-## Export and import a bundle
+Select **Export SVG** and choose where to save the image.
 
-- ZIP with the architecture, its references and a checksum manifest. Checksums do not prove the publisher.
+## Export a bundle
+
+A bundle is a ZIP file with an architecture and the files that it uses.
+
+Select **Export Bundle**, or run **CALM: Export CALM Bundle**. The extension saves the open file, then packs its folder. If the folder has an `index.md`, the bundle holds the files that it names. Save the ZIP file outside that folder.
+
+## Import a bundle
+
+Select **Import Bundle**, or run **CALM: Import CALM Bundle**. The extension checks each file against the checksums in the bundle before it extracts them.
+
+The checksums find damage. They do not prove who made the bundle.
 
 ## Generate a solution design
 
-- **Generate Spec** needs GitHub Copilot Chat and `.github/agents/calm-prompts/solution-design-creation.md` in the workspace.
-- **Open:** nothing in this repository supplies that prompt file.
+**Generate Spec** asks GitHub Copilot Chat to write a solution design document for the architecture. It needs:
+
+- GitHub Copilot Chat
+- a prompt file of your own at `.github/agents/calm-prompts/solution-design-creation.md` in the workspace

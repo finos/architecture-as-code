@@ -10,22 +10,41 @@ import CanvasDemo from '@site/src/components/CanvasDemo';
 
 ## Add a node
 
-- Core CALM node types, and vendor packs (`core`, `fluxnova`, `ai`, `aws`, `gcp`, `azure`, `k8s`, `messaging`, `identity`, `opengris`).
-- Show or hide packs and node types.
+Drag a component from the **Components** pane onto the canvas. Use the search box to find one.
 
-## Node properties
+**CALM Core** holds the [CALM node types](../core-concepts/nodes.md). Other packs add types for vendors and domains: `fluxnova`, `ai`, `aws`, `gcp`, `azure`, `k8s`, `messaging`, `identity` and `opengris`.
 
-- Name, description, interfaces, custom metadata (object and list forms, #4214 and #4221).
+To show fewer items, use the [`calm.packs.enabled` and `calm.packs.excludeNodes` settings](reference.md#settings).
 
-## Appearance
+## Edit a node
 
-- Background and text colour. Style is not part of the architecture.
+Select a node. In the **Properties** panel you can edit:
+
+- the name and description
+- **Interfaces**: select **+ Add Interface**, then add properties
+- [controls](standards-and-controls.md#controls)
+- **Metadata**: select **+ Add Field**
+- **Appearance**: background and text colour
+
+Colours change how the node looks only. They are not part of the architecture.
 
 ## Containers
 
+A container is a node that holds other nodes.
+
 <CanvasDemo name="containers" title="Demo: make a container" />
 
-- Drop a node on a node, or use the **Container** component.
-- **Deployed in** and **composed-of**: the drag cursor, `Shift`, and the field in **Properties**.
-- **Remove from Container** (`Ctrl+Shift+U`).
-- Screenshot: the drop target outline.
+To make a container, drop a node onto another node. The **Container** component makes an empty one. An actor cannot be a container.
+
+While you drag, an outline shows the target, and the pointer shows the relationship that the drop makes:
+
+| Relationship | Meaning |
+| --- | --- |
+| `deployed-in` | The node runs in the container |
+| `composed-of` | The node is a part of the container |
+
+The canvas uses the type that the other members of the container have. Hold `Shift` to get the other type.
+
+To change the type later, select the node and use the **In …** list. To take a node out, select **Remove from Container**, or press `Ctrl+Shift+U` (`Cmd+Shift+U`).
+
+An empty container has no relationship in the file. The canvas records it in the layout until it gets a member.

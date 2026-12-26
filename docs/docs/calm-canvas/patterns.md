@@ -6,18 +6,30 @@ sidebar_label: Patterns
 
 # Patterns
 
+A [pattern](../core-concepts/patterns.md) is a JSON Schema that sets the shape of an architecture.
+
 ## Where patterns come from
 
-- `patterns/**/*.pattern.json`, shared folder, CALM Hub.
+- `patterns/**/*.pattern.json` in your workspace
+- the same folder under `calm.externalAssetsPath`
+- [CALM Hub](calm-hub.md)
 
 ## Start from a pattern
 
-- **New from Pattern**.
+Select **⋮ → New from Pattern** and choose a pattern. The canvas replaces the architecture with the nodes, relationships and flows of the pattern.
+
+Replace each `[[PLACEHOLDER]]` value.
 
 ## Apply a pattern to an architecture
 
-- **Apply Pattern**. The document names the pattern in `$schema`.
+Select **Apply Pattern**. The canvas adds the items of the pattern that your architecture does not have, by `unique-id`. It does not change the items that you have.
 
-## Export a pattern
+Both actions record the pattern in `metadata.patterns`. They do not check the pattern's constraints. To check them, run:
 
-- **Export as Pattern**. It leaves styles out (#4218).
+```bash
+calm validate -p my.pattern.json -a my.architecture.json
+```
+
+## Make a pattern
+
+Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`. It does not include colours or line styles.

@@ -8,25 +8,45 @@ sidebar_label: Canvas basics
 
 ## Parts of the window
 
-- Toolbar, model pane, **Components** pane, canvas, **Properties** panel, minimap.
-- Screenshot: the parts, with labels.
+| Part | Use |
+| --- | --- |
+| Toolbar | Layout, patterns, import, export, and the `⋮` menu |
+| Model pane (left, top) | Search the nodes, relationships and flows of the file |
+| **Components** pane (left) | Drag nodes onto the canvas |
+| Canvas | The diagram, with zoom controls and a minimap |
+| **Properties** panel (right) | Edit the selected node or line |
+
+You can change the size of the panes, and collapse the **Properties** panel. The canvas uses your VS Code colour theme.
 
 ## Which files open
 
-- `calm.files.globs`, and JSON files with CALM content. The Explorer menu cannot read content.
+The canvas opens a `.json` file when:
 
-## Move, zoom, select and arrange
+- its path matches `calm.files.globs` (by default `*.calm.json` and `*.architecture.json`), or
+- its content is a CALM architecture.
 
-- `Shift` for box selection. **↓ Layout** and **→ Layout**.
+The Explorer context menu cannot read file content. It offers only files that match the setting, or that are open.
 
-## Edit, undo, copy and delete
+## Move and arrange
 
-- **Clear** removes the whole document after a confirmation. Undo restores it.
+- Drag the background to move the view. Use the wheel or the controls to zoom.
+- Hold `Shift` and drag to select more than one item.
+- **↓ Layout** arranges the diagram from top to bottom. **→ Layout** arranges it from left to right.
+
+## Edit
+
+| Action | How |
+| --- | --- |
+| Undo | `Ctrl+Z` / `Cmd+Z` |
+| Redo | `Ctrl+Shift+Z` or `Ctrl+Y` / `Cmd+Shift+Z` |
+| Copy and paste a node | `Ctrl+C`, `Ctrl+V` / `Cmd+C`, `Cmd+V` |
+| Delete the selection | `Delete` or `Backspace` |
+| Remove everything | **Clear** in the toolbar, then confirm. You can undo it. |
 
 ## Save
 
-- `Ctrl+S` on the canvas (#4226).
+A canvas change updates the file in the editor. To write it to disk, save as usual. `Ctrl+S` also works when the canvas has the focus.
 
-## Where layout and styles are kept
+## Layout and styles in the file
 
-- `metadata._layout` (#4217) and `_style` (#4218). A layout saved in CALM Hub wins over `_layout`.
+The canvas keeps node positions and sizes in `metadata._layout`, and colours and line styles in `_style` metadata. These keys do not change what your architecture means. See [Reference](reference.md#metadata-keys-that-the-canvas-writes).

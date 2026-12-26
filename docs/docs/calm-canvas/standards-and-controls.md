@@ -6,20 +6,36 @@ sidebar_label: Standards and controls
 
 # Standards and controls
 
-## Concepts
-
-- Short links to [Standards](../core-concepts/standards.md) and [Controls](../core-concepts/controls.md). No new terms.
-
 ## Reusable nodes
 
-- Workspace `standard-nodes/`, shared folder, CALM Hub. **Create Node**.
-- **Open:** #3541 changes the file format to JSON Schema, and #3540 decides `definition-id`.
+A standard node is a node definition that you can use again. Today it is a CALM architecture file with one node. It is not yet a CALM [Standard](../core-concepts/standards.md), which is a JSON Schema ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
+
+The **Components** pane lists them:
+
+| List | Source |
+| --- | --- |
+| **Nodes** (`WS`) | `standard-nodes/` in your workspace, or in the shared folder |
+| **Hub** | Namespaces in [CALM Hub](calm-hub.md) |
+
+Drag one onto the canvas. The new node gets its name, type, description and controls, and you can edit it.
+
+To make one, select **⋮ → Create Node**, fill in the form, and select **Save Standard Node**. The file goes into `standard-nodes/`.
 
 ## Controls
 
-- Add a control to a node, set its configuration, **Create Control**, `controls/` folder.
-- Video: add a control from CALM Hub.
+A [control](../core-concepts/controls.md) records a requirement and how you meet it.
 
-## Share assets across projects
+1. Select a node. To add a control to the whole architecture, select the background.
+2. Open **Controls** in the **Properties** panel.
+3. Browse the available controls and attach one.
+4. Fill in its fields. They come from the requirement.
 
-- `calm.externalAssetsPath`.
+A control that takes its values from a `config-url` file is read-only on the canvas.
+
+## Create a control requirement
+
+Select **⋮ → Create Control**. Give a domain, a name and the properties. The canvas saves a requirement schema in `controls/`.
+
+## Share assets between projects
+
+Set `calm.externalAssetsPath` to a folder that holds `standard-nodes/`, `patterns/` and `controls/`.

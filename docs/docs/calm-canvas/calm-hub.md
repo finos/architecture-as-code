@@ -6,14 +6,33 @@ sidebar_label: CALM Hub
 
 # Connect to CALM Hub
 
-## Connect and sign in
+Connect to [CALM Hub](../working-with-calm/calm-hub.md) to use the standard nodes, controls and patterns that your organisation shares.
 
-- **CALM: Connect to Hub**, browser sign-in, status bar menu, automatic connection.
+## Connect
 
-## Select namespaces
+1. Run **CALM: Connect to Hub** from the Command Palette.
+2. Type the Hub URL.
+3. If the Hub needs you to sign in, finish the sign-in in your browser.
 
-## Use Hub standards, controls and patterns
+The extension saves the URL in `calm.hub.url`. When `calm.hub.autoConnect` is on, it connects by itself in a project that has a CALM file.
+
+## The status bar menu
+
+Select **CALM Hub** in the status bar to open its menu:
+
+- **Select Namespaces**
+- **Refresh from Hub**
+- **Change Hub URL**
+- **Disconnect**
+
+The number after **CALM Hub** counts the namespaces. With no selection, all namespaces show.
 
 ## Refresh and disconnect
 
-## Troubleshooting
+The extension keeps a local copy of Hub assets. **CALM: Refresh from Hub** gets them again.
+
+**CALM: Disconnect from Hub** signs you out and removes Hub assets from the canvas. It keeps the URL.
+
+## If the connection fails
+
+The status bar shows **CALM Hub (error)**. Select it to retry, change the URL or clear it. See the **CALM Canvas** output channel for details.
