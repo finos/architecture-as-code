@@ -20,6 +20,23 @@ function toSchema(value: unknown): unknown {
     return { const: value };
 }
 
+// How CALM tools draw an element (#3194), with the older names. A pattern gives these no meaning.
+const NODE_STYLE_KEYS = ['_style', 'standard-node-style'];
+const RELATIONSHIP_STYLE_KEYS = ['_style', 'line-style', 'routing', 'source-handle', 'target-handle'];
+
+/** `entry` without the style keys in its metadata. A list keeps its items, as a pattern matches them by position. */
+function withoutStyle(entry: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+    const strip = (item: unknown) => (item && typeof item === 'object' && !Array.isArray(item)
+        ? Object.fromEntries(Object.entries(item).filter(([k]) => !keys.includes(k)))
+        : item);
+    const { metadata, ...rest } = entry;
+    if (metadata === undefined) return entry;
+    const items = [metadata].flat().map(strip);
+    const empty = items.every((item) => JSON.stringify(item) === '{}');
+    if (empty) return rest;
+    return { ...rest, metadata: Array.isArray(metadata) ? items : items[0] };
+}
+
 function itemSchema(entry: Record<string, unknown>, ref: string): Record<string, unknown> {
     const props: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(entry)) {
@@ -52,14 +69,14 @@ export function buildArchitecturePattern(
                 type: 'array',
                 minItems: nodes.length,
                 prefixItems: nodes.map((n) =>
-                    itemSchema(n, `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
+                    itemSchema(withoutStyle(n, NODE_STYLE_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
                 ),
             },
             relationships: {
                 type: 'array',
                 minItems: rels.length,
                 prefixItems: rels.map((r) =>
-                    itemSchema(r, `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/relationship`)
+                    itemSchema(withoutStyle(r, RELATIONSHIP_STYLE_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/relationship`)
                 ),
             },
             ...(flows.length > 0 ? {

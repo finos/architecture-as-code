@@ -55,7 +55,7 @@ describe('exportAsPattern', () => {
         expect(relType.properties.connects.properties.source.properties.node.const).toBe('web-app');
     });
 
-    it('preserves metadata including standard-node-style colors', () => {
+    it('preserves node metadata, but not its colours', () => {
         const doc = {
             nodes: [
                 {
@@ -74,8 +74,7 @@ describe('exportAsPattern', () => {
         const { json } = exportAsPattern(doc, 'Colored');
         const pattern = JSON.parse(json);
         const meta = pattern.properties.nodes.prefixItems[0].properties.metadata;
-        expect(meta.properties['standard-node-style'].properties.background.const).toBe('#38761D');
-        expect(meta.properties['standard-node-style'].properties.text.const).toBe('#FFFFFF');
+        expect(meta.properties).not.toHaveProperty('standard-node-style');
         expect(meta.properties['standard-node-type'].const).toBe('infrastructure');
     });
 

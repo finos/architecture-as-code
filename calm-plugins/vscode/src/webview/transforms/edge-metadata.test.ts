@@ -32,10 +32,10 @@ describe('joinEdgeMetadata', () => {
             sourceHandle: 'right-source',
             targetHandle: 'left-target',
             direction: 'none',
-        }, original)).toEqual([
-            { owner: 'team' },
-            { 'line-style': 'dashed', 'source-handle': 'right-source', 'target-handle': 'left-target', direction: 'none' },
-        ]);
+        }, original)).toEqual([{
+            owner: 'team', direction: 'none',
+            _style: { 'line-style': 'dashed', 'source-handle': 'right-source', 'target-handle': 'left-target' },
+        }]);
     });
 
     it.each([
@@ -48,10 +48,10 @@ describe('joinEdgeMetadata', () => {
         expect(joinEdgeMetadata(splitEdgeMetadata(original), original)).toBe(original);
     });
 
-    it('puts line-style back in its original position', () => {
-        const original = { 'line-style': 'dashed', owner: 'team' };
+    it('puts _style back in its original position', () => {
+        const original = { _style: { 'line-style': 'dashed' }, owner: 'team' };
         expect(Object.keys(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dotted' }, original)!))
-            .toEqual(['line-style', 'owner']);
+            .toEqual(['_style', 'owner']);
     });
 
     it('leaves out default line-style and routing after an edit', () => {
@@ -66,10 +66,10 @@ describe('joinEdgeMetadata', () => {
     it('keeps array metadata an array when the line style changes', () => {
         const original = [{ owner: 'team' }];
         expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dotted' }, original))
-            .toEqual([{ owner: 'team' }, { 'line-style': 'dotted' }]);
+            .toEqual([{ owner: 'team', _style: { 'line-style': 'dotted' } }]);
     });
 
-    it('removes the style element of array metadata when the style returns to the defaults', () => {
+    it('removes an older style element of array metadata when the style returns to the defaults', () => {
         const original = [{ owner: 'team' }, { 'line-style': 'dotted' }];
         expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'solid' }, original))
             .toEqual([{ owner: 'team' }]);
@@ -82,12 +82,12 @@ describe('joinEdgeMetadata', () => {
             .toEqual([{ owner: 'team' }, { tier: 'gold' }]);
     });
 
-    it('reads every style element of array metadata and writes them back as one', () => {
+    it('moves every older style element of array metadata into _style', () => {
         const original = [{ routing: 'step' }, { 'line-style': 'dashed' }, { owner: 'team' }];
         const fields = splitEdgeMetadata(original);
         expect(fields).toMatchObject({ lineStyle: 'dashed', routing: 'step' });
         expect(joinEdgeMetadata({ ...fields, lineStyle: 'dotted' }, original))
-            .toEqual([{ owner: 'team' }, { 'line-style': 'dotted', routing: 'step' }]);
+            .toEqual([{ owner: 'team', _style: { 'line-style': 'dotted', routing: 'step' } }]);
     });
 
     it('keeps each element of array metadata an object when a value is typed over one', () => {
@@ -99,5 +99,50 @@ describe('joinEdgeMetadata', () => {
 
     it('removes array metadata that the canvas emptied', () => {
         expect(joinEdgeMetadata({ edgeMetadata: {} }, [{ owner: 'team' }])).toBeUndefined();
+    });
+});
+
+describe('_style', () => {
+    it('is read from object and array metadata, and wins over the older keys', () => {
+        expect(splitEdgeMetadata({ routing: 'step', _style: { routing: 'straight' }, owner: 'a' }))
+            .toMatchObject({ routing: 'straight', edgeMetadata: { owner: 'a' } });
+        expect(splitEdgeMetadata([{ owner: 'a', _style: { 'line-style': 'dashed' } }]))
+            .toMatchObject({ lineStyle: 'dashed', edgeMetadata: { 0: { owner: 'a' } } });
+    });
+
+    it('takes the older keys of object metadata when the style changes', () => {
+        const original = { owner: 'a', routing: 'step', direction: 'none' };
+
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original))
+            .toEqual({ owner: 'a', direction: 'none', _style: { 'line-style': 'dashed', routing: 'step' } });
+    });
+
+    it('keeps the count of a list whose only element was for the style', () => {
+        const original = [{ routing: 'step' }];
+
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), routing: 'straight' }, original))
+            .toEqual([{ _style: { routing: 'straight' } }]);
+    });
+
+    it('stays in the element that has it, and keeps keys that the canvas does not edit', () => {
+        const original = [{ owner: 'a' }, { tier: 1, _style: { routing: 'step', width: 2 } }];
+
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), routing: 'bezier' }, original))
+            .toEqual([{ owner: 'a' }, { tier: 1, _style: { width: 2 } }]);
+    });
+
+    it('reads back a direction that was written beside other data', () => {
+        const original = [{ owner: 'a' }];
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), direction: 'none' }, original);
+
+        expect(written).toEqual([{ owner: 'a', direction: 'none' }]);
+        expect(splitEdgeMetadata(written)).toMatchObject({ direction: 'none', edgeMetadata: { 0: { owner: 'a' } } });
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(written), direction: 'source-to-target' }, written))
+            .toEqual([{ owner: 'a' }]);
+    });
+
+    it('leaves a direction of the user beside other data', () => {
+        expect(splitEdgeMetadata([{ owner: 'a', direction: 'inbound' }]))
+            .toMatchObject({ edgeMetadata: { 0: { owner: 'a', direction: 'inbound' } } });
     });
 });

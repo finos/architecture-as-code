@@ -484,7 +484,7 @@ describe('flowToCalm - round trip', () => {
         const workerDb = edges.find((e) => e.id === 'worker-db')!;
         workerDb.data = { ...workerDb.data, lineStyle: 'dotted' };
 
-        expect(relationship(flowToCalm(nodes, edges), 'worker-db').metadata).toEqual({ 'line-style': 'dotted' });
+        expect(relationship(flowToCalm(nodes, edges), 'worker-db').metadata).toEqual({ _style: { 'line-style': 'dotted' } });
     });
 
     it('keeps array metadata an array when the line style changes', () => {
@@ -493,7 +493,7 @@ describe('flowToCalm - round trip', () => {
 
         const result = flowToCalm(nodes, edges);
 
-        expect(relationship(result, 'user-api').metadata).toEqual([{ channel: 'web' }, { 'line-style': 'dotted' }]);
+        expect(relationship(result, 'user-api').metadata).toEqual([{ channel: 'web', _style: { 'line-style': 'dotted' } }]);
         expect(openCanvas(result).edges.find((e) => e.data.calmRelId === 'user-api')!.data.lineStyle).toBe('dotted');
     });
 

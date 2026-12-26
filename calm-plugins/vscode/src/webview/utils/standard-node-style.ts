@@ -1,25 +1,46 @@
+import { metadataValue, withMetadataKey } from '../transforms/metadata-key';
 export function isStandardNode(data: Record<string, unknown>): boolean {
     const metadata = data.metadata as Record<string, unknown> | undefined;
     return !!metadata?.['source-standard-node'];
 }
 
-/** User-defined per-node appearance overrides, persisted under `metadata['standard-node-style']`. */
+/** User-defined per-node appearance overrides, persisted under `metadata._style` (#3194). */
 export interface NodeStyleOverride {
     background?: string;
     text?: string;
 }
 
-export function getNodeStyleOverride(
-    data: Record<string, unknown>
-): NodeStyleOverride {
-    const metadata = data.metadata as Record<string, unknown> | undefined;
-    const style = metadata?.['standard-node-style'] as
-        | Record<string, unknown>
-        | undefined;
-    if (!style || typeof style !== 'object') return {};
+type Item = Record<string, unknown>;
+
+/** Where older documents keep the overrides. */
+const OLD_KEY = 'standard-node-style';
+
+const isItem = (value: unknown): value is Item => !!value && typeof value === 'object' && !Array.isArray(value);
+
+function styleIn(metadata: unknown, key: string): Item {
+    const style = metadataValue(metadata, key);
+    return isItem(style) ? style : {};
+}
+
+export function getNodeStyleOverride(data: Item): NodeStyleOverride {
+    const style = { ...styleIn(data.metadata, OLD_KEY), ...styleIn(data.metadata, '_style') };
     const out: NodeStyleOverride = {};
-    if (typeof style.background === 'string' && style.background)
-        out.background = style.background;
+    if (typeof style.background === 'string' && style.background) out.background = style.background;
     if (typeof style.text === 'string' && style.text) out.text = style.text;
     return out;
+}
+
+/** `metadata` with the overrides under `_style` only. Undefined `override` removes them. */
+export function withNodeStyle(metadata: unknown, override: NodeStyleOverride | undefined): unknown {
+    const { background, text, ...others } = styleIn(metadata, '_style');
+    const style = { ...others, ...override };
+    const keep = Object.keys(style).length > 0;
+    const strip = (item: unknown) => {
+        if (!isItem(item)) return item;
+        const { [OLD_KEY]: _old, _style, ...rest } = item;
+        return keep && '_style' in item ? { ...rest, _style } : rest;
+    };
+    const stripped = Array.isArray(metadata) ? metadata.map(strip) : metadata === undefined ? undefined : strip(metadata);
+    if (keep) return withMetadataKey(stripped, '_style', style);
+    return isItem(stripped) && Object.keys(stripped).length === 0 ? undefined : stripped;
 }

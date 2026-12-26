@@ -103,6 +103,10 @@ Acceptable values: `light`, `dark`, `high-contrast-light`, `high-contrast-dark`,
 
 CALM Canvas keeps node positions and sizes in the architecture, as `metadata._layout`. If `metadata` is a list, the key goes in one of its items. If the schema of the document does not allow the key, CALM Canvas saves your change without the layout and tells you. A layout that you save in CALM Hub wins over `_layout`.
 
+## Saved styles
+
+CALM Canvas keeps node colours, line style, routing and connection points in `_style`, in the `metadata` of the node or relationship. It still reads the older `standard-node-style`, `line-style`, `routing`, `source-handle` and `target-handle` keys, and moves them into `_style` when you change that element's style or metadata. **Export as Pattern** leaves these keys out: a style has no meaning in the architecture.
+
 ## Layout Engines
 
 The diagram supports two layout engines, configured by `calm.preview.layout`:

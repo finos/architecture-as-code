@@ -113,7 +113,7 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
     it('changes the line of the relationship, and adds no ID', () => {
         const result = edited((d) => { d.edges[0].data.lineStyle = 'dashed'; });
 
-        expect(result).toEqual([deployedIn, { ...connects, metadata: { 'line-style': 'dashed' } }]);
+        expect(result).toEqual([deployedIn, { ...connects, metadata: { _style: { 'line-style': 'dashed' } } }]);
     });
 
     it('keeps list metadata as a list when the line changes', () => {
@@ -126,7 +126,7 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
 
         const result = JSON.parse(applyCanvasEdit(JSON.stringify(withList), before, flowToCalm(nodes, edges, {}, [])));
 
-        expect(result.relationships[1].metadata).toEqual([{ owner: 'payments' }, { 'line-style': 'dashed' }]);
+        expect(result.relationships[1].metadata).toEqual([{ owner: 'payments', _style: { 'line-style': 'dashed' } }]);
     });
 
     it('keeps the metadata of a line whose unique-id is the fallback ID of another relationship', () => {
@@ -139,7 +139,7 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
 
         const result = JSON.parse(applyCanvasEdit(JSON.stringify(clash), before, flowToCalm(nodes, edges, {}, [])));
 
-        expect(result.relationships[0].metadata).toEqual([{ owner: 'payments' }, { 'line-style': 'dashed' }]);
+        expect(result.relationships[0].metadata).toEqual([{ owner: 'payments', _style: { 'line-style': 'dashed' } }]);
         expect(result.relationships[1]).toEqual(deployedIn);
     });
 
@@ -165,7 +165,7 @@ describe('applyCanvasEdit: relationships with no unique-id', () => {
     it('restyles the line that moved up after a deletion', () => {
         const { rel, relationships } = deleteThen((edges) => edges.map((e) => ({ ...e, data: { ...e.data, lineStyle: 'dashed' } })));
 
-        expect(relationships).toEqual([{ ...rel, metadata: { 'line-style': 'dashed' } }]);
+        expect(relationships).toEqual([{ ...rel, metadata: { _style: { 'line-style': 'dashed' } } }]);
     });
 
     it('deletes the line that moved up after a deletion', () => {

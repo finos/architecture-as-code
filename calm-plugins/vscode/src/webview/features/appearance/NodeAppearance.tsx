@@ -31,7 +31,7 @@ function useResolvedHex(cssColor: string, fallback: string): string {
 }
 
 interface NodeAppearanceProps {
-    /** Current overrides from the node's `metadata['standard-node-style']` (undefined = defaults). */
+    /** Current overrides from the node's `metadata._style` (undefined = defaults). */
     style: NodeStyleOverride | undefined;
     /** Persist new overrides, or `undefined` to reset the node to its default look. */
     onUpdate: (style: NodeStyleOverride | undefined) => void;
