@@ -28,7 +28,7 @@ import type {
 } from './diff-types.js';
 import {
     architectureModel,
-    layoutOf,
+    layoutsOf,
     nodeModel,
     nodeStyle,
     relationshipModel,
@@ -191,7 +191,12 @@ export function diffArchitectures(
         architectureModel(archA).metadata ?? {},
         architectureModel(archB).metadata ?? {},
     );
-    const presentationChanges = diffPresentation(archA, archB);
+    const presentationChanges = diffPresentation(
+        archA,
+        archB,
+        nodesAndRelationshipsDiff.nodesRenamed,
+        nodesAndRelationshipsDiff.edgesRenamed,
+    );
 
     return {
         ...nodesAndRelationshipsDiff,
@@ -212,18 +217,28 @@ export function diffArchitectures(
 function diffPresentation(
     archA: CalmArchitectureSchema,
     archB: CalmArchitectureSchema,
+    nodesRenamed: RenameMapping[],
+    edgesRenamed: RelationshipRenameMapping[],
 ): PresentationChanges | undefined {
-    const changed = <T extends { 'unique-id'?: string }>(a: T[], b: T[], style: (item: T) => unknown) => {
-        const before = new Map(a.map((item) => [item['unique-id'], style(item)]));
-        return b.flatMap((item) => {
-            const id = item['unique-id'];
-            return id && before.has(id) && !valuesEqual(before.get(id), style(item)) ? [id] : [];
+    // Pairs the items as the model comparison does: by ID, where the last of an ID counts, and by rename
+    const changed = <T extends { 'unique-id'?: string }>(
+        a: T[],
+        b: T[],
+        renames: { oldId: string; newId: string }[],
+        style: (item: T) => unknown,
+    ) => {
+        const byId = (items: T[]) => new Map(items.flatMap((item) => (item['unique-id'] ? [[item['unique-id'], item] as const] : [])));
+        const before = byId(a);
+        const oldIds = new Map(renames.map(({ oldId, newId }) => [newId, oldId]));
+        return [...byId(b)].flatMap(([id, item]) => {
+            const was = before.get(oldIds.get(id) ?? id);
+            return was && !valuesEqual(style(was), style(item)) ? [id] : [];
         });
     };
-    const layout = !valuesEqual(layoutOf(archA), layoutOf(archB));
+    const layout = !valuesEqual(layoutsOf(archA), layoutsOf(archB));
     const styles = {
-        nodes: changed(archA.nodes ?? [], archB.nodes ?? [], nodeStyle),
-        relationships: changed(archA.relationships ?? [], archB.relationships ?? [], relationshipStyle),
+        nodes: changed(archA.nodes ?? [], archB.nodes ?? [], nodesRenamed, nodeStyle),
+        relationships: changed(archA.relationships ?? [], archB.relationships ?? [], edgesRenamed, relationshipStyle),
     };
     return layout || styles.nodes.length > 0 || styles.relationships.length > 0 ? { layout, styles } : undefined;
 }
@@ -301,19 +316,23 @@ export function diffNodesAndRelationships(
     const nodesRemovedUnmatched = new Set(nodesRemovedList.map((n) => n['unique-id'] as string));
     const nodesAddedUnmatched = new Set(nodesAddedList.map((n) => n['unique-id'] as string));
 
-    for (const removed of nodesRemovedList) {
-        for (const added of nodesAddedList) {
-            const addedId = added['unique-id'] as string;
-            if (!nodesAddedUnmatched.has(addedId)) continue;
-            if (nodeStructureMatches(compareBy.node(removed), compareBy.node(added))) {
-                nodesRenamed.push({
-                    oldId: removed['unique-id'] as string,
-                    newId: addedId,
-                    node: added,
-                });
-                nodesRemovedUnmatched.delete(removed['unique-id'] as string);
-                nodesAddedUnmatched.delete(addedId);
-                break;
+    // Items that are equal as a whole pair first, so that a pair does not differ in style without need
+    for (const by of [WHOLE_ITEM, compareBy]) {
+        for (const removed of nodesRemovedList) {
+            if (!nodesRemovedUnmatched.has(removed['unique-id'] as string)) continue;
+            for (const added of nodesAddedList) {
+                const addedId = added['unique-id'] as string;
+                if (!nodesAddedUnmatched.has(addedId)) continue;
+                if (nodeStructureMatches(by.node(removed), by.node(added))) {
+                    nodesRenamed.push({
+                        oldId: removed['unique-id'] as string,
+                        newId: addedId,
+                        node: added,
+                    });
+                    nodesRemovedUnmatched.delete(removed['unique-id'] as string);
+                    nodesAddedUnmatched.delete(addedId);
+                    break;
+                }
             }
         }
     }
@@ -325,19 +344,22 @@ export function diffNodesAndRelationships(
     const edgesRemovedUnmatched = new Set(edgesRemovedList.map((e) => e['unique-id'] as string));
     const edgesAddedUnmatched = new Set(edgesAddedList.map((e) => e['unique-id'] as string));
 
-    for (const removed of edgesRemovedList) {
-        for (const added of edgesAddedList) {
-            const addedId = added['unique-id'] as string;
-            if (!edgesAddedUnmatched.has(addedId)) continue;
-            if (relationshipStructureMatches(compareBy.relationship(removed), compareBy.relationship(added))) {
-                edgesRenamed.push({
-                    oldId: removed['unique-id'] as string,
-                    newId: addedId,
-                    relationship: added,
-                });
-                edgesRemovedUnmatched.delete(removed['unique-id'] as string);
-                edgesAddedUnmatched.delete(addedId);
-                break;
+    for (const by of [WHOLE_ITEM, compareBy]) {
+        for (const removed of edgesRemovedList) {
+            if (!edgesRemovedUnmatched.has(removed['unique-id'] as string)) continue;
+            for (const added of edgesAddedList) {
+                const addedId = added['unique-id'] as string;
+                if (!edgesAddedUnmatched.has(addedId)) continue;
+                if (relationshipStructureMatches(by.relationship(removed), by.relationship(added))) {
+                    edgesRenamed.push({
+                        oldId: removed['unique-id'] as string,
+                        newId: addedId,
+                        relationship: added,
+                    });
+                    edgesRemovedUnmatched.delete(removed['unique-id'] as string);
+                    edgesAddedUnmatched.delete(addedId);
+                    break;
+                }
             }
         }
     }

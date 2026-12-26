@@ -78,7 +78,7 @@ When both versions declare an item at a different obligation, the diff counts it
 
 ## Layout and Styles
 
-The tools keep diagram layout in `metadata._layout` and styles in `metadata._style`. These do not change the model, so the diff of two architectures reports them apart, under `presentationChanges` in the JSON output and on the `Layout:` and `Styles:` lines of the summary. Older style keys count as styles too, so a move to `_style` is not a change.
+The tools keep diagram layout in `metadata._layout` and styles in `metadata._style`. These do not change the model, so the diff of two architectures reports them apart, under `presentationChanges` in the JSON output and on the `Layout:` and `Styles:` lines of the summary. Older style keys count as styles too, so a move to `_style` is not a change, unless it moves other data to another item of a list. A key with a value of another type, such as a `routing` that is an object, is part of the model.
 
 ## Using `diff` in CI
 

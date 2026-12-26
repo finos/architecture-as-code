@@ -110,7 +110,8 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
             style={{ padding: '14px 22px 18px', gap: 14 }}
         >
             <div className="flex items-center" style={{ gap: 22 }}>
-                <Stat n={total} label="Total Changes" />
+                {/* A layout or style change is not in the counts, so they say what they count */}
+                <Stat n={total} label={presented.length > 0 ? 'Model Changes' : 'Total Changes'} />
                 <Stat n={totalNodes} label="Node Changes" />
                 <Stat n={totalEdges} label="Relationship Changes" />
             </div>
@@ -259,7 +260,7 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
                                 transition: 'transform 150ms ease',
                             }}
                         />
-                        Unchanged items ({unchanged})
+                        {presented.length > 0 ? 'Unchanged in the model' : 'Unchanged items'} ({unchanged})
                     </button>
                     {unchangedOpen && (
                         <ul
