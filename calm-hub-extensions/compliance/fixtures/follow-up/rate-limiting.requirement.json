@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://controls.example.com/rate-limiting.requirement.json",
+  "control-id": "rate-limiting",
+  "title": "Request rate limiting",
+  "name": "Request rate limiting",
+  "description": "Declares the request rate limit at the service boundary.",
+  "framework-mappings": [{"framework": "FINOS CCC", "requirement-id": "CCC.Core.CN15.AR01"}],
+  "allOf": [{"$ref": "https://calm.finos.org/release/1.3/meta/control-requirement.json"}],
+  "type": "object",
+  "properties": {"requests-per-second": {"type": "integer", "minimum": 1}},
+  "required": ["requests-per-second"]
+}

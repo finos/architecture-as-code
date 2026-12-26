@@ -1,0 +1,155 @@
+# CALM Hub Compliance
+
+Run the mapper from the repository root with Node 26:
+
+```sh
+npm run --silent offline-report --workspace calm-hub-extensions/compliance -- record-audit-event-applicability.decorator.json
+npm run lint --workspace calm-hub-extensions/compliance
+npm test --workspace calm-hub-extensions/compliance -- --coverage
+```
+
+The offline runner prints indented report JSON and needs no Hub or AI. It accepts the name of a
+fixture assessment and, optionally, an absolute path to a different rule-set JSON file.
+The [report schema](schemas/compliance-report.schema.json) defines format version 1.
+
+The mapper matches existing assessment classifications by exact `scheme` and `value` pairs.
+The rule set selects CCC objectives and requirements. The mapper checks element scope, type, and
+metadata before looking for a declared control. A threat can match more than one requirement.
+
+To draft candidate mappings for review, download
+[`controls.yaml`](https://github.com/finos/common-cloud-controls/blob/56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac/catalogs/core/core/controls.yaml)
+from the pinned release commit and pass its absolute path:
+
+```sh
+npm run --silent draft-rule-set --workspace calm-hub-extensions/compliance -- "$PWD/sandbox/controls.yaml"
+```
+
+The draft lists the candidates from STRIDE and the pinned catalog. The reviewer selects the
+requirements and records why they skipped others. The rule-set validator warns about requirements
+left unreviewed in each selected objective.
+
+## Fixtures
+
+| Fixture | Use |
+| --- | --- |
+| `fixtures/controls-req-framework/` | The demo requirement schemas for offline tests and Hub setup. They declare `CCC.Core.CN01.AR01`, `CCC.Core.CN02.AR01`, and `CCC.Core.CN04.AR01`. The set leaves rate limiting (`CCC.Core.CN15.AR01`) uncovered. |
+| `fixtures/mappings/finos-ccc-threat-control-objectives-v2026.11.json` | Candidate CCC threat-to-objective links from the FINOS CCC `v2026.11` catalog releases. |
+| `fixtures/threat-model/stride-to-ccc.yaml` | STRIDE categories linked to CCC threats. |
+| `fixtures/ccc-rules/0.1.0.rule-set.json` | The reviewed rule set. The requirement index in the same folder lists requirement IDs from the pinned catalog. |
+| `fixtures/ccc-rules/4017-ccc-alternative-mapping-rules.yaml` | Reference for the original declaration-only rules. The mapper uses the reviewed rule set. |
+| `fixtures/legacy/4017-ccc-mapping-rules.yaml` | Archived inline configuration checks. No code uses this file. |
+| `fixtures/architecture/4017-compliance-example-applicability.architecture.json` | Record Audit Event 1.1.0, with controls and applicability metadata for the cases below. |
+| `fixtures/reports/` | Sample mapper reports, one per threat decorator: `record-audit-event-applicability.report.json` and `submit-payment.report.json`. |
+| `fixtures/follow-up/` | The rate-limiting schema and control for a later rerun. |
+
+The candidate mapping comes from `threats.yaml` and `controls.yaml` in Core and eleven service catalogs
+at their `v2026.11` tags in FINOS Common Cloud Controls. The MVP pins Core to `core/core/v2026.11`
+at commit `56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac`. Rule set `0.1.0` records the reviewed selections. [Core release](https://github.com/finos/common-cloud-controls/releases/tag/core/core/v2026.11) ·
+[Catalog release tags](https://github.com/finos/common-cloud-controls/tags)
+
+### Start the local demo Hub
+
+To start the local MongoDB-backed demo Hub and load the controls, architectures and assessments,
+run from the repository root with Docker, Java 21 and the repository's Node version:
+
+```sh
+npm run setup-demo-hub --workspace calm-hub-extensions/compliance
+```
+
+The script keeps Hub running at `http://127.0.0.1:8080`. Set `COMPLIANCE_HUB_PORT` to use another
+port. Send `Remote-User: compliance-writer` for write access. Use `compliance-reader` for
+read access or `compliance-denied` to check a denied request.
+The script publishes the demo requirement schemas to `demo-common-cloud-controls` and loads
+architectures with versioned Hub URLs for these schemas. The source fixtures use logical URLs
+that `fixtures/url-mapping.json` resolves for offline use. After you edit a requirement fixture, run
+`setup-demo-hub` again to publish it as a new version.
+Logs and rewritten fixtures are in `sandbox/compliance-demo-hub/`.
+
+### Expected outcomes for the mapper fixtures
+
+Record Audit Event 1.1.0 contains information-disclosure threats. That classification selects both
+encryption requirements. The table shows the outcome for the requirement whose scope matches the
+element. The other requirement is **Not applicable**.
+
+| Version and threat | Affected element | Expected outcome |
+| --- | --- | --- |
+| Record Audit Event 1.1.0, in transit | `customer-api-to-audit-api` | **Declared** on the relationship. |
+| Same | `audit-api-to-audit-db` | **Reuse existing**. The TLS control on the `audit-api` node is outside the required relationship scope. |
+| Same | `customer-api-to-customer-db` | **Undetermined**. `metadata.traffic-type` is missing. |
+| Same | `audit-api-to-scratch-db` | **Undetermined**. `metadata.port-exposed` is missing. |
+| Same | `audit-api-to-reporting-db` | **Not applicable**. `metadata.port-exposed` is `false`. |
+| Record Audit Event 1.1.0, in storage | `customer-db` | **Declared** on the database. |
+| Same | `audit-db` | **Reuse existing**. The declared URL is unrecognized, and Hub has a matching schema. |
+| Same | `scratch-db` | **Undetermined**. `metadata.data-classification` is missing, even though another database has a matching control. |
+| Same | `reporting-db` | **Not applicable**. The classification is `public`. |
+| Record Audit Event 1.1.0, `scratch-data-retained` | `scratch-db` | **Undetermined** for storage encryption. `metadata.data-classification` is missing. |
+| Submit Payment 1.0.0 and 1.1.0, `t-token-replay` | `mobile-app-to-api-gateway` and `api-gateway` | **Unmapped**. The rule set has no match for `STRIDE / spoofing`. |
+| Submit Payment 1.1.0, `t-submit-flood` | `api-gateway` | **Define new** for `CCC.Core.CN15.AR01`. Baseline setup leaves that requirement unpublished. |
+
+For the rate-limiting follow-up, publish `fixtures/follow-up/rate-limiting.requirement.json` to
+`demo-common-cloud-controls`. Attach `fixtures/follow-up/rate-limiting.control.json` as `rate-limiting`
+on `api-gateway` in a new copy of Submit Payment 1.1.0. Replace the logical requirement URL with the
+versioned Hub URL and link the same assessment to the new version. The same threat, element and
+requirement should become **Declared** with the same rule set. The demo setup only loads the baseline.
+
+The writer and reader can open the fixture versions. The writer can run compliance analysis when the
+extension is available. The reader has read access only, and the denied user has no demo namespace access.
+
+### Browse the demo in Chrome with no-auth
+
+Run the setup script first to load the demo fixtures and build the browser assets. When it prints
+`Demo Hub ready`, press **Ctrl+C** to stop Hub. Leave MongoDB running. From the repository root:
+
+```sh
+./mvnw -pl calm-hub -am -Pserver-only package \
+  -DskipTests -Dquarkus.profile=no-auth
+
+java -Dquarkus.profile=no-auth \
+  -Dquarkus.http.host=127.0.0.1 \
+  -Dquarkus.http.port=8080 \
+  -Dquarkus.mongodb.database=calmComplianceDemo \
+  -jar calm-hub/target/quarkus-app/quarkus-run.jar
+```
+
+Open `http://127.0.0.1:8080` in Chrome. This Hub uses the same seeded demo database and
+opens without a `Remote-User` header.
+
+For curl checks of permissions or writer identity, press **Ctrl+C** to stop this Hub and rerun
+`npm run setup-demo-hub --workspace calm-hub-extensions/compliance` to start Hub in `proxy-auth`.
+
+### Stop the demo Hub
+
+1. Press **Ctrl+C** in the terminal running `setup-demo-hub` to stop Hub.
+2. From the repository root, stop MongoDB:
+
+   ```sh
+   docker compose -f calm-hub/local-dev/docker-compose.yml stop mongodb
+   ```
+
+The stop command preserves the `calmComplianceDemo` database for the next run.
+
+#### Delete the demo database
+
+After stopping Hub, run these commands from the repository root to delete the demo database and
+stop MongoDB. The setup script recreates the database and reloads the fixtures on the next run.
+
+```sh
+docker compose -f calm-hub/local-dev/docker-compose.yml up -d mongodb
+docker compose -f calm-hub/local-dev/docker-compose.yml exec -T mongodb \
+  mongosh --quiet calmComplianceDemo --eval 'db.dropDatabase()'
+docker compose -f calm-hub/local-dev/docker-compose.yml stop mongodb
+```
+
+### Publish the demo schemas to an existing Hub
+
+The schemas are not part of Hub's seed data. Publish them to a writable Hub with a script. Creating the
+domain needs `global_admin`. You can run it again. It leaves a control unchanged when Hub already holds the fixture. If you edited a
+fixture, it publishes a new minor version of that control, and the architectures link that version.
+
+```sh
+CALM_HUB_TOKEN=<token> npm run publish-demo-controls --workspace calm-hub-extensions/compliance -- \
+  --hub-url http://localhost:8080
+```
+
+It uses the domain `demo-common-cloud-controls` (change it with `--domain`). It also writes copies of the
+architectures with Hub URLs to `sandbox/compliance-hub-ready/` in the repository root.
