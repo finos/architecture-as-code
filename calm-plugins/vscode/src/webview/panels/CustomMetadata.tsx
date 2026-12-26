@@ -28,6 +28,8 @@ interface CustomMetadataProps {
 
 export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: CustomMetadataProps) {
     const timers = useRef<Record<string, () => void>>({});
+    /** The values that wait for their timers. */
+    const typed = useRef<Record<string, string>>({});
     // A delayed edit adds to the metadata as it is then, so that it keeps an edit made before it
     const latest = useRef<unknown>(metadata);
     useLayoutEffect(() => { latest.current = metadata; });
@@ -50,15 +52,25 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
     const handleValueChange = (at: number, key: string, value: string) => {
         const timer = `${at}:${key}`;
         timers.current[timer]?.();
+        typed.current[timer] = value;
         timers.current[timer] = delayEdit(() => {
+            delete typed.current[timer];
             const item = itemAt(at);
             if (isItem(item) && key in item) replace(at, { ...item, [key]: value });
         }, 300);
     };
 
-    const handleRename = (at: number, key: string, name: string) => {
+    /** False when the item has the name, as the rename would drop one of the two values. */
+    const handleRename = (at: number, key: string, name: string): boolean => {
+        const item = itemAt(at);
+        if (Object.prototype.hasOwnProperty.call(item, name)) return false;
+        const timer = `${at}:${key}`;
+        timers.current[timer]?.();
+        const value = typed.current[timer] ?? item[key];
+        delete typed.current[timer];
         // The field keeps its place, and so its row and the focus in it
-        replace(at, Object.fromEntries(Object.entries(itemAt(at)).map(([k, v]) => [k === key ? name : k, v])));
+        replace(at, Object.fromEntries(Object.entries(item).map(([k, v]) => (k === key ? [name, value] : [k, v]))));
+        return true;
     };
 
     const handleDelete = (at: number, key: string) => {
@@ -90,7 +102,7 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
                 <div key={`${at}:${row}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
                     <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={key} readOnly={readonly}
                         onBlur={(e) => {
-                            if (e.target.value !== key) handleRename(at, key, e.target.value);
+                            if (e.target.value !== key && !handleRename(at, key, e.target.value)) e.target.value = key;
                         }} />
                     <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={value as string} readOnly={readonly}
                         onChange={(e) => handleValueChange(at, key, e.target.value)} />

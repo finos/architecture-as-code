@@ -46,3 +46,47 @@ describe('CustomMetadata with a list', () => {
         expect(onUpdate.mock.calls[0]![0]).toHaveLength(1);
     });
 });
+
+describe('CustomMetadata rename', () => {
+    const inputs = () => Array.from(document.querySelectorAll('input'));
+    const type = (input: HTMLInputElement, text: string) => act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const rename = (input: HTMLInputElement, name: string) => act(() => {
+        input.focus();
+        input.value = name;
+        input.blur();
+    });
+
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('keeps a value that was typed just before', () => {
+        vi.useFakeTimers();
+        const onUpdate = render({ owner: 'old' });
+
+        type(inputs()[1]!, 'new');
+        act(() => { vi.advanceTimersByTime(100); });
+        rename(inputs()[0]!, 'team');
+        act(() => { vi.advanceTimersByTime(400); });
+
+        expect(onUpdate.mock.calls).toEqual([[{ team: 'new' }]]);
+    });
+
+    it('refuses a name that the item has, and shows the old name again', () => {
+        const onUpdate = render([{ owner: 'a', tier: '1' }]);
+
+        rename(inputs()[0]!, 'tier');
+
+        expect(onUpdate).not.toHaveBeenCalled();
+        expect(inputs()[0]!.value).toBe('owner');
+    });
+
+    it('takes a name that only another item has', () => {
+        const onUpdate = render([{ owner: 'a' }, { tier: '1' }]);
+
+        rename(inputs()[0]!, 'tier');
+
+        expect(onUpdate).toHaveBeenCalledWith([{ tier: 'a' }, { tier: '1' }]);
+    });
+});
