@@ -5,6 +5,12 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.77.1](https://github.com/finos/architecture-as-code/compare/cli-v1.77.0...cli-v1.77.1) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* render docify website pages as plain Markdown ([ab2f1f5](https://github.com/finos/architecture-as-code/commit/ab2f1f587f206dca0ce47fb7d6456bb2aa849fe8))
+
 ## [1.77.0](https://github.com/finos/architecture-as-code/compare/cli-v1.76.1...cli-v1.77.0) (2026-12-23)
 
 ### 🚀 Features
