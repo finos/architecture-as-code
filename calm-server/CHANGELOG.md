@@ -5,6 +5,15 @@ All notable changes to the CALM Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1](https://github.com/finos/architecture-as-code/compare/calm-server-v0.13.0...calm-server-v0.13.1) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* keep Mermaid diagram text on one line ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* render docify website pages as plain Markdown ([ab2f1f5](https://github.com/finos/architecture-as-code/commit/ab2f1f587f206dca0ce47fb7d6456bb2aa849fe8))
+* restrict item ids and ADR link schemes in docify ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* stop docify copying files from outside the website ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+
 ## [0.13.0](https://github.com/finos/architecture-as-code/compare/calm-server-v0.12.0...calm-server-v0.13.0) (2026-12-22)
 
 ### 🚀 Features
