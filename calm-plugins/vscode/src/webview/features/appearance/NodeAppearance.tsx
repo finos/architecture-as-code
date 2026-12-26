@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { NodeStyleOverride } from '../../utils/standard-node-style';
 import { THEME_BG_FALLBACK, THEME_TEXT_FALLBACK, cssColorToHex } from '../../canvas/theme-colors';
 import type { NodeColours } from '../../canvas/node-colours';
+import { delayEdit } from '../../utils/delayed-edits';
 
 /**
  * A CSS colour as `#rrggbb`, for `<input type="color">`. Theme colours are variables or
@@ -63,11 +64,11 @@ export function NodeAppearance({
     }
     const defaultBg = useResolvedHex(defaults.background, THEME_BG_FALLBACK);
     const defaultText = useResolvedHex(defaults.text, THEME_TEXT_FALLBACK);
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const timer = useRef<(() => void) | null>(null);
 
     const push = (nextBg: string, nextText: string) => {
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
+        timer.current?.();
+        timer.current = delayEdit(() => {
             const cleaned: NodeStyleOverride = {};
             if (nextBg) cleaned.background = nextBg;
             if (nextText) cleaned.text = nextText;
@@ -84,7 +85,7 @@ export function NodeAppearance({
         push(bg, v);
     };
     const reset = () => {
-        if (timer.current) clearTimeout(timer.current);
+        timer.current?.();
         setBg('');
         setText('');
         onUpdate(undefined);

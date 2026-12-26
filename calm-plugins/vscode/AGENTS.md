@@ -37,6 +37,7 @@ src/
 `package.json` is the source of truth for the public surface:
 
 - Command: `calm.openCanvas` (**CALM: View in CALM Canvas**).
+- Command: `calm.saveDocument` (Ctrl+S or Cmd+S in the canvas). It saves the file that the canvas shows.
 - CALM documents: files that `calm.files.globs` matches, and other JSON files that
   `src/extension/services/calm-document.ts` identifies from their content.
 - Settings: `calm.files.globs`, `calm.externalAssetsPath`, `calm.packs.enabled`,
@@ -55,6 +56,8 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   (`src/webview/transforms/document-edit.ts`) puts the difference between that
   document before and after the edit into the file text, and keeps its formatting.
   Change `baseline` in `App.tsx` for each change that is not a user edit.
+- Delay an edit of the user with `delayEdit` (`src/webview/utils/delayed-edits.ts`), not with
+  `setTimeout`, so that a save can write it first.
 - What the canvas writes must pass the schema. A containment relationship needs a
   member, so `metadata._layout` records a new container that has none. `metadata` can be an object
   or a list: read and write tool keys with `src/webview/transforms/metadata-key.ts`. A container

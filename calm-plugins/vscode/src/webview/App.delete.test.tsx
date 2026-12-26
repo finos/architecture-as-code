@@ -1022,3 +1022,34 @@ describe('App: list metadata in a document that names a pattern', () => {
         expect(saves().at(-1).metadata[0]._layout.a).toEqual({ x: 400, y: 400 });
     });
 });
+
+describe('App: a save right after an edit', () => {
+    // Each App that this file mounted listens for messages, so each message can come more than once
+    const sent = () => [...new Set(posted.map((m) => m.type))];
+    const save = () => {
+        posted.length = 0;
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'saveRequested', requestId: 7 } })); });
+        // Far less than the delay of any edit
+        act(() => vi.advanceTimersByTime(1));
+    };
+    const positionOf = (json: string) => JSON.parse(json).metadata._layout.a;
+
+    it.each([
+        ['a move by the keyboard', { type: 'position', position: { x: 400, y: 400 }, dragging: false }, { x: 400, y: 400 }],
+        ['a resize', { type: 'dimensions', resizing: true, updateStyle: true, dimensions: { width: 90, height: 90 } }, { w: 90, h: 90 }],
+    ])('writes %s before it asks for the save', (_edit, change, expected) => {
+        open({ nodes: [node('a'), node('b')], relationships: [], metadata: { _layout: { a: { x: 0, y: 0 }, b: { x: 200, y: 0 } } } });
+        act(() => flow.onNodesChange([{ id: 'a', ...change } as any]));
+        save();
+
+        expect(sent()).toEqual(['canvasChanged', 'saveDocument']);
+        expect(positionOf(posted[0]!.json!)).toMatchObject(expected);
+    });
+
+    it('asks for the save at once when no edit waits', () => {
+        open({ nodes: [node('a')], relationships: [] });
+        save();
+
+        expect(sent()).toEqual(['saveDocument']);
+    });
+});

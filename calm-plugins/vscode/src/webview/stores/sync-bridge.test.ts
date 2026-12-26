@@ -13,7 +13,7 @@ let listeners: Array<(e: { data: unknown }) => void>;
 
 import {
     initBridge,
-    setHubLoadingCallback,
+    setHubLoadingCallback, setSaveRequestedCallback,
     requestControlBrowse,
     requestControlsForDomain,
     requestControlVersions,
@@ -185,5 +185,19 @@ describe('hubLoading callback', () => {
         expect(cb).toHaveBeenCalledWith(true);
         dispatch({ type: 'hubLoading', loading: false });
         expect(cb).toHaveBeenCalledWith(false);
+    });
+});
+
+describe('save request', () => {
+    it('gives the focused field its blur, then passes the request on', () => {
+        const field = { blur: vi.fn(), focus: vi.fn() };
+        vi.stubGlobal('document', { activeElement: field });
+        const cb = vi.fn(() => expect(field.blur).toHaveBeenCalled());
+        setSaveRequestedCallback(cb);
+
+        dispatch({ type: 'saveRequested', requestId: 3 });
+
+        expect(field.focus).toHaveBeenCalled();
+        expect(cb).toHaveBeenCalledWith(3);
     });
 });

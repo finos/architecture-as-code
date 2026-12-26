@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { SyncedInput } from './SyncedField';
+import { delayEdit } from '../utils/delayed-edits';
 
 interface CalmInterface { 'unique-id': string; [key: string]: unknown }
 
@@ -10,13 +11,13 @@ interface InterfaceListProps {
 }
 
 export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: InterfaceListProps) {
-    const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+    const timers = useRef<Record<string, () => void>>({});
     const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
     const handleFieldChange = (idx: number, field: string, value: unknown) => {
         const key = `${idx}-${field}`;
-        clearTimeout(timers.current[key]);
-        timers.current[key] = setTimeout(() => {
+        timers.current[key]?.();
+        timers.current[key] = delayEdit(() => {
             const updated = [...interfaces];
             updated[idx] = { ...updated[idx], [field]: value };
             onUpdate(updated);
@@ -51,8 +52,8 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
 
     const handleNestedChange = (idx: number, parentKey: string, obj: Record<string, unknown>) => {
         const key = `${idx}-${parentKey}`;
-        clearTimeout(timers.current[key]);
-        timers.current[key] = setTimeout(() => {
+        timers.current[key]?.();
+        timers.current[key] = delayEdit(() => {
             const updated = [...interfaces];
             updated[idx] = { ...updated[idx], [parentKey]: obj };
             onUpdate(updated);

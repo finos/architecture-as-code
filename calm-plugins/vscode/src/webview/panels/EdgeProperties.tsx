@@ -4,6 +4,7 @@ import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/
 import { CustomMetadata } from './CustomMetadata';
 import { ProtocolField, protocolText } from './ProtocolField';
 import { useCanvasStore } from '../stores/canvas-store';
+import { delayEdit } from '../utils/delayed-edits';
 
 /**
  * The types that are drawn as a line. The canvas draws `deployed-in` and `composed-of` as one node
@@ -53,7 +54,7 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
     const protocols = useCanvasStore((state) => state.protocols);
 
     const [localDesc, setLocalDesc] = useState(String(data.description ?? ''));
-    const descTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const descTimer = useRef<(() => void) | undefined>(undefined);
 
     const direction = (data.direction as EdgeDirection) ?? 'source-to-target';
     const lineStyle = (data.lineStyle as EdgeLineStyle) ?? 'solid';
@@ -122,8 +123,8 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{localDesc || '—'}</span> : (
                     <textarea value={localDesc} onChange={(e) => {
                         setLocalDesc(e.target.value);
-                        clearTimeout(descTimer.current);
-                        descTimer.current = setTimeout(() => onEdgeUpdate?.(edge.id, 'description', e.target.value), 300);
+                        descTimer.current?.();
+                        descTimer.current = delayEdit(() => onEdgeUpdate?.(edge.id, 'description', e.target.value), 300);
                     }} rows={2} placeholder="Edge description" style={{ ...inputStyle, resize: 'vertical', minHeight: '44px' }} />
                 )}
             </Field>
