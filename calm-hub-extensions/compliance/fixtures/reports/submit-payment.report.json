@@ -1,0 +1,328 @@
+{
+  "formatVersion": 1,
+  "assessmentId": "submit-payment-stride-threat-model",
+  "assessmentRevision": 1,
+  "flowId": "flow-submit-payment",
+  "catalog": {
+    "release": "core/core/v2026.11",
+    "commit": "56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac",
+    "url": "https://github.com/finos/common-cloud-controls/blob/56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac/catalogs/core/core/controls.yaml"
+  },
+  "mapperVersion": "1.0.0",
+  "ruleSetVersion": "0.1.0",
+  "notes": [
+    "The report covers the reviewed subset of the pinned CCC catalog.",
+    "TLP applicability is not evaluated."
+  ],
+  "findings": [
+    {
+      "threatId": "t-amount-tamper",
+      "name": "Payment tampering in transit",
+      "cccThreatIds": [
+        "CCC.Core.TH02"
+      ],
+      "elements": [
+        {
+          "id": "mobile-app-to-api-gateway",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.port-exposed",
+                "metadata.traffic-type"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "t-bola",
+      "name": "Payment from an account the caller does not own",
+      "cccThreatIds": [
+        "CCC.Core.TH01"
+      ],
+      "elements": [
+        {
+          "id": "api-gateway-to-payments-api",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "authorize-payment-writes",
+              "objectiveId": "CCC.Core.CN05",
+              "objectiveName": "Prevent Access from Untrusted Entities",
+              "requirementId": "CCC.Core.CN05.AR01",
+              "requirementName": "Block unauthorized attempts to modify data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Check that the caller is authorized to write against the account.",
+                "evidence": "Record a denied write by a caller who does not own the account.",
+                "drafting": "Describe the account authorization check before the payment write."
+              },
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "payments-api",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "authorize-payment-writes",
+              "objectiveId": "CCC.Core.CN05",
+              "objectiveName": "Prevent Access from Untrusted Entities",
+              "requirementId": "CCC.Core.CN05.AR01",
+              "requirementName": "Block unauthorized attempts to modify data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Check that the caller is authorized to write against the account.",
+                "evidence": "Record a denied write by a caller who does not own the account.",
+                "drafting": "Describe the account authorization check before the payment write."
+              },
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "service"
+                }
+              ],
+              "outcome": "Define new"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "t-no-audit",
+      "name": "Payment cannot be traced to a user",
+      "cccThreatIds": [
+        "CCC.Core.TH07"
+      ],
+      "elements": [
+        {
+          "id": "payments-api-to-payments-db",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "log-payment-write-attempts",
+              "objectiveId": "CCC.Core.CN04",
+              "objectiveName": "Log All Access and Changes",
+              "requirementId": "CCC.Core.CN04.AR02",
+              "requirementName": "Log attempts to modify data",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Capture the client identity, time, and result of each attempted write.",
+                "evidence": "Record a sample audit entry that contains all three fields.",
+                "drafting": "Describe how the application records attempted payment writes."
+              },
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                }
+              ],
+              "outcome": "Define new"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "t-pan-at-rest",
+      "name": "Card data exposed from storage",
+      "cccThreatIds": [
+        "CCC.Core.TH01",
+        "CCC.Core.TH02"
+      ],
+      "elements": [
+        {
+          "id": "payments-api-to-payments-db",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.port-exposed",
+                "metadata.traffic-type"
+              ]
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "payments-db",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "database"
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.data-classification"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "t-submit-flood",
+      "name": "Payment endpoint flooding",
+      "cccThreatIds": [
+        "CCC.Core.TH12"
+      ],
+      "elements": [
+        {
+          "id": "api-gateway",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "limit-payment-request-rate",
+              "objectiveId": "CCC.Core.CN15",
+              "objectiveName": "Enforce Transaction Rate Limits",
+              "requirementId": "CCC.Core.CN15.AR01",
+              "requirementName": "Configure a request rate limit",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Set a per-client request rate limit on the payment endpoint.",
+                "evidence": "Record the configured rate limit.",
+                "drafting": "Describe the limit applied to callers of this endpoint."
+              },
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "service"
+                }
+              ],
+              "outcome": "Define new"
+            }
+          ]
+        },
+        {
+          "id": "mobile-app-to-api-gateway",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "limit-payment-request-rate",
+              "objectiveId": "CCC.Core.CN15",
+              "objectiveName": "Enforce Transaction Rate Limits",
+              "requirementId": "CCC.Core.CN15.AR01",
+              "requirementName": "Configure a request rate limit",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Set a per-client request rate limit on the payment endpoint.",
+                "evidence": "Record the configured rate limit.",
+                "drafting": "Describe the limit applied to callers of this endpoint."
+              },
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "t-token-replay",
+      "name": "Access token replay",
+      "cccThreatIds": [],
+      "elements": [
+        {
+          "id": "api-gateway",
+          "scope": "node",
+          "outcome": "Unmapped",
+          "requirements": []
+        },
+        {
+          "id": "mobile-app-to-api-gateway",
+          "scope": "relationship",
+          "outcome": "Unmapped",
+          "requirements": []
+        }
+      ]
+    }
+  ]
+}

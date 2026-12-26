@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://controls.example.com/encryption-in-transit.requirement.json",
+  "control-id": "encryption-in-transit",
+  "title": "Encryption in transit",
+  "name": "Encryption in transit",
+  "description": "Declared TLS settings for a network connection.",
+  "framework-mappings": [
+    {
+      "framework": "FINOS CCC",
+      "requirement-id": "CCC.Core.CN01.AR01"
+    }
+  ],
+  "allOf": [
+    {
+      "$ref": "https://calm.finos.org/release/1.3/meta/control-requirement.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "tls-required": {
+      "type": "boolean",
+      "description": "Whether the connection requires TLS."
+    },
+    "minimum-tls-version": {
+      "type": "string",
+      "pattern": "^[0-9]+[.][0-9]+$",
+      "description": "Lowest allowed TLS version as major.minor."
+    }
+  },
+  "required": [
+    "tls-required",
+    "minimum-tls-version"
+  ]
+}

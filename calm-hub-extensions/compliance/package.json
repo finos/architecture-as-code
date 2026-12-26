@@ -1,0 +1,35 @@
+{
+    "name": "@finos/calm-hub-compliance",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "tsc && tsup",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint src",
+        "test": "npm run build && vitest run",
+        "setup-demo-hub": "npm run build && node setup-demo-hub.mjs",
+        "demo-browser-proxy": "node demo-browser-proxy.mjs",
+        "publish-demo-controls": "tsc && node dist/publish-demo-controls-cli.js",
+        "offline-report": "tsc && node dist/offline-report-cli.js",
+        "draft-rule-set": "tsc && node dist/draft-rule-set-cli.js",
+        "start": "node dist/sidecar.js"
+    },
+    "dependencies": {
+        "ajv": "^8.18.0",
+        "js-yaml": "^4.3.2"
+    },
+    "devDependencies": {
+        "@finos/calm-models": "file:../../calm-models",
+        "@finos/calm-schema": "*",
+        "@types/js-yaml": "^4.0.9",
+        "@types/node": "^26",
+        "eslint": "^10.0.0",
+        "typescript": "^6.0.0",
+        "vitest": "^5.0.5",
+        "tsup": "^8.3.5"
+    },
+    "engines": {
+        "node": ">=22.12.0 <26 || >=26.15.1 <27.0.0-0 || >=27.0.0-alpha.0.4.0"
+    }
+}

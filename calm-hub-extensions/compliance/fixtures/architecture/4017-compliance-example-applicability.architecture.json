@@ -1,0 +1,266 @@
+{
+  "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+  "unique-id": "customer-data-compliance-applicability-example",
+  "name": "Customer data applicability example",
+  "description": "Audit processing with declared, missing, and misplaced controls and incomplete applicability metadata.",
+  "nodes": [
+    {
+      "unique-id": "customer-api",
+      "node-type": "service",
+      "name": "Customer API",
+      "description": "Handles customer requests and records administrative activity."
+    },
+    {
+      "unique-id": "audit-api",
+      "node-type": "service",
+      "name": "Audit API",
+      "description": "Receives audit records. The TLS control below is deliberately attached to a node instead of a connection.",
+      "controls": {
+        "misplaced-tls": {
+          "description": "TLS declaration attached to the wrong scope",
+          "requirements": [{
+            "requirement-url": "https://controls.example.com/encryption-in-transit.requirement.json",
+            "config": {
+              "control-id": "misplaced-tls",
+              "name": "Misplaced TLS",
+              "description": "TLS declaration scoped to the audit service node.",
+              "tls-required": true,
+              "minimum-tls-version": "1.3"
+            }
+          }]
+        }
+      }
+    },
+    {
+      "unique-id": "customer-db",
+      "node-type": "database",
+      "name": "Customer database",
+      "description": "Stores restricted customer data with declared storage encryption.",
+      "metadata": {
+        "data-classification": "restricted"
+      },
+      "controls": {
+        "encryption-at-rest": {
+          "description": "Encryption for restricted customer data",
+          "requirements": [{
+            "requirement-url": "https://controls.example.com/encryption-at-rest.requirement.json",
+            "config": {
+              "control-id": "customer-db-encryption",
+              "name": "Customer database encryption",
+              "description": "Enables storage encryption for the customer database.",
+              "encryption-enabled": true
+            }
+          }]
+        }
+      }
+    },
+    {
+      "unique-id": "audit-db",
+      "node-type": "database",
+      "name": "Audit database",
+      "description": "Stores restricted audit records.",
+      "metadata": {
+        "data-classification": "restricted"
+      },
+      "controls": {
+        "unrecognized-encryption": {
+          "description": "Encryption declaration with an unrecognized requirement URL",
+          "requirements": [{
+            "requirement-url": "https://example.invalid/requirements/storage-encryption.json",
+            "config": {
+              "control-id": "audit-db-encryption",
+              "name": "Audit database encryption",
+              "description": "Declares encryption against an unrecognized schema URL.",
+              "encryption-enabled": true
+            }
+          }]
+        }
+      }
+    },
+    {
+      "unique-id": "reporting-db",
+      "node-type": "database",
+      "name": "Reporting database",
+      "description": "Stores public reporting data.",
+      "metadata": {
+        "data-classification": "public"
+      }
+    },
+    {
+      "unique-id": "scratch-db",
+      "node-type": "database",
+      "name": "Scratch database",
+      "description": "Stores working data. Its classification is not declared."
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "customer-api-to-customer-db",
+      "description": "The customer database connection has no traffic classification.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "customer-api"
+          },
+          "destination": {
+            "node": "customer-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": true
+      }
+    },
+    {
+      "unique-id": "customer-api-to-audit-api",
+      "description": "The customer API sends audit records over HTTP.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "customer-api"
+          },
+          "destination": {
+            "node": "audit-api"
+          }
+        }
+      },
+      "protocol": "HTTP",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      },
+      "controls": {
+        "encryption-in-transit": {
+          "description": "TLS for audit records in transit",
+          "requirements": [{
+            "requirement-url": "https://controls.example.com/encryption-in-transit.requirement.json",
+            "config": {
+              "control-id": "audit-record-transit-tls",
+              "name": "Audit records TLS",
+              "description": "Requires TLS for the connection carrying audit records.",
+              "tls-required": true,
+              "minimum-tls-version": "1.3"
+            }
+          }]
+        }
+      }
+    },
+    {
+      "unique-id": "audit-api-to-audit-db",
+      "description": "The audit API writes records to the audit database over an exposed JDBC connection.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "audit-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": true,
+        "traffic-type": "non-ssh"
+      }
+    },
+    {
+      "unique-id": "audit-api-to-reporting-db",
+      "description": "The audit API reads public data over a connection that is not exposed.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "reporting-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {
+        "port-exposed": false,
+        "traffic-type": "non-ssh"
+      }
+    },
+    {
+      "unique-id": "audit-api-to-scratch-db",
+      "description": "The audit API connects to the scratch database. Port exposure is not declared.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "audit-api"
+          },
+          "destination": {
+            "node": "scratch-db"
+          }
+        }
+      },
+      "protocol": "JDBC",
+      "metadata": {"traffic-type": "non-ssh"}
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "flow-record-audit-event",
+      "name": "Record audit event",
+      "description": "The Customer API sends an audit event to the Audit API, which records it and checks related data stores.",
+      "transitions": [
+        {
+          "relationship-unique-id": "customer-api-to-audit-api",
+          "sequence-number": 1,
+          "description": "Send the audit event"
+        },
+        {
+          "relationship-unique-id": "audit-api-to-audit-db",
+          "sequence-number": 2,
+          "description": "Store the audit event"
+        },
+        {
+          "relationship-unique-id": "customer-api-to-customer-db",
+          "sequence-number": 3,
+          "description": "Look up the customer record"
+        },
+        {
+          "relationship-unique-id": "audit-api-to-reporting-db",
+          "sequence-number": 4,
+          "description": "Read reporting data"
+        },
+        {
+          "relationship-unique-id": "audit-api-to-scratch-db",
+          "sequence-number": 5,
+          "description": "Save temporary data"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "_layout": {
+      "customer-api": {
+        "x": 165,
+        "y": 0,
+        "w": 250,
+        "h": 60
+      },
+      "audit-api": {
+        "x": 0,
+        "y": 180,
+        "w": 250,
+        "h": 60
+      },
+      "customer-db": {
+        "x": 330,
+        "y": 180,
+        "w": 250,
+        "h": 60
+      },
+      "audit-db": {
+        "x": 0,
+        "y": 360,
+        "w": 250,
+        "h": 60
+      }
+    }
+  }
+}

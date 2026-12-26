@@ -1,0 +1,561 @@
+{
+  "formatVersion": 1,
+  "assessmentId": "record-audit-event-applicability-threat-model",
+  "assessmentRevision": 1,
+  "flowId": "flow-record-audit-event",
+  "catalog": {
+    "release": "core/core/v2026.11",
+    "commit": "56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac",
+    "url": "https://github.com/finos/common-cloud-controls/blob/56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac/catalogs/core/core/controls.yaml"
+  },
+  "mapperVersion": "1.0.0",
+  "ruleSetVersion": "0.1.0",
+  "notes": [
+    "The report covers the reviewed subset of the pinned CCC catalog.",
+    "TLP applicability is not evaluated."
+  ],
+  "findings": [
+    {
+      "threatId": "audit-records-exposed-in-storage",
+      "name": "Audit records are exposed in storage",
+      "cccThreatIds": [
+        "CCC.Core.TH01",
+        "CCC.Core.TH02"
+      ],
+      "elements": [
+        {
+          "id": "audit-db",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "database"
+                },
+                {
+                  "field": "metadata.data-classification",
+                  "value": "restricted"
+                }
+              ],
+              "outcome": "Reuse existing",
+              "matchedSchemas": [
+                {
+                  "url": "https://controls.example.com/encryption-at-rest.requirement.json",
+                  "domain": "demo-common-cloud-controls",
+                  "control": "encryption-at-rest",
+                  "version": "1.0.0"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "customer-db",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "database"
+                },
+                {
+                  "field": "metadata.data-classification",
+                  "value": "restricted"
+                }
+              ],
+              "outcome": "Declared",
+              "matchedControls": [
+                {
+                  "controlId": "encryption-at-rest",
+                  "url": "https://controls.example.com/encryption-at-rest.requirement.json",
+                  "domain": "demo-common-cloud-controls",
+                  "control": "encryption-at-rest",
+                  "version": "1.0.0"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "reporting-db",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "database"
+                }
+              ],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "scratch-db",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "database"
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.data-classification"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "audit-records-exposed-in-transit",
+      "name": "Audit records are exposed in transit",
+      "cccThreatIds": [
+        "CCC.Core.TH01",
+        "CCC.Core.TH02"
+      ],
+      "elements": [
+        {
+          "id": "audit-api-to-audit-db",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                },
+                {
+                  "field": "metadata.port-exposed",
+                  "value": true
+                },
+                {
+                  "field": "metadata.traffic-type",
+                  "value": "non-ssh"
+                }
+              ],
+              "outcome": "Reuse existing",
+              "matchedSchemas": [
+                {
+                  "url": "https://controls.example.com/encryption-in-transit.requirement.json",
+                  "domain": "demo-common-cloud-controls",
+                  "control": "encryption-in-transit",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "audit-api-to-reporting-db",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                },
+                {
+                  "field": "metadata.traffic-type",
+                  "value": "non-ssh"
+                }
+              ],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "audit-api-to-scratch-db",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                },
+                {
+                  "field": "metadata.traffic-type",
+                  "value": "non-ssh"
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.port-exposed"
+              ]
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "customer-api-to-audit-api",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                },
+                {
+                  "field": "metadata.port-exposed",
+                  "value": true
+                },
+                {
+                  "field": "metadata.traffic-type",
+                  "value": "non-ssh"
+                }
+              ],
+              "outcome": "Declared",
+              "matchedControls": [
+                {
+                  "controlId": "encryption-in-transit",
+                  "url": "https://controls.example.com/encryption-in-transit.requirement.json",
+                  "domain": "demo-common-cloud-controls",
+                  "control": "encryption-in-transit",
+                  "version": "1.0.0"
+                }
+              ]
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        },
+        {
+          "id": "customer-api-to-customer-db",
+          "scope": "relationship",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [
+                {
+                  "field": "relationship-type",
+                  "value": "connects"
+                },
+                {
+                  "field": "metadata.port-exposed",
+                  "value": true
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.traffic-type"
+              ]
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "threatId": "scratch-data-retained",
+      "name": "Temporary audit data is retained after processing",
+      "cccThreatIds": [
+        "CCC.Core.TH01",
+        "CCC.Core.TH02"
+      ],
+      "elements": [
+        {
+          "id": "scratch-db",
+          "scope": "node",
+          "requirements": [
+            {
+              "ruleId": "exposed-connection-encryption-in-transit",
+              "objectiveId": "CCC.Core.CN01",
+              "objectiveName": "Encrypt Data for Transmission",
+              "requirementId": "CCC.Core.CN01.AR01",
+              "requirementName": "Require TLS 1.3 for exposed non-SSH traffic",
+              "scope": "relationship",
+              "guidance": {
+                "configuration": "Require TLS with a minimum version of 1.3.",
+                "evidence": "Record the configured minimum version and a handshake check.",
+                "drafting": "Describe how the exposed connection requires TLS."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json",
+              "signals": [],
+              "outcome": "Not applicable"
+            },
+            {
+              "ruleId": "restricted-database-encryption",
+              "objectiveId": "CCC.Core.CN02",
+              "objectiveName": "Encrypt Data for Storage",
+              "requirementId": "CCC.Core.CN02.AR01",
+              "requirementName": "Encrypt stored data",
+              "scope": "node",
+              "guidance": {
+                "configuration": "Enable storage encryption for the database.",
+                "evidence": "Record the storage encryption setting.",
+                "drafting": "Describe how stored data is encrypted."
+              },
+              "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json",
+              "signals": [
+                {
+                  "field": "node-type",
+                  "value": "database"
+                }
+              ],
+              "outcome": "Undetermined",
+              "missingFields": [
+                "metadata.data-classification"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

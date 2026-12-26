@@ -1016,13 +1016,18 @@ class TestExtensionManifestLoaderShould {
     }
 
     @Test
-    void load_the_extensions_that_ship_with_their_lenses_and_notations() {
+    void load_the_extensions_in_the_monorepo() {
         List<ExtensionManifest> manifests = loader.loadDirectory(Path.of("../calm-hub-extensions"));
 
-        assertThat(manifests.stream().map(ExtensionManifest::id).toList(), containsInAnyOrder("c4", "ea-layers"));
+        assertThat(manifests.stream().map(ExtensionManifest::id).toList(), containsInAnyOrder("c4", "compliance", "ea-layers"));
         assertThat(lens(manifests, "c4").params().keySet(), contains("level", "scope"));
         assertThat(lens(manifests, "ea-layers").params().keySet(), contains("view"));
-        manifests.forEach(manifest -> assertThat(manifest.id(), manifest.contributes().diagramLens().getFirst().notationContent(), hasKey("shapes")));
+        for (String id : List.of("c4", "ea-layers")) {
+            assertThat(lens(manifests, id).notationContent(), hasKey("shapes"));
+        }
+        ExtensionManifest compliance = manifests.stream().filter(m -> m.id().equals("compliance")).findFirst().orElseThrow();
+        assertThat(compliance.route("run").orElseThrow().callerPermissions(), is(true));
+        assertThat(compliance.contributes().decoratorViews().getFirst().overlay().hide(), contains("retired"));
     }
 
     private static ExtensionManifest.DiagramLens lens(List<ExtensionManifest> manifests, String id) {

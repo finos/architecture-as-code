@@ -103,6 +103,16 @@ export const TOOLS = {
             'npm run build --workspace calm-hub-extensions/c4',
         ],
     },
+    'calm-hub-compliance': {
+        workflow: 'build-calm-hub-extensions.yml',
+        workspaces: ['calm-hub-extensions/compliance'],
+        extension: 'compliance',
+        commands: [
+            'npm run build --workspace calm-models',
+            'npm test --workspace calm-hub-extensions/compliance -- --coverage',
+            'npm run build --workspace calm-hub-extensions/compliance',
+        ],
+    },
     vscode: {
         workflow: 'build-vscode-extension.yml',
         workspaces: ['calm-plugins/vscode'],

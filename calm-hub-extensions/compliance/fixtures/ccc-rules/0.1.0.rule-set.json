@@ -1,0 +1,291 @@
+{
+  "framework": "FINOS CCC",
+  "version": "0.1.0",
+  "catalog": {
+    "release": "core/core/v2026.11",
+    "commit": "56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac",
+    "url": "https://github.com/finos/common-cloud-controls/blob/56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac/catalogs/core/core/controls.yaml"
+  },
+  "mappings": [
+    {
+      "classification": {
+        "scheme": "STRIDE",
+        "value": "information-disclosure"
+      },
+      "cccThreats": [
+        {
+          "id": "CCC.Core.TH01",
+          "description": "Logic designed to give different permissions to different entities may be misconfigured or manipulated, allowing unauthorized entities to access restricted parts of the service, its data, or its child resources. This could result in a loss of data confidentiality or tolerance of unauthorized actions which impact the integrity and availability of resources and data.",
+          "objectives": [
+            {
+              "objective": "CCC.Core.CN02",
+              "description": "Ensure that all data stored is encrypted at rest using strong encryption algorithms."
+            }
+          ]
+        },
+        {
+          "id": "CCC.Core.TH02",
+          "description": "Data transmitted by the service is susceptible to collection by any entity with access to any part of the transmission path. Packet observations can be used to support the planning of attacks by profiling origin points, destinations, and usage patterns. The data may also be vulnerable to interception or modification in transit if not properly encrypted, impacting the confidentiality or integrity of the transmitted data.",
+          "objectives": [
+            {
+              "objective": "CCC.Core.CN01",
+              "description": "Ensure that all communications are encrypted in transit to protect data integrity and confidentiality."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "classification": {
+        "scheme": "STRIDE",
+        "value": "tampering"
+      },
+      "cccThreats": [
+        {
+          "id": "CCC.Core.TH02",
+          "description": "Data transmitted by the service is susceptible to collection by any entity with access to any part of the transmission path. Packet observations can be used to support the planning of attacks by profiling origin points, destinations, and usage patterns. The data may also be vulnerable to interception or modification in transit if not properly encrypted, impacting the confidentiality or integrity of the transmitted data.",
+          "objectives": [
+            {
+              "objective": "CCC.Core.CN01",
+              "description": "Ensure that all communications are encrypted in transit to protect data integrity and confidentiality."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "classification": {
+        "scheme": "CWE",
+        "value": "CWE-639"
+      },
+      "cccThreats": [
+        {
+          "id": "CCC.Core.TH01",
+          "description": "Logic designed to give different permissions to different entities may be misconfigured or manipulated, allowing unauthorized entities to access restricted parts of the service, its data, or its child resources. This could result in a loss of data confidentiality or tolerance of unauthorized actions which impact the integrity and availability of resources and data.",
+          "objectives": [
+            {
+              "objective": "CCC.Core.CN05",
+              "description": "Ensure that secure access controls enforce the principle of least privilege to restrict access to authorized entities from explicitly trusted sources only."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "classification": {
+        "scheme": "STRIDE",
+        "value": "repudiation"
+      },
+      "cccThreats": [
+        {
+          "id": "CCC.Core.TH07",
+          "description": "Tampering or deletion of service logs will reduce the system's ability to maintain an accurate record of events. Any actions that compromise the integrity of logs could disrupt system availability by disrupting monitoring, hindering forensic investigations, and reducing the accuracy of audit trails.",
+          "objectives": [
+            {
+              "objective": "CCC.Core.CN04",
+              "description": "Ensure that all access attempts are logged to maintain a detailed audit trail for security and compliance purposes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "classification": {
+        "scheme": "STRIDE",
+        "value": "denial-of-service"
+      },
+      "cccThreats": [
+        {
+          "id": "CCC.Core.TH12",
+          "description": "Exceeding the resource constraints through excessive consumption, resource-intensive operations, or lowering of rate-limit thresholds can impact the availability of elements such as memory, CPU, or storage. This may disrupt availability of the service or child resources by denying the associated functionality to users. If the impacted system is not designed to expect such a failure, the effect could also cascade to other services and resources.",
+          "objectives": [
+            {
+              "objective": "CCC.Core.CN15",
+              "description": "Ensure that excess requests are throttled or rejected so that a single client cannot exhaust the capacity available to other users of the service or its child resources."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "CCC.Core.CN01",
+      "name": "Encrypt Data for Transmission",
+      "requirements": [
+        {
+          "id": "exposed-connection-encryption-in-transit",
+          "requirementId": "CCC.Core.CN01.AR01",
+          "name": "Require TLS 1.3 for exposed non-SSH traffic",
+          "scope": "relationship",
+          "appliesWhen": {
+            "type": "connects",
+            "metadata": {
+              "port-exposed": true,
+              "traffic-type": "non-ssh"
+            }
+          },
+          "guidance": {
+            "configuration": "Require TLS with a minimum version of 1.3.",
+            "evidence": "Record the configured minimum version and a handshake check.",
+            "drafting": "Describe how the exposed connection requires TLS."
+          },
+          "preferredSchemaUrl": "https://controls.example.com/encryption-in-transit.requirement.json"
+        }
+      ],
+      "skipped": [
+        {
+          "requirementId": "CCC.Core.CN01.AR02",
+          "reason": "The selected connections carry non-SSH traffic."
+        },
+        {
+          "requirementId": "CCC.Core.CN01.AR03",
+          "reason": "Redirecting or blocking plaintext is outside this fixture’s scope."
+        },
+        {
+          "requirementId": "CCC.Core.CN01.AR07",
+          "reason": "Port and protocol assignments are outside this fixture’s scope."
+        },
+        {
+          "requirementId": "CCC.Core.CN01.AR08",
+          "reason": "This requirement is limited to TLP Amber and Red. The demo does not model TLP or mutual authentication."
+        }
+      ]
+    },
+    {
+      "id": "CCC.Core.CN02",
+      "name": "Encrypt Data for Storage",
+      "requirements": [
+        {
+          "id": "restricted-database-encryption",
+          "requirementId": "CCC.Core.CN02.AR01",
+          "name": "Encrypt stored data",
+          "scope": "node",
+          "appliesWhen": {
+            "type": "database",
+            "metadata": {
+              "data-classification": "restricted"
+            }
+          },
+          "guidance": {
+            "configuration": "Enable storage encryption for the database.",
+            "evidence": "Record the storage encryption setting.",
+            "drafting": "Describe how stored data is encrypted."
+          },
+          "preferredSchemaUrl": "https://controls.example.com/encryption-at-rest.requirement.json"
+        }
+      ],
+      "skipped": []
+    },
+    {
+      "id": "CCC.Core.CN04",
+      "name": "Log All Access and Changes",
+      "requirements": [
+        {
+          "id": "log-payment-write-attempts",
+          "requirementId": "CCC.Core.CN04.AR02",
+          "name": "Log attempts to modify data",
+          "scope": "relationship",
+          "appliesWhen": {
+            "type": "connects"
+          },
+          "guidance": {
+            "configuration": "Capture the client identity, time, and result of each attempted write.",
+            "evidence": "Record a sample audit entry that contains all three fields.",
+            "drafting": "Describe how the application records attempted payment writes."
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "requirementId": "CCC.Core.CN04.AR01",
+          "reason": "The assessment concerns payment writes rather than administrative access or configuration changes."
+        },
+        {
+          "requirementId": "CCC.Core.CN04.AR03",
+          "reason": "Reads are outside the assessed write flow. This requirement also applies only to TLP Red."
+        }
+      ]
+    },
+    {
+      "id": "CCC.Core.CN05",
+      "name": "Prevent Access from Untrusted Entities",
+      "requirements": [
+        {
+          "id": "authorize-payment-writes",
+          "requirementId": "CCC.Core.CN05.AR01",
+          "name": "Block unauthorized attempts to modify data",
+          "scope": "node",
+          "appliesWhen": {
+            "type": "service"
+          },
+          "guidance": {
+            "configuration": "Check that the caller is authorized to write against the account.",
+            "evidence": "Record a denied write by a caller who does not own the account.",
+            "drafting": "Describe the account authorization check before the payment write."
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "requirementId": "CCC.Core.CN05.AR02",
+          "reason": "Administrative access and configuration changes are outside this assessment."
+        },
+        {
+          "requirementId": "CCC.Core.CN05.AR03",
+          "reason": "Cross-tenant administrative access and configuration changes are outside this assessment."
+        },
+        {
+          "requirementId": "CCC.Core.CN05.AR04",
+          "reason": "The assessment concerns unauthorized writes. This requirement concerns external reads and applies only to TLP Amber and Red."
+        },
+        {
+          "requirementId": "CCC.Core.CN05.AR05",
+          "reason": "Service discovery is outside the assessment. This requirement applies only to TLP Red."
+        },
+        {
+          "requirementId": "CCC.Core.CN05.AR06",
+          "reason": "The selected requirement covers the narrower unauthorized write case. This requirement also excludes TLP Clear."
+        },
+        {
+          "requirementId": "CCC.Core.CN05.AR07",
+          "reason": "A request’s network origin does not establish account ownership."
+        },
+        {
+          "requirementId": "CCC.Core.CN05.AR08",
+          "reason": "The assessment concerns unauthorized writes. This requirement concerns reads and applies only to TLP Amber and Red."
+        }
+      ]
+    },
+    {
+      "id": "CCC.Core.CN15",
+      "name": "Enforce Transaction Rate Limits",
+      "requirements": [
+        {
+          "id": "limit-payment-request-rate",
+          "requirementId": "CCC.Core.CN15.AR01",
+          "name": "Configure a request rate limit",
+          "scope": "node",
+          "appliesWhen": {
+            "type": "service"
+          },
+          "guidance": {
+            "configuration": "Set a per-client request rate limit on the payment endpoint.",
+            "evidence": "Record the configured rate limit.",
+            "drafting": "Describe the limit applied to callers of this endpoint."
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "requirementId": "CCC.Core.CN15.AR02",
+          "reason": "This demo covers declaration of the limit. Behavior above that limit is outside the initial subset."
+        },
+        {
+          "requirementId": "CCC.Core.CN15.AR03",
+          "reason": "The demo does not cover logging for rejected requests. This requirement also excludes TLP Clear."
+        }
+      ]
+    }
+  ]
+}
