@@ -52,6 +52,7 @@ import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-sche
 import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
+import { withoutUncheckedLayout } from './transforms/unchecked-layout';
 import { acceptEdit } from './stores/schema-guard';
 import { withMetadataKey } from './transforms/metadata-key';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
@@ -211,6 +212,11 @@ function CanvasApp() {
             const renumbered = renumbers(lastEmittedJson.current ?? '', json);
             if (renumbered) {
                 json = relayoutRenumbered(json, (arch.nodes ?? []).map((n) => n['unique-id'] as string), currentNodes);
+            }
+            const checked = withoutUncheckedLayout(lastEmittedJson.current, json);
+            if (checked !== json) {
+                json = checked;
+                useCanvasStore.setState({ layoutNotSaved: true });
             }
             if (json === lastEmittedJson.current) {
                 baseline.current = arch;

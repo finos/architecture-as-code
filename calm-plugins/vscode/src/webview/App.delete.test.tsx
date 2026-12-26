@@ -970,3 +970,50 @@ describe('App: an edit that would fail the schema', () => {
         expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
     });
 });
+
+describe('App: list metadata in a document that names a pattern', () => {
+    const $schema = 'https://example.com/pattern.json';
+    const file = (metadata: unknown) => ({ $schema, nodes: [node('a'), node('b')], relationships: [], metadata });
+    const move = () => {
+        act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
+        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => vi.runAllTimers());
+    };
+    const notice = () => document.querySelector('[role="alert"]')?.textContent ?? '';
+
+    afterEach(() => useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false }));
+
+    it('gets no layout when a node moves, and says so', () => {
+        open(file([{ owner: 'team' }]));
+        move();
+
+        expect(saves()).toHaveLength(0);
+        expect(notice()).toContain('Layout not saved');
+    });
+
+    it('gets the model edit without a layout when a node is deleted', () => {
+        open(file([{ owner: 'team' }]));
+        deleteDrawings(['a']);
+
+        expect(saves().at(-1).nodes).toEqual([node('b')]);
+        expect(saves().at(-1).metadata).toEqual([{ owner: 'team' }]);
+        expect(notice()).toContain('Layout not saved');
+    });
+
+    it('records an applied pattern without a layout', () => {
+        open(file([{ owner: 'team' }]));
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern({ nodes: [node('from-pattern')], relationships: [] }, 'p1'));
+        act(() => vi.runAllTimers());
+
+        expect(saves().at(-1).nodes).toHaveLength(3);
+        expect(saves().at(-1).metadata).toEqual([{ owner: 'team', patterns: ['p1'] }]);
+    });
+
+    it('updates a layout that the file has', () => {
+        open(file([{ _layout: { a: { x: 0, y: 0 }, b: { x: 200, y: 0 } } }]));
+        move();
+
+        expect(saves().at(-1).metadata[0]._layout.a).toEqual({ x: 400, y: 400 });
+    });
+});

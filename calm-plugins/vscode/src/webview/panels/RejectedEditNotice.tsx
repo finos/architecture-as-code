@@ -15,7 +15,7 @@ export function RejectedEditNotice() {
                     {errors.length > SHOWN ? ` and ${errors.length - SHOWN} more` : ''}
                 </span>
             ) : (
-                <span><strong>Layout not saved.</strong> The CALM schema of this document does not allow it.</span>
+                <span><strong>Layout not saved.</strong> The schema or pattern of this document may not allow it.</span>
             )}
             <button type="button" onClick={() => useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false })} style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer' }} title="Dismiss">&times;</button>
         </div>
