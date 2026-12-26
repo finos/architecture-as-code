@@ -5,6 +5,14 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.77.2](https://github.com/finos/architecture-as-code/compare/cli-v1.77.1...cli-v1.77.2) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* keep Mermaid diagram text on one line ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* restrict item ids and ADR link schemes in docify ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* stop docify copying files from outside the website ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+
 ## [1.77.1](https://github.com/finos/architecture-as-code/compare/cli-v1.77.0...cli-v1.77.1) (2026-12-26)
 
 ### 🐛 Bug Fixes
