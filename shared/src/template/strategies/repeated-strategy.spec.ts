@@ -68,6 +68,42 @@ describe('RepeatedStrategy', () => {
         });
     });
 
+    describe('item ids', () => {
+        const entry: TemplateEntry = {
+            template: 'node.md.hbs',
+            from: 'document.nodes',
+            output: 'nodes/{{unique-id}}.md',
+            'output-type': 'repeated'
+        };
+        const context = (id: string, scaffoldOnly: boolean): OutputContext => ({
+            data: { document: { nodes: [{ 'unique-id': id }] } },
+            outputDir: '/test/output',
+            scaffoldOnly
+        });
+
+        beforeEach(() => {
+            vi.mocked(mockEngine.getCompiledTemplate).mockReturnValue(() => 'content');
+            vi.mocked(mockEngine.getRawTemplate).mockReturnValue('content');
+        });
+
+        it.each(['a"b', 'a\'b', 'a\\b', '{{x}}', 'a]b', '<b>', 'a`b', 'a\nb', 'a\rb', 'a\u2028b'])(
+            'rejects %j and writes nothing',
+            (id) => {
+                for (const scaffoldOnly of [false, true]) {
+                    expect(() => strategy.process(entry, context(id, scaffoldOnly), mockLogger))
+                        .toThrow('Cannot generate a page for the id');
+                }
+                expect(fs.writeFileSync).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each(['api-gateway', 'Api_Gateway.v2', 'svc:eu (primary)', 'a$\u0026b', 'caf\u00e9'])('accepts %j', (id) => {
+            strategy.process(entry, context(id, false), mockLogger);
+
+            expect(fs.writeFileSync).toHaveBeenCalledWith(path.join('/test/output', `nodes/${id}.md`), 'content', 'utf8');
+        });
+    });
+
     describe('scaffold mode', () => {
         it('creates one file per item in array', () => {
             const entry: TemplateEntry = {

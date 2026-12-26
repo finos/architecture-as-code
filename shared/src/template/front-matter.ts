@@ -187,7 +187,7 @@ function resolveVariables(variables?: Record<string, string>, itemId?: string): 
 
     const resolved: Record<string, string> = {};
     for (const [key, value] of Object.entries(variables)) {
-        resolved[key] = itemId ? value.replace(/\{\{id\}\}/g, itemId) : value;
+        resolved[key] = itemId ? value.replace(/\{\{id\}\}/g, () => itemId) : value;
     }
     return resolved;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DisplayAdrStatus } from './adr-helper-function.js';
+import { render, screen } from '@testing-library/react';
+import { DisplayAdrStatus, DisplayLinks } from './adr-helper-function.js';
 import { CalmAdrStatus } from '@finos/calm-models/types';
 describe('ADR Status', () => {
     it('should return Draft with orange styling if ADR status is draft', () => {
@@ -36,5 +37,13 @@ describe('ADR Status', () => {
         const status: CalmAdrStatus = 'deprecated';
         expect(status.toString() === 'Deprecated');
         expect(DisplayAdrStatus({ adrStatus: status }).props.className).toContain('slate-500');
+    });
+});
+
+describe('DisplayLinks URL schemes', () => {
+    it('gives an unsafe link no href', () => {
+        render(<ul><DisplayLinks links={[{ rel: 'evil', href: 'data:text/html,x' }]} /></ul>);
+
+        expect(screen.getByText('evil')).not.toHaveAttribute('href');
     });
 });

@@ -1,5 +1,6 @@
 import { FiExternalLink } from 'react-icons/fi';
 import { THEME } from '../theme.js';
+import { documentHref } from '../../../../navigation/document-href.js';
 import type { ControlRequirementItemProps, ConfigSectionProps, AppliesToSectionProps } from '../../../contracts/contracts.js';
 
 export function ControlRequirementItem({ requirement, onNodeClick }: ControlRequirementItemProps) {
@@ -30,7 +31,7 @@ export function ControlRequirementItem({ requirement, onNodeClick }: ControlRequ
 function RequirementLink({ url }: { url: string }) {
     return (
         <a
-            href={url}
+            href={documentHref(url)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
@@ -59,7 +60,7 @@ function RequirementLink({ url }: { url: string }) {
 function ConfigLink({ url }: { url: string }) {
     return (
         <a
-            href={url}
+            href={documentHref(url)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}

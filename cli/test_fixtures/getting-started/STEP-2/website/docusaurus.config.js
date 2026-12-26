@@ -1,4 +1,22 @@
 /* eslint-disable no-undef */
+
+// Docusaurus copies the file that a relative link or image names into the site, so a `..` in CALM text
+// could publish a file from the build machine. It does not copy http or https URLs.
+const leavesSite = (url) => !/^https?:/i.test(url) && url.replace(/%2e|[\t\r\n]/gi, (c) => (c.length > 1 ? '.' : '')).includes('..');
+
+function removeParentLinks() {
+    const visit = (node) => {
+        if (['link', 'definition'].includes(node.type) && leavesSite(node.url)) {
+            node.url = '#';
+        } else if (node.type === 'image' && leavesSite(node.url)) {
+            // An image with a '#' or empty target fails the build.
+            Object.assign(node, { type: 'text', value: node.alt || '' });
+        }
+        (node.children || []).forEach(visit);
+    };
+    return visit;
+}
+
 module.exports = {
     title: 'My Docusaurus Docs',
     tagline: 'Generated documentation from CALM',
@@ -39,7 +57,8 @@ module.exports = {
             {
                 docs: {
                     sidebarPath: require.resolve('./sidebars.js'),
-                    routeBasePath: '/'
+                    routeBasePath: '/',
+                    beforeDefaultRemarkPlugins: [removeParentLinks]
                 },
             },
         ],

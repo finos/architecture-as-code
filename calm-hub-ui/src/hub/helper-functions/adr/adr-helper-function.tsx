@@ -3,6 +3,7 @@ import { Link } from '../../../model/adr/link.js';
 import { AdrMarkdown } from '../../components/adr-renderer/AdrMarkdown.js';
 import { Decision } from '../../../model/adr/decision.js';
 import { AdrStatus } from '../../../model/adr/adr-status/adrStatus.js';
+import { documentHref } from '../../../navigation/document-href.js';
 
 export function StyleTitle(props: { title: string }) {
     return (
@@ -29,7 +30,7 @@ export function DisplayLinks(props: { links?: Link[] | null }) {
     for (const link of props.links ?? []) {
         returnList.push(
             <li key={link.rel} className="ms-3 list-row">
-                <a href={link.href} rel={link.rel} target="_blank" className="underline">
+                <a href={documentHref(link.href)} rel={link.rel} target="_blank" className="underline">
                     {link.rel}
                 </a>
             </li>

@@ -2,6 +2,7 @@ import { THEME } from './theme.js';
 import type { AdrsPanelProps } from '../../contracts/contracts.js';
 import { FiExternalLink, FiFileText } from 'react-icons/fi';
 import { getAdrDisplayName, isCalmHubAdr, toAdrAppRoute } from './adr-utils.js';
+import { documentHref } from '../../../navigation/document-href.js';
 
 export function AdrsPanel({ adrs }: AdrsPanelProps) {
     if (!adrs || adrs.length === 0) return null;
@@ -73,7 +74,7 @@ export function AdrsPanel({ adrs }: AdrsPanelProps) {
                         return (
                             <a
                                 key={adr}
-                                href={adr}
+                                href={documentHref(adr)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 style={{

@@ -228,6 +228,39 @@ describe('Widget Helpers', () => {
         });
     });
 
+    // A line break lets text close the ``` fence around a diagram and add raw HTML to the page.
+    describe.each(['mermaidText', 'mermaidQuotedText', 'mermaidSequenceText'])('%s line breaks', (name) => {
+        it('puts the text on one line', () => {
+            expect(helpers[name]('a\nb\r\nc\rd\n\ne')).toBe('a b c d e');
+        });
+    });
+
+    describe('markdownLink helper', () => {
+        it.each(['https://example.com/adr/1', 'HTTP://example.com', 'docs/adr/0001.md', '../adr.md#a:b', '//example.com/a'])(
+            'links %s',
+            (url) => {
+                expect(helpers.markdownLink(url)).toMatch(/^\[.*\]\(.*\)$/);
+            }
+        );
+
+        it.each(['javascript:alert`1`', 'JavaScript:x', 'data:text/html,x', 'file:///etc/hosts', 'java\nscript:x', ' javascript:x'])(
+            'shows %j as text',
+            (url) => {
+                expect(helpers.markdownLink(url)).not.toMatch(/(?<!\\)\]\(/);
+            }
+        );
+
+        it('does not let an entity or a bracket change the destination', () => {
+            expect(helpers.markdownLink('javascript&#58;x')).toContain('](javascript&amp;#58;x)');
+            expect(helpers.markdownLink('https://a/(b)')).toContain('](https://a/%28b%29)');
+            expect(helpers.markdownLink('data:x](y)')).toBe('data:x\\]\\(y\\)');
+        });
+
+        it('returns an empty string for a value that is not a string', () => {
+            expect(helpers.markdownLink({})).toBe('');
+        });
+    });
+
     describe('mermaidSequenceText helper', () => {
         it('escapes hash and semicolon without double-escaping', () => {
             expect(helpers.mermaidSequenceText('#tag')).toBe('#35;tag');
