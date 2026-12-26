@@ -44,3 +44,9 @@ export function withNodeStyle(metadata: unknown, override: NodeStyleOverride | u
     if (keep) return withMetadataKey(stripped, '_style', style);
     return isItem(stripped) && Object.keys(stripped).length === 0 ? undefined : stripped;
 }
+
+/** `metadata` with the overrides of the older key moved under `_style`. */
+export function migrateNodeStyle(metadata: unknown): unknown {
+    const old = metadataValue(metadata, OLD_KEY);
+    return isItem(old) ? withNodeStyle(metadata, { ...old, ...styleIn(metadata, '_style') }) : metadata;
+}

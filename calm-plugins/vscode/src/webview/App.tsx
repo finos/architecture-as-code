@@ -57,7 +57,7 @@ import { MembershipField } from './panels/MembershipField';
 import { withoutUncheckedLayout } from './transforms/unchecked-layout';
 import { acceptEdit } from './stores/schema-guard';
 import { withMetadataKey } from './transforms/metadata-key';
-import { withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
+import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
@@ -861,7 +861,7 @@ function CanvasApp() {
                     case 'node-type': data.calmType = value; break;
                     case 'interfaces': data.interfaces = value; break;
                     case 'controls': data.controls = value; break;
-                    case 'metadata': data.metadata = { ...((data.metadata as Record<string, unknown>) ?? {}), ...(value as Record<string, unknown>) }; break;
+                    case 'metadata': data.metadata = migrateNodeStyle({ ...((data.metadata as Record<string, unknown>) ?? {}), ...(value as Record<string, unknown>) }); break;
                     case 'appearance': data.metadata = withNodeStyle(data.metadata, value as NodeStyleOverride | undefined); break;
                     case 'containerRole': data.containerRole = value; break;
                     case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
@@ -1044,7 +1044,21 @@ function CanvasApp() {
     // --- Edge reconnect (drag a wire endpoint onto a different handle to re-route) ---
     const handleEdgeReconnect = useCallback((oldEdge: Edge, newConnection: Connection) => {
         if (store.readonlyMode) return;
-        setEdges((els) => updateEdge(oldEdge, newConnection, els));
+        setEdges((els) => {
+            const relId = oldEdge.data?.calmRelId;
+            if (oldEdge.data?.calmVariant !== 'interacts') return updateEdge(oldEdge, newConnection, els);
+            // The relationship is written from one of its lines, so each takes the new connection point.
+            // The lines stay in place, as their order is the order of the targets.
+            const { source, target, sourceHandle, targetHandle } = newConnection;
+            const moved = {
+                ...(sourceHandle !== (oldEdge.sourceHandle ?? null) ? { sourceHandle } : {}),
+                ...(targetHandle !== (oldEdge.targetHandle ?? null) ? { targetHandle } : {}),
+            };
+            return els.map((e) => {
+                if (e.id === oldEdge.id) return { ...e, ...moved, source: source!, target: target! };
+                return e.data?.calmVariant === 'interacts' && e.data.calmRelId === relId ? { ...e, ...moved } : e;
+            });
+        });
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange, store.readonlyMode]);
 

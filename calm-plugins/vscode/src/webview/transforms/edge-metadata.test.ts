@@ -152,7 +152,17 @@ describe('_style', () => {
     ])('writes its direction to %s, and keeps the one of the user', (_to, original) => {
         const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original) as Array<Record<string, unknown>>;
 
-        expect(written[0]).toEqual({ owner: 'a', direction: 'inbound' });
+        expect(written[0]).toMatchObject({ owner: 'a', direction: 'inbound' });
         expect(splitEdgeMetadata(written)).toMatchObject({ direction: 'none', lineStyle: 'dashed' });
+    });
+
+    it.each([
+        ['two items', [{ owner: 'a', direction: 'target-to-source' }, { owner: 'b', direction: 'none' }]],
+        ['an item and a style item', [{ owner: 'a', direction: 'target-to-source' }, { direction: 'none' }]],
+    ])('keeps each direction of %s when only the style changes', (_form, original) => {
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original) as Array<Record<string, unknown>>;
+
+        expect(written.map((item) => item['direction'])).toEqual(['target-to-source', 'none']);
+        expect(splitEdgeMetadata(written)).toMatchObject({ lineStyle: 'dashed', direction: splitEdgeMetadata(original).direction });
     });
 });

@@ -222,4 +222,26 @@ describe('buildArchitecturePattern', () => {
         ]);
         expect(b.properties).not.toHaveProperty('metadata');
     });
+
+    it('keeps an older style key that is data of the user, and metadata with no style', () => {
+        const doc = {
+            nodes: [{ 'unique-id': 'n', metadata: [{}] }, { 'unique-id': 'm', metadata: {} }],
+            relationships: [
+                { 'unique-id': 'a', metadata: [{ owner: 'x', routing: 'north' }, { routing: 'straight' }] },
+                { 'unique-id': 'b', metadata: [] },
+            ],
+        };
+
+        const { properties } = JSON.parse(buildArchitecturePattern(doc, 'p').json);
+        const [n, m] = properties.nodes.prefixItems;
+        const [a, b] = properties.relationships.prefixItems;
+
+        expect(n.properties.metadata.prefixItems).toEqual([{ type: 'object', properties: {} }]);
+        expect(m.properties.metadata).toEqual({ type: 'object', properties: {} });
+        expect(a.properties.metadata.prefixItems).toEqual([
+            { type: 'object', properties: { owner: { const: 'x' }, routing: { const: 'north' } } },
+            { type: 'object', properties: {} },
+        ]);
+        expect(b.properties.metadata).toEqual({ type: 'array', prefixItems: [] });
+    });
 });

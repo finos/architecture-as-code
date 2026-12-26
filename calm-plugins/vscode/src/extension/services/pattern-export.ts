@@ -22,18 +22,30 @@ function toSchema(value: unknown): unknown {
 
 // How CALM tools draw an element (#3194), with the older names. A pattern gives these no meaning.
 const NODE_STYLE_KEYS = ['_style', 'standard-node-style'];
-const RELATIONSHIP_STYLE_KEYS = ['_style', 'line-style', 'routing', 'source-handle', 'target-handle'];
+const OLD_RELATIONSHIP_STYLE_KEYS = ['line-style', 'routing', 'source-handle', 'target-handle'];
+const RELATIONSHIP_STYLE_KEYS = ['_style', ...OLD_RELATIONSHIP_STYLE_KEYS];
+
+/** In a list, the older relationship keys are style only in an item of their own, as the canvas reads them. */
+function isStyleKey(key: string, keys: string[], item: object, inList: boolean): boolean {
+    if (!keys.includes(key)) return false;
+    if (!inList || !OLD_RELATIONSHIP_STYLE_KEYS.includes(key)) return true;
+    return Object.keys(item).every((k) => k === 'direction' || OLD_RELATIONSHIP_STYLE_KEYS.includes(k));
+}
 
 /** `entry` without the style keys in its metadata. A list keeps its items, as a pattern matches them by position. */
 function withoutStyle(entry: Record<string, unknown>, keys: string[]): Record<string, unknown> {
-    const strip = (item: unknown) => (item && typeof item === 'object' && !Array.isArray(item)
-        ? Object.fromEntries(Object.entries(item).filter(([k]) => !keys.includes(k)))
-        : item);
     const { metadata, ...rest } = entry;
     if (metadata === undefined) return entry;
-    const items = [metadata].flat().map(strip);
-    const empty = items.every((item) => JSON.stringify(item) === '{}');
-    if (empty) return rest;
+    let found = false;
+    const items = [metadata].flat().map((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        const kept = Object.entries(item).filter(([k]) => !isStyleKey(k, keys, item, Array.isArray(metadata)));
+        found ||= kept.length < Object.keys(item).length;
+        return Object.fromEntries(kept);
+    });
+    // Metadata with no style stays as it is, also when empty
+    if (!found) return entry;
+    if (items.every((item) => JSON.stringify(item) === '{}')) return rest;
     return { ...rest, metadata: Array.isArray(metadata) ? items : items[0] };
 }
 

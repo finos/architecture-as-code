@@ -94,12 +94,14 @@ export function joinEdgeMetadata(
     if (routing && routing !== 'bezier') style['routing'] = routing;
     if (fields.sourceHandle) style['source-handle'] = fields.sourceHandle;
     if (fields.targetHandle) style['target-handle'] = fields.targetHandle;
-    const direction = savedDirection(fields.direction);
+    // A direction that the user did not change stays in its item
+    const unchanged = Array.isArray(originalMetadata) && savedDirection(fields.direction) === savedDirection(parsed.direction);
+    const direction = unchanged ? undefined : savedDirection(fields.direction);
     const tool: Item = {
         ...(direction ? { direction } : {}),
         ...(Object.keys(style).length > 0 ? { _style: style } : {}),
     };
-    if (Array.isArray(originalMetadata)) return joinArrayMetadata(edgeMetadata, tool, originalMetadata);
+    if (Array.isArray(originalMetadata)) return joinArrayMetadata(edgeMetadata, tool, originalMetadata, unchanged);
     const meta: Item = { ...edgeMetadata, ...tool };
     if (Object.keys(meta).length === 0) return undefined;
     // Keep the keys where they were
@@ -107,7 +109,7 @@ export function joinEdgeMetadata(
     return { ...Object.fromEntries(originalKeys.filter((k) => k in meta).map((k) => [k, meta[k]])), ...meta };
 }
 
-function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[]): unknown[] | undefined {
+function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[], keepDirections: boolean): unknown[] | undefined {
     const isIndex = (k: string) => /^\d+$/.test(k);
     // The schema needs each element to be an object
     const elements = Object.entries(edgeMetadata).filter(([k]) => isIndex(k))
@@ -115,6 +117,11 @@ function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[]):
     // Fields added on the canvas have names, not indexes, so they go into an element of their own
     const added = Object.fromEntries(Object.entries(edgeMetadata).filter(([k]) => !isIndex(k)));
     if (Object.keys(added).length > 0) elements.push(added);
+    if (keepDirections) {
+        userElements(original).forEach((item, i) => {
+            if (holdsDirection(item) && elements[i]) elements[i] = { ...elements[i], direction: item['direction'] };
+        });
+    }
     // A pattern can fix the number of elements, so add one only when there is none
     if (Object.keys(tool).length > 0) {
         const styled = Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e));
@@ -124,5 +131,8 @@ function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[]):
         if (at >= 0) elements[at] = { ...elements[at], ...tool };
         else elements.push(tool);
     }
+    // A direction that had an item to itself gets it back, apart from the style, so that it stays the one that counts
+    const own = keepDirections ? original.findIndex((e) => isStyleElement(e) && holdsDirection(e)) : -1;
+    if (own >= 0) elements.splice(own, 0, { direction: (original[own] as Item)['direction'] });
     return elements.length > 0 ? elements : undefined;
 }
