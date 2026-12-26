@@ -21,6 +21,8 @@ export interface DiffRunOptions {
     verbose?: boolean;
     /** Override automatic architecture/pattern detection. */
     documentType?: DiffDocumentType;
+    /** Make layout and style changes count in `hasChanges`. */
+    includeLayout?: boolean;
 }
 
 function readDocument(filePath: string): Record<string, unknown> {
@@ -36,6 +38,7 @@ export async function runDiff(docAPath: string, docBPath: string, options: DiffR
         format: options.format,
         verbose: options.verbose,
         documentType: options.documentType,
+        includeLayout: options.includeLayout,
         labels: [docAPath, docBPath],
     });
     if (options.outputPath) {

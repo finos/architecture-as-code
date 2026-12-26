@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { IoTriangleSharp } from 'react-icons/io5';
-import type { DiffResult, ObligationChange } from '@finos/calm-models/diff';
+import type { DiffResult, ObligationChange, PresentationChanges } from '@finos/calm-models/diff';
 import type { CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
 import { colors } from '../../../../theme/colors.js';
 
@@ -99,6 +99,9 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
     });
     const total = totalNodes + totalEdges + minItems.length;
     const unchanged = diffResult.nodesSame.length + diffResult.edgesSame.length;
+    const presentation = 'presentationChanges' in diffResult ? diffResult.presentationChanges as PresentationChanges : undefined;
+    const styled = (presentation?.styles.nodes.length ?? 0) + (presentation?.styles.relationships.length ?? 0);
+    const presented = [presentation?.layout && 'Layout changed', styled > 0 && `Styles changed on ${styled} item(s)`].filter(Boolean);
 
     return (
         <div
@@ -225,6 +228,12 @@ export function InlineDiffSummary({ diffResult }: InlineDiffSummaryProps) {
                     </Section>
                 )}
             </div>
+
+            {presented.length > 0 && (
+                <div data-testid="timeline-presentation-changes" style={{ fontSize: 12.5, color: colors.ink[500] }}>
+                    {presented.join('. ')}
+                </div>
+            )}
 
             {unchanged > 0 && (
                 <div>
