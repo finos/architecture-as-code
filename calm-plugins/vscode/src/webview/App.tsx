@@ -1040,7 +1040,7 @@ function CanvasApp() {
                 const label = rawLabel && rawLabel.length > 30 ? rawLabel.slice(0, 30) + '...' : rawLabel;
                 const direction = (data.direction as string) ?? 'source-to-target';
                 const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-                const markerEnd = (direction === 'source-to-target' || direction === 'bidirectional') ? arrow : undefined;
+                const markerEnd = direction !== 'none' && direction !== 'target-to-source' ? arrow : undefined;
                 const markerStart = (direction === 'target-to-source' || direction === 'bidirectional') ? arrow : undefined;
                 const updated = { ...e, data, label, markerEnd, markerStart };
                 if (e.id === edgeId) setSelectedEdge((current) => (current?.id === edgeId ? updated : current));

@@ -296,7 +296,7 @@ export function parseCALMData(
                             edgeMetadata,
                         },
                         type: 'tooltip',
-                        ...((metaDirection === 'source-to-target' || metaDirection === 'bidirectional') ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                        ...(metaDirection !== 'none' && metaDirection !== 'target-to-source' ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                         ...((metaDirection === 'target-to-source' || metaDirection === 'bidirectional') ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                         style: { stroke: '#94a3b8', strokeWidth: 1.5 },
                     });
@@ -333,7 +333,7 @@ export function parseCALMData(
                         edgeMetadata,
                     },
                     type: 'tooltip',
-                    ...((customDirection === 'source-to-target' || customDirection === 'bidirectional') ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                    ...(customDirection !== 'none' && customDirection !== 'target-to-source' ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                     ...((customDirection === 'target-to-source' || customDirection === 'bidirectional') ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                     style: { stroke: '#94a3b8', strokeWidth: 1.5 },
                 });
@@ -364,10 +364,11 @@ export function parseCALMData(
         if (reverse) consumed.add(reverse.relId);
         consumed.add(entry.relId);
 
-        const directionValue = entry.metaDirection === 'none' || entry.metaDirection === 'target-to-source' || entry.metaDirection === 'bidirectional'
-            ? entry.metaDirection : isBidi ? 'bidirectional' : 'source-to-target';
+        // A value that the canvas does not know stays on the line, so that the writer keeps it
+        const directionValue = isBidi ? 'bidirectional' : entry.metaDirection ?? 'source-to-target';
         const arrowMarker = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-        const markerEnd = (directionValue === 'source-to-target' || directionValue === 'bidirectional') ? arrowMarker : undefined;
+        // Drawn as source to target, as is the default
+        const markerEnd = directionValue !== 'none' && directionValue !== 'target-to-source' ? arrowMarker : undefined;
         const markerStart = (directionValue === 'target-to-source' || directionValue === 'bidirectional') ? arrowMarker : undefined;
         // The second edge of an unmerged pair uses the other target handle, so that the two do not draw over each other
         const overlapsReverse = drawnEnds.has(JSON.stringify([entry.dst, entry.src]));

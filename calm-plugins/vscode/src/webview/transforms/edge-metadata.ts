@@ -109,7 +109,10 @@ export function joinEdgeMetadata(
     const edgeMetadata = fields.edgeMetadata ?? {};
     // If the canvas did not change the metadata, keep its original form (an array, {}, or explicit defaults)
     const parsed = splitEdgeMetadata(originalMetadata);
-    const savedDirection = (direction: string | undefined) => direction === 'none' || direction === 'target-to-source' ? direction : undefined;
+    // The default, and a pair of lines, have no key. A value that the canvas does not know stays as it is.
+    const savedDirection = (direction: unknown) => typeof direction === 'string' && direction !== 'source-to-target' && direction !== 'bidirectional'
+        ? direction
+        : undefined;
     if (lineStyle === parsed.lineStyle && routing === parsed.routing
         && fields.sourceHandle === parsed.sourceHandle && fields.targetHandle === parsed.targetHandle
         && savedDirection(fields.direction) === savedDirection(parsed.direction)

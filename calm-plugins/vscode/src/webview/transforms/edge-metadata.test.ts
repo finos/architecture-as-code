@@ -174,6 +174,35 @@ describe('_style', () => {
 
         expect(written).toEqual([{ direction: 'target-to-source', _style: { 'line-style': 'dashed' } }]);
     });
+
+    const forms = [
+        ['object metadata', { owner: 'a', direction: 'inbound' }],
+        ['a list item with data', [{ owner: 'a', direction: 'inbound' }]],
+        ['a list item of its own', [{ owner: 'a' }, { direction: 'inbound' }]],
+    ] as const;
+    const directionsIn = (metadata: unknown) => [metadata].flat().map((item) => (item as Record<string, unknown>)['direction']).filter(Boolean);
+
+    it.each(forms)('keeps a direction that it does not know in %s when the style changes', (_form, original) => {
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original);
+
+        expect(directionsIn(written)).toEqual(['inbound']);
+        expect(splitEdgeMetadata(written)).toMatchObject({ lineStyle: 'dashed' });
+    });
+
+    it('replaces a direction that it does not know when the user picks one', () => {
+        const original = { owner: 'a', direction: 'inbound' };
+        const pick = (direction: string) => joinEdgeMetadata({ ...splitEdgeMetadata(original), direction }, original);
+
+        expect(pick('none')).toEqual({ owner: 'a', direction: 'none' });
+        expect(pick('source-to-target')).toEqual({ owner: 'a' });
+    });
+
+    it('keeps a direction that is not text', () => {
+        const original = { direction: 2 };
+
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original))
+            .toEqual({ direction: 2, _style: { 'line-style': 'dashed' } });
+    });
 });
 
 describe('array metadata keeps each item in its place', () => {

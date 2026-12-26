@@ -60,7 +60,9 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
     const direction = (data.direction as EdgeDirection) ?? 'source-to-target';
     const lineStyle = (data.lineStyle as EdgeLineStyle) ?? 'solid';
     const routing = (data.routing as EdgeRouting) ?? 'bezier';
-    const directionOptions = DIRECTION_OPTIONS.filter((o) => o.value !== 'bidirectional' || !hasReverseEdge || direction === 'bidirectional' || !!data.calmReverseRelId);
+    const directionOptions: { value: string; label: string }[] = DIRECTION_OPTIONS.filter((o) => o.value !== 'bidirectional' || !hasReverseEdge || direction === 'bidirectional' || !!data.calmReverseRelId);
+    // The file can hold another value, which the list must show as it is
+    if (!DIRECTION_OPTIONS.some((o) => o.value === direction)) directionOptions.push({ value: direction, label: direction });
 
     const description = String(data.description ?? '');
     const [shown, setShown] = useState({ id: edge.id, description });
