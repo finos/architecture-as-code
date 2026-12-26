@@ -207,6 +207,57 @@ java -Dquarkus.profile=no-auth \
 Open `http://127.0.0.1:8080` in Chrome. This Hub uses the same seeded demo database and
 opens without a `Remote-User` header. Use the `proxy-auth` setup above to run compliance analysis.
 
+This Hub has no Compliance extension. Hub shows an extension only when `calm.extensions.dir`
+holds its manifest and Hub can reach its sidecar. These commands set neither, so **Details** shows
+no **Compliance** tab. To add it, see [Run the sidecar by hand](#run-the-sidecar-by-hand).
+
+### Run the sidecar by hand
+
+Use this to run Hub in `no-auth` with the Compliance extension, with no `proxy-auth` and no browser proxy.
+Run 
+```sh
+npm run setup-demo-hub --workspace calm-hub-extensions/compliance
+``` 
+
+one time first. Wait for
+`Demo Hub ready`, then press **Ctrl+C**. The script builds the sidecar, loads the demo data, and writes
+the signing keys that these steps use. Skip this if you already ran it. Make sure that no other Hub or
+sidecar is running before you start, because these steps use ports 8080 and 8095.
+
+From the repository root, start the sidecar in Terminal 1:
+
+```sh
+HOST=127.0.0.1 PORT=8095 CALM_HUB_URL=http://127.0.0.1:8080 CALM_COMPLIANCE_REMOTE_USER=compliance-service CALM_COMPLIANCE_REVIEWER=compliance-reviewer CALM_COMPLIANCE_EXPORT_DIR="$PWD/sandbox/compliance-demo-hub/extensions" node calm-hub-extensions/compliance/dist/sidecar.js
+```
+
+The sidecar copies its manifest to `CALM_COMPLIANCE_EXPORT_DIR/compliance/extension.json` and prints
+`Compliance service listening`. If `dist/sidecar.js` is missing, run
+`npm run build --workspace calm-hub-extensions/compliance`.
+
+Start Hub in Terminal 2, from the repository root. Build it first with the `no-auth` command above.
+
+```sh
+D="$PWD/sandbox/compliance-demo-hub"
+java -Dquarkus.profile=no-auth \
+  -Dquarkus.http.host=127.0.0.1 \
+  -Dquarkus.http.port=8080 \
+  -Dquarkus.mongodb.database=calmComplianceDemo \
+  -Dcalm.hub.base-url=http://127.0.0.1:8080 \
+  -Dcalm.extensions.dir="$D/extensions" \
+  -Dcalm.extensions.compliance.backend-url=http://127.0.0.1:8095 \
+  -Dcalm.extensions.identity.private-key-location="$D/hub-private.pem" \
+  -Dcalm.extensions.identity.public-key-locations="$D/hub-public.pem" \
+  -Dcalm.extensions.allow-without-auth=true \
+  -jar calm-hub/target/quarkus-app/quarkus-run.jar
+```
+
+The Hub log shows `Enabled extensions: [compliance, ...]`. Open
+`http://127.0.0.1:8080` and select **Record Audit Event 1.1.0** in the `compliance-demo` namespace.
+Select **Compliance** in **Details**.
+
+`allow-without-auth` is only for local development, because every caller is a global admin. This
+set-up does not reserve the report and finding decorator types, as `setup-demo-hub` does.
+
 For curl checks of permissions or writer identity, press **Ctrl+C** to stop this Hub and rerun
 `npm run setup-demo-hub --workspace calm-hub-extensions/compliance` to start Hub in `proxy-auth`.
 
