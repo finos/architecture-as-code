@@ -19,6 +19,7 @@ type FlowProps = {
     onNodeDrag: (event: unknown, node: Node) => void;
     className?: string;
     onConnect: (connection: { source: string; target: string }) => void;
+    onEdgeUpdate: (edge: Edge, connection: Record<string, unknown>) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -1051,5 +1052,39 @@ describe('App: a save right after an edit', () => {
         save();
 
         expect(sent()).toEqual(['saveDocument']);
+    });
+});
+
+describe('App: edits of older styles and shared lines', () => {
+    const run = () => act(() => vi.runAllTimers());
+
+    it.each(['targetHandle', 'sourceHandle'])('saves a new %s of any line of an interacts relationship, and keeps the targets', (end) => {
+        const interacts = { 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b', 'c'] } } };
+        const handle = end === 'targetHandle' ? 'left-target' : 'right-source';
+        const key = end === 'targetHandle' ? 'target-handle' : 'source-handle';
+        for (const line of [0, 1]) {
+            open({ nodes: [node('a'), node('b'), node('c')], relationships: [interacts] });
+            const edge = flow.edges[line]!;
+            const { source, target, sourceHandle = null, targetHandle = null } = edge;
+            act(() => flow.onEdgeUpdate(edge, { source, target, sourceHandle, targetHandle, [end]: handle }));
+            run();
+
+            const saved = saves().at(-1).relationships[0];
+            expect(saved.metadata._style).toEqual({ [key]: handle });
+            expect(saved['relationship-type'].interacts.nodes).toEqual(['b', 'c']);
+            act(() => root.unmount());
+        }
+    });
+
+    it('moves the older node colours to _style on a metadata edit', () => {
+        open({ nodes: [{ ...node('a'), metadata: { owner: 'x', 'standard-node-style': { background: '#111111' } } }], relationships: [] });
+        act(() => flow.onNodeClick({}, flow.nodes[0]!));
+        const add = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === '+ Add Field')!;
+        act(() => add.click());
+        run();
+
+        const { metadata } = saves().at(-1).nodes[0];
+        expect(metadata).toMatchObject({ owner: 'x', _style: { background: '#111111' } });
+        expect(metadata).not.toHaveProperty('standard-node-style');
     });
 });

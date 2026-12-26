@@ -44,7 +44,7 @@ describe('relationship metadata across the feature composition merge', () => {
         expect(parsed.edges[1].targetHandle).toBe('left-target');
         expect(flowToCalm(parsed.nodes, parsed.edges).relationships).toEqual(original.relationships);
         parsed.edges[1].targetHandle = 'right-target';
-        expect(flowToCalm(parsed.nodes, parsed.edges).relationships?.[1].metadata).toEqual({ 'target-handle': 'right-target' });
+        expect(flowToCalm(parsed.nodes, parsed.edges).relationships?.[1].metadata).toEqual({ _style: { 'target-handle': 'right-target' } });
     });
 
     it('keeps reverse relationships separate when their saved handles differ', () => {

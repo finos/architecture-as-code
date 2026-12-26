@@ -11,6 +11,7 @@ type FlowProps = {
     onNodesDelete: (nodes: Node[]) => void;
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
+    onEdgeClick: (event: unknown, edge: Edge) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -286,5 +287,68 @@ describe('App: the document and the canvas', () => {
         settle();
 
         expect(saves().map((m) => m.json)).toEqual([text.replace('"name": "A"', '"name": "B"')]);
+    });
+});
+
+describe('App: an interacts relationship with more than one target', () => {
+    const system = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+
+    it.each([0, 1])('saves a line style chosen on line %i, and draws it on every line', (line) => {
+        fileChanges(JSON.stringify({
+            nodes: ['a', 'b', 'c'].map(system),
+            relationships: [{ 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b', 'c'] } } }],
+        }));
+        settle();
+        act(() => flow.onEdgeClick({}, flow.edges[line]!));
+        const select = Array.from(document.querySelectorAll('select')).find((s) => s.querySelector('option[value="dashed"]'))!;
+
+        act(() => {
+            select.value = 'dashed';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).relationships[0].metadata).toEqual({ _style: { 'line-style': 'dashed' } });
+        expect(flow.edges.map((e) => e.data.lineStyle)).toEqual(['dashed', 'dashed']);
+    });
+});
+
+describe('App: custom metadata typed quickly', () => {
+    const type = (value: string, text: string) => {
+        const input = Array.from(document.querySelectorAll('input')).find((i) => i.value === value)!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    };
+    const node = (id: string, metadata: object) => ({ 'unique-id': id, 'node-type': 'system', name: id, metadata });
+    const open = () => {
+        fileChanges(JSON.stringify({ nodes: [node('a', { one: '1', two: '2' }), node('b', { one: '3' })] }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+    };
+    const saved = () => JSON.parse(saves().pop()!.json!).nodes.map((n: { metadata: unknown }) => n.metadata);
+
+    it('keeps both fields', () => {
+        open();
+
+        type('1', 'first');
+        act(() => vi.advanceTimersByTime(50));
+        type('2', 'second');
+        // Step by step, so that the canvas draws again between the timers, as in a browser
+        for (let ms = 0; ms < 400; ms += 10) act(() => vi.advanceTimersByTime(10));
+        settle();
+
+        expect(saved()).toEqual([{ one: 'first', two: 'second' }, { one: '3' }]);
+    });
+
+    it('saves to the element it was typed in', () => {
+        open();
+
+        type('1', 'first');
+        act(() => flow.onNodeClick({}, flow.nodes[1]));
+        settle();
+
+        expect(saved()).toEqual([{ one: 'first', two: '2' }, { one: '3' }]);
     });
 });
