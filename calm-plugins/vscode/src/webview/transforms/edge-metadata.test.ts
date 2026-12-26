@@ -145,4 +145,14 @@ describe('_style', () => {
         expect(splitEdgeMetadata([{ owner: 'a', direction: 'inbound' }]))
             .toMatchObject({ edgeMetadata: { 0: { owner: 'a', direction: 'inbound' } } });
     });
+
+    it.each([
+        ['another item', [{ owner: 'a', direction: 'inbound' }, { owner: 'b' }, { direction: 'none' }]],
+        ['a new item, when no item is free', [{ owner: 'a', direction: 'inbound' }, { direction: 'none' }]],
+    ])('writes its direction to %s, and keeps the one of the user', (_to, original) => {
+        const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original) as Array<Record<string, unknown>>;
+
+        expect(written[0]).toEqual({ owner: 'a', direction: 'inbound' });
+        expect(splitEdgeMetadata(written)).toMatchObject({ direction: 'none', lineStyle: 'dashed' });
+    });
 });

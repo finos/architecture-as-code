@@ -117,8 +117,11 @@ function joinArrayMetadata(edgeMetadata: Item, tool: Item, original: unknown[]):
     if (Object.keys(added).length > 0) elements.push(added);
     // A pattern can fix the number of elements, so add one only when there is none
     if (Object.keys(tool).length > 0) {
-        const at = Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e));
-        if (elements[at]) elements[at] = { ...elements[at], ...tool };
+        const styled = Math.max(0, userElements(original).findIndex((e) => isItem(e) && '_style' in e));
+        // An item with a direction of the user cannot take the direction of the canvas
+        const free = (e: Item | undefined) => !!e && (!('direction' in tool) || e.direction === undefined);
+        const at = free(elements[styled]) ? styled : elements.findIndex(free);
+        if (at >= 0) elements[at] = { ...elements[at], ...tool };
         else elements.push(tool);
     }
     return elements.length > 0 ? elements : undefined;
