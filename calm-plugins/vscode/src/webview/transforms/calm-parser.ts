@@ -8,6 +8,7 @@ import type { CalmFlow } from '../../core/types';
 import { getDetailNodeVisual, DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
 import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 import { splitEdgeMetadata } from './edge-metadata';
+import { metadataValue } from './metadata-key';
 
 export interface ParsedCALMData {
     nodes: Node[];
@@ -81,7 +82,7 @@ export function parseCALMData(
     }
 
     // A container with no members has no relationship. The layout records it.
-    const layout = (arch.metadata as { _layout?: LayoutMap } | undefined)?._layout;
+    const layout = metadataValue(arch.metadata, '_layout') as LayoutMap | undefined;
     for (const [id, entry] of Object.entries(layout ?? {})) {
         const variant = entry?.container;
         if (!containerIds.has(id) && (variant === 'deployed-in' || variant === 'composed-of')) {

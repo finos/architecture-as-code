@@ -75,3 +75,15 @@ schema validation.
   `calm-schema-governance` review, not a re-add of the deleted files.
 - `TestLayoutResourceShould`'s `VALID_LAYOUT_JSON` fixture no longer
   carries a `$schema` field; the Hub never read or required one.
+
+## Layout in architecture documents (#3552)
+
+CALM Canvas keeps the layout of the default view in the architecture, as `metadata._layout`. This
+is a convention of the CALM tools and not part of the schema.
+
+| Topic | Rule |
+|---|---|
+| Shape | The `CalmLayout` `nodes` map. An entry can also set `container` to `deployed-in` or `composed-of`, to record a container with no members |
+| Array-form `metadata` | `_layout` goes in the item that has it, else the first item. An item is added only to an empty array, as a pattern can require a fixed number |
+| A schema that rejects the key | CALM Canvas saves the model edit without the layout, and tells the user |
+| CALM Hub | A layout saved in the Hub wins over `_layout`. The viewer can switch to the document layout |
