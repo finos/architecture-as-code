@@ -393,7 +393,7 @@ function buildEdgeMetadata(
         direction: data.direction as string | undefined,
         sourceHandle: edge?.sourceHandle ?? undefined,
         targetHandle: edge?.targetHandle === data._autoTargetHandle ? undefined : edge?.targetHandle ?? undefined,
-        edgeMetadata: data.edgeMetadata as Record<string, unknown> | undefined,
+        edgeMetadata: data.edgeMetadata as Record<string, unknown> | unknown[] | undefined,
     }, original?.metadata);
 }
 
