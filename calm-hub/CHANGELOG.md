@@ -5,6 +5,26 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.12.0...calm-hub-v0.13.0) (2026-12-26)
+
+### 🚀 Features
+
+* apply chat proposals as snapshot versions ([#4198](https://github.com/finos/architecture-as-code/issues/4198)) ([2a68d41](https://github.com/finos/architecture-as-code/commit/2a68d4194a322506acf7c6d75b8a44a6e832c3e2))
+* prefer a saved layout over _layout ([aa76a0f](https://github.com/finos/architecture-as-code/commit/aa76a0fff17c0d9dffe0f56fd6cd1f69f5cf5bc2))
+* read node and relationship styles from metadata._style ([dd0c8e4](https://github.com/finos/architecture-as-code/commit/dd0c8e46d81c4e23b3c19321d5439b36ee85acff))
+
+### 🐛 Bug Fixes
+
+* let a proposal add a version to an architecture that has only a numeric id ([#4197](https://github.com/finos/architecture-as-code/issues/4197)) ([38398ec](https://github.com/finos/architecture-as-code/commit/38398ec5101c6741852be560767e097ccdf96339)), closes [#4107](https://github.com/finos/architecture-as-code/issues/4107)
+* link only http and https ADR and control URLs ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* link relative ADR and control URLs again ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* list only readable namespaces in the MCP listNamespaces tool ([3de6ed6](https://github.com/finos/architecture-as-code/commit/3de6ed6de67160469029462d8040c6c53ce5b148))
+* preserve architecture details for numeric proposal targets ([#4185](https://github.com/finos/architecture-as-code/issues/4185)) ([af31e5f](https://github.com/finos/architecture-as-code/commit/af31e5f8d38945076796e014c01c140e5e830cde))
+* resolve OSV advisories published on 2026-12-22 ([#4203](https://github.com/finos/architecture-as-code/issues/4203)) ([139527f](https://github.com/finos/architecture-as-code/commit/139527fd9ddfaba2eccf03819b28d599ab0fdbca))
+
+### 📚 Documentation
+
+* say that the MCP namespace list shows what you can read ([3de6ed6](https://github.com/finos/architecture-as-code/commit/3de6ed6de67160469029462d8040c6c53ce5b148))
 ## [0.12.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.11.0...calm-hub-v0.12.0) (2026-12-22)
 
 ### 🚀 Features
