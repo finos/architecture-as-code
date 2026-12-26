@@ -51,6 +51,8 @@ import { applyCanvasEdit } from './transforms/document-edit';
 import { relayoutRenumbered, renumbers } from './transforms/renumbering';
 import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
+import { ContainerHandleHoles } from './canvas/handle-holes';
+import { stackForClicks } from './utils/stacking';
 import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
@@ -1071,6 +1073,7 @@ function CanvasApp() {
     const displayEdges = useMemo(() => (highlight
         ? canvasView.edges.map((e) => (highlight.edgeIds.includes(e.id) ? { ...e, className: 'calm-highlight' } : e))
         : canvasView.edges), [canvasView.edges, highlight]);
+    const stacked = useMemo(() => stackForClicks(displayNodes, displayEdges), [displayNodes, displayEdges]);
 
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
@@ -1192,7 +1195,7 @@ function CanvasApp() {
                         runtime={featureRuntime}
                     >
                         <ReactFlow
-                            nodes={displayNodes} edges={displayEdges} nodeTypes={activeNodeTypes} edgeTypes={edgeTypes}
+                            nodes={stacked.nodes} edges={stacked.edges} elevateNodesOnSelect={false} nodeTypes={activeNodeTypes} edgeTypes={edgeTypes}
                             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
                             onConnect={onConnect} onNodesDelete={onNodesDelete}
                             onEdgeUpdate={store.readonlyMode ? undefined : handleEdgeReconnect}
@@ -1208,6 +1211,7 @@ function CanvasApp() {
                             selectionKeyCode="Shift"
                         >
                             <Background />
+                            <ContainerHandleHoles />
                             <Controls />
                             <Panel position="top-right"><ProblemSummary /></Panel>
                             <MiniMap nodeClassName={minimapNodeClassName} style={{ transform: 'scale(0.8)', transformOrigin: 'bottom right' }} />
