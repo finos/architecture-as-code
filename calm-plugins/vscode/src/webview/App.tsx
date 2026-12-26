@@ -30,6 +30,8 @@ import {
     setDefinitionResolvedCallback,
     setDefinitionResolutionFailedCallback,
     setControlsChangedCallback,
+    setSaveRequestedCallback,
+    notifySaveDocument,
     notifyCanvasChanged,
     notifyDrillInto,
     notifyDrillUp,
@@ -88,6 +90,7 @@ import type { CanvasFeatureDropContext } from './features/types';
 import { CanvasFeatureSlot } from './features/CanvasFeatureSlot';
 import { useFeatureRuntimeRevision } from './features/runtime-invalidation';
 import { isEmptyDocument } from './utils/empty-document';
+import { delayEdit, writeDelayedEdits } from './utils/delayed-edits';
 
 const SUPPRESS_ECHO_MS = 1200;
 function isInputDOMNode(e: KeyboardEvent): boolean {
@@ -135,8 +138,8 @@ function CanvasApp() {
     const lastEmittedJson = useRef<string | null>(null);
     // The document as the canvas builds it from the drawing of lastEmittedJson. An edit is what differs from this.
     const baseline = useRef<CalmArchitecture>({});
-    const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const positionDebounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelWrite = useRef<(() => void) | null>(null);
+    const cancelPositionWrite = useRef<(() => void) | null>(null);
     const suppressFileUpdatesUntil = useRef(0);
     const syncingRef = useRef(false);
     const undoingOrRedoing = useRef(false);
@@ -179,7 +182,7 @@ function CanvasApp() {
     // --- Core: emit change ---
     const emitChange = useCallback((immediate = false, forReload = false) => {
         if (syncingRef.current || store.readonlyMode || undoingOrRedoing.current) return;
-        if (debounceTimer.current) clearTimeout(debounceTimer.current);
+        cancelWrite.current?.();
 
         const generation = loadGeneration.current;
         const flush = (reload = forReload) => {
@@ -240,7 +243,7 @@ function CanvasApp() {
         };
 
         if (immediate) flush();
-        else debounceTimer.current = setTimeout(() => flush(), 300);
+        else cancelWrite.current = delayEdit(() => flush(), 300);
     }, [store.readonlyMode, restoreDocument, setNodes, setEdges]);
 
     // --- Control enrichment (webview-driven) ---
@@ -322,8 +325,8 @@ function CanvasApp() {
         // Invalidate any in-flight setTimeout callbacks from prior interactions
         loadGeneration.current++;
         // Cancel any pending emit timers to prevent stale data from overwriting the file
-        if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
-        if (positionDebounceTimer.current) { clearTimeout(positionDebounceTimer.current); positionDebounceTimer.current = null; }
+        cancelWrite.current?.();
+        cancelPositionWrite.current?.();
         pendingNodesRef.current = null;
 
         // A blank/whitespace file means "no architecture" — clear the canvas instead of
@@ -414,15 +417,19 @@ function CanvasApp() {
                 // Undo would write an older text over the change made outside the canvas
                 undoStack.current = [];
                 redoStack.current = [];
-                if (debounceTimer.current) {
-                    clearTimeout(debounceTimer.current);
-                    debounceTimer.current = null;
-                }
+                cancelWrite.current?.();
             }
             useCanvasStore.setState({ rejectedEdit: null });
             loadArchitecture(json);
             setInitialized(true);
         });
+        setSaveRequestedCallback((requestId) => writeDelayedEdits(() => {
+            // Just after a load, a write waits for the schemas, and the save must follow it
+            const save = () => notifySaveDocument(requestId);
+            const schemas = whenSchemasKnown();
+            if (schemas) void schemas.then(save);
+            else save();
+        }));
         setPatternsLoadedCallback((p) => useCanvasStore.setState({ loadedPatterns: p }));
         setHubLoadingCallback((loading) => useCanvasStore.setState({ hubLoading: loading }));
         setStandardNodesLoadedCallback((n) => useCanvasStore.setState({ standardNodes: n }));
@@ -567,8 +574,8 @@ function CanvasApp() {
         }
 
         if (positionOnly && changes.some((c) => c.type === 'position')) {
-            if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
-            positionDebounceTimer.current = setTimeout(() => emitChange(true), 800);
+            cancelPositionWrite.current?.();
+            cancelPositionWrite.current = delayEdit(() => emitChange(true), 800);
             return;
         }
         if (structural) setTimeout(() => {
@@ -579,8 +586,8 @@ function CanvasApp() {
             if (!reloadPending.current) emitChange(true);
         }, 0);
         else if (resized) {
-            if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
-            positionDebounceTimer.current = setTimeout(() => emitChange(true), 800);
+            cancelPositionWrite.current?.();
+            cancelPositionWrite.current = delayEdit(() => emitChange(true), 800);
         }
     }, [onNodesChangeBase, emitChange, store.readonlyMode]);
 
@@ -692,8 +699,8 @@ function CanvasApp() {
 
         if (details?.['detailed-architecture'] || sourceStandardNode || calmType.includes(':')) {
             loadGeneration.current++;
-            if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
-            if (positionDebounceTimer.current) { clearTimeout(positionDebounceTimer.current); positionDebounceTimer.current = null; }
+            cancelWrite.current?.();
+            cancelPositionWrite.current?.();
             pendingNodesRef.current = null;
             if (details?.['detailed-architecture']) {
                 notifyDrillInto(label, details['detailed-architecture'], calmType);
@@ -810,16 +817,16 @@ function CanvasApp() {
         setDrop(null);
         if (store.readonlyMode) return;
         if (draggedNode.type === 'container' || draggedNode.parentId) {
-            if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
-            positionDebounceTimer.current = setTimeout(() => emitChange(true), 0);
+            cancelPositionWrite.current?.();
+            cancelPositionWrite.current = delayEdit(() => emitChange(true), 0);
             return;
         }
 
         const container = dropTargetFor(event, draggedNode);
         if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds, dropTypeFor(container, shiftHeld.current)));
         // A new member of a container with several drawings is drawn in each after a rebuild
-        if (positionDebounceTimer.current) clearTimeout(positionDebounceTimer.current);
-        positionDebounceTimer.current = setTimeout(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
+        cancelPositionWrite.current?.();
+        cancelPositionWrite.current = delayEdit(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
     }, [nodes, setNodes, emitChange, emitAndReload, dropTargetFor, dropTypeFor, store.readonlyMode]);
 
     // --- Node update (from properties panel) ---
@@ -948,8 +955,8 @@ function CanvasApp() {
         const target = index > 0 ? store.drillStack[index - 1] : undefined;
         const readonly = target?.readonly ?? false;
         loadGeneration.current++;
-        if (debounceTimer.current) { clearTimeout(debounceTimer.current); debounceTimer.current = null; }
-        if (positionDebounceTimer.current) { clearTimeout(positionDebounceTimer.current); positionDebounceTimer.current = null; }
+        cancelWrite.current?.();
+        cancelPositionWrite.current?.();
         pendingNodesRef.current = null;
         undoStack.current = [];
         redoStack.current = [];

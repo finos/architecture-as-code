@@ -121,6 +121,10 @@ export function setControlsChangedCallback(cb: ControlsChangedCallback): void {
     controlsChangedCallback = cb;
 }
 
+let saveRequestedCallback: ((requestId: number) => void) | undefined;
+export function setSaveRequestedCallback(cb: (requestId: number) => void): void {
+    saveRequestedCallback = cb;
+}
 let selectElementCallback: ((element: ModelElement) => void) | undefined;
 export function setSelectElementCallback(cb: (element: ModelElement) => void): void {
     selectElementCallback = cb;
@@ -162,9 +166,14 @@ export function initBridge(): void {
                 case 'canvasProblems':
                     useCanvasStore.getState().setProblems(msg.problems);
                     break;
-                case 'saveRequested':
-                    saveAfterEdits(msg.requestId);
+                case 'saveRequested': {
+                    // A field with focus gives its edit on blur
+                    const field = document.activeElement as HTMLElement | null;
+                    field?.blur();
+                    field?.focus();
+                    saveRequestedCallback?.(msg.requestId);
                     break;
+                }
                 case 'selectElement':
                     selectElementCallback?.(msg.element);
                     break;
@@ -215,18 +224,11 @@ export function showProblems(): void {
     postMessage({ type: 'showProblems' });
 }
 
-/** `base` is the text that `json` was made from. The host does not write over any other text. */
-// A field delays its edit by 300 ms, and the canvas can delay the write by 300 ms more
-const EDIT_DELAY_MS = 700;
-
-/** Asks for a save after the edit in progress is written. A field with focus gives its edit on blur. */
-function saveAfterEdits(requestId: number): void {
-    const field = document.activeElement as HTMLElement | null;
-    field?.blur();
-    field?.focus();
-    setTimeout(() => postMessage({ type: 'saveDocument', requestId }), EDIT_DELAY_MS);
+export function notifySaveDocument(requestId: number): void {
+    postMessage({ type: 'saveDocument', requestId });
 }
 
+/** `base` is the text that `json` was made from. The host does not write over any other text. */
 export function notifyCanvasChanged(json: string, base: string): void {
     postMessage({ type: 'canvasChanged', json, base });
 }

@@ -56,6 +56,8 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   (`src/webview/transforms/document-edit.ts`) puts the difference between that
   document before and after the edit into the file text, and keeps its formatting.
   Change `baseline` in `App.tsx` for each change that is not a user edit.
+- Delay an edit of the user with `delayEdit` (`src/webview/utils/delayed-edits.ts`), not with
+  `setTimeout`, so that a save can write it first.
 - What the canvas writes must pass the schema. A containment relationship needs a
   member, so `metadata._layout` records a new container that has none. A container
   that an edit empties is an ordinary node again, with no record. Add each new

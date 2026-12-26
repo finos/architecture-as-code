@@ -13,7 +13,7 @@ let listeners: Array<(e: { data: unknown }) => void>;
 
 import {
     initBridge,
-    setHubLoadingCallback,
+    setHubLoadingCallback, setSaveRequestedCallback,
     requestControlBrowse,
     requestControlsForDomain,
     requestControlVersions,
@@ -189,19 +189,15 @@ describe('hubLoading callback', () => {
 });
 
 describe('save request', () => {
-    it('gives the focused field its blur, then asks for the save after the edit delays', () => {
-        vi.useFakeTimers();
+    it('gives the focused field its blur, then passes the request on', () => {
         const field = { blur: vi.fn(), focus: vi.fn() };
         vi.stubGlobal('document', { activeElement: field });
+        const cb = vi.fn(() => expect(field.blur).toHaveBeenCalled());
+        setSaveRequestedCallback(cb);
 
-        posted.length = 0;
         dispatch({ type: 'saveRequested', requestId: 3 });
 
-        expect(field.blur).toHaveBeenCalled();
         expect(field.focus).toHaveBeenCalled();
-        vi.advanceTimersByTime(600);
-        expect(posted).toEqual([]);
-        vi.advanceTimersByTime(100);
-        expect(posted).toEqual([{ type: 'saveDocument', requestId: 3 }]);
+        expect(cb).toHaveBeenCalledWith(3);
     });
 });

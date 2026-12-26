@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { SyncedInput } from './SyncedField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
+import { delayEdit } from '../utils/delayed-edits';
 
 const INTERNAL_KEYS = new Set([
     'source-standard-node',
@@ -17,12 +18,12 @@ interface CustomMetadataProps {
 }
 
 export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: CustomMetadataProps) {
-    const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+    const timers = useRef<Record<string, () => void>>({});
     const filtered = Object.entries(metadata).filter(([k]) => !INTERNAL_KEYS.has(k));
 
     const handleValueChange = (key: string, value: string) => {
-        clearTimeout(timers.current[key]);
-        timers.current[key] = setTimeout(() => {
+        timers.current[key]?.();
+        timers.current[key] = delayEdit(() => {
             onUpdate({ ...metadata, [key]: value });
         }, 300);
     };

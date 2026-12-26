@@ -13,6 +13,7 @@ import {
     hasConfigUrl,
     newControl,
 } from './control-metadata';
+import { delayEdit } from '../utils/delayed-edits';
 
 interface ControlsListProps {
     controls: Record<string, ControlEntry> | undefined;
@@ -45,7 +46,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     const [sectionExpanded, setSectionExpanded] = useState(false);
     const resolvedRequirements = useCanvasStore((s) => s.resolvedRequirements);
     const [expandedControls, setExpandedControls] = useState<Set<string>>(new Set());
-    const valueTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+    const valueTimers = useRef<Record<string, () => void>>({});
     const controlsRef = useRef(controls);
     useEffect(() => { controlsRef.current = controls; }, [controls]);
     const [lastExpand, setLastExpand] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     };
 
     const handleValueInput = useCallback((key: string, value: string, immediate = false) => {
-        clearTimeout(valueTimers.current[key]);
+        valueTimers.current[key]?.();
         const flush = () => {
             const latest = controlsRef.current ?? {};
             const updated = { ...latest };
@@ -81,14 +82,14 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
             onUpdate(updated);
         };
         if (immediate) flush();
-        else valueTimers.current[key] = setTimeout(flush, 300);
+        else valueTimers.current[key] = delayEdit(flush, 300);
     }, [onUpdate]);
 
-    const handleRemove = (key: string) => { clearTimeout(valueTimers.current[key]); const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
+    const handleRemove = (key: string) => { valueTimers.current[key]?.(); const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
     const handleRename = (oldKey: string, newKey: string) => {
         const trimmed = newKey.trim();
         if (!trimmed || trimmed === oldKey) return;
-        clearTimeout(valueTimers.current[oldKey]);
+        valueTimers.current[oldKey]?.();
         const existing = controls ?? {};
         if (trimmed in existing) return;
         const updated: Record<string, ControlEntry> = {};
@@ -121,7 +122,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
 
     const handlePropInput = useCallback((key: string, propName: string, def: RequirementPropertyDef, raw: string, immediate = false) => {
         const timerKey = `${key}:${propName}`;
-        clearTimeout(valueTimers.current[timerKey]);
+        valueTimers.current[timerKey]?.();
         const flush = () => {
             const latest = controlsRef.current ?? {};
             const current = latest[key];
@@ -129,7 +130,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
             onUpdate({ ...latest, [key]: setPropertyValue(current, propName, coerceValue(def, raw)) });
         };
         if (immediate) flush();
-        else valueTimers.current[timerKey] = setTimeout(flush, 300);
+        else valueTimers.current[timerKey] = delayEdit(flush, 300);
     }, [onUpdate]);
 
     return (
