@@ -5,6 +5,11 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.0...calm-hub-v0.13.1) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* require READ to apply an extension proposal ([e7640a2](https://github.com/finos/architecture-as-code/commit/e7640a295c972a6788a2f14f037787dd22446028))
 ## [0.13.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.12.0...calm-hub-v0.13.0) (2026-12-26)
 
 ### 🚀 Features
