@@ -180,6 +180,7 @@ TypeScript packages (npm workspaces) build in order:
   calm-models → calm-diagram → calm-docusaurus-plugin → docs
                              ↳ calm-plugins/vscode
                              ↳ calm-hub-ui
+  calm-models → calm-widgets → shared → docs
   calm-models → calm-hub-extensions/c4 (bundled into its dist)
 ```
 
@@ -188,6 +189,12 @@ Always build dependencies before dependent packages. The Maven reactor works thi
 
 `calm-lab` consumes the compiled `@finos/calm-shared/browser` entry, so `shared` must be built
 first — `npm run build:calm-lab` chains the whole order for you.
+
+The `docs` build and `npm start` also build the CALM Canvas demos from the source in
+`calm-plugins/vscode`, so build `calm-diagram` and `shared` first. The docs screenshots run the built
+extension in VS Code: build `calm-plugins/vscode`, then run `npm run screenshots --workspace docs`.
+Without this, the pages show the alt text. `npm run check:canvas-demo --workspace docs` plays each
+demo after a docs build, and needs `playwright install chromium`.
 
 The root `npm run build` builds the workspaces in the order of the `workspaces` list in
 `package.json`, not in dependency order. Keep `calm-diagram`, then `calm-docusaurus-plugin`, before
