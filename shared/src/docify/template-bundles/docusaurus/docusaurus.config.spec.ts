@@ -27,7 +27,10 @@ describe('docusaurus template bundle config', () => {
         expect(loadConfig().markdown?.format).toBe('detect');
     });
 
-    it.each(['../../secret', '%2e%2e/secret', '.%2E/secret', '..%2fsecret', '@site/../secret', '.\t./secret', 'a/..\\secret'])(
+    it.each(['../../secret', '%2e%2e/secret', '.%2E/secret', '..%2fsecret', '@site/../secret', '.\t./secret', 'a/..\\secret',
+        '@site/package.json', '%40site/package.json', '@si\tte/package.json', ' @site/package.json',
+        'nodes/a.js?!/etc/hosts', 'nodes/a.md%3F!/etc/hosts', 'nodes/a.md?x', 'nodes/a.md!/etc/hosts', '%',
+        'nodes/x%252F%252e%252e%252Fsecret.txt.md', 'unspecified:../../secret', 'unspe\tcified:../../secret'])(
         'removes the target %j from links, definitions and images',
         (url) => {
             expect(rewrite('link', url).url).toBe('#');
@@ -36,7 +39,9 @@ describe('docusaurus template bundle config', () => {
         }
     );
 
-    it.each(['nodes/a.md', './a.md', '#controls', 'https://github.com/o/r/compare/a...b'])('keeps the target %j', (url) => {
+    it.each(['nodes/a.md', './a.md', '#controls', '#a?', 'nodes/urn:a@b.md', 'a%20b.md', 'mailto:a@example.com?subject=x',
+        'https://example.com/a?b=../c', 'https://github.com/o/r/compare/a...b', '//example.com/adr?id=1', '//example.com/100%',
+        'slack://channel?id=1', 'data:image/svg+xml,%3C%3Fxml'])('keeps the target %j', (url) => {
         expect(rewrite('link', url).url).toBe(url);
         expect(rewrite('image', url).type).toBe('image');
     });

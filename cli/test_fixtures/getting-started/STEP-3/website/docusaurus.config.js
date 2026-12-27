@@ -1,8 +1,18 @@
 /* eslint-disable no-undef */
 
-// Docusaurus copies the file that a relative link or image names into the site, so a `..` in CALM text
-// could publish a file from the build machine. It does not copy http or https URLs.
-const leavesSite = (url) => !/^https?:/i.test(url) && url.replace(/%2e|[\t\r\n]/gi, (c) => (c.length > 1 ? '.' : '')).includes('..');
+// Docusaurus copies the file that a local link or image names into the site, and webpack can read another file from its
+// query or after a `!`. So these, `..` or `@site` in CALM text could publish a file from the build machine.
+const leavesSite = (url) => {
+    try {
+        // It does not copy a target that has a protocol or a host.
+        const { protocol, host } = new URL(url, 'unspecified://');
+        if (protocol !== 'unspecified:' || host) return false;
+        // It can decode a page link two times, so `%` must not remain.
+        return /\.\.|[?!%]|^@site/.test(decodeURIComponent(url.split('#')[0]).replace(/\s/g, ''));
+    } catch {
+        return true;
+    }
+};
 
 function removeParentLinks() {
     const visit = (node) => {
