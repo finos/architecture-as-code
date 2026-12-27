@@ -1,7 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { ProtocolField, protocolText } from './ProtocolField';
+import { ProtocolField } from './ProtocolField';
+import { valueText } from '../transforms/value-text';
 
 describe('ProtocolField', () => {
     const render = (value: string, values: string[] | undefined, extra: { relationshipType?: string; readonly?: boolean } = {}) =>
@@ -45,10 +46,10 @@ describe('ProtocolField', () => {
     });
 });
 
-describe('protocolText', () => {
+describe('valueText', () => {
     it.each([
         [undefined, ''], [null, ''], ['HTTPS', 'HTTPS'], ['', ''], [false, 'false'], [0, '0'], [{ toString: null }, '{"toString":null}'],
     ])('shows %j as %j, without throwing', (value, text) => {
-        expect(protocolText(value)).toBe(text);
+        expect(valueText(value)).toBe(text);
     });
 });

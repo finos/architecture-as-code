@@ -2,6 +2,7 @@
  * Edits of `connects` and `interacts` lines. A `connects` is one line. An `interacts` has a line to each
  * target, and all of them have its ID.
  */
+import { valueText } from './value-text';
 import { MarkerType, updateEdge, type Connection, type Edge, type Node } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import { calmIdOf } from './node-instances';
@@ -60,7 +61,7 @@ export function usedInterfaces(nodes: Node[], edge: Edge, end: 'source' | 'desti
 export function drawn(edge: Edge, data: Data): Edge {
     const variant = (data.calmVariant as string) ?? 'connects';
     const custom = ['connects', 'interacts', 'deployed-in', 'composed-of', 'options'].includes(variant) ? '' : variant;
-    const text = (data.protocol as string) || (data.description as string) || custom;
+    const text = valueText(data.protocol) || (data.description as string) || custom;
     const label = text && text.length > 30 ? text.slice(0, 30) + '...' : text;
     const direction = (data.direction as string) ?? 'source-to-target';
     const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };

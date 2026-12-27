@@ -36,7 +36,8 @@ export interface CanvasFeatureRuntime {
     afterWrite: (action: () => void) => void;
     afterSchemas: (task: () => void) => void;
     postMessage: (message: unknown) => void;
-    loadArchitecture: (json: string) => void;
+    /** Replaces the document as one undo step, unless the schema guard refuses it. */
+    changeDocument: (json: string) => void;
     /** The text of the document, changed from what the canvas draws to `architecture`. */
     editedDocument: (architecture: unknown) => string;
     documentText: () => string;

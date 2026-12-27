@@ -62,6 +62,8 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
 - The canvas edits only a document in which each item has its own `unique-id` (`src/core/ids.ts`),
   so code that writes does not handle missing ones. `acceptEdit` refuses a write that breaks this.
   A new ID uses only `a-z`, `0-9` and `-`, and differs from each ID of the file.
+- `src/webview/stores/canvas-document.ts` holds the text of the document and the undo steps.
+  Replace the document with `changeDocument`, so that it is one undo step.
 - What the canvas writes must pass the schema. A containment relationship needs a
   member, so `metadata._layout` records a new container that has none. `metadata` can be an object
   or a list: read and write tool keys with `src/webview/transforms/metadata-key.ts`. A container

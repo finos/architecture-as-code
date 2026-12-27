@@ -3,7 +3,8 @@ import type { Edge } from 'reactflow';
 import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/TooltipEdge';
 import { CustomMetadata } from './CustomMetadata';
 import { RESERVED_EDGE_KEYS } from '../transforms/edge-metadata';
-import { ProtocolField, protocolText } from './ProtocolField';
+import { ProtocolField } from './ProtocolField';
+import { valueText } from '../transforms/value-text';
 import { useCanvasStore } from '../stores/canvas-store';
 import { SyncedTextarea } from './SyncedField';
 
@@ -114,7 +115,7 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
             {showProtocol && (
                 <Field label="Protocol">
                     <ProtocolField
-                        value={protocolText(data.protocol)}
+                        value={valueText(data.protocol)}
                         values={protocols.values}
                         release={protocols.release}
                         relationshipType={relType}

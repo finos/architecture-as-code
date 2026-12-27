@@ -1,3 +1,4 @@
+import { optionalText, valueText } from './value-text';
 import type { ContainmentType, LayoutMap } from './calm-editor-transformer';
 import type { Membership } from './containment-membership';
 import type { Node, Edge } from 'reactflow';
@@ -35,7 +36,7 @@ const CONTAINER_CHILD_HEIGHT_INCREMENT = 120;
 /** Copies above which a node in several containers is drawn in its last container only. */
 const MAX_COPIES = 1000;
 
-interface ConnectsEntry { relId: string; src: string; dst: string; sourceInterfaces?: unknown; destinationInterfaces?: unknown; protocol?: string; description?: string; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
+interface ConnectsEntry { relId: string; src: string; dst: string; sourceInterfaces?: unknown; destinationInterfaces?: unknown; protocol?: unknown; description?: string; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
 
 export function parseCALMData(
     arch: CalmArchitecture,
@@ -199,11 +200,11 @@ export function parseCALMData(
 
         const resolvedType = isContainer
             ? 'container'
-            : resolveNodeType((n['node-type'] as string) ?? 'system');
+            : resolveNodeType(optionalText(n['node-type']) ?? 'system');
 
         let containerWidth = CONTAINER_BASE_WIDTH;
         let containerHeight = CONTAINER_BASE_HEIGHT;
-        const visual = getDetailNodeVisual((n['node-type'] as string) ?? 'system');
+        const visual = getDetailNodeVisual(optionalText(n['node-type']) ?? 'system');
         if (isContainer) {
             const desc = descendantCount.get(id) ?? 0;
             containerWidth = CONTAINER_BASE_WIDTH + Math.ceil(Math.sqrt(desc)) * CONTAINER_CHILD_WIDTH_INCREMENT;
@@ -215,10 +216,10 @@ export function parseCALMData(
             type: resolvedType,
             position: { x: 0, y: 0 },
             data: {
-                label: (n.name as string) ?? id,
+                label: optionalText(n.name) ?? id,
                 calmId: id,
-                calmType: n['node-type'] ?? 'system',
-                description: n.description ?? '',
+                calmType: optionalText(n['node-type']) ?? 'system',
+                description: valueText(n.description),
                 interfaces: n.interfaces,
                 controls: n.controls,
                 details: n.details,
@@ -263,17 +264,15 @@ export function parseCALMData(
             const src = connects.source?.node;
             const dst = connects.destination?.node;
             if (src && dst) {
-                const protocol = (rel as any).protocol as string | undefined;
-                const description = (rel as any).description as
-                    | string
-                    | undefined;
+                const protocol = (rel as any).protocol as unknown;
+                const description = optionalText((rel as any).description);
                 const { lineStyle, routing, sourceHandle, targetHandle, direction: metaDirection, edgeMetadata } = splitEdgeMetadata(rel.metadata);
                 connectsList.push({ relId, src, dst, sourceInterfaces: connects.source?.interfaces, destinationInterfaces: connects.destination?.interfaces, protocol, description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
             }
         } else if (interacts) {
             const actor = interacts.actor;
-            const protocol = (rel as any).protocol as string | undefined;
-            const description = (rel as any).description as string | undefined;
+            const protocol = (rel as any).protocol as unknown;
+            const description = optionalText((rel as any).description);
             const { lineStyle, routing, sourceHandle, targetHandle, direction: metaDirection = 'source-to-target', edgeMetadata } = splitEdgeMetadata(rel.metadata);
             for (const target of interacts.nodes ?? []) {
                 if (actor && target) {
@@ -311,14 +310,14 @@ export function parseCALMData(
             const src = (variantData.source as { node?: string })?.node;
             const dst = (variantData.destination as { node?: string })?.node;
             if (src && dst) {
-                const protocol = (rel as any).protocol as string | undefined;
-                const description = (rel as any).description as string | undefined;
+                const protocol = (rel as any).protocol as unknown;
+                const description = optionalText((rel as any).description);
                 const { lineStyle, routing, sourceHandle: srcHandle, targetHandle: tgtHandle, direction: customDirection = 'source-to-target', edgeMetadata } = splitEdgeMetadata(rel.metadata);
                 edges.push({
                     id: relId,
                     source: src,
                     target: dst,
-                    label: truncate(protocol || description || variantKey, MAX_LABEL_LENGTH),
+                    label: truncate(valueText(protocol) || description || variantKey, MAX_LABEL_LENGTH),
                     ...(srcHandle ? { sourceHandle: srcHandle } : {}),
                     ...(tgtHandle ? { targetHandle: tgtHandle } : {}),
                     data: {
@@ -351,7 +350,7 @@ export function parseCALMData(
             id: entry.relId,
             source: entry.src,
             target: entry.dst,
-            label: truncate(entry.protocol || entry.description, MAX_LABEL_LENGTH) || undefined,
+            label: truncate(valueText(entry.protocol) || entry.description, MAX_LABEL_LENGTH) || undefined,
             ...(entry.sourceHandle ? { sourceHandle: entry.sourceHandle } : {}),
             ...(entry.targetHandle ? { targetHandle: entry.targetHandle } : {}),
             data: {

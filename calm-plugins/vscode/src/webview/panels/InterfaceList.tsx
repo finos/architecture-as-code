@@ -1,3 +1,4 @@
+import { valueText } from '../transforms/value-text';
 import { useCanvasStore } from '../stores/canvas-store';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
@@ -70,9 +71,9 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
     };
 
     const getSummary = (iface: CalmInterface): string => {
-        if (iface.value) return String(iface.value);
-        if (iface.url) return String(iface.url);
-        if (iface['definition-url']) return String(iface['definition-url']);
+        if (iface.value) return valueText(iface.value);
+        if (iface.url) return valueText(iface.url);
+        if (iface['definition-url']) return valueText(iface['definition-url']);
         const extra = Object.keys(iface).filter((k) => k !== 'unique-id');
         if (extra.length > 0) return `${extra.length} propert${extra.length === 1 ? 'y' : 'ies'}`;
         return '';
@@ -214,7 +215,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
                 type="text" value={propKey} readOnly={readonly}
                 onBlur={(e) => onKeyRename(e.target.value)} />
             <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
-                type="text" value={String(value ?? '')} readOnly={readonly}
+                type="text" value={valueText(value)} readOnly={readonly}
                 onChange={(e) => onValueChange(e.target.value)} />
             {!readonly && <button onClick={onDelete} style={propDeleteBtnStyle}>&times;</button>}
         </div>
