@@ -57,13 +57,31 @@ describe('a generated ID that is also a unique-id in the file', () => {
 });
 
 describe('a generated ID and the lines of an interaction', () => {
-    it('gives each line its own ID', () => {
-        const { edges } = parseCALMData({ nodes: [node('a'), node('b'), node('c'), node('d')], relationships: [
+    const withTargets = (...targets: string[]) => ({
+        nodes: [node('a'), node('b'), node('c'), node('d')],
+        relationships: [
             connects('c', 'd', 'edge-1'),
-            { 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } },
+            { 'relationship-type': { interacts: { actor: 'a', nodes: targets } } },
             connects('b', 'd', 'edge-1-2#b'),
-        ] });
+        ],
+    });
+    const interaction = (text: string) => elementAt(text, text.indexOf('"interacts"'));
+
+    it('gives each line its own ID', () => {
+        const { edges } = parseCALMData(withTargets('b'));
 
         expect(new Set(edges.map((edge) => edge.id)).size).toBe(3);
+    });
+
+    it('is the same in the canvas, the model tree and the editor, also after a target goes', () => {
+        const before = withTargets('b', 'c');
+        const { edges } = parseCALMData(before);
+        const relId = edges.find((edge) => edge.data.calmVariant === 'interacts')!.data.calmRelId;
+
+        for (const file of [before, withTargets('c')]) {
+            const text = JSON.stringify(file);
+            expect(buildModelTree(text)[1]!.items[1]!.id).toBe(relId);
+            expect(interaction(text)).toEqual({ kind: 'relationships', id: relId });
+        }
     });
 });
