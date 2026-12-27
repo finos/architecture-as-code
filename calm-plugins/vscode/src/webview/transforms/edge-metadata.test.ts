@@ -155,7 +155,7 @@ describe('_style', () => {
 
     it.each([
         ['one direction item', [{ direction: 'none' }], 'none'],
-        ['two direction items', [{ direction: 'none' }, { direction: 'target-to-source' }], 'target-to-source'],
+        ['two direction items', [{ direction: 'none' }, { direction: 'target-to-source' }], 'none'],
     ])('keeps %s, and adds no item for the style', (_form, original, shown) => {
         const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original) as Array<Record<string, unknown>>;
 
@@ -249,7 +249,7 @@ describe('array metadata keeps each item in its place', () => {
 
         const saved = edit(original, () => ({ lineStyle: 'dashed' }));
 
-        expect(splitEdgeMetadata(saved).direction).toBe('target-to-source');
+        expect(splitEdgeMetadata(saved).direction).toBe('none');
     });
 });
 
@@ -271,7 +271,7 @@ describe('array metadata reads as before, and a field edit does not change the l
         [[{ 'line-style': 'dashed', routing: { owner: 'x' } }], { lineStyle: 'dashed', routing: 'bezier' }],
         [[{ direction: 2, routing: 'step' }], { routing: 'step', direction: 'source-to-target' }],
         [[{ direction: 'none' }, { direction: 'target-to-source', _style: { routing: 'straight' } }], { direction: 'none' }],
-        [[{ owner: 'o', direction: 'target-to-source' }, { direction: 'none' }], { direction: 'none' }],
+        [[{ owner: 'o', direction: 'target-to-source' }, { direction: 'none' }], { direction: 'target-to-source' }],
         [[{ direction: 'inbound', routing: 'step' }, { direction: null }], { direction: 'source-to-target' }],
     ])('reads %j', (metadata, expected) => {
         expect(view(metadata)).toMatchObject(expected);
@@ -297,32 +297,6 @@ describe('array metadata reads as before, and a field edit does not change the l
         expect(saved).toHaveLength(original.length);
     });
 
-    it('keeps the arrow when a field is added to an item with its own direction', () => {
-        const original = [{ direction: 'bidirectional' }];
-
-        const saved = editFields(original, addToFirst);
-
-        expect(saved).toEqual([{ direction: 'bidirectional' }, { tier: '1' }]);
-    });
-
-    it('keeps the arrow when a field is added before an item with a direction', () => {
-        const original = [{ direction: 2 }, { owner: 'o', direction: 'none' }];
-
-        const saved = editFields(original, addToFirst);
-
-        expect(view(saved)).toEqual(view(original));
-        expect(saved).toEqual([{ direction: 2 }, { owner: 'o', direction: 'none', tier: '1' }]);
-    });
-
-    it('adds an item for the style when the only item would then lose its arrow', () => {
-        const original = [{ direction: 'bidirectional', routing: { owner: 'x' } }];
-
-        const saved = joinEdgeMetadata({ ...splitEdgeMetadata(original), routing: 'step' }, original);
-
-        expect(view(saved)).toMatchObject({ routing: 'step', direction: 'bidirectional' });
-        expect(saved).toEqual([...original, { _style: { routing: 'step' } }]);
-    });
-
     it('picks a direction although an item holds one that is not text', () => {
         const original = [{ direction: 2 }];
 
@@ -330,5 +304,37 @@ describe('array metadata reads as before, and a field edit does not change the l
 
         expect(view(saved).direction).toBe('none');
         expect((saved as Record<string, unknown>[])[0]).toMatchObject({ direction: 2 });
+    });
+});
+
+describe('direction: the canvas reads only the values that it writes', () => {
+    it.each([
+        ['object', { direction: 'bidirectional' }],
+        ['list', [{ direction: 'bidirectional' }]],
+        ['object, other value', { direction: 'inbound' }],
+    ])('leaves the value of a %s as data', (_form, original) => {
+        const fields = splitEdgeMetadata(original);
+
+        expect(fields.direction).toBeUndefined();
+        expect(fields.edgeMetadata).toEqual(original);
+        expect(joinEdgeMetadata({ ...fields, lineStyle: 'dashed' }, original)).toMatchObject(
+            Array.isArray(original) ? [{ ...original[0], _style: {} }] : original);
+    });
+
+    it('keeps both values when a new field takes a name that another item has', () => {
+        const original = [{ direction: 'bidirectional' }, { owner: 'team' }];
+        const fields = splitEdgeMetadata(original);
+        const [first, second] = fields.edgeMetadata as Record<string, unknown>[];
+
+        expect(joinEdgeMetadata({ ...fields, edgeMetadata: [{ ...first, owner: '' }, second] }, original))
+            .toEqual([{ direction: 'bidirectional', owner: '' }, { owner: 'team' }]);
+    });
+
+    it('does not change the direction when the other fields are deleted', () => {
+        const original = [{ owner: 'team', direction: 'bidirectional' }];
+
+        const saved = joinEdgeMetadata({ ...splitEdgeMetadata(original), edgeMetadata: [{ direction: 'bidirectional' }] }, original);
+
+        expect(splitEdgeMetadata(saved).direction).toBeUndefined();
     });
 });

@@ -362,8 +362,7 @@ export function parseCALMData(
         if (reverse) consumed.add(reverse.relId);
         consumed.add(entry.relId);
 
-        const directionValue = entry.metaDirection === 'none' || entry.metaDirection === 'target-to-source' || entry.metaDirection === 'bidirectional'
-            ? entry.metaDirection : isBidi ? 'bidirectional' : 'source-to-target';
+        const directionValue = entry.metaDirection ?? (isBidi ? 'bidirectional' : 'source-to-target');
         const arrowMarker = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
         const markerEnd = (directionValue === 'source-to-target' || directionValue === 'bidirectional') ? arrowMarker : undefined;
         const markerStart = (directionValue === 'target-to-source' || directionValue === 'bidirectional') ? arrowMarker : undefined;
