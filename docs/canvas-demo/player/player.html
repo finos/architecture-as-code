@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CALM Canvas demo</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <div id="stage">
+    <div id="screen">
+      <iframe id="canvas" title="CALM Canvas" tabindex="-1"></iframe>
+      <pre id="json" aria-label="Architecture file"></pre>
+      <div id="pointer" hidden></div>
+      <div id="shield"></div>
+      <button id="play" type="button">▶ Play demo</button>
+    </div>
+    <p id="caption" aria-live="polite">The canvas, and the file that it writes.</p>
+  </div>
+  <script src="demos.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

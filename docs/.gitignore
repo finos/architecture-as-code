@@ -18,3 +18,9 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Built by canvas-demo/build.mjs
+/static/canvas-demo
+
+# Made by screenshots/shoot.mjs
+/static/img/calm-canvas

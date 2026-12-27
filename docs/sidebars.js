@@ -72,6 +72,41 @@ const sidebars = {
         'working-with-calm/vscode-extension',
         {
           type: 'category',
+          label: 'CALM Canvas (Preview)',
+          link: {type: 'doc', id: 'calm-canvas/calm-canvas-overview'},
+          items: [
+            {
+              type: 'category',
+              label: 'Get started',
+              items: ['calm-canvas/installation', 'calm-canvas/quick-start'],
+            },
+            {
+              type: 'category',
+              label: 'Model',
+              items: [
+                'calm-canvas/canvas-basics',
+                'calm-canvas/nodes-and-containers',
+                'calm-canvas/relationships',
+                'calm-canvas/navigate',
+                'calm-canvas/validation',
+              ],
+            },
+            {
+              type: 'category',
+              label: 'Reuse and share',
+              items: [
+                'calm-canvas/standards-and-controls',
+                'calm-canvas/patterns',
+                'calm-canvas/canvas-calm-hub',
+                'calm-canvas/import-export',
+              ],
+            },
+            'calm-canvas/canvas-reference',
+            'calm-canvas/move-from-calm-tools',
+          ],
+        },
+        {
+          type: 'category',
           label: 'CALM CLI',
           link: {type: 'doc', id: 'calm-cli/calm-cli-overview'},
           items: [
