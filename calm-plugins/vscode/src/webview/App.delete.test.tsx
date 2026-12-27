@@ -1060,7 +1060,7 @@ describe('App: edits of older styles and shared lines', () => {
 
     it.each(['targetHandle', 'sourceHandle'])('saves a new %s of any line of an interacts relationship, and keeps the targets', (end) => {
         const interacts = { 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b', 'c'] } } };
-        const handle = end === 'targetHandle' ? 'left-target' : 'right-source';
+        const handle = end === 'targetHandle' ? 'left' : 'right';
         const key = end === 'targetHandle' ? 'target-handle' : 'source-handle';
         for (const line of [0, 1]) {
             open({ nodes: [node('a'), node('b'), node('c')], relationships: [interacts] });
@@ -1099,11 +1099,11 @@ describe('App: edits of older styles and shared lines', () => {
 
     it('saves both connection points of a new line between others, in the direction it was drawn', () => {
         open(stacked([]));
-        draw('b', 'top', 'a', 'left-target');
+        draw('b', 'top', 'a', 'left');
 
         const [saved] = saves().at(-1).relationships;
         expect(saved['relationship-type'].connects).toEqual({ source: { node: 'b' }, destination: { node: 'a' } });
-        expect(saved.metadata._style).toEqual({ 'source-handle': 'top', 'target-handle': 'left-target' });
+        expect(saved.metadata._style).toEqual({ 'source-handle': 'top', 'target-handle': 'left' });
     });
 
     it('does not add a second line between the points of one on the canvas', () => {
@@ -1122,8 +1122,8 @@ describe('App: edits of older styles and shared lines', () => {
             act(() => flow.onEdgeUpdate(edge, { source, target, sourceHandle, targetHandle }));
             run();
         };
-        move('left-target');
-        expect(saves().at(-1).relationships[0].metadata._style).toEqual({ 'source-handle': 'bottom', 'target-handle': 'left-target' });
+        move('left');
+        expect(saves().at(-1).relationships[0].metadata._style).toEqual({ 'source-handle': 'bottom', 'target-handle': 'left' });
         move('top');
         expect(saves().at(-1).relationships[0]).not.toHaveProperty('metadata');
     });

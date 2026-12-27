@@ -24,7 +24,7 @@ describe('relationship metadata across the feature composition merge', () => {
         setLastParsedArch(original);
         const parsed = parseCALMData(original);
         expect(parsed.edges[0]).toMatchObject({
-            sourceHandle: 'right-source', targetHandle: 'left-target',
+            sourceHandle: 'right', targetHandle: 'left',
             data: { direction, routing: 'smoothstep' },
         });
         parsed.nodes[0].data.label = 'renamed';

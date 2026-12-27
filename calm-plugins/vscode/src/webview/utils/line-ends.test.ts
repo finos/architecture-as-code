@@ -12,15 +12,15 @@ describe('attachLines', () => {
     it.each([
         ['below', 0, 200, 'bottom>top'],
         ['above', 0, -200, 'top>bottom'],
-        ['right', 300, 0, 'right-source>left-target'],
-        ['left', -300, 0, 'left-target>right-source'],
+        ['right', 300, 0, 'right>left'],
+        ['left', -300, 0, 'left>right'],
     ])('joins the points that face each other when the target is %s', (_where, x, y, expected) => {
         expect(points([node('a', 0, 0), node('b', x, y)], [line('r', 'a', 'b')])).toEqual([expected]);
     });
 
     it.each([
-        ['below', 0, 200, ['bottom>top', 'left-target>left-target']],
-        ['right', 300, 0, ['right-source>left-target', 'bottom>bottom']],
+        ['below', 0, 200, ['bottom>top', 'left>left']],
+        ['right', 300, 0, ['right>left', 'bottom>bottom']],
     ])('gives the line back its own points when the target is %s', (_where, x, y, expected) => {
         expect(points([node('a', 0, 0), node('b', x, y)], [line('ab', 'a', 'b'), line('ba', 'b', 'a')])).toEqual(expected);
     });
@@ -40,19 +40,19 @@ describe('attachLines', () => {
     it('fits a line around one that has its own points, in either order', () => {
         const nodes = [node('a', 0, 0), node('b', 0, 200)];
         const own = line('ba', 'b', 'a', { sourceHandle: 'top', targetHandle: 'bottom' });
-        expect(points(nodes, [line('ab', 'a', 'b'), own])).toEqual(['left-target>left-target', 'top>bottom']);
+        expect(points(nodes, [line('ab', 'a', 'b'), own])).toEqual(['left>left', 'top>bottom']);
         expect(attachLines(nodes, [line('ab', 'a', 'b'), own])[1]).toBe(own);
     });
 
     it('keeps a point that the line has, and chooses the other', () => {
         const nodes = [node('a', 0, 0), node('b', 300, 0)];
-        expect(points(nodes, [line('r', 'a', 'b', { sourceHandle: 'top' })])).toEqual(['top>left-target']);
-        expect(points(nodes, [line('r', 'a', 'b', { targetHandle: 'top' })])).toEqual(['right-source>top']);
+        expect(points(nodes, [line('r', 'a', 'b', { sourceHandle: 'top' })])).toEqual(['top>left']);
+        expect(points(nodes, [line('r', 'a', 'b', { targetHandle: 'top' })])).toEqual(['right>top']);
     });
 
     it('goes by where a node is on the canvas, not in its container', () => {
         const nodes = [node('box', 400, 0, { width: 200, height: 200 }), node('a', 0, 0), node('b', 20, 20, { parentId: 'box' })];
-        expect(points(nodes, [line('r', 'a', 'b')])).toEqual(['right-source>left-target']);
+        expect(points(nodes, [line('r', 'a', 'b')])).toEqual(['right>left']);
     });
 
     it('draws from bottom to top when one node is over the other', () => {
@@ -70,7 +70,7 @@ describe('freeAutomaticEnds', () => {
     });
 
     it('keeps both when one differs', () => {
-        const edges = [line('r', 'a', 'b', { sourceHandle: 'bottom', targetHandle: 'left-target' })];
+        const edges = [line('r', 'a', 'b', { sourceHandle: 'bottom', targetHandle: 'left' })];
         expect(freeAutomaticEnds(nodes, edges, edges[0]!)).toBe(edges);
     });
 });

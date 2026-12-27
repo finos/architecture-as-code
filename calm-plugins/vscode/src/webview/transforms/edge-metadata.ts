@@ -14,6 +14,8 @@ export interface EdgeMetadataFields {
 const STYLE_KEYS = ['line-style', 'routing', 'source-handle', 'target-handle'];
 // `direction` says what the relationship means, so it stays outside `_style`
 const OLD_KEYS = [...STYLE_KEYS, 'direction'];
+/** Names that files have for the left and right connection points, from when each took one end of a line only. */
+const OLD_HANDLES = new Map([['left-target', 'left'], ['right-source', 'right']]);
 
 /** The panel does not take these as field names, as a value under one is not the user's to keep. */
 export const RESERVED_EDGE_KEYS = [...OLD_KEYS, '_style'];
@@ -51,6 +53,8 @@ function withoutStyle(value: unknown): unknown {
     return rest;
 }
 
+const handleName = (value: string) => OLD_HANDLES.get(value) ?? value;
+
 const holdsDirection = (value: unknown): value is Item => isItem(value) && canvasDirection(value.direction) !== undefined;
 
 // An item that was only for the canvas stays as an empty one, so that each item keeps its place
@@ -78,8 +82,8 @@ export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     return {
         lineStyle: typeof lineStyle === 'string' ? lineStyle : 'solid',
         routing: typeof routing === 'string' ? routing : 'bezier',
-        ...(typeof sourceHandle === 'string' ? { sourceHandle } : {}),
-        ...(typeof targetHandle === 'string' ? { targetHandle } : {}),
+        ...(typeof sourceHandle === 'string' ? { sourceHandle: handleName(sourceHandle) } : {}),
+        ...(typeof targetHandle === 'string' ? { targetHandle: handleName(targetHandle) } : {}),
         ...(direction ? { direction } : {}),
         edgeMetadata,
     };

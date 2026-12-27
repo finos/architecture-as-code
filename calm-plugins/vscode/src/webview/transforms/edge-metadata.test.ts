@@ -30,13 +30,21 @@ describe('joinEdgeMetadata', () => {
         const original = [{ owner: 'team' }, { 'line-style': 'dashed' }];
         expect(joinEdgeMetadata({
             ...splitEdgeMetadata(original),
-            sourceHandle: 'right-source',
-            targetHandle: 'left-target',
+            sourceHandle: 'right',
+            targetHandle: 'left',
             direction: 'none',
         }, original)).toEqual([
             { owner: 'team', direction: 'none' },
-            { _style: { 'line-style': 'dashed', 'source-handle': 'right-source', 'target-handle': 'left-target' } },
+            { _style: { 'line-style': 'dashed', 'source-handle': 'right', 'target-handle': 'left' } },
         ]);
+    });
+
+    it('reads the older handle names, and saves the new ones when the style changes', () => {
+        const original = { _style: { 'source-handle': 'right-source', 'target-handle': 'left-target' } };
+        const parsed = splitEdgeMetadata(original);
+        expect(parsed).toMatchObject({ sourceHandle: 'right', targetHandle: 'left' });
+        expect(joinEdgeMetadata({ ...parsed, lineStyle: 'dashed' }, original))
+            .toEqual({ _style: { 'line-style': 'dashed', 'source-handle': 'right', 'target-handle': 'left' } });
     });
 
     it.each([

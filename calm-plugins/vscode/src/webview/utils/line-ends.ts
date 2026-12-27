@@ -1,15 +1,11 @@
 import type { Edge, Node } from 'reactflow';
 import { DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
 
-/** The connection points of a node. Files hold these names, so `left-target` and `right-source` stay. */
-export const HANDLES = { top: 'top', bottom: 'bottom', left: 'left-target', right: 'right-source' } as const;
-
-type Handle = (typeof HANDLES)[keyof typeof HANDLES];
+/** The connection points of a node. Files hold these names. */
+export type Handle = 'top' | 'bottom' | 'left' | 'right';
 type Pair = [source: Handle, target: Handle];
 type End = 'arrow' | 'plain';
 interface Box { x: number; y: number; width: number; height: number }
-
-const { top, bottom, left, right } = HANDLES;
 
 function boxes(nodes: Node[]): Map<string, Box> {
     const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -25,15 +21,15 @@ function boxes(nodes: Node[]): Map<string, Box> {
 
 /** The pairs for a line with no connection points, the best first. */
 function pairs(a: Box | undefined, b: Box | undefined): Pair[] {
-    if (!a || !b) return [[bottom, top]];
+    if (!a || !b) return [['bottom', 'top']];
     const dx = b.x + b.width / 2 - (a.x + a.width / 2);
     const dy = b.y + b.height / 2 - (a.y + a.height / 2);
     const gapX = Math.abs(dx) - (a.width + b.width) / 2;
     const gapY = Math.abs(dy) - (a.height + b.height) / 2;
     // One node is over the other: a node and the container it is in, or a line from a node to itself
-    if (gapX < 0 && gapY < 0) return [[bottom, top]];
-    if (gapX > gapY) return [dx > 0 ? [right, left] : [left, right], [bottom, bottom], [top, top]];
-    return [dy >= 0 ? [bottom, top] : [top, bottom], [left, left], [right, right]];
+    if (gapX < 0 && gapY < 0) return [['bottom', 'top']];
+    if (gapX > gapY) return [dx > 0 ? ['right', 'left'] : ['left', 'right'], ['bottom', 'bottom'], ['top', 'top']];
+    return [dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'], ['left', 'left'], ['right', 'right']];
 }
 
 /** The pairs that keep the connection point that the line already has. */
@@ -41,7 +37,7 @@ function choices(edge: Edge, ranked: Pair[]): Pair[] {
     const source = edge.sourceHandle as Handle | null | undefined;
     const target = edge.targetHandle as Handle | null | undefined;
     const [facing] = ranked;
-    const all = [bottom, top, left, right];
+    const all: Handle[] = ['bottom', 'top', 'left', 'right'];
     if (source && target) return [[source, target]];
     if (source) return [facing![1], ...all].map((t): Pair => [source, t]);
     if (target) return [facing![0], ...all].map((s): Pair => [s, target]);
