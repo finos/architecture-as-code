@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.12](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.11...vscode-v0.9.12) (2026-12-27)
+
+### 🚀 Features
+
+* **vscode:** add a model tree with search and selection sync to CALM Canvas ([#4209](https://github.com/finos/architecture-as-code/issues/4209)) ([568ac9c](https://github.com/finos/architecture-as-code/commit/568ac9c844321945e378a15f0c1592e75aa3ad51)), closes [#3671](https://github.com/finos/architecture-as-code/issues/3671)
+* **vscode:** keep the layout in array-form metadata ([e142591](https://github.com/finos/architecture-as-code/commit/e1425917e589f5f819ac8524ce80c1b6b4241ab6))
+* **vscode:** write styles under metadata._style ([07a64d7](https://github.com/finos/architecture-as-code/commit/07a64d781f7ed3e783c59e7d34dd0b1fb1d9511d))
+
+### 🐛 Bug Fixes
+
+* **vscode:** keep links to Git data out of an exported bundle ([8ab166f](https://github.com/finos/architecture-as-code/commit/8ab166faf423cf205bfc1bd474534c135dd52477))
+* **vscode:** keep list metadata on a relationship with no unique-id ([ba91773](https://github.com/finos/architecture-as-code/commit/ba91773c4ec1f10bf1fae27323cb2c5148f9b752))
+* **vscode:** open a components pack on the first click ([#4261](https://github.com/finos/architecture-as-code/issues/4261)) ([6bbc59c](https://github.com/finos/architecture-as-code/commit/6bbc59c4c8851ff43e3bca7e9076ad3757e1bdfa)), closes [#4252](https://github.com/finos/architecture-as-code/issues/4252)
+* **vscode:** open the canvas again after it is closed with no file tab ([#4225](https://github.com/finos/architecture-as-code/issues/4225)) ([5f61729](https://github.com/finos/architecture-as-code/commit/5f61729c26882aa192ae50b3a0a2652912056dfc))
+* **vscode:** refuse a CALM bundle that contains a Git repository ([8ab166f](https://github.com/finos/architecture-as-code/commit/8ab166faf423cf205bfc1bd474534c135dd52477))
+* **vscode:** save the file with Ctrl+S in CALM Canvas ([#4226](https://github.com/finos/architecture-as-code/issues/4226)) ([fd85ffd](https://github.com/finos/architecture-as-code/commit/fd85ffdec63ae27caceaca25c0500914ad1f06f2))
+* **vscode:** select a line that crosses a container ([#4227](https://github.com/finos/architecture-as-code/issues/4227)) ([56a4b14](https://github.com/finos/architecture-as-code/commit/56a4b14fdeaf70fdb9008b0df3d432a4ee0aba8e))
+* **vscode:** send the CALM Hub token only to the configured CALM Hub ([7c7374c](https://github.com/finos/architecture-as-code/commit/7c7374c107eb25af98b605a63bba745878fd5c61))
+
 ## [0.9.11](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.10...vscode-v0.9.11) (2026-12-24)
 
 ### 🚀 Features
