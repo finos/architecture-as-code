@@ -1,4 +1,5 @@
 import { valueText } from '../transforms/value-text';
+import { ValueField } from './ValueField';
 import { useCanvasStore } from '../stores/canvas-store';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
@@ -214,9 +215,8 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
             <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
                 type="text" value={propKey} readOnly={readonly}
                 onBlur={(e) => onKeyRename(e.target.value)} />
-            <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
-                type="text" value={valueText(value)} readOnly={readonly}
-                onChange={(e) => onValueChange(e.target.value)} />
+            <ValueField style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
+                value={value} readOnly={readonly} onChange={onValueChange} />
             {!readonly && <button onClick={onDelete} style={propDeleteBtnStyle}>&times;</button>}
         </div>
     );

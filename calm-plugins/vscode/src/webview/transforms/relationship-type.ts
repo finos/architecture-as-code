@@ -2,7 +2,7 @@
  * Edits of `connects` and `interacts` lines. A `connects` is one line. An `interacts` has a line to each
  * target, and all of them have its ID.
  */
-import { valueText } from './value-text';
+import { fileValue, valueText } from './value-text';
 import { MarkerType, updateEdge, type Connection, type Edge, type Node } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import { calmIdOf } from './node-instances';
@@ -165,8 +165,8 @@ export function combineCandidates(
         if (calmId(nodes, first.source) !== calmId(nodes, actor)) return [];
         if (lines.some((e) => calmId(nodes, e.target) === calmId(nodes, target))) return [];
         const lost = LOSABLE.filter(([key]) => {
-            const value = dataOf(line)[key];
-            return !isEmpty(value) && JSON.stringify(value) !== JSON.stringify(dataOf(first)[key]);
+            const value = fileValue(dataOf(line), key);
+            return !isEmpty(value) && JSON.stringify(value) !== JSON.stringify(fileValue(dataOf(first), key));
         }).map(([, name]) => name);
         const kept = fieldsOf(dataOf(first).splitFrom ?? relId);
         lost.push(...Object.keys(own).filter((key) => !LINE_KEYS.has(key) && JSON.stringify(own[key]) !== JSON.stringify(kept[key])));

@@ -1,4 +1,4 @@
-import { optionalText, valueText } from './value-text';
+import { optionalText, rawValues, valueText } from './value-text';
 import type { ContainmentType, LayoutMap } from './calm-editor-transformer';
 import type { Membership } from './containment-membership';
 import type { Node, Edge } from 'reactflow';
@@ -36,7 +36,7 @@ const CONTAINER_CHILD_HEIGHT_INCREMENT = 120;
 /** Copies above which a node in several containers is drawn in its last container only. */
 const MAX_COPIES = 1000;
 
-interface ConnectsEntry { relId: string; src: string; dst: string; sourceInterfaces?: unknown; destinationInterfaces?: unknown; protocol?: unknown; description?: string; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
+interface ConnectsEntry { relId: string; src: string; dst: string; sourceInterfaces?: unknown; destinationInterfaces?: unknown; protocol?: unknown; description?: string; rawDescription?: unknown; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
 
 export function parseCALMData(
     arch: CalmArchitecture,
@@ -220,6 +220,7 @@ export function parseCALMData(
                 calmId: id,
                 calmType: optionalText(n['node-type']) ?? 'system',
                 description: valueText(n.description),
+                ...rawValues({ label: n.name, calmType: n['node-type'], description: n.description }),
                 interfaces: n.interfaces,
                 controls: n.controls,
                 details: n.details,
@@ -267,7 +268,7 @@ export function parseCALMData(
                 const protocol = (rel as any).protocol as unknown;
                 const description = optionalText((rel as any).description);
                 const { lineStyle, routing, sourceHandle, targetHandle, direction: metaDirection, edgeMetadata } = splitEdgeMetadata(rel.metadata);
-                connectsList.push({ relId, src, dst, sourceInterfaces: connects.source?.interfaces, destinationInterfaces: connects.destination?.interfaces, protocol, description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
+                connectsList.push({ relId, src, dst, sourceInterfaces: connects.source?.interfaces, destinationInterfaces: connects.destination?.interfaces, protocol, description, rawDescription: (rel as any).description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
             }
         } else if (interacts) {
             const actor = interacts.actor;
@@ -288,6 +289,7 @@ export function parseCALMData(
                             calmRelId: relId,
                             protocol,
                             description,
+                            ...rawValues({ description: (rel as any).description }),
                             controls: (rel as any).controls,
                             direction: metaDirection,
                             lineStyle,
@@ -325,6 +327,7 @@ export function parseCALMData(
                         calmRelId: relId,
                         protocol,
                         description,
+                        ...rawValues({ description: (rel as any).description }),
                         controls: (rel as any).controls,
                         direction: customDirection,
                         lineStyle,
@@ -360,6 +363,7 @@ export function parseCALMData(
                 ...(entry.destinationInterfaces !== undefined ? { destinationEnd: { node: entry.dst, interfaces: entry.destinationInterfaces } } : {}),
                 protocol: entry.protocol,
                 description: entry.description,
+                ...rawValues({ description: entry.rawDescription }),
                 controls: entry.controls,
                 direction: directionValue,
                 lineStyle: entry.lineStyle,

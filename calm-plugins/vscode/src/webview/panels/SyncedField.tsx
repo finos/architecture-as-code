@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { valueText } from '../transforms/value-text';
+import { COMPLEX_HINT, isComplex, valueText } from '../transforms/value-text';
 
 /**
  * An uncontrolled field that shows a new `value` when the document changes. It keeps its element,
@@ -17,13 +17,20 @@ function useSyncedValue<T extends HTMLInputElement | HTMLTextAreaElement>(value:
     return ref;
 }
 
-export function SyncedInput({ value, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'> & { value: string | number }) {
-    // A value from the file can be of any type, whatever this one is declared as
-    const text = valueText(value);
+/** A value from the file, which can be of any type. A list or an object cannot be edited here. */
+function fieldProps<T>(value: unknown, props: T & { readOnly?: boolean; title?: string }) {
+    return {
+        text: valueText(value),
+        props: isComplex(value) ? { ...props, readOnly: true, title: COMPLEX_HINT } : props,
+    };
+}
+
+export function SyncedInput({ value, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'> & { value: unknown }) {
+    const { text, props } = fieldProps(value, rest);
     return <input {...props} ref={useSyncedValue<HTMLInputElement>(text)} defaultValue={text} />;
 }
 
-export function SyncedTextarea({ value, ...props }: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & { value: string | number }) {
-    const text = valueText(value);
+export function SyncedTextarea({ value, ...rest }: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & { value: unknown }) {
+    const { text, props } = fieldProps(value, rest);
     return <textarea {...props} ref={useSyncedValue<HTMLTextAreaElement>(text)} defaultValue={text} />;
 }

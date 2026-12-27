@@ -193,44 +193,133 @@ describe('App: a protocol that is not text (#4282)', () => {
             relationships: [{ 'unique-id': 'ab', protocol, 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } }],
         });
 
-        expect(flow.edges[0]!.label).toBe(JSON.stringify(protocol));
+        expect(flow.edges[0]!.label).toBe('[object]');
         await rename('a', 'Renamed');
 
         expect(saved().relationships[0].protocol).toEqual(protocol);
     });
 });
 
-describe('App: a name, type or description that is not text', () => {
+describe('App: a value that is a list or an object', () => {
     // `String()` throws for this one, and React cannot draw an object
     const odd = { toString: 1 };
-    const text = JSON.stringify(odd);
+    const b = { 'unique-id': 'b', name: odd, 'node-type': odd, description: ['d'], interfaces: [{ 'unique-id': 'i', value: odd, extra: ['x'] }], metadata: { note: ['y'] } };
     const start = {
-        nodes: [node('a'), { 'unique-id': 'b', name: odd, 'node-type': odd, description: odd }],
+        nodes: [node('a'), b],
         relationships: [{ 'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } }, description: odd }],
     };
+    const locked = () => [...document.querySelectorAll<HTMLInputElement>('input, textarea')]
+        .filter((field) => field.title === 'Edit this value in the text editor')
+        .map((field) => [field.value, field.readOnly]);
 
-    it('draws them as text, and keeps the values through an edit of another item', async () => {
+    it('draws a placeholder, and keeps the value through an edit of another item', async () => {
         await open(start);
 
-        expect(drawing('b').data).toMatchObject({ label: text, calmType: text, description: text });
-        expect(flow.edges[0]).toMatchObject({ label: text, data: { description: text } });
+        expect(drawing('b').data).toMatchObject({ label: '[object]', calmType: '[object]', description: '[list]' });
+        expect(flow.edges[0]).toMatchObject({ label: '[object]' });
 
         await rename('a', 'A1');
 
-        expect(saved().nodes[1]).toEqual(start.nodes[1]);
+        expect(saved().nodes[1]).toEqual(b);
         expect(saved().relationships).toEqual(start.relationships);
     });
 
-    it.each([odd, [odd]])('shows an interface value and a metadata value of %j in the panel', async (value) => {
-        const b = { ...node('b'), interfaces: [{ 'unique-id': 'i', value, extra: value }], metadata: { note: value } };
-        await open({ nodes: [node('a'), b] });
+    it('shows it in the panel as a field that cannot be edited', async () => {
+        await open(start);
 
         act(() => flow.onNodeClick({}, drawing('b')));
         act(() => [...document.querySelectorAll('span')].find((s) => s.textContent === 'i')!.click());
 
-        const fields = [...document.querySelectorAll('input')].map((i) => i.value);
-        expect(fields).toContain(JSON.stringify(value));
+        // The name, the description, the list in the interface and the metadata value. An object in an
+        // interface shows its properties.
+        expect(locked()).toEqual([['[object]', true], ['[list]', true], ['[list]', true], ['[list]', true]]);
         expect(posted.filter((m) => m.type === 'canvasChanged')).toEqual([]);
+    });
+
+    it('pastes a copy with the values, not the placeholders', async () => {
+        await open(start);
+
+        act(() => flow.onNodeClick({}, drawing('b')));
+        for (const key of ['c', 'v']) act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true })); });
+        await settle();
+
+        const copy = saved().nodes[2];
+        expect(copy).toMatchObject({ name: odd, 'node-type': odd, description: ['d'] });
+        expect(copy['unique-id']).toMatch(/^node-\d+$/);
+    });
+});
+
+describe('App: an edit keeps the type of a value (#4284)', () => {
+    const b = {
+        ...node('b'),
+        metadata: { count: 8, enabled: true, team: 'a', gone: null },
+        interfaces: [{ 'unique-id': 'i', port: 80, secure: false }],
+    };
+    const fieldOf = <T extends HTMLElement = HTMLInputElement>(value: string) =>
+        [...document.querySelectorAll('input, select')].find((f) => (f as HTMLInputElement).value === value) as unknown as T;
+    const type = async (field: HTMLInputElement | HTMLSelectElement, value: string) => {
+        act(() => {
+            field.focus();
+            Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+            field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        });
+        await settle();
+    };
+    const leave = async (field: HTMLElement) => {
+        act(() => field.blur());
+        await settle();
+    };
+    const openPanel = async () => {
+        await open({ nodes: [node('a'), b] });
+        act(() => flow.onNodeClick({}, drawing('b')));
+        act(() => [...document.querySelectorAll('span')].find((s) => s.textContent === 'i')!.click());
+    };
+
+    it('writes a number as a number, and a choice of true or false as a boolean', async () => {
+        await openPanel();
+
+        for (const [from, to] of [['8', '9'], ['80', '443']] as const) {
+            const field = fieldOf(from);
+            await type(field, to);
+            await leave(field);
+        }
+        await type(fieldOf<HTMLSelectElement>('true'), 'false');
+        await type(fieldOf<HTMLSelectElement>('false'), 'true');
+
+        expect(saved().nodes[1].metadata).toMatchObject({ count: 9, enabled: false, team: 'a', gone: null });
+        expect(saved().nodes[1].interfaces).toEqual([{ 'unique-id': 'i', port: 443, secure: true }]);
+    });
+
+    it.each(['abc', '', '1e999', '0x10'])('refuses "%s" for a number', async (text) => {
+        await openPanel();
+        const field = fieldOf('8');
+
+        // As typed: a number first, then more that makes it none
+        await type(field, '9');
+        await type(field, text);
+        await leave(field);
+
+        expect(field.value).toBe('8');
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('is not a number');
+        expect(posted.filter((m) => m.type === 'canvasChanged')).toEqual([]);
+    });
+
+    it('writes a number when the field is left, and not while it is typed', async () => {
+        await openPanel();
+        const field = fieldOf('8');
+
+        await type(field, '1.0');
+        expect(posted.filter((m) => m.type === 'canvasChanged')).toEqual([]);
+        await leave(field);
+
+        expect(saved().nodes[1].metadata.count).toBe(1);
+        expect(field.value).toBe('1');
+    });
+
+    it('does not edit null', async () => {
+        await openPanel();
+
+        expect(fieldOf('null').readOnly).toBe(true);
     });
 });
 

@@ -4,7 +4,7 @@ import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/
 import { CustomMetadata } from './CustomMetadata';
 import { RESERVED_EDGE_KEYS } from '../transforms/edge-metadata';
 import { ProtocolField } from './ProtocolField';
-import { valueText } from '../transforms/value-text';
+import { COMPLEX_HINT, fileValue, isComplex, valueText } from '../transforms/value-text';
 import { useCanvasStore } from '../stores/canvas-store';
 import { SyncedTextarea } from './SyncedField';
 
@@ -63,7 +63,8 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
     const lineStyle = (data.lineStyle as EdgeLineStyle) ?? 'solid';
     const routing = (data.routing as EdgeRouting) ?? 'bezier';
 
-    const description = String(data.description ?? '');
+    const descriptionValue = fileValue(data, 'description') ?? '';
+    const description = valueText(descriptionValue);
 
     return (
         <div style={{ padding: '12px' }}>
@@ -114,7 +115,7 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
 
             {showProtocol && (
                 <Field label="Protocol">
-                    <ProtocolField
+                    {isComplex(data.protocol) ? <span title={COMPLEX_HINT} style={{ fontSize: '12px' }}>{valueText(data.protocol)}</span> : <ProtocolField
                         value={valueText(data.protocol)}
                         values={protocols.values}
                         release={protocols.release}
@@ -122,13 +123,13 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
                         readonly={readonlyMode}
                         onChange={(value) => onEdgeUpdate?.(edge.id, 'protocol', value)}
                         style={selectStyle}
-                    />
+                    />}
                 </Field>
             )}
 
             <Field label="Description">
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{description || '—'}</span> : (
-                    <SyncedTextarea key={edge.id} value={description}
+                    <SyncedTextarea key={edge.id} value={descriptionValue}
                         onChange={(e) => onEdgeUpdate?.(edge.id, 'description', e.target.value)}
                         rows={2} placeholder="Edge description" style={{ ...inputStyle, resize: 'vertical', minHeight: '44px' }} />
                 )}

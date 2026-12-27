@@ -60,6 +60,7 @@ import { findIdProblems, idsIn } from '../core/ids';
 import { addMissingIds } from './transforms/add-ids';
 import { IdProblemsBanner } from './panels/IdProblemsBanner';
 import { createCanvasDocument } from './stores/canvas-document';
+import { fileValue, isComplex } from './transforms/value-text';
 import { withMetadataKey } from './transforms/metadata-key';
 import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
@@ -551,7 +552,9 @@ function CanvasApp() {
                 if (store.readonlyMode || !clipboardNode.current) return;
                 e.preventDefault();
                 const src = clipboardNode.current;
-                const calmType = ((src.data as Record<string, unknown>)?.calmType as string) ?? 'system';
+                // A placeholder is no part of an ID
+                const srcData = src.data as Record<string, unknown>;
+                const calmType = isComplex(fileValue(srcData, 'calmType')) ? 'node' : (srcData?.calmType as string) ?? 'system';
                 const newId = `${calmType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
                 // The file also has IDs that are not drawn, such as those of containment relationships
                 const used = [...usedIdsOf(nodes, edges), ...idsIn(JSON.parse(doc.text || '{}'))];
@@ -1343,12 +1346,12 @@ function CanvasApp() {
                                     <div style={{ padding: '12px' }}>
                                         <Field label="ID"><span style={{ fontFamily: 'monospace', fontSize: '11px', opacity: 0.8 }}>{data.calmId as string ?? liveSelectedNode.id}</span></Field>
                                         <Field label="Name">
-                                            <SyncedInput type="text" value={String(data.label ?? '')} key={`${liveSelectedNode.id}-name`}
+                                            <SyncedInput type="text" value={fileValue(data, 'label') ?? ''} key={`${liveSelectedNode.id}-name`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'name', e.target.value)} style={inputStyle} readOnly={store.readonlyMode} />
                                         </Field>
                                         <Field label="Type"><span style={{ fontSize: '12px', color: 'var(--calm-fg)' }}>{data.calmType as string ?? 'system'}</span></Field>
                                         <Field label="Description">
-                                            <SyncedTextarea value={String(data.description ?? '')} key={`${liveSelectedNode.id}-desc`}
+                                            <SyncedTextarea value={fileValue(data, 'description') ?? ''} key={`${liveSelectedNode.id}-desc`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'description', e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', minHeight: '60px' }} readOnly={store.readonlyMode} />
                                         </Field>
                                         <MembershipField

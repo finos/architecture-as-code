@@ -48,7 +48,7 @@ describe('ProtocolField', () => {
 
 describe('valueText', () => {
     it.each([
-        [undefined, ''], [null, ''], ['HTTPS', 'HTTPS'], ['', ''], [false, 'false'], [0, '0'], [{ toString: null }, '{"toString":null}'],
+        [undefined, ''], [null, ''], ['HTTPS', 'HTTPS'], ['', ''], [false, 'false'], [0, '0'], [{ toString: null }, '[object]'], [['a'], '[list]'],
     ])('shows %j as %j, without throwing', (value, text) => {
         expect(valueText(value)).toBe(text);
     });
