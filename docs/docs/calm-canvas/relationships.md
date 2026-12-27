@@ -28,8 +28,6 @@ For `deployed-in` and `composed-of`, see [Containers](nodes-and-containers.md#co
 
 | Field | Choices |
 | --- | --- |
-| Direction | Source to target, target to source, bidirectional, no arrows |
+| Direction | Source to target, target to source, no arrows |
 | Line Style | Solid, dashed, dotted |
 | Routing | Curve, elbow, straight |
-
-A line cannot be bidirectional when the opposite relationship has its own line.
