@@ -36,6 +36,8 @@ interface EdgePropertiesProps {
     readonlyMode?: boolean;
     onEdgeUpdate?: (edgeId: string, field: string, value: unknown) => void;
     sourceIsActor?: boolean;
+    /** Both ends are one node, which cannot interact with itself. */
+    selfLine?: boolean;
     /** The two ends of a `connects`. */
     ends?: EdgeEnd[];
 }
@@ -48,7 +50,7 @@ export interface EdgeEnd {
     used: string[];
 }
 
-export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourceIsActor = false, ends = [] }: EdgePropertiesProps) {
+export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourceIsActor = false, ends = [], selfLine = false }: EdgePropertiesProps) {
     const data = useMemo(() => (edge.data ?? {}) as Record<string, unknown>, [edge.data]);
     const relType = (data.calmVariant as string) ?? 'connects';
     // An existing value of another type stays selected.
@@ -78,7 +80,7 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
             <Field label="Relationship Type">
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{relType}</span> : (
                     <select value={relType} onChange={(e) => onEdgeUpdate?.(edge.id, 'calmVariant', e.target.value)} style={selectStyle}>
-                        {relTypes.map((t) => <option key={t} value={t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}{t === 'interacts' && sourceIsActor ? ' (recommended)' : ''}</option>)}
+                        {relTypes.map((t) => <option key={t} value={t} disabled={t === 'interacts' && selfLine && relType !== t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}{t === 'interacts' && sourceIsActor && !selfLine ? ' (recommended)' : ''}</option>)}
                     </select>
                 )}
             </Field>

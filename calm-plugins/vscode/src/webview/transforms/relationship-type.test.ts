@@ -37,7 +37,7 @@ describe('values from a malformed file', () => {
             edge('c', 'u', 'x', { calmVariant: 'connects' }),
         ];
         expect(labelOf(nodes, 'u')).toBe('u');
-        expect(combineCandidates(nodes, edges, 'c', 'u', 'x')).toEqual([{ relId: 'r', label: 'r', lost: [] }]);
+        expect(combineCandidates(nodes, edges, 'c', 'u', 'x', 'not json')).toEqual([{ relId: 'r', label: 'r', lost: [] }]);
     });
 
     it('leaves flows with no list of transitions as they are', () => {

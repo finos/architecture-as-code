@@ -241,7 +241,7 @@ describe('App: change the type of a line', () => {
         });
         select(line('api'));
         setType('interacts');
-        choose('Add to uses');
+        choose('Add to uses (r)');
         expect(dialog()!.textContent).toContain('loses its description');
         press('Change');
 
@@ -256,6 +256,70 @@ describe('App: change the type of a line', () => {
         press('Change');
 
         expect(relationships()).toEqual([interacts('r', 'user', ['web']), interacts('c', 'user', ['api'])]);
+    });
+});
+
+describe('App: review cases', () => {
+    const layout = () => run(() =>
+        [...document.querySelectorAll('button')].find((b) => b.textContent!.includes('Layout'))!.click());
+
+    it('keeps the copied fields after Layout', () => {
+        open({ nodes, relationships: [interacts('r', 'user', ['web', 'api'], { 'x-owner': 'me' })] });
+        select(line('web'));
+        setType('connects');
+        layout();
+
+        expect(relationships().map((r) => r['x-owner'])).toEqual(['me', 'me']);
+    });
+
+    it('names the custom fields that a combine removes', () => {
+        open({ nodes, relationships: [
+            interacts('r', 'user', ['web'], { 'x-same': 1 }),
+            connects('c', 'user', 'api', { 'x-owner': 'me', 'x-same': 1 }),
+        ] });
+        select(line('api'));
+        setType('interacts');
+        choose('Add to r');
+
+        expect(dialog()!.textContent).toContain('This line loses its x-owner.');
+    });
+
+    it('does not offer a relationship with no unique-id', () => {
+        const unnamed = interacts('x', 'user', ['web']) as Record<string, unknown>;
+        delete unnamed['unique-id'];
+        open({ nodes, relationships: [unnamed] });
+        connect('user', 'api');
+
+        expect(dialog()).toBeNull();
+    });
+
+    it('tells apart relationships with one description', () => {
+        const same = { description: 'uses' };
+        open({ nodes, relationships: [interacts('r1', 'user', ['web'], same), interacts('r2', 'user', ['admin'], same)] });
+        connect('user', 'api');
+
+        expect(dialog()!.textContent).toContain('Add to uses (r1)');
+        expect(dialog()!.textContent).toContain('Add to uses (r2)');
+    });
+
+    it('draws no line from an actor to itself', () => {
+        open({ nodes, relationships: [interacts('r', 'user', ['web'])] });
+        connect('user', 'user');
+
+        expect(flow.edges).toHaveLength(1);
+        expect(dialog()).toBeNull();
+        expect(posted.filter((m) => m.type === 'canvasChanged')).toHaveLength(0);
+    });
+
+    it('does not change a line from a node to itself to interacts', () => {
+        open({ nodes, relationships: [connects('c', 'user', 'user')] });
+        select(line('user'));
+        const option = document.querySelector<HTMLOptionElement>('option[value="interacts"]')!;
+        expect(option.disabled).toBe(true);
+        setType('interacts');
+
+        expect(line('user').data.calmVariant).toBe('connects');
+        expect(posted.filter((m) => m.type === 'canvasChanged')).toHaveLength(0);
     });
 });
 

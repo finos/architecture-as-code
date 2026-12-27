@@ -81,6 +81,7 @@ import {
     interfaceIdsOf,
     isActor,
     isDecisionTarget,
+    isSameNode,
     labelOf,
     newRelationshipId,
     reconnect,
@@ -669,6 +670,8 @@ function CanvasApp() {
         const id = newRelationshipId(current, lastEmittedJson.current ?? '');
         const actor = connection.source!;
         const variant = isActor(nodesRef.current, actor) ? 'interacts' : 'connects';
+        // An actor cannot interact with itself
+        if (variant === 'interacts' && isSameNode(nodesRef.current, actor, connection.target!)) return;
         const edge = drawn(
             { ...connection, id, type: 'tooltip', style: { strokeWidth: 1.5 } } as Edge,
             { calmRelId: id, calmVariant: variant, description: '', direction: 'source-to-target', lineStyle: 'solid' },
@@ -676,7 +679,7 @@ function CanvasApp() {
         setEdges((eds) => addEdge(edge, eds));
         setTimeout(() => emitChange(true), 0);
         const ask = variant === 'interacts'
-            ? combineCandidates(nodesRef.current, [...current, edge], id, actor, connection.target!).length > 0
+            ? combineCandidates(nodesRef.current, [...current, edge], id, actor, connection.target!, lastEmittedJson.current ?? '').length > 0
             : isActor(nodesRef.current, connection.target!);
         if (ask) setPrompt({ kind: variant === 'interacts' ? 'join' : 'offer', edgeId: id, source: actor, target: connection.target! });
     }, [setEdges, emitChange, store.readonlyMode, setPrompt]);
@@ -978,6 +981,8 @@ function CanvasApp() {
         try {
             const arch = JSON.parse(lastEmittedJson.current) as CalmArchitecture;
             if (!arch?.nodes?.length) return;
+            // The new drawing is written from the document that it is read from
+            setLastParsedArch(arch);
             const { nodes: laid, edges: parsedEdges, copiesLimited } = parseCALMData(arch, direction);
             setNodes((current) => keepSelectedNodes(laid, current));
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
@@ -1037,7 +1042,7 @@ function CanvasApp() {
             const relId = (edge.data?.calmRelId as string | undefined) ?? edge.id;
             if (isDecisionTarget(store.documentText, relId)) return [];
             return combineCandidates(nodes, edges, edgeId,
-                swap ? edge.target : edge.source, swap ? edge.source : edge.target);
+                swap ? edge.target : edge.source, swap ? edge.source : edge.target, store.documentText);
         };
         return {
             actor: canSwap ? labelOf(nodes, edge.target) : undefined,
@@ -1070,11 +1075,12 @@ function CanvasApp() {
             const edge = edgesRef.current.find((e) => e.id === edgeId);
             if (!edge) return;
             const current = nodesRef.current;
+            if (value === 'interacts' && isSameNode(current, edge.source, edge.target)) return;
             const ask = value === 'interacts' && (
                 usedInterfaces(current, edge, 'source').length > 0
                 || usedInterfaces(current, edge, 'destination').length > 0
                 || (!isActor(current, edge.source) && isActor(current, edge.target))
-                || combineCandidates(current, edgesRef.current, edgeId, edge.source, edge.target).length > 0);
+                || combineCandidates(current, edgesRef.current, edgeId, edge.source, edge.target, lastEmittedJson.current ?? '').length > 0);
             if (ask) setPrompt({ kind: 'change', edgeId, source: edge.source, target: edge.target });
             else applyType(edgeId, value as string, { swap: false });
             return;
@@ -1341,7 +1347,8 @@ function CanvasApp() {
                             {liveSelectedEdge && !liveSelectedNode ? (
                                 <>
                                 <EdgeProperties edge={liveSelectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate}
-                                    sourceIsActor={isActor(nodes, liveSelectedEdge.source)} ends={edgeEnds} />
+                                    sourceIsActor={isActor(nodes, liveSelectedEdge.source)} ends={edgeEnds}
+                                    selfLine={isSameNode(nodes, liveSelectedEdge.source, liveSelectedEdge.target)} />
                                 <CanvasFeatureSlot
                                     slot="properties"
                                     definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}

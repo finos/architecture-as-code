@@ -5,6 +5,7 @@
 import { MarkerType, updateEdge, type Connection, type Edge, type Node } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import { calmIdOf } from './node-instances';
+import { fallbackIds, fallbackRelationshipId } from './fallback-ids';
 
 type Data = Record<string, unknown>;
 
@@ -122,8 +123,35 @@ const LOSABLE: [string, string][] = [
 const isEmpty = (value: unknown) =>
     value === undefined || value === '' || (typeof value === 'object' && value !== null && Object.keys(value).length === 0);
 
-/** The `interacts` relationships of `actor` that a line to `target` can join. */
-export function combineCandidates(nodes: Node[], edges: Edge[], edgeId: string, actor: string, target: string): CombineCandidate[] {
+/** Whether two drawings are of one node. */
+export function isSameNode(nodes: Node[], first: string, second: string): boolean {
+    return calmId(nodes, first) === calmId(nodes, second);
+}
+
+/** The keys of a relationship that the data of a line holds. */
+const LINE_KEYS = new Set(['unique-id', 'relationship-type', 'description', 'protocol', 'controls', 'metadata']);
+
+function relationshipsOf(documentText: string): Data[] {
+    try {
+        const relationships = (JSON.parse(documentText) as { relationships?: unknown } | null)?.relationships;
+        return Array.isArray(relationships) ? relationships.map((r) => (r ?? {}) as Data) : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * The `interacts` relationships of `actor` that a line to `target` can join. One with no `unique-id` in
+ * the document is not offered, as nothing could refer to it after the join.
+ */
+export function combineCandidates(
+    nodes: Node[],
+    edges: Edge[],
+    edgeId: string,
+    actor: string,
+    target: string,
+    documentText: string,
+): CombineCandidate[] {
     const line = edges.find((e) => e.id === edgeId);
     if (!line || !isActor(nodes, actor)) return [];
     const groups = new Map<string, Edge[]>();
@@ -132,7 +160,13 @@ export function combineCandidates(nodes: Node[], edges: Edge[], edgeId: string, 
             groups.set(relIdOf(e), [...(groups.get(relIdOf(e)) ?? []), e]);
         }
     }
+    const relationships = relationshipsOf(documentText);
+    const ids = fallbackIds(relationships, fallbackRelationshipId);
+    const unnamed = new Set(ids.filter((_, i) => relationships[i]!['unique-id'] === undefined));
+    const fieldsOf = (id: unknown) => relationships.find((r, i) => (r['unique-id'] ?? ids[i]) === id) ?? {};
+    const own = fieldsOf(dataOf(line).splitFrom ?? relIdOf(line));
     return [...groups].flatMap(([relId, lines]) => {
+        if (unnamed.has(relId)) return [];
         const first = lines[0]!;
         if (calmId(nodes, first.source) !== calmId(nodes, actor)) return [];
         if (lines.some((e) => calmId(nodes, e.target) === calmId(nodes, target))) return [];
@@ -140,7 +174,10 @@ export function combineCandidates(nodes: Node[], edges: Edge[], edgeId: string, 
             const value = dataOf(line)[key];
             return !isEmpty(value) && JSON.stringify(value) !== JSON.stringify(dataOf(first)[key]);
         }).map(([, name]) => name);
-        return [{ relId, label: textOr(dataOf(first).description, relId), lost }];
+        const kept = fieldsOf(dataOf(first).splitFrom ?? relId);
+        lost.push(...Object.keys(own).filter((key) => !LINE_KEYS.has(key) && JSON.stringify(own[key]) !== JSON.stringify(kept[key])));
+        const description = textOr(dataOf(first).description, '');
+        return [{ relId, label: description ? `${description} (${relId})` : relId, lost }];
     });
 }
 
