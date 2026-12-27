@@ -47,6 +47,10 @@ Options:
   --allowed-remote-hosts <hosts>  Comma-separated trusted remote hosts allowed for $ref resolution
                                   in user-supplied patterns (default: calm.finos.org).
                                   Also configurable via CALM_ALLOWED_REMOTE_HOSTS.
+  --allowed-host-headers <names>  Comma-separated host names, without a scheme, a port or a wildcard,
+                                  that clients use to reach this server, for example through a proxy.
+                                  Case does not matter. The server always accepts localhost and IP
+                                  addresses.
   -h, --help                      display help for command
 ```
 
@@ -55,6 +59,7 @@ Options:
 - **Default Host is Localhost**: By default, the server binds to `127.0.0.1` for security
 - **No Built-in Authentication**: This server has no authentication or authorization controls
 - **Network Exposure**: When binding to non-localhost addresses, a security warning is logged. Only expose to the network in trusted environments
+- **Host header**: a web page can use DNS rebinding to send requests to a server on your machine under the page's own host name. When the server is bound to a loopback address (the default), it answers a request with a `403` unless the `Host` header is `localhost`, an IP address or a name in `--allowed-host-headers`. Set that option when a proxy forwards the original host name. On other addresses, such as `0.0.0.0`, the server checks the header only when you set the option, and logs a warning when you do not
 - **User-Supplied Pattern `$ref`s**: When a `pattern` is supplied in the `/calm/validate` request, the server compiles it. To prevent arbitrary local-file reads and SSRF, `$ref`s in the supplied pattern are restricted to **local fragment references** (e.g. `#/defs/node`) and **absolute `https(s)` URLs**. Absolute filesystem paths (`/etc/...`, `C:\...`), relative paths, and `file://` URLs are rejected with a `400`. Remote hosts are further restricted to the `--allowed-remote-hosts` allowlist (default `calm.finos.org`)
 - **Time limit**: a pattern can hold a regular expression that takes hours. The server validates in worker threads and stops a request that takes longer than `--validation-timeout`, with a `503`. The limit starts when the server has received the request. It includes the time that the request waits for one of the two workers, so many slow requests at the same time can also give a `503` to other validation requests. Slow validation does not block `/health`
 - **Memory limit**: each of the two workers can use about 512 MB of heap. A request that needs more gets a `500`. If you set `--max-old-space-size` for Node, that value replaces this limit

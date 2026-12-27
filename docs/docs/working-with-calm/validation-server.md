@@ -80,6 +80,8 @@ calm-server --schema-directory /path/to/calm/schemas
 | `--rate-limit-window <ms>` | Rate limit window in milliseconds | `900000` (15 min) |
 | `--rate-limit-max <requests>` | Max requests per IP within rate limit window | `100` |
 | `--validation-timeout <ms>` | Time limit for one validation request in milliseconds | `10000` (10 s) |
+| `--allowed-remote-hosts <hosts>` | Comma-separated remote hosts that the server can download a `$ref` from. Also set by `CALM_ALLOWED_REMOTE_HOSTS` | `calm.finos.org` |
+| `--allowed-host-headers <names>` | Comma-separated host names, without a scheme, a port or a wildcard, that clients use to reach the server, in addition to `localhost` and IP addresses. Case does not matter. See [Host Names](#host-names) | - |
 | `-h, --help` | Display help information | - |
 
 ## API Endpoints
@@ -193,6 +195,7 @@ The server will log:
 ⚠️  WARNING: Server is configured to listen on 0.0.0.0
 ⚠️  This server has NO authentication or authorization controls.
 ⚠️  Only bind to non-localhost addresses in trusted network environments.
+⚠️  This server accepts requests for any host name. Use --allowed-host-headers to limit them.
 ```
 
 **Best Practices:**
@@ -200,6 +203,18 @@ The server will log:
 - Deploy behind a VPN or firewall
 - Use network-level access controls
 - Monitor usage and logs
+
+### Host Names
+
+A web page can use DNS rebinding to send requests to a server on your machine under the page's own host name. To stop this, the server checks the `Host` header of each request when it is bound to the local machine, which is the default. It accepts `localhost` and IP addresses, and returns **HTTP 403 Forbidden** for all other names.
+
+If a proxy on the same machine forwards the original host name, list that name:
+
+```bash
+calm-server --allowed-host-headers calm.example.com
+```
+
+With `--host 0.0.0.0` or a network address, the server checks the header only when you set this option. Set it to the names that your clients use, for example the service name in a container network. If clients use only `localhost` or an IP address, set it to `localhost`.
 
 ## Use Cases
 
@@ -238,7 +253,7 @@ RUN npm install -g @finos/calm-server
 
 EXPOSE 3000
 
-CMD ["calm-server", "--host", "0.0.0.0", "--port", "3000"]
+CMD ["calm-server", "--host", "0.0.0.0", "--port", "3000", "--allowed-host-headers", "localhost"]
 ```
 
 Build and run:
@@ -247,6 +262,8 @@ Build and run:
 docker build -t calm-server .
 docker run -p 3000:3000 calm-server
 ```
+
+If other containers use this server, replace `localhost` with the name that they use. See [Host Names](#host-names).
 
 ## Rate Limiting
 

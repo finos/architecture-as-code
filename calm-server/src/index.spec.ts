@@ -2,6 +2,7 @@ import { ChildProcess, spawn, spawnSync } from 'child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { AddressInfo, createServer } from 'net';
 import path from 'path';
+import request from 'supertest';
 import { build } from 'tsup';
 import { copyCalmSchemas, ROOT_PACKAGE_JSON, schemaPackageJsonPaths } from '../../scripts/copy-calm-schemas.mjs';
 
@@ -19,6 +20,7 @@ function freePort(): Promise<number> {
 describe('calm-server bundle', { timeout: 60_000 }, () => {
     let directory: string;
     let server: ChildProcess | undefined;
+    let proxiedServer: ChildProcess | undefined;
 
     // Inside node_modules, so that the bundle finds its dependencies.
     beforeAll(async () => {
@@ -30,6 +32,7 @@ describe('calm-server bundle', { timeout: 60_000 }, () => {
 
     afterAll(() => {
         server?.kill();
+        proxiedServer?.kill();
         rmSync(directory, { recursive: true, force: true });
     });
 
@@ -75,7 +78,23 @@ describe('calm-server bundle', { timeout: 60_000 }, () => {
         expect(await validate(valid)).toBe(201);
     });
 
+    it('accepts the names in --allowed-host-headers', async () => {
+        const url = `http://127.0.0.1:${await freePort()}`;
+        proxiedServer = spawn(process.execPath, [
+            path.join(directory, 'index.js'), '--port', new URL(url).port, '--allowed-host-headers', 'calm.example.com, calm-server'
+        ], { stdio: 'ignore' });
+        const health = async (hostHeader: string) => (await request(url).get('/health').set('Host', hostHeader)).status;
+        await vi.waitFor(async () => expect(await health('localhost')).toBe(200), 30_000);
+
+        expect(await health('calm.example.com')).toBe(200);
+        expect(await health('calm-server:3000')).toBe(200);
+        expect(await health('site.example')).toBe(403);
+    });
+
     it.each([
+        ['--allowed-host-headers', 'calm.example.com:443', 'without a scheme, a port or a wildcard'],
+        ['--allowed-host-headers', 'calm-server,*.example.com', 'without a scheme, a port or a wildcard'],
+        ['--allowed-host-headers', '', 'without a scheme, a port or a wildcard'],
         ['--calm-hub-url', 'not-a-url', 'Invalid CalmHub URL'],
         ['--validation-timeout', 'soon', 'Use a whole number'],
         ['--validation-timeout', '0', 'Use a whole number'],
