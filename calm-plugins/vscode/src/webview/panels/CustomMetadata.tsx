@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SyncedInput } from './SyncedField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 import { delayEdit } from '../utils/delayed-edits';
@@ -24,24 +24,45 @@ interface CustomMetadataProps {
     metadata?: unknown;
     onUpdate: (metadata: unknown) => void;
     readonly?: boolean;
+    /** Names that a field cannot take, beside those that the item has. */
+    reserved?: string[];
 }
 
-export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: CustomMetadataProps) {
-    const timers = useRef<Record<string, () => void>>({});
-    /** The values that wait for their timers. */
-    const typed = useRef<Record<string, string>>({});
+/** One row of the panel. `id` stays with the field when its name changes. */
+interface Row { id: number; at: number; key: string }
+
+/** The rows of `fields` in the order that they have now, with new ones at the end. */
+function keepOrder(rows: Row[], fields: { at: number; key: string }[]): Row[] {
+    const same = (a: { at: number; key: string }) => (b: { at: number; key: string }) => a.at === b.at && a.key === b.key;
+    const kept = rows.filter((row) => fields.some(same(row)));
+    let id = Math.max(0, ...rows.map((row) => row.id));
+    const added = fields.filter((field) => !kept.some(same(field))).map(({ at, key }) => ({ id: ++id, at, key }));
+    return [...kept, ...added];
+}
+
+export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, reserved = [] }: CustomMetadataProps) {
+    /** The edits that wait for their timers, by row. */
+    const pending = useRef(new Map<number, { value: string; cancel: () => void; run: () => void }>());
     // A delayed edit adds to the metadata as it is then, so that it keeps an edit made before it
     const latest = useRef<unknown>(metadata);
     useLayoutEffect(() => { latest.current = metadata; });
+    // The panel closes when another element is chosen. A microtask, as the update cannot draw while React unmounts.
+    useEffect(() => {
+        const edits = pending.current;
+        return () => queueMicrotask(() => [...edits.values()].forEach((edit) => edit.run()));
+    }, []);
     const update = (next: unknown) => {
         latest.current = next;
         onUpdate(next);
     };
     const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
-    const items = listOf(metadata);
-    const filtered = items.flatMap((item, at) => isItem(item)
-        ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value], row) => ({ at, row, key, value }))
+    const fields = listOf(metadata).flatMap((item, at) => isItem(item)
+        ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value]) => ({ at, key, value }))
         : []);
+    // `Object.entries` puts a name that is a number first, so the rows keep their own order
+    const [rows, setRows] = useState<Row[]>([]);
+    const ordered = keepOrder(rows, fields);
+    if (ordered.length !== rows.length || ordered.some((row, i) => row !== rows[i])) setRows(ordered);
 
     const itemAt = (at: number) => listOf(latest.current)[at] as Item;
     const replace = (at: number, item: Item) => {
@@ -49,31 +70,35 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
         update(Array.isArray(now) ? now.map((other, i) => (i === at ? item : other)) : item);
     };
 
-    const handleValueChange = (at: number, key: string, value: string) => {
-        const timer = `${at}:${key}`;
-        timers.current[timer]?.();
-        typed.current[timer] = value;
-        timers.current[timer] = delayEdit(() => {
-            delete typed.current[timer];
-            const item = itemAt(at);
-            if (isItem(item) && key in item) replace(at, { ...item, [key]: value });
-        }, 300);
+    const cancelEdit = (id: number) => {
+        pending.current.get(id)?.cancel();
+        pending.current.delete(id);
     };
 
-    /** False when the item has the name, as the rename would drop one of the two values. */
-    const handleRename = (at: number, key: string, name: string): boolean => {
+    const handleValueChange = ({ id, at, key }: Row, value: string) => {
+        cancelEdit(id);
+        const edit = () => {
+            cancelEdit(id);
+            const item = itemAt(at);
+            if (isItem(item) && key in item) replace(at, { ...item, [key]: value });
+        };
+        const cancel = delayEdit(edit, 300);
+        pending.current.set(id, { value, cancel, run: edit });
+    };
+
+    /** False when the name is taken, as the rename would drop one of the two values. */
+    const handleRename = ({ id, at, key }: Row, name: string): boolean => {
         const item = itemAt(at);
-        if (Object.prototype.hasOwnProperty.call(item, name)) return false;
-        const timer = `${at}:${key}`;
-        timers.current[timer]?.();
-        const value = typed.current[timer] ?? item[key];
-        delete typed.current[timer];
-        // The field keeps its place, and so its row and the focus in it
+        if (reserved.includes(name) || Object.prototype.hasOwnProperty.call(item, name)) return false;
+        const value = pending.current.get(id)?.value ?? item[key];
+        cancelEdit(id);
+        setRows(ordered.map((row) => (row.id === id ? { id, at, key: name } : row)));
         replace(at, Object.fromEntries(Object.entries(item).map(([k, v]) => (k === key ? [name, value] : [k, v]))));
         return true;
     };
 
-    const handleDelete = (at: number, key: string) => {
+    const handleDelete = ({ id, at, key }: Row) => {
+        cancelEdit(id);
         const updated = { ...itemAt(at) };
         delete updated[key];
         replace(at, updated);
@@ -89,26 +114,30 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false }: Cu
         else if (Array.isArray(now) && now.length === 0) update([field]);
     };
 
-    if (filtered.length === 0 && readonly) return null;
+    if (fields.length === 0 && readonly) return null;
 
     return (
         <div style={sectionStyle}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
                 <span style={labelStyle}>Metadata</span>
-                {filtered.length > 0 && <span style={badgeStyle}>{filtered.length}</span>}
+                {fields.length > 0 && <span style={badgeStyle}>{fields.length}</span>}
             </div>
 
-            {filtered.map(({ at, row, key, value }) => (
-                <div key={`${at}:${row}`} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
-                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={key} readOnly={readonly}
-                        onBlur={(e) => {
-                            if (e.target.value !== key && !handleRename(at, key, e.target.value)) e.target.value = key;
-                        }} />
-                    <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={value as string} readOnly={readonly}
-                        onChange={(e) => handleValueChange(at, key, e.target.value)} />
-                    {!readonly && <button onClick={() => handleDelete(at, key)} style={deleteBtnStyle}>&times;</button>}
-                </div>
-            ))}
+            {ordered.map((row) => {
+                const field = fields.find((f) => f.at === row.at && f.key === row.key);
+                if (!field) return null;
+                return (
+                    <div key={row.id} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
+                        <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={row.key} readOnly={readonly}
+                            onBlur={(e) => {
+                                if (e.target.value !== row.key && !handleRename(row, e.target.value)) e.target.value = row.key;
+                            }} />
+                        <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={field.value as string} readOnly={readonly}
+                            onChange={(e) => handleValueChange(row, e.target.value)} />
+                        {!readonly && <button onClick={() => handleDelete(row)} style={deleteBtnStyle}>&times;</button>}
+                    </div>
+                );
+            })}
 
             {!readonly && <button onClick={handleAdd} style={addBtnStyle}>+ Add Field</button>}
         </div>

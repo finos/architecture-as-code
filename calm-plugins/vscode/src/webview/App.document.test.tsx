@@ -351,6 +351,37 @@ describe('App: custom metadata typed quickly', () => {
 
         expect(saved()).toEqual([{ one: 'first', two: '2' }, { one: '3' }]);
     });
+
+    it('stays on the element that the user chose, when the panel closes with an edit', async () => {
+        open();
+
+        type('1', 'first');
+        await act(async () => { flow.onNodeClick({}, flow.nodes[1]); });
+        settle();
+
+        expect(nameField().value).toBe('b');
+    });
+});
+
+describe('App: an edit of a line that the panel closes with', () => {
+    it('saves it, and leaves the panel closed', async () => {
+        const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+        const line = { 'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } }, metadata: { owner: 'team' } };
+        fileChanges(JSON.stringify({ nodes: [node('a'), node('b')], relationships: [line] }));
+        settle();
+        act(() => flow.onEdgeClick({}, flow.edges[0]!));
+        const input = Array.from(document.querySelectorAll('input')).find((i) => i.value === 'team')!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'new');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+
+        await act(async () => { flow.onNodeClick({}, flow.nodes[0]!); });
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).relationships[0].metadata).toEqual({ owner: 'new' });
+        expect(nameField().value).toBe('a');
+    });
 });
 
 describe('App: custom metadata of a node', () => {

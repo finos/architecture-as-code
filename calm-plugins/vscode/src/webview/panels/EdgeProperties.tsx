@@ -2,6 +2,7 @@ import React, { useState, useRef, useMemo } from 'react';
 import type { Edge } from 'reactflow';
 import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/TooltipEdge';
 import { CustomMetadata } from './CustomMetadata';
+import { RESERVED_EDGE_KEYS } from '../transforms/edge-metadata';
 import { ProtocolField, protocolText } from './ProtocolField';
 import { useCanvasStore } from '../stores/canvas-store';
 import { delayEdit } from '../utils/delayed-edits';
@@ -135,6 +136,7 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
                 metadata={data.edgeMetadata}
                 onUpdate={(meta) => onEdgeUpdate?.(edge.id, 'edgeMetadata', meta)}
                 readonly={readonlyMode}
+                reserved={RESERVED_EDGE_KEYS}
             />
         </div>
     );

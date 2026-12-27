@@ -875,7 +875,8 @@ function CanvasApp() {
                 }
                 const updated = { ...n, data };
                 if (field === 'node-type') updated.type = resolveFlowNodeType(value as string);
-                if (n.id === nodeId) setSelectedNode(updated);
+                // A delayed edit can be for an element that is no longer chosen
+                if (n.id === nodeId) setSelectedNode((current) => (current?.id === nodeId ? updated : current));
                 return updated;
             });
             pendingNodesRef.current = result;
@@ -1042,7 +1043,7 @@ function CanvasApp() {
                 const markerEnd = (direction === 'source-to-target' || direction === 'bidirectional') ? arrow : undefined;
                 const markerStart = (direction === 'target-to-source' || direction === 'bidirectional') ? arrow : undefined;
                 const updated = { ...e, data, label, markerEnd, markerStart };
-                if (e.id === edgeId) setSelectedEdge(updated);
+                if (e.id === edgeId) setSelectedEdge((current) => (current?.id === edgeId ? updated : current));
                 return updated;
             });
         }));

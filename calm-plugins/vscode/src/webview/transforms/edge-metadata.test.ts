@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { joinEdgeMetadata, splitEdgeMetadata } from './edge-metadata';
+import type { EdgeMetadataFields } from './edge-metadata';
 
 describe('splitEdgeMetadata', () => {
     it('gives the defaults when there is no metadata', () => {
@@ -13,7 +14,7 @@ describe('splitEdgeMetadata', () => {
 
     it('reads line-style and routing from their own element of array metadata', () => {
         expect(splitEdgeMetadata([{ owner: 'team' }, { 'line-style': 'dashed' }, { tier: 1 }]))
-            .toEqual({ lineStyle: 'dashed', routing: 'bezier', edgeMetadata: [{ owner: 'team' }, { tier: 1 }] });
+            .toEqual({ lineStyle: 'dashed', routing: 'bezier', edgeMetadata: [{ owner: 'team' }, {}, { tier: 1 }] });
     });
 });
 
@@ -32,10 +33,10 @@ describe('joinEdgeMetadata', () => {
             sourceHandle: 'right-source',
             targetHandle: 'left-target',
             direction: 'none',
-        }, original)).toEqual([{
-            owner: 'team', direction: 'none',
-            _style: { 'line-style': 'dashed', 'source-handle': 'right-source', 'target-handle': 'left-target' },
-        }]);
+        }, original)).toEqual([
+            { owner: 'team', direction: 'none' },
+            { _style: { 'line-style': 'dashed', 'source-handle': 'right-source', 'target-handle': 'left-target' } },
+        ]);
     });
 
     it.each([
@@ -69,10 +70,10 @@ describe('joinEdgeMetadata', () => {
             .toEqual([{ owner: 'team', _style: { 'line-style': 'dotted' } }]);
     });
 
-    it('removes an older style element of array metadata when the style returns to the defaults', () => {
+    it('empties an older style element of array metadata when the style returns to the defaults', () => {
         const original = [{ owner: 'team' }, { 'line-style': 'dotted' }];
         expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'solid' }, original))
-            .toEqual([{ owner: 'team' }]);
+            .toEqual([{ owner: 'team' }, {}]);
     });
 
     it('moves every older style element of array metadata into _style', () => {
@@ -80,7 +81,7 @@ describe('joinEdgeMetadata', () => {
         const fields = splitEdgeMetadata(original);
         expect(fields).toMatchObject({ lineStyle: 'dashed', routing: 'step' });
         expect(joinEdgeMetadata({ ...fields, lineStyle: 'dotted' }, original))
-            .toEqual([{ owner: 'team', _style: { 'line-style': 'dotted', routing: 'step' } }]);
+            .toEqual([{ _style: { 'line-style': 'dotted', routing: 'step' } }, {}, { owner: 'team' }]);
     });
 
     it('removes array metadata that the canvas emptied', () => {
@@ -172,5 +173,82 @@ describe('_style', () => {
         const written = joinEdgeMetadata({ ...splitEdgeMetadata(original), direction: 'target-to-source' }, original);
 
         expect(written).toEqual([{ direction: 'target-to-source', _style: { 'line-style': 'dashed' } }]);
+    });
+});
+
+describe('array metadata keeps each item in its place', () => {
+    const edit = (original: unknown[], change: (fields: EdgeMetadataFields) => Partial<EdgeMetadataFields>) => {
+        const fields = splitEdgeMetadata(original);
+        return joinEdgeMetadata({ ...fields, ...change(fields) }, original);
+    };
+    const withField = (at: number, field: Record<string, unknown>) => (fields: EdgeMetadataFields) => ({
+        edgeMetadata: (fields.edgeMetadata as object[]).map((item, i) => (i === at ? { ...item, ...field } : item)),
+    });
+
+    it('gives one entry for each item', () => {
+        expect(splitEdgeMetadata([{ 'line-style': 'dashed' }, { owner: 'team' }, { direction: 'none' }]).edgeMetadata)
+            .toEqual([{}, { owner: 'team' }, {}]);
+    });
+
+    it('puts a new field in a direction item, and adds no item', () => {
+        expect(edit([{ direction: 'none' }], withField(0, { tier: '1' }))).toEqual([{ direction: 'none', tier: '1' }]);
+    });
+
+    it('moves an older style to _style in the item that had it', () => {
+        expect(edit([{ 'line-style': 'dashed' }, { owner: 'team' }], withField(1, { owner: 'x' })))
+            .toEqual([{ _style: { 'line-style': 'dashed' } }, { owner: 'x' }]);
+    });
+
+    it('leaves an empty item when the style goes back to the default', () => {
+        expect(edit([{ 'line-style': 'dashed' }, { owner: 'team' }], () => ({ lineStyle: 'solid' })))
+            .toEqual([{}, { owner: 'team' }]);
+    });
+
+    it('changes a direction in its item', () => {
+        expect(edit([{ owner: 'team' }, { direction: 'none' }], () => ({ direction: 'target-to-source' })))
+            .toEqual([{ owner: 'team' }, { direction: 'target-to-source' }]);
+        expect(edit([{ direction: 'none' }, { owner: 'team' }], () => ({ direction: 'source-to-target' })))
+            .toEqual([{}, { owner: 'team' }]);
+        expect(edit([{ owner: 'team', direction: 'none' }, {}], () => ({ direction: 'target-to-source' })))
+            .toEqual([{ owner: 'team', direction: 'target-to-source' }, {}]);
+    });
+
+    it('keeps a second _style when a field changes', () => {
+        const second = { _style: { 'line-style': 'dotted' } };
+
+        expect(edit([{ _style: { 'line-style': 'dashed' }, owner: 'a' }, second], withField(0, { owner: 'b' })))
+            .toEqual([{ _style: { 'line-style': 'dashed' }, owner: 'b' }, second]);
+    });
+
+    it.each([
+        ['direction', [{ direction: 2 }]],
+        ['routing', [{ routing: { owner: 'x' } }]],
+    ])('keeps a %s that is not text, when the line style changes', (key, original) => {
+        expect(edit(original, () => ({ lineStyle: 'dashed' })))
+            .toEqual([{ ...original[0], _style: { 'line-style': 'dashed' } }]);
+    });
+
+    it('keeps a routing that is not text in object metadata', () => {
+        const original = { routing: { owner: 'x' } };
+
+        expect(joinEdgeMetadata({ ...splitEdgeMetadata(original), lineStyle: 'dashed' }, original))
+            .toEqual({ routing: { owner: 'x' }, _style: { 'line-style': 'dashed' } });
+    });
+
+    it('does not show a second _style when the style goes back to the default', () => {
+        const original = [{ _style: { 'line-style': 'dashed' } }, { _style: { routing: 'straight' } }];
+
+        const saved = edit(original, () => ({ lineStyle: 'solid' }));
+
+        expect(saved).toEqual([{ _style: {} }, original[1]]);
+        expect(splitEdgeMetadata(saved)).toMatchObject({ lineStyle: 'solid', routing: 'bezier' });
+    });
+
+    it('keeps the direction that counts when the style moves', () => {
+        const original = [{ direction: 'none' }, { direction: 'target-to-source', routing: 'step' }];
+
+        const saved = edit(original, () => ({ lineStyle: 'dashed' }));
+
+        expect(splitEdgeMetadata(saved).direction).toBe('target-to-source');
     });
 });
