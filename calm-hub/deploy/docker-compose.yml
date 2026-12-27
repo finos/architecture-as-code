@@ -109,6 +109,7 @@ services:
     environment:
       # no-auth is used here for the local quick-start only — DO NOT use in production.
       # For a production deployment select an appropriate auth profile (secure, proxy-auth).
+      # The sidecars call Hub by the name in calm.hub.allowed-hosts.
       - >-
         JAVA_OPTS=-Dquarkus.mongodb.connection-string=mongodb://mongodb:27017 -Dquarkus.profile=no-auth
         -Dcalm.extensions.dir=/extensions
@@ -117,6 +118,7 @@ services:
         -Dcalm.extensions.identity.private-key-location=/keys/hub-private.pem
         -Dcalm.extensions.identity.public-key-locations=/keys/hub-public.pem
         -Dcalm.extensions.allow-without-auth=true
+        -Dcalm.hub.allowed-hosts=hub
     volumes:
       - calm-extensions:/extensions:ro
       - calm-hub-keys:/keys:ro
@@ -152,6 +154,8 @@ services:
       - CALM_EXTENSIONS_IDENTITY_PRIVATE_KEY_LOCATION=/keys/hub-private.pem
       - CALM_EXTENSIONS_IDENTITY_PUBLIC_KEY_LOCATIONS=/keys/hub-public.pem
       - CALM_EXTENSIONS_ALLOW_WITHOUT_AUTH=true
+      # The sidecars call Hub by this name.
+      - CALM_HUB_ALLOWED_HOSTS=hub
     volumes:
       - calm-extensions:/extensions:ro
       - calm-hub-keys:/keys:ro

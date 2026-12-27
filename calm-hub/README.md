@@ -241,6 +241,18 @@ For local development and testing where you do not want to configure an IdP:
 
 > **Warning:** The `no-auth` profile disables all authentication. Never use it in a production or shared environment.
 
+With authentication off (`no-auth`, `standalone` and the read-only images), CalmHub refuses a request with a 403 unless its
+`Host` header is `localhost`, an IP address or the host of `calm.hub.base-url`. This stops a web page that uses DNS
+rebinding to reach CalmHub on your machine or network. If clients use another name, for example a container name, add it to
+`calm.hub.allowed-hosts` (`CALM_HUB_ALLOWED_HOSTS`). Use names without a scheme, a port or a wildcard, separated by commas.
+
+- When CalmHub listens only on localhost, as dev mode does by default, Quarkus also has its own check. It runs first and
+  returns a 400 for every name except `localhost`, `127.0.0.1` and `[::1]`. To accept others, also list them in
+  `quarkus.http.host-validation.allowed-hosts`, together with `localhost`.
+- If CalmHub takes the host name from forwarded headers (`quarkus.http.proxy.enable-forwarded-host` or
+  `quarkus.http.proxy.allow-forwarded`), also set `quarkus.http.proxy.trusted-proxies`. Without it, any caller can choose the
+  host name that CalmHub checks.
+
 There are two authenticated profiles, `secure` and `proxy-auth`.
 Using either will enable entitlements driven by the database.
 
@@ -422,10 +434,11 @@ local CalmHub:
    ```
 
 3. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/). Do
-   not open the tunnel without the policy:
+   not open the tunnel without the policy. CalmHub refuses the ngrok host name, so
+   `--host-header=rewrite` makes ngrok send `localhost`:
 
    ```shell
-   ngrok http 8080 --traffic-policy-file ngrok-policy.yml
+   ngrok http 8080 --host-header=rewrite --traffic-policy-file ngrok-policy.yml
    ```
 
 4. Copy the `https://...ngrok-free.app` (or your reserved domain) URL ngrok

@@ -273,6 +273,12 @@ There are **four auth modes**, each selected by a separate property file:
 - `quarkus.oidc.tenant-enabled=false`, `calm.auth.enabled=false`
 - `NoAuthAuthenticationMechanism` supplies a non-anonymous identity so all permission checks pass
 - **Never use in production**; activate with `-Dquarkus.profile=no-auth`
+- With auth off, in every profile, `HostHeaderFilter` refuses a request with 403 unless its `Host` is `localhost`, an IP
+  address, the host of `calm.hub.base-url` or a name in `calm.hub.allowed-hosts` (DNS rebinding). It is a Vert.x filter, so
+  it covers `/mcp`, the UI and Swagger UI too. `hub.calm.finos.org` has auth off and takes each image from `main`: it
+  works because the read-only images set `CALM_HUB_BASE_URL` to that name
+- When Hub listens only on localhost (the default in dev mode), `quarkus.http.host-validation` runs first and returns 400 for
+  every other name and address, also for one in `calm.hub.allowed-hosts`
 
 **Secure** (OIDC / Keycloak) — `application-secure.properties`:
 - `quarkus.oidc.tenant-enabled=true`, `calm.auth.enabled=true`

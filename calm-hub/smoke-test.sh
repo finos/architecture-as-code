@@ -18,7 +18,11 @@
 #   GET  /calm/namespaces/{ns}/{type}
 #   PUT  /calm  → 403 when allow.put.operations=false (default)
 #
+# Both modes (the images are tested with authentication off):
+#   GET    /api/calm/namespaces  with an unknown Host         -> 403  (HostHeaderFilter)
+#
 # Readonly mode assertions (curated hosted-hub dataset):
+#   GET    /api/calm/namespaces  with Host hub.calm.finos.org -> 200  (the hosted Hub takes each image from main)
 #   GET    /api/calm/namespaces                              -> 200  (reads work)
 #   GET    /api/calm/namespaces                              body contains "finos.calm","finos.traderx","workshop","finos.fluxnova"
 #   GET    /api/calm/namespaces/finos.calm/standards         -> 200 + body contains "name"
@@ -144,9 +148,12 @@ assert_body_contains_all() {
 # ── Assertions ────────────────────────────────────────────────────────────────
 echo "[smoke] Running assertions (mode: ${MODE})..."
 
+assert GET /api/calm/namespaces 403 -H 'Host: site.example'
+
 if [[ "${MODE}" == "readonly" ]]; then
     # Read access and curated namespace list
     assert GET /api/calm/namespaces 200
+    assert GET /api/calm/namespaces 200 -H 'Host: hub.calm.finos.org'
     assert_body_contains GET /api/calm/namespaces '"finos.calm"'
     assert_body_contains GET /api/calm/namespaces '"finos.traderx"'
     assert_body_contains GET /api/calm/namespaces '"workshop"'

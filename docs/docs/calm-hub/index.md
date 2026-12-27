@@ -91,6 +91,8 @@ curl -s -o /dev/null -w "%{http_code}" \
 
 The read-only images serve the `$id` of each name-based document under `https://hub.calm.finos.org`, because the seeded documents belong to that Hub. To use a different base, add `-e CALM_HUB_BASE_URL=<url>` to `docker run`.
 
+The read-only images have no authentication, so they accept only some host names: `localhost`, IP addresses and the host of `CALM_HUB_BASE_URL`. To use another name, add `-e CALM_HUB_ALLOWED_HOSTS=<name>`.
+
 ### How the Read-Only Data Image Layer Works
 
 The read-only images use a **two-stage Docker build** to pre-seed the embedded NitriteDB with the full CALM schema dataset at *build time*:

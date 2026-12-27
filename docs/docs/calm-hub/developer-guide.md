@@ -179,6 +179,7 @@ This is how the published `latest-read-only-static` and `latest-read-only-native
 | `calm.database.mode` | `CALM_DATABASE_MODE` | `mongo` | Storage backend: `mongo` or `standalone` |
 | `calm.readonly` | `CALM_READONLY` | `false` | Enable read-only mode |
 | `calm.hub.base-url` | `CALM_HUB_BASE_URL` | `http://localhost:8080` (`https://hub.calm.finos.org` in the read-only images) | Base of the `$id` of each name-based document |
+| `calm.hub.allowed-hosts` | `CALM_HUB_ALLOWED_HOSTS` | (none) | Host names that CALM Hub accepts when authentication is off, in addition to `localhost`, IP addresses and the host of `calm.hub.base-url`. Separate them by commas, without a scheme, a port or a wildcard. See [Access Control](mcp-and-api.md#access-control) |
 | `calm.standalone.data-directory` | `CALM_STANDALONE_DATA_DIRECTORY` | `~/.calm-hub/data` | NitriteDB file location |
 | `calm.standalone.database-name` | `CALM_STANDALONE_DATABASE_NAME` | `calmSchemas` | NitriteDB database filename |
 | `calm.mcp.enabled` | `CALM_MCP_ENABLED` | `false` | Enable MCP tool invocations |
@@ -204,6 +205,7 @@ This is how the published `latest-read-only-static` and `latest-read-only-native
 
 ## Upgrade and Rollback Notes
 
+- **Host names when authentication is off:** CALM Hub returns `403` for a request unless its `Host` header is `localhost`, an IP address or the host of `calm.hub.base-url`. If clients or [extensions](index.md#extensions) use another name, such as a container name, add it to `calm.hub.allowed-hosts`. The `secure`, `oidc` and `proxy-auth` profiles do not change.
 - **Audit log values:** the audit log stores each enum value by name. The extensions release ([#3396](https://github.com/finos/architecture-as-code/issues/3396)) adds the action `READ`, the entity type `EXTENSION` and the outcomes `FAILURE` and `UNKNOWN`. An older CALM Hub fails when it reads an entry that has one of these values. Before you roll back, delete or archive these entries in the `auditLogs` collection (MongoDB) or store (NitriteDB).
 - **Decorator storage (schema version 18):** at startup, CALM Hub moves each decorator to its own document ([ADR 0020](https://github.com/finos/architecture-as-code/blob/main/calm-hub/decisions/0020-decorator-storage-one-document-per-decorator.md)). You cannot roll back after this step: an older CALM Hub cannot read the new shape. Before you upgrade, back up the `decorators` collection (MongoDB) or the NitriteDB data file.
 - **Duplicate decorator IDs:** if a namespace has two decorators with the same ID, the step stops with an error that names the namespace and the ID. CALM Hub keeps the migration lock and refuses requests. To continue with MongoDB:

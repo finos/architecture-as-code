@@ -149,4 +149,5 @@ sudo docker compose down
   required.
 - The public URL of the Hub is `https://hub.calm.finos.org`. The Hub uses `CALM_HUB_BASE_URL` as the
   base of the `$id` of each name-based document that it serves. If the Hub has a different public
-  URL, set `CALM_HUB_BASE_URL` in `.env`.
+  URL, set `CALM_HUB_BASE_URL` in `.env`. The Hub has no authentication, so it also refuses a request for another
+  host name with a 403. It accepts `localhost` and IP addresses, which health checks use.
