@@ -120,7 +120,7 @@ describe('App: the document and the canvas', () => {
         expect(saves()).toHaveLength(0);
     });
 
-    it('reports the picked relationship of two that share a line', () => {
+    it('selects each relationship of an A→B and B→A pair on its own line', () => {
         const connects = (id: string, from: string, to: string) => ({
             'unique-id': id, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } },
         });
@@ -133,8 +133,7 @@ describe('App: the document and the canvas', () => {
         act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'selectElement', element: { kind: 'relationships', id: 'back' } } })); });
         settle();
 
-        expect(posted.filter((m) => m.type === 'revealElement').pop()?.element).toEqual({ kind: 'relationships', id: 'back' });
-        expect(flow.edges.map((e) => [!!e.selected, e.className])).toEqual([[false, 'calm-highlight']]);
+        expect(flow.edges.map((e) => [e.id, !!e.selected])).toEqual([['there', false], ['back', true]]);
     });
 
     const connects = (id: string | undefined, from: string, to: string) => ({
@@ -350,5 +349,99 @@ describe('App: custom metadata typed quickly', () => {
         settle();
 
         expect(saved()).toEqual([{ one: 'first', two: '2' }, { one: '3' }]);
+    });
+
+    it('stays on the element that the user chose, when the panel closes with an edit', async () => {
+        open();
+
+        type('1', 'first');
+        await act(async () => { flow.onNodeClick({}, flow.nodes[1]); });
+        settle();
+
+        expect(nameField().value).toBe('b');
+    });
+});
+
+describe('App: an edit of a line that the panel closes with', () => {
+    it('saves it, and leaves the panel closed', async () => {
+        const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+        const line = { 'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } }, metadata: { owner: 'team' } };
+        fileChanges(JSON.stringify({ nodes: [node('a'), node('b')], relationships: [line] }));
+        settle();
+        act(() => flow.onEdgeClick({}, flow.edges[0]!));
+        const input = Array.from(document.querySelectorAll('input')).find((i) => i.value === 'team')!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'new');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+
+        await act(async () => { flow.onNodeClick({}, flow.nodes[0]!); });
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).relationships[0].metadata).toEqual({ owner: 'new' });
+        expect(nameField().value).toBe('a');
+    });
+});
+
+describe('App: custom metadata of a node', () => {
+    const remove = () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === '×' && b.previousElementSibling)!;
+
+    it.each([
+        ['object', { owner: 'team' }, undefined],
+        ['list', [{ owner: 'team' }, { tier: '1' }], [{}, { tier: '1' }]],
+    ])('deletes a field from %s metadata, and keeps its form', (_form, metadata, expected) => {
+        fileChanges(JSON.stringify({ nodes: [{ 'unique-id': 'a', 'node-type': 'system', name: 'A', metadata }] }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+
+        act(() => remove().click());
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual(expected);
+    });
+});
+
+describe('App: an edit that a timer makes', () => {
+    const node = { 'unique-id': 'a', 'node-type': 'system', name: 'A', description: 'old', metadata: { one: '1', two: '2' } };
+    const open = () => {
+        fileChanges(JSON.stringify({
+            nodes: [node, { ...node, 'unique-id': 'b' }],
+            relationships: [{ 'unique-id': 'r', description: 'calls', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } }],
+        }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+    };
+    const field = (value: string) => Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).find((f) => f.value === value)!;
+    const type = (input: HTMLInputElement | HTMLTextAreaElement, text: string) => act(() => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it.each([['node metadata value', '1'], ['relationship description', 'calls']])('saves the %s, with no edit after it', (_name, value) => {
+        open();
+        if (value === 'calls') act(() => flow.onEdgeClick({}, flow.edges[0]!));
+
+        // The second edit is the one that the canvas does not apply at once
+        type(field(value), 'first');
+        settle();
+        type(field('first'), 'new');
+        // All in one step: the canvas does not get to draw between the timers, as in a browser
+        settle();
+
+        expect(saves().pop()?.json).toContain('"new"');
+    });
+
+    it('keeps the focus in the value after a rename of the first field', () => {
+        open();
+        const value = field('1');
+        const key = field('one') as HTMLInputElement;
+
+        act(() => key.focus());
+        type(key, 'renamed');
+        act(() => value.focus());
+        settle();
+
+        expect(document.activeElement).toBe(value);
+        expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual({ renamed: '1', two: '2' });
     });
 });

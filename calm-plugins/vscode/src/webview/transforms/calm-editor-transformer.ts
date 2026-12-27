@@ -265,7 +265,6 @@ export function flowToCalm(
             continue;
         }
 
-        const direction = (data.direction as string) ?? 'source-to-target';
         const original = originalRels.get(relId);
         const metadata = buildEdgeMetadata(data, original, edge);
 
@@ -277,20 +276,6 @@ export function flowToCalm(
             controls: data.controls || undefined,
             metadata,
         }));
-
-        // Bidirectional: emit a second relationship in the reverse direction
-        if (direction === 'bidirectional' && variant === 'connects') {
-            const reverseId = (data.calmReverseRelId as string) ?? `${relId}-reverse`;
-            const reverseOriginal = originalRels.get(reverseId);
-            calmRelationships.push(applyCanvasFields(reverseOriginal, {
-                'unique-id': reverseId,
-                'relationship-type': buildRelationshipType(variant, toCalmId(edge.target), toCalmId(edge.source), reverseOriginal),
-                protocol: data.protocol,
-                description: data.description || undefined,
-                controls: data.controls || undefined,
-                metadata: buildEdgeMetadata(data, reverseOriginal ?? original, edge),
-            }));
-        }
     }
 
     // Emit grouped interacts relationships
@@ -394,7 +379,7 @@ function buildEdgeMetadata(
         direction: data.direction as string | undefined,
         sourceHandle: edge?.sourceHandle ?? undefined,
         targetHandle: edge?.targetHandle === data._autoTargetHandle ? undefined : edge?.targetHandle ?? undefined,
-        edgeMetadata: data.edgeMetadata as Record<string, unknown> | undefined,
+        edgeMetadata: data.edgeMetadata as Record<string, unknown> | unknown[] | undefined,
     }, original?.metadata);
 }
 

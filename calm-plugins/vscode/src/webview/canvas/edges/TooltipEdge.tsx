@@ -3,7 +3,7 @@ import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, getStrai
 import { theme } from '../theme-colors';
 import { ArrowMarker, arrowMarkerId, hasMarker } from './ArrowMarker';
 
-export type EdgeDirection = 'source-to-target' | 'target-to-source' | 'bidirectional' | 'none';
+export type EdgeDirection = 'source-to-target' | 'target-to-source' | 'none';
 export type EdgeLineStyle = 'solid' | 'dashed' | 'dotted';
 export type EdgeRouting = 'bezier' | 'smoothstep' | 'straight';
 

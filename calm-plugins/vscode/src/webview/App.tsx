@@ -1,4 +1,5 @@
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import ReactFlow, {
     Panel,
     ReactFlowProvider,
@@ -72,7 +73,7 @@ import { ModelPane } from './panels/ModelPane';
 import { modelKey, parseModelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
 import { buildModelTree, type ModelGroup, type ModelItem } from './panels/model-tree';
 import type { ModelElement } from '../extension/types/messages';
-import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
+import { EdgeProperties } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
 import {
@@ -98,6 +99,8 @@ import { isEmptyDocument } from './utils/empty-document';
 import { delayEdit, writeDelayedEdits } from './utils/delayed-edits';
 
 const SUPPRESS_ECHO_MS = 1200;
+const isEmptyObject = (value: unknown) => JSON.stringify(value) === '{}';
+
 function isInputDOMNode(e: KeyboardEvent): boolean {
     const tag = (e.target as HTMLElement)?.tagName;
     return tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable === true;
@@ -629,14 +632,13 @@ function CanvasApp() {
                 if (pendingNodeDelete.current) return;
                 const remainingRelIds = new Set(edgesRef.current.flatMap((edge) => {
                     const data = (edge.data ?? {}) as Record<string, unknown>;
-                    return [data.calmRelId, data.calmReverseRelId].filter((id): id is string => typeof id === 'string');
+                    return typeof data.calmRelId === 'string' ? [data.calmRelId] : [];
                 }));
                 const deletedRelIds = new Set<string>();
                 for (const edge of removedEdges) {
                     const data = (edge.data ?? {}) as Record<string, unknown>;
-                    for (const id of [data.calmRelId, data.calmReverseRelId]) {
-                        if (typeof id === 'string' && !remainingRelIds.has(id)) deletedRelIds.add(id);
-                    }
+                    const id = data.calmRelId;
+                    if (typeof id === 'string' && !remainingRelIds.has(id)) deletedRelIds.add(id);
                 }
                 if (deletedRelIds.size > 0) notifyRelationshipsDeleted(enabledCanvasFeatures, deletedRelIds);
                 if (!reloadPending.current) emitChange(true);
@@ -681,13 +683,12 @@ function CanvasApp() {
         const removedRelIds = new Set<string>();
         const remainingRelIds = new Set(edit.edges.flatMap((edge) => {
             const data = (edge.data ?? {}) as Record<string, unknown>;
-            return [data.calmRelId, data.calmReverseRelId].filter((id): id is string => typeof id === 'string');
+            return typeof data.calmRelId === 'string' ? [data.calmRelId] : [];
         }));
         for (const e of edgesRef.current) {
             if (deletedIds.has(e.source) || deletedIds.has(e.target)) {
                 const d = (e.data ?? {}) as Record<string, unknown>;
                 if (typeof d.calmRelId === 'string' && !remainingRelIds.has(d.calmRelId)) removedRelIds.add(d.calmRelId);
-                if (typeof d.calmReverseRelId === 'string' && !remainingRelIds.has(d.calmReverseRelId)) removedRelIds.add(d.calmReverseRelId);
             }
         }
         if (removedRelIds.size > 0) notifyRelationshipsDeleted(enabledCanvasFeatures, removedRelIds);
@@ -854,7 +855,8 @@ function CanvasApp() {
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {
-        setNodes((nds) => {
+        // Applied at once: an edit can come from a timer, and the save must not run before it
+        flushSync(() => setNodes((nds) => {
             const result = updateInstances(nds, nodeId, (n) => {
                 const data = { ...(n.data as Record<string, unknown>) };
                 switch (field) {
@@ -863,19 +865,21 @@ function CanvasApp() {
                     case 'node-type': data.calmType = value; break;
                     case 'interfaces': data.interfaces = value; break;
                     case 'controls': data.controls = value; break;
-                    case 'metadata': data.metadata = migrateNodeStyle({ ...((data.metadata as Record<string, unknown>) ?? {}), ...(value as Record<string, unknown>) }); break;
+                    // The panel gives the whole value: a merge would restore a deleted field
+                    case 'metadata': data.metadata = isEmptyObject(value) ? undefined : migrateNodeStyle(value); break;
                     case 'appearance': data.metadata = withNodeStyle(data.metadata, value as NodeStyleOverride | undefined); break;
                     case 'containerRole': data.containerRole = value; break;
                     case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
                 }
                 const updated = { ...n, data };
                 if (field === 'node-type') updated.type = resolveFlowNodeType(value as string);
-                if (n.id === nodeId) setSelectedNode(updated);
+                // A delayed edit can be for an element that is no longer chosen
+                if (n.id === nodeId) setSelectedNode((current) => (current?.id === nodeId ? updated : current));
                 return updated;
             });
             pendingNodesRef.current = result;
             return result;
-        });
+        }));
         setTimeout(() => emitChange(field !== 'name' && field !== 'description'), 0);
     }, [setNodes, emitChange]);
 
@@ -1006,7 +1010,8 @@ function CanvasApp() {
 
     // --- Edge update ---
     const onEdgeUpdate = useCallback((edgeId: string, field: string, value: unknown) => {
-        setEdges((eds) => {
+        // Applied at once: an edit can come from a timer, and the save must not run before it
+        flushSync(() => setEdges((eds) => {
             // An `interacts` relationship has a line to each target, and is written from one of them,
             // so an edit goes to all of them. A new type applies to the chosen line only.
             const chosen = eds.find((e) => e.id === edgeId)?.data as Record<string, unknown> | undefined;
@@ -1033,13 +1038,13 @@ function CanvasApp() {
                 const label = rawLabel && rawLabel.length > 30 ? rawLabel.slice(0, 30) + '...' : rawLabel;
                 const direction = (data.direction as string) ?? 'source-to-target';
                 const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-                const markerEnd = (direction === 'source-to-target' || direction === 'bidirectional') ? arrow : undefined;
-                const markerStart = (direction === 'target-to-source' || direction === 'bidirectional') ? arrow : undefined;
+                const markerEnd = direction === 'source-to-target' ? arrow : undefined;
+                const markerStart = direction === 'target-to-source' ? arrow : undefined;
                 const updated = { ...e, data, label, markerEnd, markerStart };
-                if (e.id === edgeId) setSelectedEdge(updated);
+                if (e.id === edgeId) setSelectedEdge((current) => (current?.id === edgeId ? updated : current));
                 return updated;
             });
-        });
+        }));
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange]);
 
@@ -1271,7 +1276,7 @@ function CanvasApp() {
                             </div>
                             {liveSelectedEdge && !liveSelectedNode ? (
                                 <>
-                                <EdgeProperties edge={liveSelectedEdge} hasReverseEdge={hasSeparateReverseEdge(liveSelectedEdge, edges)} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
+                                <EdgeProperties edge={liveSelectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
                                 <CanvasFeatureSlot
                                     slot="properties"
                                     definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
@@ -1316,7 +1321,7 @@ function CanvasApp() {
                                     <CustomMetadata
                                         // A delayed edit of one element must not build on another's metadata
                                         key={liveSelectedNode.id}
-                                        metadata={(data.metadata as Record<string, string>) ?? {}}
+                                        metadata={data.metadata}
                                         onUpdate={(meta) => onNodeUpdate(liveSelectedNode.id, 'metadata', meta)}
                                         readonly={store.readonlyMode}
                                     />
