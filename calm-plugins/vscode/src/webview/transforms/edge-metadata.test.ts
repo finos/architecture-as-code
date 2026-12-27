@@ -252,3 +252,83 @@ describe('array metadata keeps each item in its place', () => {
         expect(splitEdgeMetadata(saved).direction).toBe('target-to-source');
     });
 });
+
+describe('array metadata reads as before, and a field edit does not change the line', () => {
+    const view = (metadata: unknown) => {
+        const { lineStyle, routing, direction = 'source-to-target' } = splitEdgeMetadata(metadata);
+        return { lineStyle, routing, direction };
+    };
+    /** Saves a change to the custom metadata only. */
+    const editFields = (original: unknown[], change: (item: Record<string, unknown>, at: number) => Record<string, unknown>) => {
+        const fields = splitEdgeMetadata(original);
+        const edgeMetadata = (fields.edgeMetadata as Record<string, unknown>[]).map(change);
+        return joinEdgeMetadata({ ...fields, edgeMetadata }, original) as Record<string, unknown>[];
+    };
+    const withoutOwner = ({ owner: _owner, ...rest }: Record<string, unknown>) => rest;
+    const addToFirst = (item: Record<string, unknown>, at: number) => (at === 0 ? { ...item, tier: '1' } : item);
+
+    it.each([
+        [[{ 'line-style': 'dashed', routing: { owner: 'x' } }], { lineStyle: 'dashed', routing: 'bezier' }],
+        [[{ direction: 2, routing: 'step' }], { routing: 'step', direction: 'source-to-target' }],
+        [[{ direction: 'none' }, { direction: 'target-to-source', _style: { routing: 'straight' } }], { direction: 'none' }],
+        [[{ owner: 'o', direction: 'target-to-source' }, { direction: 'none' }], { direction: 'none' }],
+        [[{ direction: 'inbound', routing: 'step' }, { direction: null }], { direction: 'source-to-target' }],
+    ])('reads %j', (metadata, expected) => {
+        expect(view(metadata)).toMatchObject(expected);
+    });
+
+    it('keeps a value that is not text in the panel, and beside the style that moves', () => {
+        const original = [{ 'line-style': 'dashed', routing: { owner: 'x' } }];
+
+        expect(splitEdgeMetadata(original).edgeMetadata).toEqual([{ routing: { owner: 'x' } }]);
+        expect(editFields(original, addToFirst))
+            .toEqual([{ routing: { owner: 'x' }, tier: '1', _style: { 'line-style': 'dashed' } }]);
+    });
+
+    it.each([
+        [[{ direction: 'none' }, { owner: 'o', direction: 'target-to-source' }]],
+        [[{ owner: 'o', 'line-style': 'dashed' }]],
+        [[{ owner: 'o', routing: 'step' }]],
+        [[{ direction: 2 }, { owner: 'o', direction: 'none' }]],
+    ])('keeps the line when the other fields of %j are deleted', (original) => {
+        const saved = editFields(original, withoutOwner);
+
+        expect(view(saved)).toEqual(view(original));
+        expect(saved).toHaveLength(original.length);
+    });
+
+    it('keeps the arrow when a field is added to an item with its own direction', () => {
+        const original = [{ direction: 'bidirectional' }];
+
+        const saved = editFields(original, addToFirst);
+
+        expect(saved).toEqual([{ direction: 'bidirectional' }, { tier: '1' }]);
+    });
+
+    it('keeps the arrow when a field is added before an item with a direction', () => {
+        const original = [{ direction: 2 }, { owner: 'o', direction: 'none' }];
+
+        const saved = editFields(original, addToFirst);
+
+        expect(view(saved)).toEqual(view(original));
+        expect(saved).toEqual([{ direction: 2 }, { owner: 'o', direction: 'none', tier: '1' }]);
+    });
+
+    it('adds an item for the style when the only item would then lose its arrow', () => {
+        const original = [{ direction: 'bidirectional', routing: { owner: 'x' } }];
+
+        const saved = joinEdgeMetadata({ ...splitEdgeMetadata(original), routing: 'step' }, original);
+
+        expect(view(saved)).toMatchObject({ routing: 'step', direction: 'bidirectional' });
+        expect(saved).toEqual([...original, { _style: { routing: 'step' } }]);
+    });
+
+    it('picks a direction although an item holds one that is not text', () => {
+        const original = [{ direction: 2 }];
+
+        const saved = joinEdgeMetadata({ ...splitEdgeMetadata(original), direction: 'none' }, original);
+
+        expect(view(saved).direction).toBe('none');
+        expect((saved as Record<string, unknown>[])[0]).toMatchObject({ direction: 2 });
+    });
+});
