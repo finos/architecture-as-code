@@ -10,9 +10,21 @@ sidebar_label: Relationships
 
 Drag from a connection point on one node to a connection point on another. To move an end of a line, drag it to another connection point.
 
+An `interacts` relationship has a line to each target. When you move the actor end of one line, all its lines move. You cannot move a target end to a node that is already a target.
+
 ## Relationship types
 
-A new line is a `connects` [relationship](../core-concepts/relationships.md). Select the line to change it to `interacts`.
+A new line from an `actor` node is an `interacts` [relationship](../core-concepts/relationships.md). All other new lines are `connects`. Select a line to change its type.
+
+The canvas asks before it does these:
+
+| Case | Choice |
+| --- | --- |
+| A line goes to an `actor` from another node | Swap the ends, so that the actor is the `actor` of an `interacts` |
+| The actor already has an `interacts` | Add the target to it, or keep a separate relationship. The values of the existing relationship are kept. |
+| A `connects` with interfaces changes to `interacts` | Remove the interfaces from the relationship, or cancel. The nodes keep their interfaces. |
+
+When you change one line of an `interacts` to `connects`, only that line changes. It gets a new `unique-id` if other lines remain.
 
 For `deployed-in` and `composed-of`, see [Containers](nodes-and-containers.md#containers).
 
@@ -21,6 +33,7 @@ For `deployed-in` and `composed-of`, see [Containers](nodes-and-containers.md#co
 | Field | Notes |
 | --- | --- |
 | Relationship Type | `connects` or `interacts` |
+| Source interfaces, Destination interfaces | The interfaces of each node that a `connects` uses |
 | Protocol | The list comes from the CALM release in `$schema`. CALM 1.4 has no protocol on a relationship: put it on an interface, or in the description of an `interacts` relationship. |
 | Description | Free text |
 

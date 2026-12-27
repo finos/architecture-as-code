@@ -128,11 +128,11 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
                 if (!field) return null;
                 return (
                     <div key={row.id} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
-                        <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px' }} type="text" value={row.key} readOnly={readonly}
+                        <SyncedInput style={{ ...inputStyle, flex: '0 0 30%', minWidth: 0, boxSizing: 'border-box', fontSize: '10px' }} type="text" value={row.key} readOnly={readonly}
                             onBlur={(e) => {
                                 if (e.target.value !== row.key && !handleRename(row, e.target.value)) e.target.value = row.key;
                             }} />
-                        <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }} type="text" value={field.value as string} readOnly={readonly}
+                        <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }} type="text" value={field.value as string} readOnly={readonly}
                             onChange={(e) => handleValueChange(row, e.target.value)} />
                         {!readonly && <button onClick={() => handleDelete(row)} style={deleteBtnStyle}>&times;</button>}
                     </div>
@@ -148,5 +148,5 @@ const sectionStyle: React.CSSProperties = { padding: '10px 14px', borderTop: '1p
 const labelStyle: React.CSSProperties = { fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: 'var(--calm-fg-muted)' };
 const badgeStyle: React.CSSProperties = { minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '9px', fontSize: '10px', fontWeight: 600, background: 'var(--calm-badge-bg)', color: 'var(--calm-badge-fg)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' };
 const inputStyle: React.CSSProperties = { padding: '4px 6px', fontSize: '11px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none' };
-const deleteBtnStyle: React.CSSProperties = { width: '20px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg-muted)', fontSize: '14px' };
+const deleteBtnStyle: React.CSSProperties = { flexShrink: 0, padding: 0, width: '16px', height: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg-muted)', fontSize: '14px' };
 const addBtnStyle: React.CSSProperties = { fontSize: '10px', fontWeight: 500, color: 'var(--calm-link)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0' };

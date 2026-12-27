@@ -35,7 +35,7 @@ const CONTAINER_CHILD_HEIGHT_INCREMENT = 120;
 /** Copies above which a node in several containers is drawn in its last container only. */
 const MAX_COPIES = 1000;
 
-interface ConnectsEntry { relId: string; src: string; dst: string; protocol?: string; description?: string; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
+interface ConnectsEntry { relId: string; src: string; dst: string; sourceInterfaces?: unknown; destinationInterfaces?: unknown; protocol?: string; description?: string; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
 
 export function parseCALMData(
     arch: CalmArchitecture,
@@ -253,7 +253,7 @@ export function parseCALMData(
         const relId = (rel['unique-id'] as string) ?? relIds[index]!;
 
         const connects = rt.connects as
-            | { source?: { node?: string }; destination?: { node?: string } }
+            | { source?: { node?: string; interfaces?: unknown }; destination?: { node?: string; interfaces?: unknown } }
             | undefined;
         const interacts = rt.interacts as
             | { actor?: string; nodes?: string[] }
@@ -268,7 +268,7 @@ export function parseCALMData(
                     | string
                     | undefined;
                 const { lineStyle, routing, sourceHandle, targetHandle, direction: metaDirection, edgeMetadata } = splitEdgeMetadata(rel.metadata);
-                connectsList.push({ relId, src, dst, protocol, description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
+                connectsList.push({ relId, src, dst, sourceInterfaces: connects.source?.interfaces, destinationInterfaces: connects.destination?.interfaces, protocol, description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
             }
         } else if (interacts) {
             const actor = interacts.actor;
@@ -361,6 +361,8 @@ export function parseCALMData(
             data: {
                 calmVariant: 'connects',
                 calmRelId: entry.relId,
+                ...(entry.sourceInterfaces !== undefined ? { sourceEnd: { node: entry.src, interfaces: entry.sourceInterfaces } } : {}),
+                ...(entry.destinationInterfaces !== undefined ? { destinationEnd: { node: entry.dst, interfaces: entry.destinationInterfaces } } : {}),
                 protocol: entry.protocol,
                 description: entry.description,
                 controls: entry.controls,

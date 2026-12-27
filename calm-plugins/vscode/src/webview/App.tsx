@@ -6,12 +6,10 @@ import ReactFlow, {
     Background,
     Controls,
     MiniMap,
-    MarkerType,
     useNodesState,
     useEdgesState,
     useReactFlow,
     addEdge,
-    updateEdge,
     type Node,
     type Edge,
     type Connection,
@@ -73,7 +71,22 @@ import { ModelPane } from './panels/ModelPane';
 import { modelKey, parseModelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
 import { buildModelTree, type ModelGroup, type ModelItem } from './panels/model-tree';
 import type { ModelElement } from '../extension/types/messages';
-import { EdgeProperties } from './panels/EdgeProperties';
+import { EdgeProperties, type EdgeEnd } from './panels/EdgeProperties';
+import { RelationshipPrompt, type PromptKind, type PromptChoice } from './panels/RelationshipPrompt';
+import {
+    changeType,
+    combine,
+    combineCandidates,
+    drawn,
+    interfaceIdsOf,
+    isActor,
+    isDecisionTarget,
+    labelOf,
+    newRelationshipId,
+    reconnect,
+    repointFlows,
+    usedInterfaces,
+} from './transforms/relationship-type';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
 import {
@@ -139,6 +152,8 @@ function CanvasApp() {
     const [panelCollapsed, setPanelCollapsed] = useState(false);
     const [expandControlKey, setExpandControlKey] = useState<string | null>(null);
     const [showClearConfirm, setShowClearConfirm] = useState(false);
+    // The line that a question is about, as it was asked. The answer must not change another one.
+    const [prompt, setPrompt] = useState<{ kind: PromptKind; edgeId: string; source: string; target: string } | null>(null);
 
     // Undo/redo
     const undoStack = useRef<string[]>([]);
@@ -649,18 +664,21 @@ function CanvasApp() {
     // --- Connect ---
     const onConnect = useCallback((connection: Connection) => {
         if (store.readonlyMode) return;
-        const id = `rel-${Date.now()}`;
-        setEdges((eds) => addEdge({
-            ...connection,
-            id,
-            type: 'tooltip',
-            label: '',
-            markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
-            style: { strokeWidth: 1.5 },
-            data: { calmRelId: id, calmVariant: 'connects', description: '', direction: 'source-to-target', lineStyle: 'solid' },
-        }, eds));
+        const current = edgesRef.current;
+        const id = newRelationshipId(current, lastEmittedJson.current ?? '');
+        const actor = connection.source!;
+        const variant = isActor(nodesRef.current, actor) ? 'interacts' : 'connects';
+        const edge = drawn(
+            { ...connection, id, type: 'tooltip', style: { strokeWidth: 1.5 } } as Edge,
+            { calmRelId: id, calmVariant: variant, description: '', direction: 'source-to-target', lineStyle: 'solid' },
+        );
+        setEdges((eds) => addEdge(edge, eds));
         setTimeout(() => emitChange(true), 0);
-    }, [setEdges, emitChange, store.readonlyMode]);
+        const ask = variant === 'interacts'
+            ? combineCandidates(nodesRef.current, [...current, edge], id, actor, connection.target!).length > 0
+            : isActor(nodesRef.current, connection.target!);
+        if (ask) setPrompt({ kind: variant === 'interacts' ? 'join' : 'offer', edgeId: id, source: actor, target: connection.target! });
+    }, [setEdges, emitChange, store.readonlyMode, setPrompt]);
 
     // --- Delete ---
     const onNodesDelete = useCallback((deletedNodes: Node[]) => {
@@ -1009,19 +1027,70 @@ function CanvasApp() {
     }, [store, setNodes, setEdges]);
 
     // --- Edge update ---
+    /** What a change of the line to `interacts`, or a join with a relationship, has to ask about. */
+    const promptFor = (kind: PromptKind, edgeId: string) => {
+        const edge = edges.find((e) => e.id === edgeId);
+        if (!edge) return null;
+        const canSwap = kind !== 'join' && !isActor(nodes, edge.source) && isActor(nodes, edge.target);
+        const candidates = (swap: boolean) => {
+            const relId = (edge.data?.calmRelId as string | undefined) ?? edge.id;
+            if (isDecisionTarget(store.documentText, relId)) return [];
+            return combineCandidates(nodes, edges, edgeId,
+                swap ? edge.target : edge.source, swap ? edge.source : edge.target);
+        };
+        return {
+            actor: canSwap ? labelOf(nodes, edge.target) : undefined,
+            sourceInterfaces: kind === 'change' ? usedInterfaces(nodes, edge, 'source') : [],
+            destinationInterfaces: kind === 'change' ? usedInterfaces(nodes, edge, 'destination') : [],
+            candidates,
+        };
+    };
+
+    const applyType = useCallback((edgeId: string, type: string | undefined, { swap, joinRelId }: PromptChoice) => {
+        const before = edgesRef.current;
+        const line = before.find((e) => e.id === edgeId);
+        if (!line) return;
+        const relId = (line.data?.calmRelId as string | undefined) ?? line.id;
+        let next = type
+            ? changeType(before, edgeId, type, { newId: newRelationshipId(before, lastEmittedJson.current ?? ''), swap })
+            : before;
+        if (joinRelId) {
+            next = combine(next, edgeId, joinRelId);
+            if (!next.some((e) => e.data?.calmRelId === relId)) {
+                const { flows, setFlows } = useCanvasStore.getState();
+                setFlows(repointFlows(flows, relId, joinRelId));
+            }
+        }
+        flushSync(() => setEdges(next));
+        setSelectedEdge((current) => (current?.id === edgeId ? next.find((e) => e.id === edgeId) ?? null : current));
+        setTimeout(() => emitChange(true), 0);
+    }, [setEdges, emitChange]);
+
     const onEdgeUpdate = useCallback((edgeId: string, field: string, value: unknown) => {
+        if (field === 'calmVariant') {
+            const edge = edgesRef.current.find((e) => e.id === edgeId);
+            if (!edge) return;
+            const current = nodesRef.current;
+            const ask = value === 'interacts' && (
+                usedInterfaces(current, edge, 'source').length > 0
+                || usedInterfaces(current, edge, 'destination').length > 0
+                || (!isActor(current, edge.source) && isActor(current, edge.target))
+                || combineCandidates(current, edgesRef.current, edgeId, edge.source, edge.target).length > 0);
+            if (ask) setPrompt({ kind: 'change', edgeId, source: edge.source, target: edge.target });
+            else applyType(edgeId, value as string, { swap: false });
+            return;
+        }
         // Applied at once: an edit can come from a timer, and the save must not run before it
         flushSync(() => setEdges((eds) => {
             // An `interacts` relationship has a line to each target, and is written from one of them,
-            // so an edit goes to all of them. A new type applies to the chosen line only.
+            // so an edit goes to all of them.
             const chosen = eds.find((e) => e.id === edgeId)?.data as Record<string, unknown> | undefined;
-            const sharedId = field !== 'calmVariant' && chosen?.calmVariant === 'interacts' ? chosen.calmRelId : undefined;
+            const sharedId = chosen?.calmVariant === 'interacts' ? chosen.calmRelId : undefined;
             return eds.map((e) => {
                 const sibling = sharedId !== undefined && e.data?.calmVariant === 'interacts' && e.data.calmRelId === sharedId;
                 if (e.id !== edgeId && !sibling) return e;
                 const data = { ...((e.data ?? {}) as Record<string, unknown>) };
                 switch (field) {
-                    case 'calmVariant': data.calmVariant = value; break;
                     // Clearing the field removes the protocol. Any other value, as read from the file, stays.
                     case 'protocol': data.protocol = value === '' ? undefined : value; break;
                     case 'description': data.description = value; break;
@@ -1030,44 +1099,40 @@ function CanvasApp() {
                     case 'lineStyle': data.lineStyle = value; break;
                     case 'routing': data.routing = value; break;
                     case 'edgeMetadata': data.edgeMetadata = value; break;
+                    case 'sourceEnd': data.sourceEnd = value; break;
+                    case 'destinationEnd': data.destinationEnd = value; break;
                 }
-                const variant = (data.calmVariant as string) ?? 'connects';
-                const STANDARD_VARIANTS = new Set(['connects', 'interacts', 'deployed-in', 'composed-of', 'options']);
-                const customVariantLabel = !STANDARD_VARIANTS.has(variant) ? variant : '';
-                const rawLabel = (data.protocol as string) || (data.description as string) || customVariantLabel;
-                const label = rawLabel && rawLabel.length > 30 ? rawLabel.slice(0, 30) + '...' : rawLabel;
-                const direction = (data.direction as string) ?? 'source-to-target';
-                const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-                const markerEnd = direction === 'source-to-target' ? arrow : undefined;
-                const markerStart = direction === 'target-to-source' ? arrow : undefined;
-                const updated = { ...e, data, label, markerEnd, markerStart };
+                const updated = drawn(e, data);
                 if (e.id === edgeId) setSelectedEdge((current) => (current?.id === edgeId ? updated : current));
                 return updated;
             });
         }));
         setTimeout(() => emitChange(true), 0);
-    }, [setEdges, emitChange]);
+    }, [setEdges, emitChange, applyType, setPrompt]);
 
     // --- Edge reconnect (drag a wire endpoint onto a different handle to re-route) ---
     const handleEdgeReconnect = useCallback((oldEdge: Edge, newConnection: Connection) => {
         if (store.readonlyMode) return;
-        setEdges((els) => {
-            const relId = oldEdge.data?.calmRelId;
-            if (oldEdge.data?.calmVariant !== 'interacts') return updateEdge(oldEdge, newConnection, els);
-            // The relationship is written from one of its lines, so each takes the new connection point.
-            // The lines stay in place, as their order is the order of the targets.
-            const { source, target, sourceHandle, targetHandle } = newConnection;
-            const moved = {
-                ...(sourceHandle !== (oldEdge.sourceHandle ?? null) ? { sourceHandle } : {}),
-                ...(targetHandle !== (oldEdge.targetHandle ?? null) ? { targetHandle } : {}),
-            };
-            return els.map((e) => {
-                if (e.id === oldEdge.id) return { ...e, ...moved, source: source!, target: target! };
-                return e.data?.calmVariant === 'interacts' && e.data.calmRelId === relId ? { ...e, ...moved } : e;
-            });
-        });
+        setEdges((els) => reconnect(nodesRef.current, els, oldEdge, newConnection));
         setTimeout(() => emitChange(true), 0);
     }, [setEdges, emitChange, store.readonlyMode]);
+
+    const edgeEnds: EdgeEnd[] = liveSelectedEdge
+        ? (['source', 'destination'] as const).map((end) => {
+            const flowId = end === 'source' ? liveSelectedEdge.source : liveSelectedEdge.target;
+            const drawing = nodes.find((n) => n.id === flowId);
+            return {
+                end,
+                node: (drawing?.data?.calmId as string | undefined) ?? flowId,
+                available: interfaceIdsOf(nodes, flowId),
+                used: usedInterfaces(nodes, liveSelectedEdge, end),
+            };
+        })
+        : [];
+    const promptLine = prompt && edges.find((e) => e.id === prompt.edgeId);
+    const stale = prompt && (store.readonlyMode || promptLine?.source !== prompt.source || promptLine.target !== prompt.target);
+    if (stale) setPrompt(null);
+    const openPrompt = prompt && !stale ? promptFor(prompt.kind, prompt.edgeId) : null;
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
     // The node that a dragged node would go into is outlined, with the type of the membership
@@ -1276,7 +1341,8 @@ function CanvasApp() {
                             </div>
                             {liveSelectedEdge && !liveSelectedNode ? (
                                 <>
-                                <EdgeProperties edge={liveSelectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
+                                <EdgeProperties edge={liveSelectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate}
+                                    sourceIsActor={isActor(nodes, liveSelectedEdge.source)} ends={edgeEnds} />
                                 <CanvasFeatureSlot
                                     slot="properties"
                                     definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
@@ -1351,6 +1417,19 @@ function CanvasApp() {
             />
 
             {/* Clear confirmation dialog */}
+            {prompt && openPrompt && (
+                <RelationshipPrompt
+                    key={`${prompt.kind} ${prompt.edgeId}`}
+                    kind={prompt.kind}
+                    {...openPrompt}
+                    onCancel={() => setPrompt(null)}
+                    onConfirm={(choice) => {
+                        setPrompt(null);
+                        applyType(prompt.edgeId, prompt.kind === 'join' ? undefined : 'interacts', choice);
+                    }}
+                />
+            )}
+
             {showClearConfirm && (
                 <div style={clearOverlayStyle} role="dialog" aria-label="Clear architecture">
                     <div style={clearModalStyle}>
@@ -1376,7 +1455,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const toolbarStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', padding: '6px 12px', background: 'var(--calm-bg-secondary)', borderBottom: '1px solid var(--calm-border)', flexShrink: 0 };
-const inputStyle: React.CSSProperties = { width: '100%', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none', fontFamily: 'inherit' };
+const inputStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none', fontFamily: 'inherit' };
 const collapsedPanelStyle: React.CSSProperties = { position: 'absolute', top: '8px', right: '8px', padding: '6px', color: 'var(--calm-fg)', background: 'var(--calm-bg-secondary)', border: '1px solid var(--calm-border)', borderRadius: '6px', cursor: 'pointer', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' };
 const collapseToggleStyle: React.CSSProperties = { border: '1px solid var(--calm-border)', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', cursor: 'pointer', fontSize: '16px', lineHeight: 1, padding: '2px 8px', borderRadius: '4px', flexShrink: 0 };
 const crumbStyle: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-link)', fontSize: '11px', padding: '2px 4px' };
