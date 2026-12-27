@@ -264,7 +264,7 @@ export function flowToCalm(
             continue;
         }
 
-        const original = originalRels.get(relId);
+        const original = originalRels.get(relId) ?? originalRels.get(data.splitFrom as string);
         const metadata = buildEdgeMetadata(data, original, edge);
 
         calmRelationships.push(applyCanvasFields(original, {
@@ -280,7 +280,7 @@ export function flowToCalm(
     // Emit grouped interacts relationships
     for (const [relId, group] of interactsGroups) {
         const data = group.data;
-        const original = originalRels.get(relId);
+        const original = originalRels.get(relId) ?? originalRels.get(data.splitFrom as string);
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
             'relationship-type': {

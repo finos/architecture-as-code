@@ -85,6 +85,7 @@ import {
     newRelationshipId,
     reconnect,
     repointFlows,
+    reverseFlows,
     usedInterfaces,
 } from './transforms/relationship-type';
 import { InterfaceList } from './panels/InterfaceList';
@@ -1054,13 +1055,11 @@ function CanvasApp() {
         let next = type
             ? changeType(before, edgeId, type, { newId: newRelationshipId(before, lastEmittedJson.current ?? ''), swap })
             : before;
-        if (joinRelId) {
-            next = combine(next, edgeId, joinRelId);
-            if (!next.some((e) => e.data?.calmRelId === relId)) {
-                const { flows, setFlows } = useCanvasStore.getState();
-                setFlows(repointFlows(flows, relId, joinRelId));
-            }
-        }
+        if (joinRelId) next = combine(next, edgeId, joinRelId);
+        const { flows, setFlows } = useCanvasStore.getState();
+        let changed = swap ? reverseFlows(flows, relId) : flows;
+        if (joinRelId && !next.some((e) => e.data?.calmRelId === relId)) changed = repointFlows(changed, relId, joinRelId);
+        if (changed.some((flow, i) => flow !== flows[i])) setFlows(changed);
         flushSync(() => setEdges(next));
         setSelectedEdge((current) => (current?.id === edgeId ? next.find((e) => e.id === edgeId) ?? null : current));
         setTimeout(() => emitChange(true), 0);

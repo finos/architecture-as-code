@@ -106,6 +106,8 @@ export function changeType(
         if (others.some((e) => isInteracts(e) && e.source !== changed.source)) data.calmRelId = newId;
     } else if (isInteracts(line) && others.length > 0) {
         data.calmRelId = newId;
+        // The new relationship keeps the fields of the old one that the canvas does not edit
+        data.splitFrom = dataOf(line).splitFrom ?? relIdOf(line);
     }
     return edges.map((e) => (e === line ? drawn(changed, data) : e));
 }
@@ -155,6 +157,19 @@ export function combine(edges: Edge[], edgeId: string, relId: string): Edge[] {
     return [...edges.filter((e) => e !== line), joined];
 }
 
+/** Flows go the other way along `relId`, whose ends were swapped. */
+export function reverseFlows(flows: CalmFlow[], relId: string): CalmFlow[] {
+    return flows.map((flow) => {
+        if (!Array.isArray(flow?.transitions) || !flow.transitions.some((t) => t?.['relationship-unique-id'] === relId)) return flow;
+        return {
+            ...flow,
+            transitions: flow.transitions.map((t) => (t?.['relationship-unique-id'] === relId
+                ? { ...t, direction: t.direction === 'destination-to-source' ? 'source-to-destination' as const : 'destination-to-source' as const }
+                : t)),
+        };
+    });
+}
+
 /** Flows that use `from` use `to` instead. */
 export function repointFlows(flows: CalmFlow[], from: string, to: string): CalmFlow[] {
     return flows.map((flow) => {
@@ -181,16 +196,17 @@ export function isDecisionTarget(documentText: string, relId: string): boolean {
     }
 }
 
-/** A line end moved to another connection point. A move that would give a target twice is refused. */
+/** A line end moved to another connection point. A move that gives a target twice, or makes the actor a target, is refused. */
 export function reconnect(nodes: Node[], edges: Edge[], oldEdge: Edge, connection: Connection): Edge[] {
     if (!isInteracts(oldEdge)) return updateEdge(oldEdge, connection, edges);
     const { source, target, sourceHandle, targetHandle } = connection;
     const inGroup = (e: Edge) => isInteracts(e) && relIdOf(e) === relIdOf(oldEdge);
-    const retargeted = calmId(nodes, target!) !== calmId(nodes, oldEdge.target);
-    if (retargeted && edges.some((e) => e.id !== oldEdge.id && inGroup(e) && calmId(nodes, e.target) === calmId(nodes, target!))) {
-        return edges;
-    }
-    const newActor = calmId(nodes, source!) !== calmId(nodes, oldEdge.source);
+    const actor = calmId(nodes, source!);
+    const to = calmId(nodes, target!);
+    const newActor = actor !== calmId(nodes, oldEdge.source);
+    const retargeted = to !== calmId(nodes, oldEdge.target);
+    const others = edges.filter((e) => e.id !== oldEdge.id && inGroup(e)).map((e) => calmId(nodes, e.target));
+    if ((newActor && [to, ...others].includes(actor)) || (retargeted && [actor, ...others].includes(to))) return edges;
     // The relationship is written from one of its lines, so each takes the new actor and connection point.
     // The lines stay in place, as their order is the order of the targets.
     const moved = {

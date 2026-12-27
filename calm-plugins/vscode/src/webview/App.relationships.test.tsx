@@ -182,6 +182,47 @@ describe('App: change the type of a line', () => {
         expect(relationships()).toEqual([interacts('c', 'user', ['web'])]);
     });
 
+    const flowsOn = (direction?: string) => [{
+        'unique-id': 'f', name: 'f', description: 'f',
+        transitions: [{ 'relationship-unique-id': 'c', 'sequence-number': 1, description: 't', ...(direction ? { direction } : {}) }],
+    }];
+
+    it.each([
+        [undefined, 'destination-to-source'],
+        ['source-to-destination', 'destination-to-source'],
+        ['destination-to-source', 'source-to-destination'],
+    ])('reverses a flow with direction %s when the ends are swapped', (before, after) => {
+        open({ nodes, relationships: [connects('c', 'web', 'user')], flows: flowsOn(before) });
+        select(line('user'));
+        setType('interacts');
+        press('Change');
+
+        expect(lastSave().flows).toEqual(flowsOn(after));
+    });
+
+    it('reverses a flow that also moves to the relationship that it joins', () => {
+        open({ nodes, relationships: [interacts('r', 'user', ['api']), connects('c', 'web', 'user')], flows: flowsOn() });
+        select(line('user'));
+        setType('interacts');
+        choose('Add to r');
+        press('Change');
+
+        expect(lastSave().flows[0].transitions[0]).toMatchObject({ 'relationship-unique-id': 'r', direction: 'destination-to-source' });
+    });
+
+    it('copies the other fields to the relationship of a line that leaves', () => {
+        open({ nodes, relationships: [interacts('r', 'user', ['web', 'api'], { 'x-owner': 'me' })] });
+        select(line('web'));
+        setType('connects');
+        expect(relationships().map((r) => r['x-owner'])).toEqual(['me', 'me']);
+
+        // A later write keeps them
+        select(line('web'));
+        setType('interacts');
+        press('Change');
+        expect(relationships().map((r) => r['x-owner'])).toEqual(['me', 'me']);
+    });
+
     it('keeps the direction when the swap is declined', () => {
         open({ nodes, relationships: [connects('c', 'web', 'user')] });
         select(line('user'));
@@ -276,6 +317,18 @@ describe('App: reconnect an interacts line', () => {
 
         expect(relationships()).toEqual([interacts('r', 'admin', ['web', 'api'])]);
         expect(flow.edges.map((e) => e.source)).toEqual(['admin', 'admin']);
+    });
+
+    it.each([
+        ['the actor end onto a target', { source: 'web' }],
+        ['the actor end onto its own target', { source: 'api' }],
+        ['a target end onto the actor', { target: 'user' }],
+    ])('refuses to move %s', (_, change) => {
+        open(two);
+        move(line('api'), change);
+
+        expect(flow.edges.map((e) => [e.source, e.target])).toEqual([['user', 'web'], ['user', 'api']]);
+        expect(posted.filter((m) => m.type === 'canvasChanged')).toHaveLength(0);
     });
 
     it('refuses a target that the relationship already has', () => {

@@ -10,7 +10,7 @@ sidebar_label: Relationships
 
 Drag from a connection point on one node to a connection point on another. To move an end of a line, drag it to another connection point.
 
-An `interacts` relationship has a line to each target. When you move the actor end of one line, all its lines move. You cannot move a target end to a node that is already a target.
+An `interacts` relationship has a line to each target. When you move the actor end of one line, all its lines move. You cannot move an end so that a node is a target two times, or is both the actor and a target.
 
 ## Relationship types
 
@@ -24,7 +24,9 @@ The canvas asks before it does these:
 | The actor already has an `interacts` | Add the target to it, or keep a separate relationship. The values of the existing relationship are kept. |
 | A `connects` with interfaces changes to `interacts` | Remove the interfaces from the relationship, or cancel. The nodes keep their interfaces. |
 
-When you change one line of an `interacts` to `connects`, only that line changes. It gets a new `unique-id` if other lines remain.
+When you change one line of an `interacts` to `connects`, only that line changes. It gets a new `unique-id` if other lines remain, and it keeps the other fields of the relationship.
+
+When the canvas swaps the ends of a line, it also reverses the `direction` of the flow transitions that use the relationship.
 
 For `deployed-in` and `composed-of`, see [Containers](nodes-and-containers.md#containers).
 
