@@ -296,7 +296,7 @@ Endpoints are protected by **per-namespace permissions**. Access is granted via 
 
 Namespace permissions follow a hierarchical model using `.` as a separator (`org`, `org.team`, `org.team.project`). `read` is AND-ed across the ancestor chain (every level must have a matching grant); `write` and `admin` cascade from any ancestor via OR. See [`calm-hub/PERMISSIONS.md`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/PERMISSIONS.md) and the [entitlements guide](../working-with-calm/calm-hub-entitlements.md) for the full model.
 
-Authentication is on by default, but the default profile has no way to sign a caller in. Thus it rejects API requests with `401`. To sign callers in, use the `secure`, `oidc` or `proxy-auth` Quarkus profile. The `no-auth` and `standalone` profiles turn authentication off, and all endpoints are then open without a token. Use them only for local development or for data that can be public.
+Authentication is on by default, but the default profile has no way to sign a caller in. Thus it rejects protected API requests with `401`. To sign callers in, use the `secure`, `oidc` or `proxy-auth` Quarkus profile. The `no-auth` and `standalone` profiles turn authentication off, and each caller then has full access without a token. Use them only for local testing. The read-only images also use `standalone`, but they reject writes. Use those images only for data that can be public.
 
 ---
 

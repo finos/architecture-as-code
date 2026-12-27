@@ -401,7 +401,12 @@ export CALM_MCP_ENABLED=true
 To let a remote MCP client (e.g. the Claude desktop / web app) talk to your
 local CalmHub:
 
-1. Start CalmHub locally with one of the [auth profiles](#auth-profiles).
+1. Read the security note below. Then start CalmHub locally with MCP enabled:
+
+   ```shell
+   ../mvnw quarkus:dev -Dquarkus.profile=no-auth -Dcalm.mcp.enabled=true
+   ```
+
 2. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/):
 
    ```shell
@@ -420,10 +425,10 @@ The ngrok URL changes each session unless you use a reserved domain.
 > **⚠ Security note** — with the `no-auth` or `standalone` profile, the MCP endpoint
 > runs **without authentication**, the same as the REST API. With the default
 > profile, each tool call is refused, because no caller can sign in. With an
-> authenticated profile, a tool that reads or writes a namespace or a control
-> domain needs the related [permission](PERMISSIONS.md). Exposing CalmHub through
-> ngrok publishes the endpoint to the public internet, so when demoing protect the
-> tunnel with ngrok-side controls (for example
+> authenticated profile, tools that read or write documents check the caller's
+> [permission](PERMISSIONS.md) for the namespace or control domain. Exposing
+> CalmHub through ngrok publishes the endpoint to the public internet, so when
+> demoing protect the tunnel with ngrok-side controls (for example
 > `ngrok http 8080 --basic-auth 'user:password'`, an OAuth edge, or an IP
 > allowlist), tear the tunnel down when you're done, or keep
 > `calm.mcp.enabled=false` (the default) while the server is reachable.
