@@ -68,6 +68,8 @@ the id, the port and the variables on its page.
    `CALM_HUB_ISSUER` as the issuer.
 3. **Configure CALM Hub** with the folder, the URL of the service and the identity keys. See
    [Extensions](../calm-hub/index.md#extensions) for all settings, and [Identity keys](../calm-hub/index.md#identity-keys).
+   If authentication is off, also add the host name in `CALM_HUB_URL` to `calm.hub.allowed-hosts`, unless it is
+   `localhost`, an IP address or the host of `calm.hub.base-url`. Otherwise the sidecar gets `403` when it reads the keys.
 
 To serve any CALM Hub from one service, set `CALM_OPEN_ACCESS=true`. The service then checks no identity:
 it keeps no data and draws only the architecture in the call, so an open service gives a caller nothing
@@ -89,7 +91,8 @@ The service fetches keys only from the URLs in this file. With inline `jwks`, it
 The `jvm` and `native` profiles of
 [`calm-hub/deploy/docker-compose.yml`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/deploy/docker-compose.yml)
 run both sidecar extensions, and build their images from source. Copy the `c4` service, the
-`calm-extensions` volume and the `calm.extensions` settings of CALM Hub from that file.
+`calm-extensions` volume, and the `calm.extensions` and `calm.hub.allowed-hosts` settings of CALM Hub from
+that file.
 
 ### Kubernetes
 
