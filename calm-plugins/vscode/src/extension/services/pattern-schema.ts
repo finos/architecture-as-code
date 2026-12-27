@@ -34,7 +34,7 @@ function loadPattern(ref: string, sources: PatternSources): Promise<unknown> {
     if (scheme === 'calm') {
         if (!hub) throw new Error(`Set the CALM Hub URL to load '${ref}'`);
         const { pathname, search } = new URL(ref);
-        return hub.getDocument(`${pathname}${search}`);
+        return hub.getDocument(`${pathname.startsWith('/') ? '' : '/'}${pathname}${search}`);
     }
     const url = new URL(ref);
     const hubUrl = hub?.getBaseUrl();

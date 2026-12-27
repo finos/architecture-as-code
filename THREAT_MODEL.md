@@ -60,6 +60,7 @@ Last reviewed: 2026-10-13.
 
 | Entry point | Threat | Mitigation | Residual risk |
 |---|---|---|---|
+| Pattern reference in the `$schema` of a document opened in the editor | A crafted reference sends the user's CALM Hub token to an attacker's host | The extension sends the token only in requests that stay under the configured CALM Hub URL | Low |
 | Workspace files opened in the editor | Crafted architecture triggers script execution in the preview webview | The webview renders Mermaid produced from the model; VS Code's webview isolation and content-security policy apply | Low |
 
 ### CALM Lab

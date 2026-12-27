@@ -225,6 +225,34 @@ describe('HubClient', () => {
         });
     });
 
+    describe('getDocument', () => {
+        it.each([
+            ['https://hub.example.com', '/calm/namespaces/a?x=1'],
+            ['https://hub.example.com:443/', '/calm/namespaces/a'],
+            ['https://HUB.example.com/calmhub/', '/calm/namespaces/a'],
+        ])('with the Hub URL %s, reads %s', async (hubUrl, path) => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({ a: 1 }));
+
+            await expect(new HubClient(hubUrl).getDocument(path)).resolves.toEqual({ a: 1 });
+        });
+
+        it.each([
+            ['https://hub.example.com', '.attacker.example/p.json'],
+            ['https://hub.example.com', '@attacker.example/p.json'],
+            ['https://hub.example.com:443', '1/p.json'],
+            ['https://hub.example.com/calmhub', '-other/p.json'],
+            ['https://hub.example.com/calmhub', '/../other/p.json'],
+            ['https://hub.example.com/calmhub', '/%2e%2e/other/p.json'],
+            ['https://hub.example.com/calmhub', '/\\..\\..\\other/p.json'],
+        ])('with the Hub URL %s, does not send the token to %s', async (hubUrl, path) => {
+            const hub = new HubClient(hubUrl);
+            hub.setAuthHeaders({ Authorization: 'Bearer token' });
+
+            await expect(hub.getDocument(path)).rejects.toThrow('is not on the CALM Hub');
+            expect(mockFetch).not.toHaveBeenCalled();
+        });
+    });
+
     describe('HubApiError', () => {
         it('throws a typed error carrying the status and url on 403', async () => {
             mockFetch.mockResolvedValueOnce(jsonResponse({}, 403));

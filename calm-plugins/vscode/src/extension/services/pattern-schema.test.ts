@@ -46,6 +46,7 @@ describe('loadPatternSchema', () => {
 
     it.each([
         'calm://calm.finos.org/calm/namespaces/a/patterns/1/versions/1.0.0',
+        'calm:calm/namespaces/a/patterns/1/versions/1.0.0',
         'https://hub.example.com/calmhub/calm/namespaces/a/patterns/1/versions/1.0.0',
     ])('reads %s from the configured CALM Hub', async (ref) => {
         const fetched = respond({ $schema: SCHEMA });
@@ -55,6 +56,15 @@ describe('loadPatternSchema', () => {
         await expect(loadPatternSchema(ref, { baseDir, roots: [], hub })).resolves.toBe(SCHEMA);
         expect(fetched).toHaveBeenCalledWith(
             'https://hub.example.com/calmhub/calm/namespaces/a/patterns/1/versions/1.0.0', expect.anything());
+    });
+
+    it('keeps a calm: reference that looks like a host name on the CALM Hub', async () => {
+        const fetched = respond({ $schema: SCHEMA });
+        vi.stubGlobal('fetch', fetched);
+        const hub = new HubClient('https://hub.example.com');
+
+        await loadPatternSchema('calm:.attacker.example/p.json', { baseDir, roots: [], hub });
+        expect(fetched).toHaveBeenCalledWith('https://hub.example.com/.attacker.example/p.json', expect.anything());
     });
 
     it('needs a CALM Hub for a calm: reference', async () => {
