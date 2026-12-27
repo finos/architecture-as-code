@@ -236,7 +236,8 @@ public class ExtensionProposalResource {
     @Operation(summary = "Apply a chat proposal as a snapshot version",
             description = "For the chat provider, when it has apply-proposals=snapshot, saves a chat proposal with the "
                     + "caller's WRITE grant, without a review, as a snapshot version of the architecture that target "
-                    + "names. A change whose baseVersion is a snapshot that the same conversation of this extension "
+                    + "names. The caller also needs READ, because the reply has the stored document. "
+                    + "A change whose baseVersion is a snapshot that the same conversation of this extension "
                     + "saved, and that nothing has written since, saves over it. Any other change saves the next minor "
                     + "snapshot of baseVersion whose release and snapshot do not exist. Never writes a release or over "
                     + "another snapshot. With undo=true, baseVersion must be such a snapshot of the conversation, else "
@@ -287,6 +288,10 @@ public class ExtensionProposalResource {
                 namespace, null, id, null));
         if (!permissions.canWrite(identity, namespace)) {
             return error(403, "You cannot write to " + STRICT_SANITIZATION_POLICY.sanitize(namespace));
+        }
+        // The reply has the stored document, and a WRITE grant on a parent namespace does not give READ.
+        if (!permissions.canRead(identity, namespace)) {
+            return error(403, "You cannot read " + STRICT_SANITIZATION_POLICY.sanitize(namespace));
         }
         if (!undo) {
             ArchitectureSchemaValidator.Result checked =

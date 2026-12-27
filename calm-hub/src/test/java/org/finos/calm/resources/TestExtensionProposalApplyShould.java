@@ -314,6 +314,26 @@ class TestExtensionProposalApplyShould {
 
     @Test
     @TestSecurity(user = "alice")
+    void not_return_the_document_of_a_namespace_that_the_caller_can_write_but_not_read() throws Exception {
+        // Write on demo reaches demo.team. Read needs a grant on demo.team too.
+        when(mockMappingService.getVersions("demo.team", ResourceType.ARCHITECTURE, SEVEN)).thenReturn(List.of("1.0.0"));
+        when(mockMappingService.getResourceJson("demo.team", ResourceType.ARCHITECTURE, SEVEN, "1.0.0")).thenReturn(VALID);
+        when(mockMappingService.architectureDetails("demo.team", 7)).thenReturn(DETAILS);
+        when(mockMappingService.addArchitectureVersion(eq("demo.team"), eq(7), anyString(), any(), any(), anyBoolean()))
+                .thenReturn(Response.status(201).build());
+
+        String unreadable = target("demo.team", "7", "1.0.0");
+        for (String body : List.of(apply(unreadable, VALID, "c1"), undo(unreadable, "c1"))) {
+            given().contentType("application/json").body(body)
+                    .when().post(APPLY).then().statusCode(403).body("error", is("You cannot read demo.team"));
+        }
+
+        verify(mockMappingService, never()).addArchitectureVersion(anyString(), any(Integer.class), anyString(), any(), any(),
+                anyBoolean());
+    }
+
+    @Test
+    @TestSecurity(user = "alice")
     void pass_on_a_refused_write() throws Exception {
         versions("1.0.0");
         when(mockMappingService.addArchitectureVersion(anyString(), any(Integer.class), anyString(), any(), any(), anyBoolean()))
