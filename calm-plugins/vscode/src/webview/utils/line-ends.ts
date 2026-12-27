@@ -46,7 +46,8 @@ function choices(edge: Edge, ranked: Pair[]): Pair[] {
 
 /**
  * Gives each line the connection points to draw it between. A point that the line has stays. For the others, the
- * line takes points that face each other, and where it can, no point has both an arrowhead and a plain line end.
+ * line takes points that face each other. Where it can, it does not take both points of another line, and no point
+ * has both an arrowhead and a plain line end.
  */
 export function attachLines(nodes: Node[], edges: Edge[]): Edge[] {
     const at = boxes(nodes);
@@ -58,13 +59,18 @@ export function attachLines(nodes: Node[], edges: Edge[]): Edge[] {
     ];
     const isFree = ([point, end]: [string, End]) => !used.get(point)?.has(end === 'arrow' ? 'plain' : 'arrow');
     const chosen = new Map<Edge, Pair>();
+    // The points that two lines share at both ends, where one would hide the other
+    const joined = new Set<string>();
+    const span = (edge: Edge, [source, target]: Pair) => JSON.stringify([key(edge.source, source), key(edge.target, target)].sort());
     const given = (edge: Edge) => Number(!!edge.sourceHandle) + Number(!!edge.targetHandle);
 
     // The lines with their own points take them first, and the others fit around them
     for (const edge of [...edges].sort((a, b) => given(b) - given(a))) {
         const options = choices(edge, pairs(at.get(edge.source), at.get(edge.target)));
-        const pair = options.find((option) => ends(edge, option).every(isFree)) ?? options[0]!;
+        const apart = options.filter((option) => !joined.has(span(edge, option)));
+        const pair = apart.find((option) => ends(edge, option).every(isFree)) ?? apart[0] ?? options[0]!;
         chosen.set(edge, pair);
+        joined.add(span(edge, pair));
         for (const [point, end] of ends(edge, pair)) used.set(point, (used.get(point) ?? new Set<End>()).add(end));
     }
 
@@ -72,6 +78,13 @@ export function attachLines(nodes: Node[], edges: Edge[]): Edge[] {
         const [sourceHandle, targetHandle] = chosen.get(edge)!;
         return given(edge) === 2 ? edge : { ...edge, sourceHandle, targetHandle };
     });
+}
+
+/** Whether `line` would get the point that it has at `end`, if it had none there. */
+export function isAutomaticEnd(nodes: Node[], edges: Edge[], line: Edge, end: 'sourceHandle' | 'targetHandle'): boolean {
+    const freed = { ...line, [end]: undefined };
+    const next = edges.map((edge) => (edge === line ? freed : edge));
+    return attachLines(nodes, next)[next.indexOf(freed)]![end] === line[end];
 }
 
 /**

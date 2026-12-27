@@ -54,7 +54,7 @@ import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { ContainerHandleHoles } from './canvas/handle-holes';
 import { stackForClicks } from './utils/stacking';
-import { attachLines, freeAutomaticEnds } from './utils/line-ends';
+import { attachLines, freeAutomaticEnds, isAutomaticEnd } from './utils/line-ends';
 import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
@@ -1070,13 +1070,21 @@ function CanvasApp() {
             }
             // The relationship is written from one of its lines, so each takes the new connection point.
             // The lines stay in place, as their order is the order of the targets.
-            const { source, target, sourceHandle, targetHandle } = newConnection;
-            const moved = {
-                ...(sourceHandle !== (oldEdge.sourceHandle ?? null) ? { sourceHandle } : {}),
-                ...(targetHandle !== (oldEdge.targetHandle ?? null) ? { targetHandle } : {}),
-            };
+            const source = newConnection.source!;
+            const target = newConnection.target!;
+            const line = els.find((e) => e.id === oldEdge.id)!;
+            const moved: Pick<Edge, 'sourceHandle' | 'targetHandle'> = {};
+            for (const [node, handle] of [['source', 'sourceHandle'], ['target', 'targetHandle']] as const) {
+                const point = newConnection[handle];
+                // The same name on another node is another point
+                const stayed = newConnection[node] === oldEdge[node] && point === (oldEdge[handle] ?? null);
+                if (stayed || point === line[handle]) continue;
+                const dropped = { ...line, source, target, [handle]: point };
+                const next = els.map((e) => (e === line ? dropped : e));
+                moved[handle] = isAutomaticEnd(nodes, next, dropped, handle) ? undefined : point;
+            }
             return els.map((e) => {
-                if (e.id === oldEdge.id) return { ...e, ...moved, source: source!, target: target! };
+                if (e.id === oldEdge.id) return { ...e, ...moved, source, target };
                 return e.data?.calmVariant === 'interacts' && e.data.calmRelId === relId ? { ...e, ...moved } : e;
             });
         });

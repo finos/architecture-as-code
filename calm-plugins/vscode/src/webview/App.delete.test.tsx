@@ -1128,6 +1128,28 @@ describe('App: edits of older styles and shared lines', () => {
         expect(saves().at(-1).relationships[0]).not.toHaveProperty('metadata');
     });
 
+    it.each([
+        ['saves the point where an interacts line is dropped on another node, when it would not get it', 'top', { 'target-handle': 'top' }],
+        ['saves no point for an interacts line dropped where it would go anyway', 'left', undefined],
+    ])('%s', (_name, targetHandle, style) => {
+        const interacts = { 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } };
+        // `b` is below the actor, and `c` is to its right
+        open({
+            nodes: [node('a'), node('b'), node('c')], relationships: [interacts],
+            metadata: { _layout: { a: { x: 0, y: 0 }, b: { x: 0, y: 300 }, c: { x: 600, y: 0 } } },
+        });
+        const edge = flow.edges[0]!;
+        expect(edge.targetHandle).toBe('top');
+        const { source, sourceHandle } = edge;
+        act(() => flow.onEdgeUpdate(edge, { source, sourceHandle, target: 'c', targetHandle }));
+        run();
+
+        const saved = saves().at(-1).relationships[0];
+        expect(saved['relationship-type'].interacts.nodes).toEqual(['c']);
+        expect(saved.metadata?._style).toEqual(style);
+        expect(flow.edges[0]).toMatchObject({ target: 'c', targetHandle });
+    });
+
     it('moves the older node colours to _style on a metadata edit', () => {
         open({ nodes: [{ ...node('a'), metadata: { owner: 'x', 'standard-node-style': { background: '#111111' } } }], relationships: [] });
         act(() => flow.onNodeClick({}, flow.nodes[0]!));

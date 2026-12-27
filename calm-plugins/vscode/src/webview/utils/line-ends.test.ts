@@ -31,10 +31,11 @@ describe('attachLines', () => {
     });
 
     it('goes by the arrowhead, not by which end is the source', () => {
-        const nodes = [node('a', 0, 0), node('b', 0, 200)];
-        // The arrowhead of `ba` is at `b`, as is that of `ab`
-        const back = line('ba', 'b', 'a', { markerEnd: undefined, markerStart: 'arrow' });
-        expect(points(nodes, [line('ab', 'a', 'b'), back])).toEqual(['bottom>top', 'top>bottom']);
+        const nodes = [node('a', -60, 0), node('b', 0, 200), node('c', 60, 0)];
+        // The arrowhead of `bc` is at `b`, as is that of `ab`, so they can share a point there
+        const toB = line('bc', 'b', 'c', { markerEnd: undefined, markerStart: 'arrow' });
+        expect(points(nodes, [line('ab', 'a', 'b'), toB])).toEqual(['bottom>top', 'top>bottom']);
+        expect(points(nodes, [line('ab', 'a', 'b'), line('bc', 'b', 'c')])).toEqual(['bottom>top', 'left>left']);
     });
 
     it('fits a line around one that has its own points, in either order', () => {
@@ -42,6 +43,17 @@ describe('attachLines', () => {
         const own = line('ba', 'b', 'a', { sourceHandle: 'top', targetHandle: 'bottom' });
         expect(points(nodes, [line('ab', 'a', 'b'), own])).toEqual(['left>left', 'top>bottom']);
         expect(attachLines(nodes, [line('ab', 'a', 'b'), own])[1]).toBe(own);
+    });
+
+    it('does not draw a line over one with its own points when a node moves', () => {
+        const nodes = [node('a', 0, 0), node('b', 300, 0)];
+        const own = line('side', 'a', 'b', { sourceHandle: 'right', targetHandle: 'left' });
+        expect(points(nodes, [line('r', 'a', 'b'), own])).toEqual(['bottom>bottom', 'right>left']);
+    });
+
+    it('draws two lines the same way between two nodes apart', () => {
+        const nodes = [node('a', 0, 0), node('b', 0, 200)];
+        expect(points(nodes, [line('one', 'a', 'b'), line('two', 'a', 'b')])).toEqual(['bottom>top', 'left>left']);
     });
 
     it('keeps a point that the line has, and chooses the other', () => {
