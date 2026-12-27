@@ -120,7 +120,7 @@ describe('App: the document and the canvas', () => {
         expect(saves()).toHaveLength(0);
     });
 
-    it('reports the picked relationship of two that share a line', () => {
+    it('selects each relationship of an A→B and B→A pair on its own line', () => {
         const connects = (id: string, from: string, to: string) => ({
             'unique-id': id, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } },
         });
@@ -133,8 +133,7 @@ describe('App: the document and the canvas', () => {
         act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'selectElement', element: { kind: 'relationships', id: 'back' } } })); });
         settle();
 
-        expect(posted.filter((m) => m.type === 'revealElement').pop()?.element).toEqual({ kind: 'relationships', id: 'back' });
-        expect(flow.edges.map((e) => [!!e.selected, e.className])).toEqual([[false, 'calm-highlight']]);
+        expect(flow.edges.map((e) => [e.id, !!e.selected])).toEqual([['there', false], ['back', true]]);
     });
 
     const connects = (id: string | undefined, from: string, to: string) => ({

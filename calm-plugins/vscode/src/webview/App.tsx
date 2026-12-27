@@ -73,7 +73,7 @@ import { ModelPane } from './panels/ModelPane';
 import { modelKey, parseModelKey, resolveModelTarget, selectedModelKeys } from './panels/model-selection';
 import { buildModelTree, type ModelGroup, type ModelItem } from './panels/model-tree';
 import type { ModelElement } from '../extension/types/messages';
-import { EdgeProperties, hasSeparateReverseEdge } from './panels/EdgeProperties';
+import { EdgeProperties } from './panels/EdgeProperties';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
 import {
@@ -632,14 +632,13 @@ function CanvasApp() {
                 if (pendingNodeDelete.current) return;
                 const remainingRelIds = new Set(edgesRef.current.flatMap((edge) => {
                     const data = (edge.data ?? {}) as Record<string, unknown>;
-                    return [data.calmRelId, data.calmReverseRelId].filter((id): id is string => typeof id === 'string');
+                    return typeof data.calmRelId === 'string' ? [data.calmRelId] : [];
                 }));
                 const deletedRelIds = new Set<string>();
                 for (const edge of removedEdges) {
                     const data = (edge.data ?? {}) as Record<string, unknown>;
-                    for (const id of [data.calmRelId, data.calmReverseRelId]) {
-                        if (typeof id === 'string' && !remainingRelIds.has(id)) deletedRelIds.add(id);
-                    }
+                    const id = data.calmRelId;
+                    if (typeof id === 'string' && !remainingRelIds.has(id)) deletedRelIds.add(id);
                 }
                 if (deletedRelIds.size > 0) notifyRelationshipsDeleted(enabledCanvasFeatures, deletedRelIds);
                 if (!reloadPending.current) emitChange(true);
@@ -684,13 +683,12 @@ function CanvasApp() {
         const removedRelIds = new Set<string>();
         const remainingRelIds = new Set(edit.edges.flatMap((edge) => {
             const data = (edge.data ?? {}) as Record<string, unknown>;
-            return [data.calmRelId, data.calmReverseRelId].filter((id): id is string => typeof id === 'string');
+            return typeof data.calmRelId === 'string' ? [data.calmRelId] : [];
         }));
         for (const e of edgesRef.current) {
             if (deletedIds.has(e.source) || deletedIds.has(e.target)) {
                 const d = (e.data ?? {}) as Record<string, unknown>;
                 if (typeof d.calmRelId === 'string' && !remainingRelIds.has(d.calmRelId)) removedRelIds.add(d.calmRelId);
-                if (typeof d.calmReverseRelId === 'string' && !remainingRelIds.has(d.calmReverseRelId)) removedRelIds.add(d.calmReverseRelId);
             }
         }
         if (removedRelIds.size > 0) notifyRelationshipsDeleted(enabledCanvasFeatures, removedRelIds);
@@ -1040,8 +1038,8 @@ function CanvasApp() {
                 const label = rawLabel && rawLabel.length > 30 ? rawLabel.slice(0, 30) + '...' : rawLabel;
                 const direction = (data.direction as string) ?? 'source-to-target';
                 const arrow = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-                const markerEnd = (direction === 'source-to-target' || direction === 'bidirectional') ? arrow : undefined;
-                const markerStart = (direction === 'target-to-source' || direction === 'bidirectional') ? arrow : undefined;
+                const markerEnd = direction === 'source-to-target' ? arrow : undefined;
+                const markerStart = direction === 'target-to-source' ? arrow : undefined;
                 const updated = { ...e, data, label, markerEnd, markerStart };
                 if (e.id === edgeId) setSelectedEdge((current) => (current?.id === edgeId ? updated : current));
                 return updated;
@@ -1278,7 +1276,7 @@ function CanvasApp() {
                             </div>
                             {liveSelectedEdge && !liveSelectedNode ? (
                                 <>
-                                <EdgeProperties edge={liveSelectedEdge} hasReverseEdge={hasSeparateReverseEdge(liveSelectedEdge, edges)} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
+                                <EdgeProperties edge={liveSelectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate} />
                                 <CanvasFeatureSlot
                                     slot="properties"
                                     definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}

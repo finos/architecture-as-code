@@ -16,7 +16,6 @@ const PROTOCOL_TYPES = ['connects', 'interacts'];
 const DIRECTION_OPTIONS: { value: EdgeDirection; label: string }[] = [
     { value: 'source-to-target', label: 'Source → Target' },
     { value: 'target-to-source', label: 'Target → Source' },
-    { value: 'bidirectional', label: 'Bidirectional ↔' },
     { value: 'none', label: 'No Arrows' },
 ];
 
@@ -32,21 +31,13 @@ const ROUTING_OPTIONS: { value: EdgeRouting; label: string }[] = [
     { value: 'straight', label: 'Straight' },
 ];
 
-/** A connects edge whose reverse is drawn as an edge of its own cannot also be bidirectional. */
-export function hasSeparateReverseEdge(edge: Edge, edges: Edge[]): boolean {
-    const isConnects = (e: Edge) => ((e.data?.calmVariant as string | undefined) ?? 'connects') === 'connects';
-    return isConnects(edge) && edges.some((e) => e.id !== edge.id && isConnects(e)
-        && e.source === edge.target && e.target === edge.source);
-}
-
 interface EdgePropertiesProps {
     edge: Edge;
-    hasReverseEdge?: boolean;
     readonlyMode?: boolean;
     onEdgeUpdate?: (edgeId: string, field: string, value: unknown) => void;
 }
 
-export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = false, onEdgeUpdate }: EdgePropertiesProps) {
+export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate }: EdgePropertiesProps) {
     const data = useMemo(() => (edge.data ?? {}) as Record<string, unknown>, [edge.data]);
     const relType = (data.calmVariant as string) ?? 'connects';
     // An existing value of another type stays selected.
@@ -60,7 +51,6 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
     const direction = (data.direction as EdgeDirection) ?? 'source-to-target';
     const lineStyle = (data.lineStyle as EdgeLineStyle) ?? 'solid';
     const routing = (data.routing as EdgeRouting) ?? 'bezier';
-    const directionOptions = DIRECTION_OPTIONS.filter((o) => o.value !== 'bidirectional' || !hasReverseEdge || direction === 'bidirectional' || !!data.calmReverseRelId);
 
     const description = String(data.description ?? '');
     const [shown, setShown] = useState({ id: edge.id, description });
@@ -85,7 +75,7 @@ export function EdgeProperties({ edge, hasReverseEdge = false, readonlyMode = fa
             <Field label="Direction">
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{DIRECTION_OPTIONS.find(o => o.value === direction)?.label}</span> : (
                     <select value={direction} onChange={(e) => onEdgeUpdate?.(edge.id, 'direction', e.target.value)} style={selectStyle}>
-                        {directionOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        {DIRECTION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                 )}
             </Field>

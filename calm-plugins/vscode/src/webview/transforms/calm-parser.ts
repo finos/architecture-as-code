@@ -294,8 +294,8 @@ export function parseCALMData(
                             edgeMetadata,
                         },
                         type: 'tooltip',
-                        ...((metaDirection === 'source-to-target' || metaDirection === 'bidirectional') ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
-                        ...((metaDirection === 'target-to-source' || metaDirection === 'bidirectional') ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                        ...(metaDirection === 'source-to-target' ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                        ...(metaDirection === 'target-to-source' ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                         style: { stroke: '#94a3b8', strokeWidth: 1.5 },
                     });
                 }
@@ -331,42 +331,21 @@ export function parseCALMData(
                         edgeMetadata,
                     },
                     type: 'tooltip',
-                    ...((customDirection === 'source-to-target' || customDirection === 'bidirectional') ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
-                    ...((customDirection === 'target-to-source' || customDirection === 'bidirectional') ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                    ...(customDirection === 'source-to-target' ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                    ...(customDirection === 'target-to-source' ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                     style: { stroke: '#94a3b8', strokeWidth: 1.5 },
                 });
             }
         }
     }
 
-    // Merge a connects pair (A→B + B→A) into one bidirectional edge only when the canvas would
-    // write the same data back to both; otherwise each relationship keeps its own edge
-    const editableData = new Map(connectsList.map((e) =>
-        [e, JSON.stringify([e.protocol, e.description, e.controls, e.lineStyle, e.routing, e.edgeMetadata])]));
-    const pairKey = (src: string, dst: string, e: ConnectsEntry) => JSON.stringify([src, dst]) + editableData.get(e);
-    const byPairKey = new Map<string, ConnectsEntry[]>();
-    for (const e of connectsList) {
-        const key = pairKey(e.src, e.dst, e);
-        byPairKey.set(key, [...(byPairKey.get(key) ?? []), e]);
-    }
-    const consumed = new Set<string>();
     const drawnEnds = new Set<string>();
     for (const entry of connectsList) {
-        if (consumed.has(entry.relId)) continue;
-        const reverse = byPairKey.get(pairKey(entry.dst, entry.src, entry))
-            ?.find((e) => !consumed.has(e.relId) && e.relId !== entry.relId
-                && e.sourceHandle === entry.targetHandle && e.targetHandle === entry.sourceHandle
-                && (e.metaDirection ?? 'source-to-target') === 'source-to-target'
-                && (entry.metaDirection ?? 'source-to-target') === 'source-to-target');
-        const isBidi = !!reverse;
-        if (reverse) consumed.add(reverse.relId);
-        consumed.add(entry.relId);
-
-        const directionValue = entry.metaDirection ?? (isBidi ? 'bidirectional' : 'source-to-target');
+        const directionValue = entry.metaDirection ?? 'source-to-target';
         const arrowMarker = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-        const markerEnd = (directionValue === 'source-to-target' || directionValue === 'bidirectional') ? arrowMarker : undefined;
-        const markerStart = (directionValue === 'target-to-source' || directionValue === 'bidirectional') ? arrowMarker : undefined;
-        // The second edge of an unmerged pair uses the other target handle, so that the two do not draw over each other
+        const markerEnd = directionValue === 'source-to-target' ? arrowMarker : undefined;
+        const markerStart = directionValue === 'target-to-source' ? arrowMarker : undefined;
+        // The second edge of an A→B and B→A pair uses the other target handle, so that the two do not draw over each other
         const overlapsReverse = drawnEnds.has(JSON.stringify([entry.dst, entry.src]));
         drawnEnds.add(JSON.stringify([entry.src, entry.dst]));
 
@@ -380,7 +359,6 @@ export function parseCALMData(
             data: {
                 calmVariant: 'connects',
                 calmRelId: entry.relId,
-                calmReverseRelId: reverse?.relId,
                 protocol: entry.protocol,
                 description: entry.description,
                 controls: entry.controls,
