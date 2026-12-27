@@ -296,7 +296,7 @@ Endpoints are protected by **per-namespace permissions**. Access is granted via 
 
 Namespace permissions follow a hierarchical model using `.` as a separator (`org`, `org.team`, `org.team.project`). `read` is AND-ed across the ancestor chain (every level must have a matching grant); `write` and `admin` cascade from any ancestor via OR. See [`calm-hub/PERMISSIONS.md`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/PERMISSIONS.md) and the [entitlements guide](../working-with-calm/calm-hub-entitlements.md) for the full model.
 
-When running without the `secure` Quarkus profile, authentication is disabled and all endpoints are accessible without a token.
+Authentication is on by default, but the default profile has no way to sign a caller in. Thus it rejects protected API requests with `401`. To sign callers in, use the `secure`, `oidc` or `proxy-auth` Quarkus profile. The `no-auth` and `standalone` profiles turn authentication off, and each caller then has full access without a token. Use them only for local testing. The read-only images also use `standalone`, but they reject writes. Use those images only for data that can be public.
 
 ---
 
@@ -338,16 +338,17 @@ CALM Hub uses the **HTTP Streamable** MCP transport (Quarkiverse `quarkus-mcp-se
 
 | Tool provider | Example tools |
 |:--------------|:-------------|
-| `ArchitectureTools` | `list_architectures`, `get_architecture` |
-| `PatternTools` | `list_patterns`, `get_pattern` |
-| `ControlTools` | `list_controls`, `get_control` |
-| `DomainTools` | `list_domains`, `create_domain` |
-| `InterfaceTools` | `list_interfaces`, `get_interface` |
-| `NamespaceTools` | `list_namespaces`, `create_namespace` |
-| `SearchTools` | `search_architectures` |
-| `StandardTools` | `list_standards` |
-| `TimelineTools` | `get_timeline` |
-| `AdrTools` | `list_adrs`, `get_adr` |
+| `ArchitectureTools` | `listArchitectures`, `getArchitecture` |
+| `PatternTools` | `listPatterns`, `getPattern` |
+| `ControlTools` | `listControls`, `getControl` |
+| `DomainTools` | `listDomains`, `createDomain` |
+| `InterfaceTools` | `listInterfaces`, `getInterface` |
+| `NamespaceTools` | `listNamespaces`, `createNamespace` |
+| `SearchTools` | `searchHub` |
+| `StandardTools` | `listStandards` |
+| `TimelineTools` | `getTimeline` |
+| `AdrTools` | `listAdrs`, `getAdr` |
+| `DecoratorTools` | `listDecorators`, `getDecorator` |
 | `ConventionTools` | `listConventions`, `getConvention`, `getNamespaceDefaultConvention` |
 
 The tools in `ArchitectureTools`, `PatternTools`, `TimelineTools`, `StandardTools`, `InterfaceTools` and `ControlTools` take string `id` arguments in every storage mode. In GitHub mode, `id` is the filename stem and the optional `path` and `variant` arguments identify one file when several share that stem: an omitted argument prefers the file with no value for it, while an empty string means "none". Listings show the tags of each resource, so pass them back on a read.

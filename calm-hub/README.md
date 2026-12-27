@@ -401,14 +401,34 @@ export CALM_MCP_ENABLED=true
 To let a remote MCP client (e.g. the Claude desktop / web app) talk to your
 local CalmHub:
 
-1. Start CalmHub locally (`../mvnw quarkus:dev`).
-2. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/):
+1. Start CalmHub locally with MCP enabled:
 
    ```shell
-   ngrok http 8080
+   ../mvnw quarkus:dev -Dquarkus.profile=no-auth -Dcalm.mcp.enabled=true
    ```
 
-3. Copy the `https://...ngrok-free.app` (or your reserved domain) URL ngrok
+2. Create `ngrok-policy.yml` with the address ranges of your MCP client. ngrok
+   then refuses all other callers (see
+   [Restrict IPs](https://ngrok.com/docs/traffic-policy/actions/restrict-ips/)):
+
+   ```yaml
+   on_http_request:
+     - actions:
+         - type: restrict-ips
+           config:
+             enforce: true
+             allow:
+               - 203.0.113.0/24
+   ```
+
+3. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/). Do
+   not open the tunnel without the policy:
+
+   ```shell
+   ngrok http 8080 --traffic-policy-file ngrok-policy.yml
+   ```
+
+4. Copy the `https://...ngrok-free.app` (or your reserved domain) URL ngrok
    prints, and create a connector in your MCP client pointing at:
 
    ```
@@ -417,17 +437,16 @@ local CalmHub:
 
 The ngrok URL changes each session unless you use a reserved domain.
 
-> **⚠ Security note** — when enabled, under the default profile the MCP endpoint runs
-> **without authentication**, the same as the default-profile REST API. The
-> `secure` profile enforces JWT authentication on `/mcp/*` (see
-> `application-secure.properties`), but does **not** yet apply per-tool
-> scope/role checks — adding scope-based RBAC for MCP tools (so the existing
-> `@PermittedScopes` model also covers `@Tool` invocations) is tracked as a
-> follow-up. Exposing CalmHub through ngrok publishes the endpoint to the
-> public internet, so when demoing protect the tunnel with ngrok-side controls
-> (for example `ngrok http 8080 --basic-auth 'user:password'`, an OAuth edge,
-> or an IP allowlist), tear the tunnel down when you're done, or keep
-> `calm.mcp.enabled=false` (the default) while the server is reachable.
+> **⚠ Security note** — the tunnel publishes all of CalmHub, including the REST API.
+> With the `no-auth` or `standalone` profile, CalmHub runs **without
+> authentication**, and each caller that the policy allows has full access. A hosted
+> MCP client can share its address ranges with other customers, so do not expose
+> private data in this way. Stop the tunnel when you are done.
+> `calm.mcp.enabled=false` turns off only the MCP tools, not the REST API.
+
+With the default profile, each MCP tool call is refused, because no caller can sign
+in. With an authenticated profile, tools that read or write documents check the
+caller's [permission](PERMISSIONS.md) for the namespace or control domain.
 
 ### Building for Deployment
 
