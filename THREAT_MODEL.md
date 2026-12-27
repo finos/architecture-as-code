@@ -62,6 +62,7 @@ Last reviewed: 2026-10-13.
 |---|---|---|---|
 | Pattern reference in the `$schema` of a document opened in the editor | A crafted reference sends the user's CALM Hub token to an attacker's host | The extension sends the token only in requests that stay under the configured CALM Hub URL | Low |
 | Workspace files opened in the editor | Crafted architecture triggers script execution in the preview webview | The webview renders Mermaid produced from the model; VS Code's webview isolation and content-security policy apply | Low |
+| Imported CALM bundle (ZIP) | A crafted bundle writes outside its folder, or adds a Git repository whose configuration runs a command when VS Code runs Git | Each entry must stay in the import folder. Import does not write through a symbolic link, and refuses every name that Git can read as a repository. The manifest detects corruption, not the identity of the publisher | Medium for a bundle from an untrusted source: its other files are not checked |
 
 ### CALM Lab
 

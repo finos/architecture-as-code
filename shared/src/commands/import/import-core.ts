@@ -20,6 +20,15 @@ export interface ImportResult {
     fileCount: number;
 }
 
+/** The names that Git refuses in a tree, because a file system can read them as `.git`. A bare repository needs `HEAD`. */
+const GIT_REPOSITORY_PATH = /(^|\/)((\.git|git~1)[ .]*(:|\/|$)|head[ .]*(:|$))/i;
+
+/** True if the path makes a Git repository. Git runs commands that the config of a repository names. A folder path ends with `/`. */
+export function isGitRepositoryPath(entryPath: string): boolean {
+    // Some file systems ignore invisible characters.
+    return GIT_REPOSITORY_PATH.test(entryPath.replace(/[\p{Cf}\p{DI}]/gu, ''));
+}
+
 function archiveDirectoryName(archivePath: string): string {
     const name = path.basename(archivePath);
     return name.toLowerCase().endsWith('.zip') ? name.slice(0, -4) : name;
@@ -29,7 +38,7 @@ export function getImportDestination(inputPath: string, outputDir?: string): str
     const archivePath = path.resolve(inputPath);
     const parent = outputDir ? path.resolve(outputDir) : path.dirname(archivePath);
     const directoryName = archiveDirectoryName(archivePath);
-    if (!directoryName || directoryName === '.' || directoryName === '..') {
+    if (!directoryName || directoryName.startsWith('.') || isGitRepositoryPath(`${directoryName}/`)) {
         throw new Error(`Import archive name must produce a valid destination directory: ${path.basename(archivePath)}`);
     }
     return path.join(parent, directoryName);
@@ -37,13 +46,17 @@ export function getImportDestination(inputPath: string, outputDir?: string): str
 
 export function assertSafeEntryPath(entryName: string): void {
     const normalized = entryName.replaceAll('\\', '/');
-    if (!normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    // Windows drops a drive prefix from each segment, so `docs/C:.git` is `docs/.git`.
+    if (!normalized || normalized.startsWith('/') || /(^|\/)[A-Za-z]:/.test(normalized)) {
         throw new Error(`Unsafe ZIP entry path: ${entryName}`);
     }
 
     const segments = normalized.split('/');
     if (segments.some((segment) => segment === '..')) {
         throw new Error(`Unsafe ZIP entry path: ${entryName}`);
+    }
+    if (isGitRepositoryPath(normalized)) {
+        throw new Error(`Unsafe ZIP entry path: ${entryName}. A bundle must not contain a Git repository. Export it again with the latest version.`);
     }
 }
 

@@ -136,6 +136,43 @@ describe('bundle export core', () => {
         expect(archive.finalize).toHaveBeenCalledOnce();
     });
 
+    it('does not export the Git repository of a directory', async () => {
+        fs.writeFileSync(path.join(projectDirectory, 'architecture.calm.json'), '{"nodes":[]}');
+        for (const file of ['.git/config', 'bare/HEAD', 'head/spec.json']) {
+            fs.mkdirSync(path.dirname(path.join(projectDirectory, file)));
+            fs.writeFileSync(path.join(projectDirectory, file), '');
+        }
+        const append = vi.fn();
+        const logger = createLogger();
+
+        await runExportCommandSimple({
+            entryPath: projectDirectory,
+            outputPath: path.join(tempDirectory, 'bundle.zip'),
+            verbose: false,
+        }, { append, finalize: async () => {} }, logger);
+
+        expect(append.mock.calls.map(([, { name }]) => name))
+            .toEqual(['architecture.calm.json', 'head/spec.json', 'index.md', 'manifest.json']);
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not export the Git repository files that an index links to', () => {
+        for (const file of ['.git/config', 'docs/HEAD', 'docs/HEAD.md']) {
+            fs.mkdirSync(path.dirname(path.join(projectDirectory, file)), { recursive: true });
+            fs.writeFileSync(path.join(projectDirectory, file), '');
+        }
+        const index = path.join(projectDirectory, 'index.md');
+        fs.symlinkSync(path.join(projectDirectory, '.git'), path.join(projectDirectory, 'link'), 'dir');
+        fs.writeFileSync(index, '[a](.git/config) [b](docs/HEAD) [c](docs/HEAD.md) [d](link/config)');
+        const logger = createLogger();
+
+        expect(discoverDependencies(index, logger).files).toEqual([index, path.join(projectDirectory, 'docs', 'HEAD.md')]);
+        expect(logger.warn).toHaveBeenCalledTimes(3);
+        expect(logger.warn).toHaveBeenCalledWith(
+            `Skipping Git repository data: "${path.join(projectDirectory, 'link', 'config')}" from "${index}".`
+        );
+    });
+
     it('uses an existing index in a directory and rejects a non-file index', async () => {
         const indexedDirectory = path.join(tempDirectory, 'indexed');
         fs.mkdirSync(indexedDirectory);

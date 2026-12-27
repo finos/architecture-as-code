@@ -69,7 +69,7 @@ export class ExportService {
             );
 
             const fileName = path.basename(options.architecturePath ?? 'architecture');
-            const defaultName = fileName.replace(/(?:\.calm|\.architecture)?\.json$/i, '');
+            const defaultName = fileName.replace(/^\.+|(?:\.calm|\.architecture)?\.json$/gi, '');
             const saveUri = await vscode.window.showSaveDialog({
                 defaultUri: vscode.Uri.file(path.resolve(directory, '..', `${defaultName}-export.zip`)),
                 filters: { 'ZIP Archive': ['zip'] },

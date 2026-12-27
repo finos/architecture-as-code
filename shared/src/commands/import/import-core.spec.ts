@@ -78,6 +78,44 @@ describe('bundle import core', () => {
         expect(() => assertSafeEntryPath('docs/spec.json')).not.toThrow();
     });
 
+    it.each([
+        '.git/config', 'docs/.git/config', '.git', '.GIT/config', '.git\\config', 'git~1/config',
+        '.git /config', '.git./config', '.git::$INDEX_ALLOCATION/config', '.g\u200cit/config', '.g\ufe0fit/config',
+        'HEAD', 'head', 'repo/HEAD', 'HEAD::$DATA',
+    ])('rejects an entry that makes or changes a Git repository: %j', (entryPath) => {
+        const data = Buffer.from('x');
+        const manifest = makeManifest([{ path: 'index.md', data }, { path: entryPath.replaceAll('\\', '/'), data }]);
+
+        expect(() => runImport([
+            makeEntry('index.md', data),
+            makeEntry(entryPath, data),
+            makeEntry('manifest.json', manifest),
+        ])).toThrow('must not contain a Git repository');
+        expect(fs.existsSync(path.join(tempDirectory, 'bundle'))).toBe(false);
+    });
+
+    it.each(['docs/C:.git/config', 'docs/C:HEAD', 'docs/C:../C:.git/config', 'docs\\c:link/spec.json'])(
+        'rejects a Windows drive prefix in a later segment: %s',
+        (entryPath) => {
+            expect(() => assertSafeEntryPath(entryPath)).toThrow('Unsafe ZIP entry path');
+        },
+    );
+
+    it.each(['.gitignore', '.github/spec.json', 'my.git/spec.json', 'digit~1.md', 'head/spec.json', 'HEAD.md', 'header', '.DS_Store', 'docs/C4: context.md'])(
+        'accepts an entry with a similar name: %s',
+        (entryPath) => {
+            expect(() => assertSafeEntryPath(entryPath)).not.toThrow();
+        },
+    );
+
+    it.each(['.git.zip', '.vscode.zip', 'git~1.zip'])('rejects the archive name %s', (name) => {
+        expect(() => getImportDestination(path.join(tempDirectory, name))).toThrow('valid destination directory');
+    });
+
+    it('accepts an archive with the name of a Git file that is not a repository as a folder', () => {
+        expect(getImportDestination(path.join(tempDirectory, 'head.zip'))).toBe(path.join(tempDirectory, 'head'));
+    });
+
     it('verifies and extracts listed files while creating archive directories', () => {
         const index = Buffer.from('# Architecture');
         const spec = Buffer.from('{"nodes":[]}');
