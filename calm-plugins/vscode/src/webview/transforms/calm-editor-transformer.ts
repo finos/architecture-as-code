@@ -1,6 +1,6 @@
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
-import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
+import { fallbackIds, fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 import { joinEdgeMetadata } from './edge-metadata';
 import { metadataValue, withMetadataKey } from './metadata-key';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
@@ -91,12 +91,9 @@ export function flowToCalm(
     const calmNodes: Array<Record<string, unknown>> = [];
     const calmRelationships: Array<Record<string, unknown>> = [];
     const originalNodes = new Map((lastParsedArch?.nodes ?? []).map((n) => [n['unique-id'] as string, n]));
-    // A `unique-id` in the file wins over a fallback ID that has the same text
-    const originalRels = new Map<string, Record<string, unknown>>();
-    for (const [i, rel] of (lastParsedArch?.relationships ?? []).entries()) {
-        const id = (rel['unique-id'] as string) ?? fallbackRelationshipId(i);
-        if (rel['unique-id'] != null || !originalRels.has(id)) originalRels.set(id, rel);
-    }
+    const relIds = fallbackIds(lastParsedArch?.relationships ?? [], fallbackRelationshipId);
+    const originalRels = new Map((lastParsedArch?.relationships ?? [])
+        .map((r, i) => [(r['unique-id'] as string) ?? relIds[i]!, r]));
 
     // A node drawn in several containers has one flow node per container, all with the same calmId
     const calmIdByDrawing = new Map(nodes.map((n) => [n.id, calmIdOf(n)]));
@@ -120,7 +117,8 @@ export function flowToCalm(
     }
 
     // Build nodes in the order of the file. The canvas puts containers first, which can differ.
-    const fileOrder = new Map((lastParsedArch?.nodes ?? []).map((n, i) => [(n['unique-id'] as string) ?? fallbackNodeId(i), i] as const));
+    const nodeIds = fallbackIds(lastParsedArch?.nodes ?? [], fallbackNodeId);
+    const fileOrder = new Map((lastParsedArch?.nodes ?? []).map((n, i) => [(n['unique-id'] as string) ?? nodeIds[i]!, i] as const));
     const orderOf = (n: Node) => fileOrder.get(toCalmId(n.id)) ?? Number.MAX_SAFE_INTEGER;
     const writtenIds = new Set<string>();
     for (const n of [...nodes].sort((a, b) => orderOf(a) - orderOf(b))) {
@@ -338,7 +336,8 @@ export function relayoutByPath(arch: CalmArchitecture, nodes: Node[]): LayoutMap
     const byPath = new Map(nodes.map((n) => [pathOf(n, current), n]));
     const reloaded = parseCALMData(arch).nodes;
     const reloadedById = new Map(reloaded.map((n) => [n.id, n]));
-    const fileOrder = new Map((arch.nodes ?? []).map((n, i) => [(n['unique-id'] as string) ?? fallbackNodeId(i), i] as const));
+    const nodeIds = fallbackIds(arch.nodes ?? [], fallbackNodeId);
+    const fileOrder = new Map((arch.nodes ?? []).map((n, i) => [(n['unique-id'] as string) ?? nodeIds[i]!, i] as const));
     return buildLayoutMap(reloaded
         .sort((a, b) => (fileOrder.get(calmIdOf(a)) ?? 0) - (fileOrder.get(calmIdOf(b)) ?? 0))
         .flatMap((n) => {

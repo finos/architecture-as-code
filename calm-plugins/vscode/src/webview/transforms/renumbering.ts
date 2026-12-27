@@ -1,5 +1,5 @@
 import type { Node } from 'reactflow';
-import { fallbackNodeId } from './fallback-ids';
+import { fallbackIds, fallbackNodeId } from './fallback-ids';
 import { isObject, patchJsonText } from './json-text';
 import { buildLayoutMap } from './calm-editor-transformer';
 import { calmIdOf } from './node-instances';
@@ -26,8 +26,10 @@ export function renumbers(before: string, after: string): boolean {
  * `writtenIds` are the ids of the nodes of `json`, in its order, as the canvas has them now.
  */
 export function relayoutRenumbered(json: string, writtenIds: string[], drawings: Node[]): string {
-    const newIds = new Map(listOf(json, 'nodes').map((node, index) =>
-        [writtenIds[index]!, typeof node['unique-id'] === 'string' ? node['unique-id'] : fallbackNodeId(index)]));
+    const written = listOf(json, 'nodes');
+    const fallbacks = fallbackIds(written, fallbackNodeId);
+    const newIds = new Map(written.map((node, index) =>
+        [writtenIds[index]!, typeof node['unique-id'] === 'string' ? node['unique-id'] : fallbacks[index]!]));
     const renamed = drawings.map((n) => {
         const id = newIds.get(calmIdOf(n));
         return id && n.id === calmIdOf(n) ? { ...n, id, data: { ...n.data, calmId: id } } : n;

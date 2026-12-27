@@ -6,7 +6,7 @@ import dagre from '@dagrejs/dagre';
 import type { CalmArchitecture } from './calm-editor-transformer';
 import type { CalmFlow } from '../../core/types';
 import { getDetailNodeVisual, DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
-import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
+import { fallbackIds, fallbackNodeId, fallbackRelationshipId, interactsLineId } from './fallback-ids';
 import { splitEdgeMetadata } from './edge-metadata';
 import { metadataValue } from './metadata-key';
 
@@ -91,7 +91,8 @@ export function parseCALMData(
         }
     }
 
-    const calmNodes = arch.nodes.map((n, i) => ({ n, id: (n['unique-id'] as string) ?? fallbackNodeId(i) }));
+    const nodeIds = fallbackIds(arch.nodes, fallbackNodeId);
+    const calmNodes = arch.nodes.map((n, i) => ({ n, id: (n['unique-id'] as string) ?? nodeIds[i]! }));
     const ids = [...new Set(calmNodes.map(({ id }) => id))];
     const calmIds = new Set(ids);
 
@@ -243,12 +244,13 @@ export function parseCALMData(
 
     // Build edges from non-containment relationships
     const connectsList: ConnectsEntry[] = [];
+    const relIds = fallbackIds(arch.relationships ?? [], fallbackRelationshipId);
     for (const [index, rel] of (arch.relationships ?? []).entries()) {
         const rt = rel['relationship-type'] as
             | Record<string, unknown>
             | undefined;
         if (!rt) continue;
-        const relId = (rel['unique-id'] as string) ?? fallbackRelationshipId(index);
+        const relId = (rel['unique-id'] as string) ?? relIds[index]!;
 
         const connects = rt.connects as
             | { source?: { node?: string }; destination?: { node?: string } }
@@ -276,7 +278,7 @@ export function parseCALMData(
             for (const target of interacts.nodes ?? []) {
                 if (actor && target) {
                     edges.push({
-                        id: `${relId}#${target}`,
+                        id: interactsLineId(relId, target),
                         source: actor,
                         target,
                         label: truncate(description, MAX_LABEL_LENGTH) || undefined,

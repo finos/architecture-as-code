@@ -1,4 +1,4 @@
-import { fallbackFlowId, fallbackNodeId, fallbackRelationshipId } from '../transforms/fallback-ids';
+import { fallbackFlowId, fallbackIds, fallbackNodeId, fallbackRelationshipId } from '../transforms/fallback-ids';
 import { isObject } from '../transforms/json-text';
 import type { ModelKind } from '../../extension/types/messages';
 
@@ -51,8 +51,10 @@ export function buildModelTree(json: string): ModelGroup[] {
     }
 
     const names = new Map<string, string>();
-    const nodes = objects(child(document, 'nodes')).map((node, index): ModelItem => {
-        const id = text(node['unique-id']) || fallbackNodeId(index);
+    const nodeObjects = objects(child(document, 'nodes'));
+    const nodeIds = fallbackIds(nodeObjects, fallbackNodeId);
+    const nodes = nodeObjects.map((node, index): ModelItem => {
+        const id = text(node['unique-id']) || nodeIds[index]!;
         const label = text(node.name) || id;
         const nodeType = text(node['node-type']);
         names.set(id, label);
@@ -61,8 +63,10 @@ export function buildModelTree(json: string): ModelGroup[] {
     const nameOf = (id: string) => names.get(id) ?? id;
 
     const endsById = new Map<string, string[]>();
-    const relationships = objects(child(document, 'relationships')).map((rel, index): ModelItem => {
-        const id = text(rel['unique-id']) || fallbackRelationshipId(index);
+    const relationshipObjects = objects(child(document, 'relationships'));
+    const relationshipIds = fallbackIds(relationshipObjects, fallbackRelationshipId);
+    const relationships = relationshipObjects.map((rel, index): ModelItem => {
+        const id = text(rel['unique-id']) || relationshipIds[index]!;
         const type = rel['relationship-type'];
         const kind = isObject(type) ? Object.keys(type as Item)[0] ?? '' : '';
         const [from, to] = endsOf(type);
@@ -78,8 +82,10 @@ export function buildModelTree(json: string): ModelGroup[] {
         };
     });
 
-    const flows = objects(child(document, 'flows')).map((flow, index): ModelItem => {
-        const id = text(flow['unique-id']) || fallbackFlowId(index);
+    const flowObjects = objects(child(document, 'flows'));
+    const flowIds = fallbackIds(flowObjects, fallbackFlowId);
+    const flows = flowObjects.map((flow, index): ModelItem => {
+        const id = text(flow['unique-id']) || flowIds[index]!;
         const label = text(flow.name) || id;
         const description = text(flow.description);
         const relationshipIds = objects(flow.transitions).map((t) => text(t['relationship-unique-id'])).filter(Boolean);
