@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
 import { parseCALMData } from './calm-parser';
+import { attachLines } from '../utils/line-ends';
 
 const nodes = ['a', 'b'].map((id) => ({ 'unique-id': id, 'node-type': 'service', name: id, description: '' }));
 const connects = (id: string, source: string, destination: string, metadata?: unknown) => ({
@@ -23,14 +24,14 @@ describe('relationship metadata across the feature composition merge', () => {
         setLastParsedArch(original);
         const parsed = parseCALMData(original);
         expect(parsed.edges[0]).toMatchObject({
-            sourceHandle: 'right-source', targetHandle: 'left-target',
+            sourceHandle: 'right', targetHandle: 'left',
             data: { direction, routing: 'smoothstep' },
         });
         parsed.nodes[0].data.label = 'renamed';
         expect(flowToCalm(parsed.nodes, parsed.edges).relationships).toEqual(original.relationships);
     });
 
-    it('does not save the render-only handle used to separate distinct reverse relationships', () => {
+    it('does not save the connection points that it draws a line with no saved ones between', () => {
         const original = {
             nodes,
             relationships: [
@@ -40,11 +41,9 @@ describe('relationship metadata across the feature composition merge', () => {
         };
         setLastParsedArch(original);
         const parsed = parseCALMData(original);
-        expect(parsed.edges).toHaveLength(2);
-        expect(parsed.edges[1].targetHandle).toBe('left-target');
+        const drawn = attachLines(parsed.nodes, parsed.edges);
+        expect(drawn.every((e) => e.sourceHandle && e.targetHandle)).toBe(true);
         expect(flowToCalm(parsed.nodes, parsed.edges).relationships).toEqual(original.relationships);
-        parsed.edges[1].targetHandle = 'right-target';
-        expect(flowToCalm(parsed.nodes, parsed.edges).relationships?.[1].metadata).toEqual({ _style: { 'target-handle': 'right-target' } });
     });
 
     it('keeps reverse relationships separate when their saved handles differ', () => {

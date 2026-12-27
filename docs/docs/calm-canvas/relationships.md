@@ -10,6 +10,8 @@ sidebar_label: Relationships
 
 Drag from a connection point on one node to a connection point on another. To move an end of a line, drag it to another connection point.
 
+A line goes the way you drag it. A line with no saved points takes the two that face each other, and follows its nodes. The canvas saves points only when you choose others.
+
 An `interacts` relationship has a line to each target. When you move the actor end of one line, all its lines move. You cannot move an end so that a node is a target two times, or is both the actor and a target.
 
 ## Relationship types

@@ -170,7 +170,7 @@ describe('App: change the type of a line', () => {
         move(line('api'), { target: 'user' });
 
         expect(dialog()).toBeNull();
-        expect(relationships()).toEqual([connects('c', 'web', 'user')]);
+        expect(relationships()).toEqual([connects('c', 'web', 'user', { metadata: { _style: { 'source-handle': 'bottom', 'target-handle': 'top' } } })]);
     });
 
     it('offers to swap the ends so that the actor is the actor', () => {
@@ -338,7 +338,7 @@ describe('App: interfaces of a connects', () => {
         open({ nodes, relationships: [connects('c', 'web', 'api', {}, ['https'])] });
         move(line('api'), { target: 'user' });
 
-        expect(relationships()).toEqual([connects('c', 'web', 'user')]);
+        expect(relationships()).toEqual([connects('c', 'web', 'user', { metadata: { _style: { 'source-handle': 'bottom', 'target-handle': 'top' } } })]);
     });
 });
 
@@ -379,7 +379,7 @@ describe('App: reconnect an interacts line', () => {
         open(two);
         move(line('api'), { source: 'admin' });
 
-        expect(relationships()).toEqual([interacts('r', 'admin', ['web', 'api'])]);
+        expect(relationships()).toEqual([interacts('r', 'admin', ['web', 'api'], { metadata: { _style: { 'source-handle': 'bottom' } } })]);
         expect(flow.edges.map((e) => e.source)).toEqual(['admin', 'admin']);
     });
 

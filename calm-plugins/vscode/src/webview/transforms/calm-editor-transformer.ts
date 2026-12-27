@@ -378,7 +378,7 @@ function buildEdgeMetadata(
         routing: data.routing as string | undefined,
         direction: data.direction as string | undefined,
         sourceHandle: edge?.sourceHandle ?? undefined,
-        targetHandle: edge?.targetHandle === data._autoTargetHandle ? undefined : edge?.targetHandle ?? undefined,
+        targetHandle: edge?.targetHandle ?? undefined,
         edgeMetadata: data.edgeMetadata as Record<string, unknown> | unknown[] | undefined,
     }, original?.metadata);
 }

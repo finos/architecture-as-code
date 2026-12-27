@@ -6,6 +6,7 @@ import { MarkerType, updateEdge, type Connection, type Edge, type Node } from 'r
 import type { CalmFlow } from '../../core/types';
 import { calmIdOf } from './node-instances';
 import { fallbackIds, fallbackRelationshipId } from './fallback-ids';
+import { freeAutomaticEnds, isAutomaticEnd } from '../utils/line-ends';
 
 type Data = Record<string, unknown>;
 
@@ -97,10 +98,9 @@ export function changeType(
         delete data.sourceEnd;
         delete data.destinationEnd;
         if (swap) {
-            // A connection point can be for one end only, so the turned line takes the default ones
+            // The points were chosen for the line the other way round, so the turned line has none
             const { sourceHandle: _source, targetHandle: _target, ...rest } = line;
             changed = { ...rest, source: line.target, target: line.source };
-            delete data._autoTargetHandle;
             if (data.direction !== 'none') data.direction = 'source-to-target';
         }
         // Lines of one relationship have one actor
@@ -235,23 +235,35 @@ export function isDecisionTarget(documentText: string, relId: string): boolean {
 
 /** A line end moved to another connection point. A move that gives a target twice, or makes the actor a target, is refused. */
 export function reconnect(nodes: Node[], edges: Edge[], oldEdge: Edge, connection: Connection): Edge[] {
-    if (!isInteracts(oldEdge)) return updateEdge(oldEdge, connection, edges);
-    const { source, target, sourceHandle, targetHandle } = connection;
+    if (!isInteracts(oldEdge)) {
+        const next = updateEdge(oldEdge, connection, edges);
+        const line = next.find((e) => !edges.includes(e));
+        return line ? freeAutomaticEnds(nodes, next, line) : next;
+    }
+    const source = connection.source!;
+    const target = connection.target!;
     const inGroup = (e: Edge) => isInteracts(e) && relIdOf(e) === relIdOf(oldEdge);
-    const actor = calmId(nodes, source!);
-    const to = calmId(nodes, target!);
+    const actor = calmId(nodes, source);
+    const to = calmId(nodes, target);
     const newActor = actor !== calmId(nodes, oldEdge.source);
     const retargeted = to !== calmId(nodes, oldEdge.target);
     const others = edges.filter((e) => e.id !== oldEdge.id && inGroup(e)).map((e) => calmId(nodes, e.target));
     if ((newActor && [to, ...others].includes(actor)) || (retargeted && [actor, ...others].includes(to))) return edges;
     // The relationship is written from one of its lines, so each takes the new actor and connection point.
     // The lines stay in place, as their order is the order of the targets.
-    const moved = {
-        ...(sourceHandle !== (oldEdge.sourceHandle ?? null) ? { sourceHandle } : {}),
-        ...(targetHandle !== (oldEdge.targetHandle ?? null) ? { targetHandle } : {}),
-    };
+    const line = edges.find((e) => e.id === oldEdge.id)!;
+    const moved: Pick<Edge, 'sourceHandle' | 'targetHandle'> = {};
+    for (const [node, handle] of [['source', 'sourceHandle'], ['target', 'targetHandle']] as const) {
+        const point = connection[handle];
+        // The same name on another node is another point
+        const stayed = connection[node] === oldEdge[node] && point === (oldEdge[handle] ?? null);
+        if (stayed || point === line[handle]) continue;
+        const dropped = { ...line, source, target, [handle]: point };
+        const next = edges.map((e) => (e === line ? dropped : e));
+        moved[handle] = isAutomaticEnd(nodes, next, dropped, handle) ? undefined : point;
+    }
     return edges.map((e) => {
-        if (e.id === oldEdge.id) return { ...e, ...moved, source: source!, target: target! };
-        return inGroup(e) ? { ...e, ...moved, ...(newActor ? { source: source! } : {}) } : e;
+        if (e.id === oldEdge.id) return { ...e, ...moved, source, target };
+        return inGroup(e) ? { ...e, ...moved, ...(newActor ? { source } : {}) } : e;
     });
 }

@@ -52,6 +52,7 @@ import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { ContainerHandleHoles } from './canvas/handle-holes';
 import { stackForClicks } from './utils/stacking';
+import { attachLines, freeAutomaticEnds } from './utils/line-ends';
 import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
@@ -672,11 +673,20 @@ function CanvasApp() {
         const variant = isActor(nodesRef.current, actor) ? 'interacts' : 'connects';
         // An actor cannot interact with itself
         if (variant === 'interacts' && isSameNode(nodesRef.current, actor, connection.target!)) return;
+        // A line between the same points as one on the canvas is not a new one
+        const { source, target, sourceHandle, targetHandle } = connection;
+        const repeated = attachLines(nodesRef.current, current).some((e) => e.source === source && e.target === target
+            && e.sourceHandle === sourceHandle && e.targetHandle === targetHandle);
+        if (repeated) return;
         const edge = drawn(
             { ...connection, id, type: 'tooltip', style: { strokeWidth: 1.5 } } as Edge,
             { calmRelId: id, calmVariant: variant, description: '', direction: 'source-to-target', lineStyle: 'solid' },
         );
-        setEdges((eds) => addEdge(edge, eds));
+        setEdges((eds) => {
+            const next = addEdge(edge, eds);
+            const line = next.find((e) => e.id === id);
+            return line ? freeAutomaticEnds(nodesRef.current, next, line) : next;
+        });
         setTimeout(() => emitChange(true), 0);
         const ask = variant === 'interacts'
             ? combineCandidates(nodesRef.current, [...current, edge], id, actor, connection.target!, lastEmittedJson.current ?? '').length > 0
@@ -1171,7 +1181,7 @@ function CanvasApp() {
     const displayEdges = useMemo(() => (highlight
         ? canvasView.edges.map((e) => (highlight.edgeIds.includes(e.id) ? { ...e, className: 'calm-highlight' } : e))
         : canvasView.edges), [canvasView.edges, highlight]);
-    const stacked = useMemo(() => stackForClicks(displayNodes, displayEdges), [displayNodes, displayEdges]);
+    const stacked = useMemo(() => stackForClicks(displayNodes, attachLines(displayNodes, displayEdges)), [displayNodes, displayEdges]);
 
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
