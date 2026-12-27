@@ -196,7 +196,8 @@ function followTheme() {
 function load() {
     return new Promise((resolve) => {
         frame.addEventListener('load', resolve, {once: true});
-        frame.src = `canvas.html#${demo}`;
+        if (frame.hasAttribute('src')) frame.contentWindow.location.reload();
+        else frame.src = `canvas.html#${demo}`;
     }).then(async () => {
         await expect(() => canvasDocument().querySelector('.react-flow'), 'the canvas');
         await sleep(600);

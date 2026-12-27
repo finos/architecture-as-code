@@ -27,9 +27,13 @@ for (const demo of demos) {
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/player.html#${demo}`);
-    await page.click('#play');
-    await page.waitForFunction(() => ['done', 'failed'].includes(document.body.dataset.state), null, {timeout: 60000});
-    const state = await page.evaluate(() => document.body.dataset.state);
+    // Twice, because Play again loads the canvas a second time.
+    let state = 'done';
+    for (let run = 0; run < 2 && state === 'done'; run++) {
+        await page.click('#play');
+        await page.waitForFunction(() => ['done', 'failed'].includes(document.body.dataset.state), null, {timeout: 60000});
+        state = await page.evaluate(() => document.body.dataset.state);
+    }
     console.log(`${demo}: ${state}`);
     errors.forEach((error) => console.log(`  ${error}`));
     if (process.env.SCREENSHOT_DIR) await page.screenshot({path: join(process.env.SCREENSHOT_DIR, `${demo}.png`)});
