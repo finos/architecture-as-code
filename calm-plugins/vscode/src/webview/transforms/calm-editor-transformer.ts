@@ -4,6 +4,7 @@ import { fallbackIds, fallbackNodeId, fallbackRelationshipId } from './fallback-
 import { joinEdgeMetadata } from './edge-metadata';
 import { metadataValue, withMetadataKey } from './metadata-key';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
+import type { ConnectsEnd } from './relationship-type';
 import { parseCALMData } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
@@ -263,12 +264,12 @@ export function flowToCalm(
             continue;
         }
 
-        const original = originalRels.get(relId);
+        const original = originalRels.get(relId) ?? originalRels.get(data.splitFrom as string);
         const metadata = buildEdgeMetadata(data, original, edge);
 
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
-            'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original),
+            'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original, data),
             protocol: data.protocol,
             description: data.description || undefined,
             controls: data.controls || undefined,
@@ -279,7 +280,7 @@ export function flowToCalm(
     // Emit grouped interacts relationships
     for (const [relId, group] of interactsGroups) {
         const data = group.data;
-        const original = originalRels.get(relId);
+        const original = originalRels.get(relId) ?? originalRels.get(data.splitFrom as string);
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
             'relationship-type': {
@@ -387,21 +388,27 @@ function buildRelationshipType(
     source: string,
     target: string,
     original: Record<string, unknown> | undefined,
+    data: Record<string, unknown>,
 ): Record<string, unknown> {
     const inner = originalVariant(original, variant);
-    return {
-        [variant]: {
-            ...inner,
-            source: endpoint(inner?.source, source),
-            destination: endpoint(inner?.destination, target),
-        },
-    };
+    const ends = { source: endpoint(inner?.source, source), destination: endpoint(inner?.destination, target) };
+    // The canvas edits the interfaces of a `connects` only
+    if (variant === 'connects') {
+        setInterfaces(ends.source, data.sourceEnd as ConnectsEnd | undefined);
+        setInterfaces(ends.destination, data.destinationEnd as ConnectsEnd | undefined);
+    }
+    return { [variant]: { ...inner, ...ends } };
 }
 
 // Interfaces belong to the node, so a reconnected end loses them
 function endpoint(original: unknown, node: string): Record<string, unknown> {
     const end = original as Record<string, unknown> | undefined;
     return end?.node === node ? { ...end } : { node };
+}
+
+function setInterfaces(end: Record<string, unknown>, chosen: ConnectsEnd | undefined): void {
+    if (chosen?.node === end.node && chosen?.interfaces !== undefined) end.interfaces = chosen.interfaces;
+    else delete end.interfaces;
 }
 
 /** Mirrors parseCALMData: a relationship it does not draw has no edge or container to write it back from. */

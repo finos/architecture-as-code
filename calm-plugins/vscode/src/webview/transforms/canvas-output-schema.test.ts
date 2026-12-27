@@ -35,6 +35,9 @@ describe.each(releases)('canvas output against CALM %s', (release) => {
             flowToCalm(makeContainment('b', 'a', [node('b'), node('a')]), [])],
         ['connects two nodes', () => flowToCalm([node('a'), node('b')], [edge()])],
         ['changes a relationship to interacts', () => flowToCalm([node('a'), node('b')], [edge({ calmVariant: 'interacts' })])],
+        ['chooses the interfaces of a relationship', () => flowToCalm(
+            [withData(node('a'), { interfaces: [{ 'unique-id': 'i' }] }), node('b')],
+            [edge({ sourceEnd: { node: 'a', interfaces: ['i'] } })])],
         ['adds an interface', () => flowToCalm([withData(node('a'), { interfaces: [{ 'unique-id': 'i' }] })], [])],
         ['adds a control', () => flowToCalm([withData(node('a'), { controls: { c: newControl() } })], [])],
         ['adds a control to a Hub node', () =>

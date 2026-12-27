@@ -35,9 +35,22 @@ interface EdgePropertiesProps {
     edge: Edge;
     readonlyMode?: boolean;
     onEdgeUpdate?: (edgeId: string, field: string, value: unknown) => void;
+    sourceIsActor?: boolean;
+    /** Both ends are one node, which cannot interact with itself. */
+    selfLine?: boolean;
+    /** The two ends of a `connects`. */
+    ends?: EdgeEnd[];
 }
 
-export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate }: EdgePropertiesProps) {
+export interface EdgeEnd {
+    end: 'source' | 'destination';
+    node: string;
+    /** The interfaces of the node. */
+    available: string[];
+    used: string[];
+}
+
+export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourceIsActor = false, ends = [], selfLine = false }: EdgePropertiesProps) {
     const data = useMemo(() => (edge.data ?? {}) as Record<string, unknown>, [edge.data]);
     const relType = (data.calmVariant as string) ?? 'connects';
     // An existing value of another type stays selected.
@@ -67,10 +80,20 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate }: Edg
             <Field label="Relationship Type">
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{relType}</span> : (
                     <select value={relType} onChange={(e) => onEdgeUpdate?.(edge.id, 'calmVariant', e.target.value)} style={selectStyle}>
-                        {relTypes.map((t) => <option key={t} value={t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</option>)}
+                        {relTypes.map((t) => <option key={t} value={t} disabled={t === 'interacts' && selfLine && relType !== t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}{t === 'interacts' && sourceIsActor && !selfLine ? ' (recommended)' : ''}</option>)}
                     </select>
                 )}
             </Field>
+
+            {relType === 'connects' && ends.map((end) => (
+                <InterfacePicker
+                    key={end.end}
+                    {...end}
+                    readonly={readonlyMode}
+                    onChange={(interfaces) => onEdgeUpdate?.(edge.id, `${end.end}End`,
+                        interfaces.length > 0 ? { node: end.node, interfaces } : undefined)}
+                />
+            ))}
 
             <Field label="Direction">
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{DIRECTION_OPTIONS.find(o => o.value === direction)?.label}</span> : (
@@ -120,15 +143,44 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate }: Edg
                 )}
             </Field>
 
-            <CustomMetadata
-                // A delayed edit of one element must not build on another's metadata
-                key={edge.id}
-                metadata={data.edgeMetadata}
-                onUpdate={(meta) => onEdgeUpdate?.(edge.id, 'edgeMetadata', meta)}
-                readonly={readonlyMode}
-                reserved={RESERVED_EDGE_KEYS}
-            />
+            {/* The section has its own side padding */}
+            <div style={{ margin: '0 -12px' }}>
+                <CustomMetadata
+                    // A delayed edit of one element must not build on another's metadata
+                    key={edge.id}
+                    metadata={data.edgeMetadata}
+                    onUpdate={(meta) => onEdgeUpdate?.(edge.id, 'edgeMetadata', meta)}
+                    readonly={readonlyMode}
+                    reserved={RESERVED_EDGE_KEYS}
+                />
+            </div>
         </div>
+    );
+}
+
+function InterfacePicker({ end, available, used, readonly, onChange }: EdgeEnd & { readonly: boolean; onChange: (interfaces: string[]) => void }) {
+    const label = `${end === 'source' ? 'Source' : 'Destination'} interfaces`;
+    // An ID that the node does not have stays in the list, so that it can be removed
+    const ids = [...new Set([...available, ...used])];
+    return (
+        <Field label={label}>
+            {ids.length === 0 ? <span style={hintStyle}>The node has no interfaces</span> : (
+                <div role="group" aria-label={label}>
+                    {ids.map((id) => (
+                        <label key={id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+                            <input
+                                type="checkbox"
+                                checked={used.includes(id)}
+                                disabled={readonly}
+                                onChange={(e) => onChange(e.target.checked ? [...used, id] : used.filter((u) => u !== id))}
+                            />
+                            <span style={monoStyle}>{id}</span>
+                            {!available.includes(id) && <span style={hintStyle}>(missing)</span>}
+                        </label>
+                    ))}
+                </div>
+            )}
+        </Field>
     );
 }
 
@@ -136,6 +188,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     return <div style={{ marginBottom: '12px' }}><div style={{ fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--calm-fg-muted)', marginBottom: '4px' }}>{label}</div>{children}</div>;
 }
 
+const hintStyle: React.CSSProperties = { fontSize: '11px', color: 'var(--calm-fg-muted)', fontStyle: 'italic' };
 const monoStyle: React.CSSProperties = { fontFamily: 'monospace', fontSize: '11px', opacity: 0.8 };
-const inputStyle: React.CSSProperties = { width: '100%', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none' };
+const inputStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none' };
 const selectStyle: React.CSSProperties = { ...inputStyle, cursor: 'pointer' };

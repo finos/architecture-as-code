@@ -108,7 +108,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
                                     <div style={cardBodyStyle}>
                                         <div style={rowStyle}>
                                             <span style={{ ...rowLabelStyle, color: 'var(--calm-fg)' }}>unique-id *</span>
-                                            <SyncedInput style={{ ...inputStyle, flex: 1 }} type="text" value={iface['unique-id']}
+                                            <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0 }} type="text" value={iface['unique-id']}
                                                 key={`${idx}-uid`}
                                                 onChange={(e) => handleFieldChange(idx, 'unique-id', e.target.value)} readOnly={readonly} />
                                         </div>
@@ -212,7 +212,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
             <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
                 type="text" value={propKey} readOnly={readonly}
                 onBlur={(e) => onKeyRename(e.target.value)} />
-            <SyncedInput style={{ ...inputStyle, flex: 1, fontSize: '10px' }}
+            <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
                 type="text" value={String(value ?? '')} readOnly={readonly}
                 onChange={(e) => onValueChange(e.target.value)} />
             {!readonly && <button onClick={onDelete} style={propDeleteBtnStyle}>&times;</button>}
