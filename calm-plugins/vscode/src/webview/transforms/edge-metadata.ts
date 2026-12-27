@@ -47,12 +47,6 @@ function styleOf(metadata: unknown): Item {
     return isItem(style) ? style : {};
 }
 
-function withoutStyle(value: unknown): unknown {
-    if (!isItem(value)) return value;
-    const { _style, ...rest } = value;
-    return rest;
-}
-
 const handleName = (value: string) => OLD_HANDLES.get(value) ?? value;
 
 const holdsDirection = (value: unknown): value is Item => isItem(value) && canvasDirection(value.direction) !== undefined;
