@@ -5,6 +5,16 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.1...calm-hub-v0.13.2) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* refuse unknown host names when authentication is off ([cfd3a4d](https://github.com/finos/architecture-as-code/commit/cfd3a4d01321aa7127d516f5220353151e6db6a9))
+
+### 📚 Documentation
+
+* correct the MCP tool names and the auth description ([#4263](https://github.com/finos/architecture-as-code/issues/4263)) ([51415ea](https://github.com/finos/architecture-as-code/commit/51415ea4af95f1d2abafe21f5ed627983f27d2a0))
+* describe the host name check ([cfd3a4d](https://github.com/finos/architecture-as-code/commit/cfd3a4d01321aa7127d516f5220353151e6db6a9))
 ## [0.13.1](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.0...calm-hub-v0.13.1) (2026-12-27)
 
 ### 🐛 Bug Fixes
