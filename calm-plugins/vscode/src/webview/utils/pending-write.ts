@@ -60,7 +60,8 @@ export function createPendingWrite(whenReady: () => Promise<void> | undefined) {
             // An edit asks for its write in a 0 ms timer, which this one must follow
             setTimeout(() => {
                 runAndDraw();
-                const ready = whenReady();
+                // Wait only for a write that is held back
+                const ready = job && whenReady();
                 if (ready) void ready.then(action);
                 else action();
             }, 0);

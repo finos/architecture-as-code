@@ -10,6 +10,7 @@ type FlowProps = {
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
     onNodeDoubleClick: (event: unknown, node: Node) => void;
+    onNodeDragStop: (event: unknown, node: Node) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -186,6 +187,27 @@ describe('App: an edit that is not yet written', () => {
         settle();
 
         expect(saved().nodes[0].interfaces[0].region).toBe('West');
+    });
+
+    it('writes where a node is dragged to straight after a field is left', () => {
+        select('a');
+        blur((() => { const name = inputWith('a'); act(() => name.focus()); return name; })());
+        const moved = { x: 700, y: 500 };
+        act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: moved, dragging: false }]));
+        act(() => flow.onNodeDragStop({ clientX: 700, clientY: 500 }, { ...flow.nodes[0]!, position: moved }));
+        settle();
+
+        expect(saved().metadata._layout.a).toMatchObject(moved);
+    });
+
+    it('lays out at once while the schemas are loading and no write waits', () => {
+        send({ type: 'modelUpdated', json: text.replace('"name": "a"', '"name": "Outside"'), source: 'text-editor' });
+        const before = flow.nodes[0];
+
+        click('→ Layout');
+        act(() => { vi.advanceTimersByTime(0); });
+
+        expect(flow.nodes[0]).not.toBe(before);
     });
 
     it('writes before it asks for a bundle (#4290)', () => {

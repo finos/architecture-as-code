@@ -191,6 +191,8 @@ function CanvasApp() {
     useEffect(() => {
         nodesRef.current = nodes;
         edgesRef.current = edges;
+        // The canvas has drawn each pending edit, and can have moved on since
+        pendingNodesRef.current = null;
     }, [nodes, edges]);
 
     // Copy/paste
