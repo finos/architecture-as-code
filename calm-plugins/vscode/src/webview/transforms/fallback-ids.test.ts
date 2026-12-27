@@ -55,3 +55,15 @@ describe('a generated ID that is also a unique-id in the file', () => {
         expect(elementAt(text, text.lastIndexOf('"connects"'))).toEqual({ kind: 'relationships', id: 'edge-1-2' });
     });
 });
+
+describe('a generated ID and the lines of an interaction', () => {
+    it('gives each line its own ID', () => {
+        const { edges } = parseCALMData({ nodes: [node('a'), node('b'), node('c'), node('d')], relationships: [
+            connects('c', 'd', 'edge-1'),
+            { 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } },
+            connects('b', 'd', 'edge-1-2#b'),
+        ] });
+
+        expect(new Set(edges.map((edge) => edge.id)).size).toBe(3);
+    });
+});

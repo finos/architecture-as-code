@@ -6,7 +6,7 @@ import dagre from '@dagrejs/dagre';
 import type { CalmArchitecture } from './calm-editor-transformer';
 import type { CalmFlow } from '../../core/types';
 import { getDetailNodeVisual, DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
-import { fallbackIds, fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
+import { fallbackIds, fallbackNodeId, fallbackRelationshipId, interactsLineId } from './fallback-ids';
 import { splitEdgeMetadata } from './edge-metadata';
 import { metadataValue } from './metadata-key';
 
@@ -278,7 +278,7 @@ export function parseCALMData(
             for (const target of interacts.nodes ?? []) {
                 if (actor && target) {
                     edges.push({
-                        id: `${relId}#${target}`,
+                        id: interactsLineId(relId, target),
                         source: actor,
                         target,
                         label: truncate(description, MAX_LABEL_LENGTH) || undefined,
