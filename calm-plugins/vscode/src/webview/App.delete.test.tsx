@@ -184,6 +184,7 @@ describe('App: edits on a canvas with copies', () => {
                 const dialog = document.querySelector('[aria-label="Clear architecture"]');
                 const confirm = [...dialog!.querySelectorAll('button')].find((button) => button.textContent === 'Clear')!;
                 act(() => confirm.click());
+                act(() => vi.runAllTimers());
                 expect(lastSave()).toEqual({});
                 expect(flow.nodes).toHaveLength(0);
 

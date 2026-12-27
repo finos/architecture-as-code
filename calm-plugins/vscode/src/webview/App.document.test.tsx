@@ -269,6 +269,8 @@ describe('App: the document and the canvas', () => {
         settle();
 
         act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Root')!.click());
+        // The host answers the drill-up, which the canvas asks for after its writes
+        settle();
         fileChanges(text);
         settle();
 

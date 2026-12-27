@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { NodeStyleOverride } from '../../utils/standard-node-style';
 import { THEME_BG_FALLBACK, THEME_TEXT_FALLBACK, cssColorToHex } from '../../canvas/theme-colors';
 import type { NodeColours } from '../../canvas/node-colours';
-import { delayEdit } from '../../utils/delayed-edits';
 
 /**
  * A CSS colour as `#rrggbb`, for `<input type="color">`. Theme colours are variables or
@@ -42,10 +41,8 @@ interface NodeAppearanceProps {
 }
 
 /**
- * Per-node appearance editor: background + text colour with a reset. Local state drives the
- * inputs for a responsive feel while upstream persistence is debounced to avoid a file write on
- * every colour-picker tick. The parent remounts this per node (via `key`), so local state always
- * reflects the selected node.
+ * Per-node appearance editor: background + text colour with a reset. The parent remounts this per
+ * node (via `key`), so local state always reflects the selected node.
  */
 export function NodeAppearance({
     style,
@@ -64,16 +61,12 @@ export function NodeAppearance({
     }
     const defaultBg = useResolvedHex(defaults.background, THEME_BG_FALLBACK);
     const defaultText = useResolvedHex(defaults.text, THEME_TEXT_FALLBACK);
-    const timer = useRef<(() => void) | null>(null);
 
     const push = (nextBg: string, nextText: string) => {
-        timer.current?.();
-        timer.current = delayEdit(() => {
-            const cleaned: NodeStyleOverride = {};
-            if (nextBg) cleaned.background = nextBg;
-            if (nextText) cleaned.text = nextText;
-            onUpdate(Object.keys(cleaned).length ? cleaned : undefined);
-        }, 150);
+        const cleaned: NodeStyleOverride = {};
+        if (nextBg) cleaned.background = nextBg;
+        if (nextText) cleaned.text = nextText;
+        onUpdate(Object.keys(cleaned).length ? cleaned : undefined);
     };
 
     const onBg = (v: string) => {
@@ -85,7 +78,6 @@ export function NodeAppearance({
         push(bg, v);
     };
     const reset = () => {
-        timer.current?.();
         setBg('');
         setText('');
         onUpdate(undefined);

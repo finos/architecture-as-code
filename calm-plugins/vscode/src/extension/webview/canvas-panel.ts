@@ -320,6 +320,20 @@ export class CanvasPanel {
         this.postMessage({ type: 'saveRequested', requestId });
     }
 
+    /** Runs `action` once the canvas edits that arrived before it are in the document. */
+    private async afterCanvasWrite(action: () => unknown): Promise<void> {
+        await this.canvasWrite;
+        await action();
+    }
+
+    private exportBundle(): void {
+        if (this.currentDocument) {
+            void vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
+        } else {
+            void vscode.window.showWarningMessage('Open a CALM architecture before exporting a bundle.');
+        }
+    }
+
     private async saveDocument(requestId: number): Promise<void> {
         const uri = this.saveRequests.get(requestId);
         if (!uri) return;
@@ -414,18 +428,18 @@ export class CanvasPanel {
                 );
                 break;
             case 'drillInto':
-                void this.handleDrillInto(
+                void this.afterCanvasWrite(() => this.handleDrillInto(
                     message.label,
                     message.path,
                     message.calmType
-                );
+                ));
                 break;
             case 'drillUp':
-                void this.handleDrillUp(
+                void this.afterCanvasWrite(() => this.handleDrillUp(
                     message.index,
                     message.filePath,
                     message.readonly
-                );
+                ));
                 break;
             case 'requestGenerateSpec':
                 void this.handleGenerateSpec();
@@ -446,19 +460,10 @@ export class CanvasPanel {
                 void this.handleExportPattern(message.doc);
                 break;
             case 'requestImportSvg':
-                void this.handleImportSvg();
+                void this.afterCanvasWrite(() => this.handleImportSvg());
                 break;
             case 'requestExportBundle':
-                if (this.currentDocument) {
-                    void vscode.commands.executeCommand(
-                        'calm.exportBundle',
-                        this.currentDocument.uri
-                    );
-                } else {
-                    void vscode.window.showWarningMessage(
-                        'Open a CALM architecture before exporting a bundle.'
-                    );
-                }
+                void this.afterCanvasWrite(() => this.exportBundle());
                 break;
             case 'requestImportBundle':
                 void vscode.commands.executeCommand('calm.importBundle');

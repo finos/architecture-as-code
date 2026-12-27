@@ -1,11 +1,11 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import type { Edge } from 'reactflow';
 import type { EdgeDirection, EdgeLineStyle, EdgeRouting } from '../canvas/edges/TooltipEdge';
 import { CustomMetadata } from './CustomMetadata';
 import { RESERVED_EDGE_KEYS } from '../transforms/edge-metadata';
 import { ProtocolField, protocolText } from './ProtocolField';
 import { useCanvasStore } from '../stores/canvas-store';
-import { delayEdit } from '../utils/delayed-edits';
+import { SyncedTextarea } from './SyncedField';
 
 /**
  * The types that are drawn as a line. The canvas draws `deployed-in` and `composed-of` as one node
@@ -58,19 +58,11 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
     const showProtocol = PROTOCOL_TYPES.includes(relType);
     const protocols = useCanvasStore((state) => state.protocols);
 
-    const [localDesc, setLocalDesc] = useState(String(data.description ?? ''));
-    const descTimer = useRef<(() => void) | undefined>(undefined);
-
     const direction = (data.direction as EdgeDirection) ?? 'source-to-target';
     const lineStyle = (data.lineStyle as EdgeLineStyle) ?? 'solid';
     const routing = (data.routing as EdgeRouting) ?? 'bezier';
 
     const description = String(data.description ?? '');
-    const [shown, setShown] = useState({ id: edge.id, description });
-    if (shown.id !== edge.id || shown.description !== description) {
-        setShown({ id: edge.id, description });
-        setLocalDesc(description);
-    }
 
     return (
         <div style={{ padding: '12px' }}>
@@ -134,19 +126,17 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
             )}
 
             <Field label="Description">
-                {readonlyMode ? <span style={{ fontSize: '12px' }}>{localDesc || '—'}</span> : (
-                    <textarea value={localDesc} onChange={(e) => {
-                        setLocalDesc(e.target.value);
-                        descTimer.current?.();
-                        descTimer.current = delayEdit(() => onEdgeUpdate?.(edge.id, 'description', e.target.value), 300);
-                    }} rows={2} placeholder="Edge description" style={{ ...inputStyle, resize: 'vertical', minHeight: '44px' }} />
+                {readonlyMode ? <span style={{ fontSize: '12px' }}>{description || '—'}</span> : (
+                    <SyncedTextarea key={edge.id} value={description}
+                        onChange={(e) => onEdgeUpdate?.(edge.id, 'description', e.target.value)}
+                        rows={2} placeholder="Edge description" style={{ ...inputStyle, resize: 'vertical', minHeight: '44px' }} />
                 )}
             </Field>
 
             {/* The section has its own side padding */}
             <div style={{ margin: '0 -12px' }}>
                 <CustomMetadata
-                    // A delayed edit of one element must not build on another's metadata
+                    // The row order of one element is not that of another
                     key={edge.id}
                     metadata={data.edgeMetadata}
                     onUpdate={(meta) => onEdgeUpdate?.(edge.id, 'edgeMetadata', meta)}

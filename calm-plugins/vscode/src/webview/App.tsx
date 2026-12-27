@@ -112,7 +112,7 @@ import type { CanvasFeatureDropContext } from './features/types';
 import { CanvasFeatureSlot } from './features/CanvasFeatureSlot';
 import { useFeatureRuntimeRevision } from './features/runtime-invalidation';
 import { isEmptyDocument } from './utils/empty-document';
-import { delayEdit, writeDelayedEdits } from './utils/delayed-edits';
+import { createPendingWrite } from './utils/pending-write';
 
 const SUPPRESS_ECHO_MS = 1200;
 const isEmptyObject = (value: unknown) => JSON.stringify(value) === '{}';
@@ -164,12 +164,13 @@ function CanvasApp() {
     const lastEmittedJson = useRef<string | null>(null);
     // The document as the canvas builds it from the drawing of lastEmittedJson. An edit is what differs from this.
     const baseline = useRef<CalmArchitecture>({});
-    const cancelWrite = useRef<(() => void) | null>(null);
-    const cancelPositionWrite = useRef<(() => void) | null>(null);
+    const [pendingWrite] = useState(() => createPendingWrite(whenSchemasKnown));
     const suppressFileUpdatesUntil = useRef(0);
     const syncingRef = useRef(false);
     const undoingOrRedoing = useRef(false);
     const loadGeneration = useRef(0);
+    // Counts the documents that the host sends, such as after a change in the text editor
+    const hostLoads = useRef(0);
     const pendingNodesRef = useRef<Node[] | null>(null);
     // React Flow calls onEdgesChange for the edges of deleted drawings, then onNodesDelete, then onNodesChange
     // with a remove change for each deleted drawing. A delete that reloads the canvas saves the file itself,
@@ -181,7 +182,6 @@ function CanvasApp() {
     const lastDrag = useRef<{ event: React.MouseEvent; node: Node } | null>(null);
     // From key events only: while the canvas pans, ReactFlow sends the last mouse event again, with its old Shift state
     const shiftHeld = useRef(false);
-    const writeAfterSchemas = useRef<{ generation: number; reload: boolean } | null>(null);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
 
@@ -191,6 +191,8 @@ function CanvasApp() {
     useEffect(() => {
         nodesRef.current = nodes;
         edgesRef.current = edges;
+        // The canvas has drawn each pending edit, and can have moved on since
+        pendingNodesRef.current = null;
     }, [nodes, edges]);
 
     // Copy/paste
@@ -205,29 +207,19 @@ function CanvasApp() {
         loadArchitectureRef.current?.(lastEmittedJson.current ?? '');
     }, []);
 
-    // --- Core: emit change ---
-    const emitChange = useCallback((immediate = false, forReload = false) => {
-        if (syncingRef.current || store.readonlyMode || undoingOrRedoing.current) return;
-        cancelWrite.current?.();
+    /** As `afterWrite`, for a change that must not reach a document that the user did not choose it for. */
+    const changeAfterWrite = useCallback((change: () => void) => {
+        const chosenFor = hostLoads.current;
+        pendingWrite.after(() => {
+            if (hostLoads.current === chosenFor) change();
+        });
+    }, [pendingWrite]);
 
-        const generation = loadGeneration.current;
-        const flush = (reload = forReload) => {
-            if (generation !== loadGeneration.current) return;
-            // The guard needs the schemas of the document. One write follows the reply, from the latest state.
-            const schemas = whenSchemasKnown();
-            if (schemas) {
-                if (writeAfterSchemas.current?.generation === generation) {
-                    writeAfterSchemas.current.reload ||= reload;
-                    return;
-                }
-                const queued = { generation, reload };
-                writeAfterSchemas.current = queued;
-                void schemas.then(() => {
-                    if (writeAfterSchemas.current === queued) writeAfterSchemas.current = null;
-                    flush(queued.reload);
-                });
-                return;
-            }
+    // --- Core: emit change ---
+    /** Writes the canvas to the file: at once, or after a pause for an edit that the user can still be making. */
+    const emitChange = useCallback((immediate = false, forReload = false, delayMs = 300) => {
+        if (syncingRef.current || store.readonlyMode || undoingOrRedoing.current) return;
+        const write = (reload: boolean) => {
             const currentState = useCanvasStore.getState();
             if (currentState.readonlyMode) return;
             const currentNodes = pendingNodesRef.current ?? nodesRef.current;
@@ -286,9 +278,9 @@ function CanvasApp() {
             if (reload || renumbered) loadArchitectureRef.current?.(json);
         };
 
-        if (immediate) flush();
-        else cancelWrite.current = delayEdit(() => flush(), 300);
-    }, [store.readonlyMode, restoreDocument, setNodes, setEdges]);
+        if (immediate) pendingWrite.now(write, forReload);
+        else pendingWrite.later(write, delayMs, forReload);
+    }, [pendingWrite, store.readonlyMode, restoreDocument, setNodes, setEdges]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -368,9 +360,8 @@ function CanvasApp() {
     const loadArchitecture = useCallback((json: string) => {
         // Invalidate any in-flight setTimeout callbacks from prior interactions
         loadGeneration.current++;
-        // Cancel any pending emit timers to prevent stale data from overwriting the file
-        cancelWrite.current?.();
-        cancelPositionWrite.current?.();
+        // A waiting write is of the document that this one replaces
+        pendingWrite.cancel();
         pendingNodesRef.current = null;
 
         // A blank/whitespace file means "no architecture" — clear the canvas instead of
@@ -435,7 +426,7 @@ function CanvasApp() {
         } catch (err) {
             console.error('[CALM Canvas] Failed to load architecture:', err);
         }
-    }, [setNodes, setEdges, enrichAllControls]);
+    }, [pendingWrite, setNodes, setEdges, enrichAllControls]);
     useEffect(() => { loadArchitectureRef.current = loadArchitecture; }, [loadArchitecture]);
 
     // After an edit that changes which drawings a node has, rebuild the canvas from the file,
@@ -461,19 +452,13 @@ function CanvasApp() {
                 // Undo would write an older text over the change made outside the canvas
                 undoStack.current = [];
                 redoStack.current = [];
-                cancelWrite.current?.();
             }
+            hostLoads.current++;
             useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false });
             loadArchitecture(json);
             setInitialized(true);
         });
-        setSaveRequestedCallback((requestId) => writeDelayedEdits(() => {
-            // Just after a load, a write waits for the schemas, and the save must follow it
-            const save = () => notifySaveDocument(requestId);
-            const schemas = whenSchemasKnown();
-            if (schemas) void schemas.then(save);
-            else save();
-        }));
+        setSaveRequestedCallback((requestId) => pendingWrite.after(() => notifySaveDocument(requestId)));
         setPatternsLoadedCallback((p) => useCanvasStore.setState({ loadedPatterns: p }));
         setHubLoadingCallback((loading) => useCanvasStore.setState({ hubLoading: loading }));
         setStandardNodesLoadedCallback((n) => useCanvasStore.setState({ standardNodes: n }));
@@ -540,30 +525,34 @@ function CanvasApp() {
             if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && !isInputDOMNode(e)) {
                 if (store.readonlyMode) return;
                 e.preventDefault();
-                if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
-                const prev = undoStack.current.pop()!;
-                const base = lastEmittedJson.current ?? '';
-                if (base) redoStack.current.push(base);
-                setEmittedDocument(lastEmittedJson, prev);
-                undoingOrRedoing.current = true;
-                loadArchitecture(prev);
-                notifyCanvasChanged(prev, base);
-                suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
-                setTimeout(() => { undoingOrRedoing.current = false; }, 100);
+                pendingWrite.after(() => {
+                    if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
+                    const prev = undoStack.current.pop()!;
+                    const base = lastEmittedJson.current ?? '';
+                    if (base) redoStack.current.push(base);
+                    setEmittedDocument(lastEmittedJson, prev);
+                    undoingOrRedoing.current = true;
+                    loadArchitecture(prev);
+                    notifyCanvasChanged(prev, base);
+                    suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+                    setTimeout(() => { undoingOrRedoing.current = false; }, 100);
+                });
             }
             if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key === 'y')) && !isInputDOMNode(e)) {
                 if (store.readonlyMode) return;
                 e.preventDefault();
-                if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
-                const next = redoStack.current.pop()!;
-                const base = lastEmittedJson.current ?? '';
-                if (base) undoStack.current.push(base);
-                setEmittedDocument(lastEmittedJson, next);
-                undoingOrRedoing.current = true;
-                loadArchitecture(next);
-                notifyCanvasChanged(next, base);
-                suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
-                setTimeout(() => { undoingOrRedoing.current = false; }, 100);
+                pendingWrite.after(() => {
+                    if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
+                    const next = redoStack.current.pop()!;
+                    const base = lastEmittedJson.current ?? '';
+                    if (base) undoStack.current.push(base);
+                    setEmittedDocument(lastEmittedJson, next);
+                    undoingOrRedoing.current = true;
+                    loadArchitecture(next);
+                    notifyCanvasChanged(next, base);
+                    suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+                    setTimeout(() => { undoingOrRedoing.current = false; }, 100);
+                });
             }
             if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u' && !isInputDOMNode(e)) {
                 if (store.readonlyMode) return;
@@ -594,7 +583,7 @@ function CanvasApp() {
         };
         window.addEventListener('keydown', handleKeydown);
         return () => window.removeEventListener('keydown', handleKeydown);
-    }, [loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode]);
+    }, [pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode]);
 
     // --- Node changes (position, dimension, remove) ---
     const onNodesChange = useCallback((changes: NodeChange[]) => {
@@ -618,8 +607,7 @@ function CanvasApp() {
         }
 
         if (positionOnly && changes.some((c) => c.type === 'position')) {
-            cancelPositionWrite.current?.();
-            cancelPositionWrite.current = delayEdit(() => emitChange(true), 800);
+            emitChange(false, false, 800);
             return;
         }
         if (structural) setTimeout(() => {
@@ -629,10 +617,7 @@ function CanvasApp() {
             }
             if (!reloadPending.current) emitChange(true);
         }, 0);
-        else if (resized) {
-            cancelPositionWrite.current?.();
-            cancelPositionWrite.current = delayEdit(() => emitChange(true), 800);
-        }
+        else if (resized) emitChange(false, false, 800);
     }, [onNodesChangeBase, emitChange, store.readonlyMode]);
 
     const onEdgesChange = useCallback((changes: EdgeChange[]) => {
@@ -754,24 +739,22 @@ function CanvasApp() {
         const sourceStandardNode = metadata?.['source-standard-node'] as string | undefined;
 
         if (details?.['detailed-architecture'] || sourceStandardNode || calmType.includes(':')) {
-            loadGeneration.current++;
-            cancelWrite.current?.();
-            cancelPositionWrite.current?.();
-            pendingNodesRef.current = null;
-            if (details?.['detailed-architecture']) {
-                notifyDrillInto(label, details['detailed-architecture'], calmType);
-            } else if (sourceStandardNode) {
-                notifyDrillInto(label, `standard-nodes/${sourceStandardNode}.calm.json`, `standard-node:${sourceStandardNode}`);
-            } else {
-                const safeName = calmType.replace(/^standard-node:/, '');
-                notifyDrillInto(label, `standard-nodes/${safeName}.calm.json`, calmType);
-            }
+            pendingWrite.after(() => {
+                if (details?.['detailed-architecture']) {
+                    notifyDrillInto(label, details['detailed-architecture'], calmType);
+                } else if (sourceStandardNode) {
+                    notifyDrillInto(label, `standard-nodes/${sourceStandardNode}.calm.json`, `standard-node:${sourceStandardNode}`);
+                } else {
+                    const safeName = calmType.replace(/^standard-node:/, '');
+                    notifyDrillInto(label, `standard-nodes/${safeName}.calm.json`, calmType);
+                }
+            });
         } else {
             // No drill target — select and focus the name field for editing
             selectDrawing(node);
             store.selectNode(node.id);
         }
-    }, [store, selectDrawing]);
+    }, [pendingWrite, store, selectDrawing]);
 
     const handleEdgeClick = useCallback((_event: React.MouseEvent, edge: Edge) => {
         setHighlighted(null);
@@ -873,21 +856,19 @@ function CanvasApp() {
         setDrop(null);
         if (store.readonlyMode) return;
         if (draggedNode.type === 'container' || draggedNode.parentId) {
-            cancelPositionWrite.current?.();
-            cancelPositionWrite.current = delayEdit(() => emitChange(true), 0);
+            emitChange(false, false, 0);
             return;
         }
 
         const container = dropTargetFor(event, draggedNode);
         if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds, dropTypeFor(container, shiftHeld.current)));
         // A new member of a container with several drawings is drawn in each after a rebuild
-        cancelPositionWrite.current?.();
-        cancelPositionWrite.current = delayEdit(() => (container && hasSharedDrawings(nodes) ? emitAndReload() : emitChange(true)), 0);
-    }, [nodes, setNodes, emitChange, emitAndReload, dropTargetFor, dropTypeFor, store.readonlyMode]);
+        emitChange(false, !!container && hasSharedDrawings(nodes), 0);
+    }, [nodes, setNodes, emitChange, dropTargetFor, dropTypeFor, store.readonlyMode]);
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {
-        // Applied at once: an edit can come from a timer, and the save must not run before it
+        // Applied at once, so that the next edit builds on this one
         flushSync(() => setNodes((nds) => {
             const result = updateInstances(nds, nodeId, (n) => {
                 const data = { ...(n.data as Record<string, unknown>) };
@@ -912,7 +893,9 @@ function CanvasApp() {
             pendingNodesRef.current = result;
             return result;
         }));
-        setTimeout(() => emitChange(field !== 'name' && field !== 'description'), 0);
+        // These choices can change the drawing. Other fields can be typed, so their write waits.
+        const immediate = field === 'membership' || field === 'containerRole' || field === 'node-type';
+        setTimeout(() => emitChange(immediate), 0);
     }, [setNodes, emitChange]);
 
     // Expose capabilities, not feature IDs, so core composition stays independent of bundled modules.
@@ -937,6 +920,7 @@ function CanvasApp() {
         enrichNodeControls: (nodeList: Node[]) => enrichNodeControls(nodeList, loadGeneration.current),
         enrichAllControls: () => enrichAllControls(reactFlowInstance.getNodes(), loadGeneration.current),
         emitChange,
+        afterWrite: pendingWrite.after,
         afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
         loadArchitecture,
@@ -986,7 +970,7 @@ function CanvasApp() {
     }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
 
     // --- Layout ---
-    const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => {
+    const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {
         if (!lastEmittedJson.current) return;
         try {
             const arch = JSON.parse(lastEmittedJson.current) as CalmArchitecture;
@@ -1000,7 +984,7 @@ function CanvasApp() {
             useCanvasStore.getState().setFlows(arch.flows ?? []);
             setTimeout(() => emitChange(true), 0);
         } catch { /* */ }
-    }, [setNodes, setEdges, emitChange]);
+    }), [changeAfterWrite, setNodes, setEdges, emitChange]);
 
     // --- Panel resize ---
     const handlePanelResizeStart = useCallback((e: React.MouseEvent) => {
@@ -1021,26 +1005,26 @@ function CanvasApp() {
         // Read the target before popping so we can restore its file + readonly.
         const target = index > 0 ? store.drillStack[index - 1] : undefined;
         const readonly = target?.readonly ?? false;
-        loadGeneration.current++;
-        cancelWrite.current?.();
-        cancelPositionWrite.current?.();
-        pendingNodesRef.current = null;
-        undoStack.current = [];
-        redoStack.current = [];
-        setSelectedNode(null);
-        setSelectedEdge(null);
-        store.selectNode(null);
-        store.selectEdge(null);
-        setHighlighted(null);
-        store.popDrill(index);
-        setNodes([]); setEdges([]);
-        // The next document must be drawn, also when its text is the same as this one's
-        setEmittedDocument(lastEmittedJson, null);
-        store.setReadonlyMode(readonly);
-        // Clear echo suppression so the returning model update gets through
-        suppressFileUpdatesUntil.current = 0;
-        notifyDrillUp(index, target?.filePath, readonly);
-    }, [store, setNodes, setEdges]);
+        pendingWrite.after(() => {
+            loadGeneration.current++;
+            pendingNodesRef.current = null;
+            undoStack.current = [];
+            redoStack.current = [];
+            setSelectedNode(null);
+            setSelectedEdge(null);
+            store.selectNode(null);
+            store.selectEdge(null);
+            setHighlighted(null);
+            store.popDrill(index);
+            setNodes([]); setEdges([]);
+            // The next document must be drawn, also when its text is the same as this one's
+            setEmittedDocument(lastEmittedJson, null);
+            store.setReadonlyMode(readonly);
+            // Clear echo suppression so the returning model update gets through
+            suppressFileUpdatesUntil.current = 0;
+            notifyDrillUp(index, target?.filePath, readonly);
+        });
+    }, [pendingWrite, store, setNodes, setEdges]);
 
     // --- Edge update ---
     /** What a change of the line to `interacts`, or a join with a relationship, has to ask about. */
@@ -1095,7 +1079,7 @@ function CanvasApp() {
             else applyType(edgeId, value as string, { swap: false });
             return;
         }
-        // Applied at once: an edit can come from a timer, and the save must not run before it
+        // Applied at once, so that the next edit builds on this one
         flushSync(() => setEdges((eds) => {
             // An `interacts` relationship has a line to each target, and is written from one of them,
             // so an edit goes to all of them.
@@ -1122,7 +1106,9 @@ function CanvasApp() {
                 return updated;
             });
         }));
-        setTimeout(() => emitChange(true), 0);
+        // These fields can be typed, so their write waits
+        const typed = field === 'description' || field === 'protocol' || field === 'controls' || field === 'edgeMetadata';
+        setTimeout(() => emitChange(!typed), 0);
     }, [setEdges, emitChange, applyType, setPrompt]);
 
     // --- Edge reconnect (drag a wire endpoint onto a different handle to re-route) ---
@@ -1186,18 +1172,20 @@ function CanvasApp() {
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
         setShowClearConfirm(false);
-        if (isEmptyDocument(lastEmittedJson.current)) return;
-        if (lastEmittedJson.current !== null) {
-            undoStack.current.push(lastEmittedJson.current);
-            if (undoStack.current.length > 50) undoStack.current.shift();
-            redoStack.current = [];
-        }
-        const emptyJson = '{}';
-        const base = lastEmittedJson.current ?? '';
-        loadArchitecture(emptyJson);
-        notifyCanvasChanged(emptyJson, base);
-        suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
-    }, [loadArchitecture, setShowClearConfirm]);
+        changeAfterWrite(() => {
+            if (isEmptyDocument(lastEmittedJson.current)) return;
+            if (lastEmittedJson.current !== null) {
+                undoStack.current.push(lastEmittedJson.current);
+                if (undoStack.current.length > 50) undoStack.current.shift();
+                redoStack.current = [];
+            }
+            const emptyJson = '{}';
+            const base = lastEmittedJson.current ?? '';
+            loadArchitecture(emptyJson);
+            notifyCanvasChanged(emptyJson, base);
+            suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+        });
+    }, [changeAfterWrite, loadArchitecture, setShowClearConfirm]);
 
     useEffect(() => {
         if (!showClearConfirm) return;
@@ -1390,6 +1378,7 @@ function CanvasApp() {
                                         )}
                                     </div>
                                     <InterfaceList
+                                        key={liveSelectedNode.id}
                                         interfaces={(data.interfaces as any[]) ?? []}
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
                                         readonly={store.readonlyMode}
@@ -1401,7 +1390,7 @@ function CanvasApp() {
                                         runtime={featureRuntime}
                                     />
                                     <CustomMetadata
-                                        // A delayed edit of one element must not build on another's metadata
+                                        // The row order of one element is not that of another
                                         key={liveSelectedNode.id}
                                         metadata={data.metadata}
                                         onUpdate={(meta) => onNodeUpdate(liveSelectedNode.id, 'metadata', meta)}

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
 import type { RequirementPropertyDef } from '../../extension/services/requirement-parser';
 import { isControlCurie } from '../../extension/services/control-curie';
@@ -13,7 +13,6 @@ import {
     hasConfigUrl,
     newControl,
 } from './control-metadata';
-import { delayEdit } from '../utils/delayed-edits';
 
 interface ControlsListProps {
     controls: Record<string, ControlEntry> | undefined;
@@ -21,6 +20,8 @@ interface ControlsListProps {
     readonly?: boolean;
     expandControl?: string | null;
     onBrowseControls?: () => void;
+    /** The element that has the controls. A card of one element keeps no typed name for another. */
+    owner?: string;
 }
 
 function isEnumProperty(def: RequirementPropertyDef): boolean {
@@ -42,13 +43,10 @@ export function coerceValue(def: RequirementPropertyDef, raw: string): unknown {
     return raw;
 }
 
-export function ControlsList({ controls, onUpdate, readonly = false, expandControl = null, onBrowseControls }: ControlsListProps) {
+export function ControlsList({ controls, onUpdate, readonly = false, expandControl = null, onBrowseControls, owner = '' }: ControlsListProps) {
     const [sectionExpanded, setSectionExpanded] = useState(false);
     const resolvedRequirements = useCanvasStore((s) => s.resolvedRequirements);
     const [expandedControls, setExpandedControls] = useState<Set<string>>(new Set());
-    const valueTimers = useRef<Record<string, () => void>>({});
-    const controlsRef = useRef(controls);
-    useEffect(() => { controlsRef.current = controls; }, [controls]);
     const [lastExpand, setLastExpand] = useState<string | null>(null);
 
     if (expandControl !== lastExpand) {
@@ -68,28 +66,21 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
         setExpandedControls(next);
     };
 
-    const handleValueInput = useCallback((key: string, value: string, immediate = false) => {
-        valueTimers.current[key]?.();
-        const flush = () => {
-            const latest = controlsRef.current ?? {};
-            const updated = { ...latest };
-            const ctrl = { ...updated[key] };
-            const reqs = [...(ctrl.requirements ?? [])];
-            if (reqs.length === 0) reqs.push({ 'requirement-url': '' });
-            reqs[0] = { ...reqs[0], config: { value } };
-            ctrl.requirements = reqs;
-            updated[key] = ctrl;
-            onUpdate(updated);
-        };
-        if (immediate) flush();
-        else valueTimers.current[key] = delayEdit(flush, 300);
-    }, [onUpdate]);
+    const handleValueInput = (key: string, value: string) => {
+        const updated = { ...(controls ?? {}) };
+        const ctrl = { ...updated[key] };
+        const reqs = [...(ctrl.requirements ?? [])];
+        if (reqs.length === 0) reqs.push({ 'requirement-url': '' });
+        reqs[0] = { ...reqs[0], config: { value } };
+        ctrl.requirements = reqs;
+        updated[key] = ctrl;
+        onUpdate(updated);
+    };
 
-    const handleRemove = (key: string) => { valueTimers.current[key]?.(); const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
+    const handleRemove = (key: string) => { const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
     const handleRename = (oldKey: string, newKey: string) => {
         const trimmed = newKey.trim();
         if (!trimmed || trimmed === oldKey) return;
-        valueTimers.current[oldKey]?.();
         const existing = controls ?? {};
         if (trimmed in existing) return;
         const updated: Record<string, ControlEntry> = {};
@@ -120,18 +111,11 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     const getProperties = (ctrl: ControlEntry): Record<string, RequirementPropertyDef> | null =>
         getResolved(ctrl)?.properties ?? null;
 
-    const handlePropInput = useCallback((key: string, propName: string, def: RequirementPropertyDef, raw: string, immediate = false) => {
-        const timerKey = `${key}:${propName}`;
-        valueTimers.current[timerKey]?.();
-        const flush = () => {
-            const latest = controlsRef.current ?? {};
-            const current = latest[key];
-            if (!current) return;
-            onUpdate({ ...latest, [key]: setPropertyValue(current, propName, coerceValue(def, raw)) });
-        };
-        if (immediate) flush();
-        else valueTimers.current[timerKey] = delayEdit(flush, 300);
-    }, [onUpdate]);
+    const handlePropInput = (key: string, propName: string, def: RequirementPropertyDef, raw: string) => {
+        const current = controls?.[key];
+        if (!current) return;
+        onUpdate({ ...controls, [key]: setPropertyValue(current, propName, coerceValue(def, raw)) });
+    };
 
     return (
         <div style={{ borderTop: '1px solid var(--calm-border)' }}>
@@ -150,7 +134,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                         const configUrlLocked = hasConfigUrl(control);
                         const isExpanded = expandedControls.has(key);
                         return (
-                            <div key={key} style={{ border: '1px solid var(--calm-border)', borderRadius: '4px', marginBottom: '4px' }}>
+                            <div key={`${owner}:${key}`} style={{ border: '1px solid var(--calm-border)', borderRadius: '4px', marginBottom: '4px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', background: 'var(--calm-bg-secondary)' }}>
                                     <button type="button" onClick={() => toggleControl(key)} style={{ display: 'flex', alignItems: 'center', gap: '5px', flex: readonly ? 1 : 0, padding: '6px 8px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg)', flexShrink: 0 }}>
                                         <span style={{ fontSize: '7px', display: 'inline-block', transform: isExpanded ? 'rotate(90deg)' : 'none' }}>&#9654;</span>
@@ -241,10 +225,9 @@ function PropertyField({ controlKey, propName, def, value, readonly, onPropInput
     def: RequirementPropertyDef;
     value: unknown;
     readonly: boolean;
-    // The parent's memoized handler. A per-render closure over it fails react-hooks/refs.
-    onPropInput: (key: string, propName: string, def: RequirementPropertyDef, raw: string, immediate: boolean) => void;
+    onPropInput: (key: string, propName: string, def: RequirementPropertyDef, raw: string) => void;
 }>) {
-    const onChange = (raw: string, immediate: boolean) => onPropInput(controlKey, propName, def, raw, immediate);
+    const onChange = (raw: string) => onPropInput(controlKey, propName, def, raw);
     const display = value === undefined || value === null ? '' : String(value);
 
     let input: React.ReactNode;
@@ -253,7 +236,7 @@ function PropertyField({ controlKey, propName, def, value, readonly, onPropInput
     } else if (def.type === 'boolean') {
         // Three-state so a required boolean can be left explicitly unset.
         input = (
-            <select value={display} onChange={(e) => onChange(e.target.value, true)} style={ctrlInputStyle}>
+            <select value={display} onChange={(e) => onChange(e.target.value)} style={ctrlInputStyle}>
                 <option value="">— Select —</option>
                 <option value="true">true</option>
                 <option value="false">false</option>
@@ -261,15 +244,15 @@ function PropertyField({ controlKey, propName, def, value, readonly, onPropInput
         );
     } else if (isEnumProperty(def)) {
         input = (
-            <select value={display} onChange={(e) => onChange(e.target.value, true)} style={ctrlInputStyle}>
+            <select value={display} onChange={(e) => onChange(e.target.value)} style={ctrlInputStyle}>
                 <option value="">— Select —</option>
                 {def.allowedValues?.map((opt) => <option key={String(opt)} value={String(opt)}>{String(opt)}</option>)}
             </select>
         );
     } else if (def.type === 'number' || def.type === 'integer') {
-        input = <SyncedInput type="number" step={def.type === 'integer' ? 1 : 'any'} value={display} onChange={(e) => onChange(e.target.value, false)} style={ctrlInputStyle} />;
+        input = <SyncedInput type="number" step={def.type === 'integer' ? 1 : 'any'} value={display} onChange={(e) => onChange(e.target.value)} style={ctrlInputStyle} />;
     } else {
-        input = <SyncedInput type="text" value={display} onChange={(e) => onChange(e.target.value, false)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder={def.pattern ? `Pattern: ${def.pattern}` : 'Enter value...'} style={ctrlInputStyle} />;
+        input = <SyncedInput type="text" value={display} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder={def.pattern ? `Pattern: ${def.pattern}` : 'Enter value...'} style={ctrlInputStyle} />;
     }
 
     return (

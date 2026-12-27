@@ -59,18 +59,19 @@ describe('CustomMetadata rename', () => {
         input.blur();
     });
 
-    afterEach(() => { vi.useRealTimers(); });
-
     it('keeps a value that was typed just before', () => {
-        vi.useFakeTimers();
-        const onUpdate = render({ owner: 'old' });
+        const onUpdate = vi.fn();
+        const Parent = () => {
+            const [metadata, setMetadata] = React.useState<unknown>({ owner: 'old' });
+            return <CustomMetadata metadata={metadata} onUpdate={(next) => { onUpdate(next); setMetadata(next); }} />;
+        };
+        const el = document.body.appendChild(document.createElement('div'));
+        act(() => { root = createRoot(el); root.render(<Parent />); });
 
         type(inputs()[1]!, 'new');
-        act(() => { vi.advanceTimersByTime(100); });
         rename(inputs()[0]!, 'team');
-        act(() => { vi.advanceTimersByTime(400); });
 
-        expect(onUpdate.mock.calls).toEqual([[{ team: 'new' }]]);
+        expect(onUpdate.mock.calls.at(-1)).toEqual([{ team: 'new' }]);
     });
 
     it('refuses a name that the item has, and shows the old name again', () => {
