@@ -1,8 +1,9 @@
 import React from 'react';
-import { Handle, Position, NodeResizer, useStore, type NodeProps } from 'reactflow';
+import { NodeResizer, useStore, type NodeProps } from 'reactflow';
 import { getNodeStyleOverride } from '../../utils/standard-node-style';
 import { theme, tint } from '../theme-colors';
 import { ValidationBadge } from './ValidationBadge';
+import { NodeHandles } from './NodeHandles';
 
 export function ContainerNode({ id, data, selected }: NodeProps) {
     const role = ((data as any).containerRole as string) || 'default';
@@ -22,10 +23,7 @@ export function ContainerNode({ id, data, selected }: NodeProps) {
                 minHeight={minHeight}
                 lineStyle={{ borderColor: theme.focus }}
             />
-            <Handle type="target" position={Position.Top} />
-            <Handle type="source" position={Position.Bottom} />
-            <Handle type="target" position={Position.Left} id="left-target" />
-            <Handle type="source" position={Position.Right} id="right-source" />
+            <NodeHandles />
             <ValidationBadge nodeId={(data as any).calmId ?? id} />
 
             <div style={{ ...containerStyle, ...containerRoleStyle(role), borderWidth, ...(selected ? { borderColor: theme.focus, borderStyle: 'solid' } : {}), ...(override.background ? { background: override.background } : {}) }}>

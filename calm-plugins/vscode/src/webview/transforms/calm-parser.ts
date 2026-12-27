@@ -341,15 +341,11 @@ export function parseCALMData(
         }
     }
 
-    const drawnEnds = new Set<string>();
     for (const entry of connectsList) {
         const directionValue = entry.metaDirection ?? 'source-to-target';
         const arrowMarker = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
         const markerEnd = directionValue === 'source-to-target' ? arrowMarker : undefined;
         const markerStart = directionValue === 'target-to-source' ? arrowMarker : undefined;
-        // The second edge of an A→B and B→A pair uses the other target handle, so that the two do not draw over each other
-        const overlapsReverse = drawnEnds.has(JSON.stringify([entry.dst, entry.src]));
-        drawnEnds.add(JSON.stringify([entry.src, entry.dst]));
 
         edges.push({
             id: entry.relId,
@@ -357,7 +353,7 @@ export function parseCALMData(
             target: entry.dst,
             label: truncate(entry.protocol || entry.description, MAX_LABEL_LENGTH) || undefined,
             ...(entry.sourceHandle ? { sourceHandle: entry.sourceHandle } : {}),
-            ...(entry.targetHandle ? { targetHandle: entry.targetHandle } : overlapsReverse ? { targetHandle: 'left-target' } : {}),
+            ...(entry.targetHandle ? { targetHandle: entry.targetHandle } : {}),
             data: {
                 calmVariant: 'connects',
                 calmRelId: entry.relId,
@@ -368,7 +364,6 @@ export function parseCALMData(
                 lineStyle: entry.lineStyle,
                 routing: entry.routing,
                 edgeMetadata: entry.edgeMetadata,
-                ...(overlapsReverse && !entry.targetHandle ? { _autoTargetHandle: 'left-target' } : {}),
             },
             type: 'tooltip',
             markerEnd,

@@ -10,6 +10,8 @@ sidebar_label: Relationships
 
 Drag from a connection point on one node to a connection point on another. To move an end of a line, drag it to another connection point.
 
+A line goes the way you drag it. A line with no saved points takes the two that face each other, and follows its nodes. The canvas saves points only when you choose others.
+
 ## Relationship types
 
 A new line is a `connects` [relationship](../core-concepts/relationships.md). Select the line to change it to `interacts`.

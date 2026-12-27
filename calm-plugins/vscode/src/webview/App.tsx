@@ -54,6 +54,7 @@ import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { ContainerHandleHoles } from './canvas/handle-holes';
 import { stackForClicks } from './utils/stacking';
+import { attachLines, freeAutomaticEnds } from './utils/line-ends';
 import { markComposed } from './transforms/containment-membership';
 import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selection';
 import { MembershipField } from './panels/MembershipField';
@@ -650,17 +651,26 @@ function CanvasApp() {
     const onConnect = useCallback((connection: Connection) => {
         if (store.readonlyMode) return;
         const id = `rel-${Date.now()}`;
-        setEdges((eds) => addEdge({
-            ...connection,
-            id,
-            type: 'tooltip',
-            label: '',
-            markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
-            style: { strokeWidth: 1.5 },
-            data: { calmRelId: id, calmVariant: 'connects', description: '', direction: 'source-to-target', lineStyle: 'solid' },
-        }, eds));
+        setEdges((eds) => {
+            // A line between the same points as one on the canvas is not a new one
+            const { source, target, sourceHandle, targetHandle } = connection;
+            const drawn = attachLines(nodes, eds).some((e) => e.source === source && e.target === target
+                && e.sourceHandle === sourceHandle && e.targetHandle === targetHandle);
+            if (drawn) return eds;
+            const next = addEdge({
+                ...connection,
+                id,
+                type: 'tooltip',
+                label: '',
+                markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 },
+                style: { strokeWidth: 1.5 },
+                data: { calmRelId: id, calmVariant: 'connects', description: '', direction: 'source-to-target', lineStyle: 'solid' },
+            }, eds);
+            const line = next.find((e) => e.id === id);
+            return line ? freeAutomaticEnds(nodes, next, line) : next;
+        });
         setTimeout(() => emitChange(true), 0);
-    }, [setEdges, emitChange, store.readonlyMode]);
+    }, [nodes, setEdges, emitChange, store.readonlyMode]);
 
     // --- Delete ---
     const onNodesDelete = useCallback((deletedNodes: Node[]) => {
@@ -1053,7 +1063,11 @@ function CanvasApp() {
         if (store.readonlyMode) return;
         setEdges((els) => {
             const relId = oldEdge.data?.calmRelId;
-            if (oldEdge.data?.calmVariant !== 'interacts') return updateEdge(oldEdge, newConnection, els);
+            if (oldEdge.data?.calmVariant !== 'interacts') {
+                const next = updateEdge(oldEdge, newConnection, els);
+                const line = next.find((e) => !els.includes(e));
+                return line ? freeAutomaticEnds(nodes, next, line) : next;
+            }
             // The relationship is written from one of its lines, so each takes the new connection point.
             // The lines stay in place, as their order is the order of the targets.
             const { source, target, sourceHandle, targetHandle } = newConnection;
@@ -1067,7 +1081,7 @@ function CanvasApp() {
             });
         });
         setTimeout(() => emitChange(true), 0);
-    }, [setEdges, emitChange, store.readonlyMode]);
+    }, [nodes, setEdges, emitChange, store.readonlyMode]);
 
     const canvasView = transformCanvasView(enabledCanvasFeatures, { nodes, edges });
     // The node that a dragged node would go into is outlined, with the type of the membership
@@ -1101,7 +1115,7 @@ function CanvasApp() {
     const displayEdges = useMemo(() => (highlight
         ? canvasView.edges.map((e) => (highlight.edgeIds.includes(e.id) ? { ...e, className: 'calm-highlight' } : e))
         : canvasView.edges), [canvasView.edges, highlight]);
-    const stacked = useMemo(() => stackForClicks(displayNodes, displayEdges), [displayNodes, displayEdges]);
+    const stacked = useMemo(() => stackForClicks(displayNodes, attachLines(displayNodes, displayEdges)), [displayNodes, displayEdges]);
 
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {

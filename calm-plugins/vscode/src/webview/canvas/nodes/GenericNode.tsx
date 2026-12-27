@@ -1,8 +1,9 @@
 import React from 'react';
-import { Handle, Position, NodeResizer, useStore, type NodeProps } from 'reactflow';
+import { NodeResizer, useStore, type NodeProps } from 'reactflow';
 import { isStandardNode, getNodeStyleOverride } from '../../utils/standard-node-style';
 import { theme, blockBorder, readableTextOn } from '../theme-colors';
 import { ValidationBadge } from './ValidationBadge';
+import { NodeHandles } from './NodeHandles';
 
 export function GenericNode({ id, data, selected }: NodeProps) {
     // Only a size that the user set makes a node small. The measured size would hide the label of a node that
@@ -15,10 +16,7 @@ export function GenericNode({ id, data, selected }: NodeProps) {
 
     return (
         <>
-            <Handle type="target" position={Position.Top} />
-            <Handle type="source" position={Position.Bottom} />
-            <Handle type="target" position={Position.Left} id="left-target" />
-            <Handle type="source" position={Position.Right} id="right-source" />
+            <NodeHandles />
 
             <NodeResizer isVisible={selected} minWidth={40} minHeight={40} lineStyle={{ borderColor: theme.focus }} />
             <div style={{

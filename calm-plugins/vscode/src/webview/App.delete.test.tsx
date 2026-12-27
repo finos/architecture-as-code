@@ -1076,6 +1076,58 @@ describe('App: edits of older styles and shared lines', () => {
         }
     });
 
+    // `a` is above `b`
+    const stacked = (relationships: unknown[]) => ({
+        nodes: [node('a'), node('b')], relationships, metadata: { _layout: { a: { x: 0, y: 0 }, b: { x: 0, y: 300 } } },
+    });
+    const joins = (metadata?: unknown) => ({
+        'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } },
+        ...(metadata ? { metadata } : {}),
+    });
+    const draw = (source: string, sourceHandle: string, target: string, targetHandle: string) => {
+        act(() => flow.onConnect({ source, sourceHandle, target, targetHandle } as never));
+        run();
+    };
+
+    it('saves no connection points for a new line between those that it would get with none', () => {
+        open(stacked([]));
+        draw('a', 'bottom', 'b', 'top');
+
+        expect(saves().at(-1).relationships[0]).not.toHaveProperty('metadata');
+        expect(flow.edges[0]).toMatchObject({ sourceHandle: 'bottom', targetHandle: 'top' });
+    });
+
+    it('saves both connection points of a new line between others, in the direction it was drawn', () => {
+        open(stacked([]));
+        draw('b', 'top', 'a', 'left-target');
+
+        const [saved] = saves().at(-1).relationships;
+        expect(saved['relationship-type'].connects).toEqual({ source: { node: 'b' }, destination: { node: 'a' } });
+        expect(saved.metadata._style).toEqual({ 'source-handle': 'top', 'target-handle': 'left-target' });
+    });
+
+    it('does not add a second line between the points of one on the canvas', () => {
+        open(stacked([joins()]));
+        draw('a', 'bottom', 'b', 'top');
+
+        expect(flow.edges).toHaveLength(1);
+        expect(saves()).toHaveLength(0);
+    });
+
+    it('saves both connection points when one end of a line moves, and none when it moves back', () => {
+        open(stacked([joins()]));
+        const move = (targetHandle: string) => {
+            const edge = flow.edges[0]!;
+            const { source, target, sourceHandle } = edge;
+            act(() => flow.onEdgeUpdate(edge, { source, target, sourceHandle, targetHandle }));
+            run();
+        };
+        move('left-target');
+        expect(saves().at(-1).relationships[0].metadata._style).toEqual({ 'source-handle': 'bottom', 'target-handle': 'left-target' });
+        move('top');
+        expect(saves().at(-1).relationships[0]).not.toHaveProperty('metadata');
+    });
+
     it('moves the older node colours to _style on a metadata edit', () => {
         open({ nodes: [{ ...node('a'), metadata: { owner: 'x', 'standard-node-style': { background: '#111111' } } }], relationships: [] });
         act(() => flow.onNodeClick({}, flow.nodes[0]!));
