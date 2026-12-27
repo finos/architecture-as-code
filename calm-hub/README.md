@@ -401,7 +401,7 @@ export CALM_MCP_ENABLED=true
 To let a remote MCP client (e.g. the Claude desktop / web app) talk to your
 local CalmHub:
 
-1. Start CalmHub locally (`../mvnw quarkus:dev`).
+1. Start CalmHub locally with one of the [auth profiles](#auth-profiles).
 2. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/):
 
    ```shell
@@ -417,16 +417,15 @@ local CalmHub:
 
 The ngrok URL changes each session unless you use a reserved domain.
 
-> **⚠ Security note** — when enabled, under the default profile the MCP endpoint runs
-> **without authentication**, the same as the default-profile REST API. The
-> `secure` profile enforces JWT authentication on `/mcp/*` (see
-> `application-secure.properties`), but does **not** yet apply per-tool
-> scope/role checks — adding scope-based RBAC for MCP tools (so the existing
-> `@PermittedScopes` model also covers `@Tool` invocations) is tracked as a
-> follow-up. Exposing CalmHub through ngrok publishes the endpoint to the
-> public internet, so when demoing protect the tunnel with ngrok-side controls
-> (for example `ngrok http 8080 --basic-auth 'user:password'`, an OAuth edge,
-> or an IP allowlist), tear the tunnel down when you're done, or keep
+> **⚠ Security note** — with the `no-auth` or `standalone` profile, the MCP endpoint
+> runs **without authentication**, the same as the REST API. With the default
+> profile, each tool call is refused, because no caller can sign in. With an
+> authenticated profile, a tool that reads or writes a namespace or a control
+> domain needs the related [permission](PERMISSIONS.md). Exposing CalmHub through
+> ngrok publishes the endpoint to the public internet, so when demoing protect the
+> tunnel with ngrok-side controls (for example
+> `ngrok http 8080 --basic-auth 'user:password'`, an OAuth edge, or an IP
+> allowlist), tear the tunnel down when you're done, or keep
 > `calm.mcp.enabled=false` (the default) while the server is reachable.
 
 ### Building for Deployment

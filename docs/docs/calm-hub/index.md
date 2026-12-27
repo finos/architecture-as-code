@@ -22,7 +22,7 @@ CALM Hub exposes a RESTful HTTP API that powers both the [CALM Hub UI](../workin
 | **Multiple storage backends** | MongoDB (production), NitriteDB embedded (standalone/development), or a baked-in read-only database (static distribution) |
 | **Conventions** | Versioned tool settings, such as a C4 mapping, checked against the schema of their type. A namespace names a default, and child namespaces inherit it. See [Conventions](./mcp-and-api.md#conventions) |
 | **Read-only mode** | Serves a pre-seeded, immutable CALM dataset with no external database dependency; mutating requests are rejected with HTTP 405 |
-| **Scope-based access control** | Fine-grained OAuth2 scopes (e.g. `architectures:read`, `architectures:all`, `namespace:admin`) enforced per endpoint |
+| **Access control** | `read`, `write` and `admin` grants for each namespace and control domain. See [Access Control](mcp-and-api.md#access-control) |
 | **OpenAPI / Swagger UI** | Auto-generated API documentation always available at `/q/swagger-ui` |
 | **MCP server** | Experimental [Model Context Protocol](./mcp-and-api.md) endpoint at `/mcp` for AI-agent integrations |
 | **Multi-arch container images** | Pre-built `linux/amd64` and `linux/arm64` images for all four variants |
