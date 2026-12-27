@@ -1,7 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
-import { delayEdit } from '../utils/delayed-edits';
 
 const INTERNAL_KEYS = new Set([
     'source-standard-node',
@@ -41,20 +40,6 @@ function keepOrder(rows: Row[], fields: { at: number; key: string }[]): Row[] {
 }
 
 export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, reserved = [] }: CustomMetadataProps) {
-    /** The edits that wait for their timers, by row. */
-    const pending = useRef(new Map<number, { value: string; cancel: () => void; run: () => void }>());
-    // A delayed edit adds to the metadata as it is then, so that it keeps an edit made before it
-    const latest = useRef<unknown>(metadata);
-    useLayoutEffect(() => { latest.current = metadata; });
-    // The panel closes when another element is chosen. A microtask, as the update cannot draw while React unmounts.
-    useEffect(() => {
-        const edits = pending.current;
-        return () => queueMicrotask(() => [...edits.values()].forEach((edit) => edit.run()));
-    }, []);
-    const update = (next: unknown) => {
-        latest.current = next;
-        onUpdate(next);
-    };
     const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
     const fields = listOf(metadata).flatMap((item, at) => isItem(item)
         ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value]) => ({ at, key, value }))
@@ -64,41 +49,22 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
     const ordered = keepOrder(rows, fields);
     if (ordered.length !== rows.length || ordered.some((row, i) => row !== rows[i])) setRows(ordered);
 
-    const itemAt = (at: number) => listOf(latest.current)[at] as Item;
-    const replace = (at: number, item: Item) => {
-        const now = latest.current;
-        update(Array.isArray(now) ? now.map((other, i) => (i === at ? item : other)) : item);
-    };
+    const itemAt = (at: number) => listOf(metadata)[at] as Item;
+    const replace = (at: number, item: Item) =>
+        onUpdate(Array.isArray(metadata) ? metadata.map((other, i) => (i === at ? item : other)) : item);
 
-    const cancelEdit = (id: number) => {
-        pending.current.get(id)?.cancel();
-        pending.current.delete(id);
-    };
-
-    const handleValueChange = ({ id, at, key }: Row, value: string) => {
-        cancelEdit(id);
-        const edit = () => {
-            cancelEdit(id);
-            const item = itemAt(at);
-            if (isItem(item) && key in item) replace(at, { ...item, [key]: value });
-        };
-        const cancel = delayEdit(edit, 300);
-        pending.current.set(id, { value, cancel, run: edit });
-    };
+    const handleValueChange = ({ at, key }: Row, value: string) => replace(at, { ...itemAt(at), [key]: value });
 
     /** False when the name is taken, as the rename would drop one of the two values. */
     const handleRename = ({ id, at, key }: Row, name: string): boolean => {
         const item = itemAt(at);
         if (reserved.includes(name) || Object.prototype.hasOwnProperty.call(item, name)) return false;
-        const value = pending.current.get(id)?.value ?? item[key];
-        cancelEdit(id);
         setRows(ordered.map((row) => (row.id === id ? { id, at, key: name } : row)));
-        replace(at, Object.fromEntries(Object.entries(item).map(([k, v]) => (k === key ? [name, value] : [k, v]))));
+        replace(at, Object.fromEntries(Object.entries(item).map(([k, v]) => [k === key ? name : k, v])));
         return true;
     };
 
-    const handleDelete = ({ id, at, key }: Row) => {
-        cancelEdit(id);
+    const handleDelete = ({ at, key }: Row) => {
         const updated = { ...itemAt(at) };
         delete updated[key];
         replace(at, updated);
@@ -107,11 +73,10 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
     // The field goes into the first item: a pattern can fix the number of items
     const handleAdd = () => {
         const field = { [newKey()]: '' };
-        const now = latest.current;
-        const at = listOf(now).findIndex(isItem);
+        const at = listOf(metadata).findIndex(isItem);
         if (at >= 0) replace(at, { ...itemAt(at), ...field });
-        else if (now === undefined) update(field);
-        else if (Array.isArray(now) && now.length === 0) update([field]);
+        else if (metadata === undefined) onUpdate(field);
+        else if (Array.isArray(metadata) && metadata.length === 0) onUpdate([field]);
     };
 
     if (fields.length === 0 && readonly) return null;

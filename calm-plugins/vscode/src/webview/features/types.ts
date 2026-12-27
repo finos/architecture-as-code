@@ -32,6 +32,8 @@ export interface CanvasFeatureRuntime {
     enrichNodeControls: (nodes: Node[]) => void;
     enrichAllControls: () => void;
     emitChange: (immediate?: boolean) => void;
+    /** Runs `action` once the edits made before it are written. */
+    afterWrite: (action: () => void) => void;
     afterSchemas: (task: () => void) => void;
     postMessage: (message: unknown) => void;
     loadArchitecture: (json: string) => void;

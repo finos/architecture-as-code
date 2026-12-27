@@ -8,7 +8,10 @@ function useSyncedValue<T extends HTMLInputElement | HTMLTextAreaElement>(value:
     const ref = useRef<T>(null);
     useLayoutEffect(() => {
         const field = ref.current;
-        if (field && field.value !== String(value)) field.value = String(value);
+        if (!field || field.value === String(value)) return;
+        // "1.0" is the number 1. Writing it back would take what the user is typing.
+        if (field.type === 'number' && field.value !== '' && Number(field.value) === Number(value)) return;
+        field.value = String(value);
     }, [value]);
     return ref;
 }

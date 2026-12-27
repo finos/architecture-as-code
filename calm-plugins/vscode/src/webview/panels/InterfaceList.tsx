@@ -1,6 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
-import { delayEdit } from '../utils/delayed-edits';
 
 interface CalmInterface { 'unique-id': string; [key: string]: unknown }
 
@@ -11,17 +10,12 @@ interface InterfaceListProps {
 }
 
 export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: InterfaceListProps) {
-    const timers = useRef<Record<string, () => void>>({});
     const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
     const handleFieldChange = (idx: number, field: string, value: unknown) => {
-        const key = `${idx}-${field}`;
-        timers.current[key]?.();
-        timers.current[key] = delayEdit(() => {
-            const updated = [...interfaces];
-            updated[idx] = { ...updated[idx], [field]: value };
-            onUpdate(updated);
-        }, 300);
+        const updated = [...interfaces];
+        updated[idx] = { ...updated[idx], [field]: value };
+        onUpdate(updated);
     };
 
     const handlePropertyAdd = (idx: number) => {
@@ -48,16 +42,6 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
         copy[newKey] = value;
         updated[idx] = copy;
         onUpdate(updated);
-    };
-
-    const handleNestedChange = (idx: number, parentKey: string, obj: Record<string, unknown>) => {
-        const key = `${idx}-${parentKey}`;
-        timers.current[key]?.();
-        timers.current[key] = delayEdit(() => {
-            const updated = [...interfaces];
-            updated[idx] = { ...updated[idx], [parentKey]: obj };
-            onUpdate(updated);
-        }, 300);
     };
 
     const handleDelete = (idx: number) => {
@@ -91,7 +75,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
                     {interfaces.map((iface, idx) => {
                         const extraProps = Object.entries(iface).filter(([k]) => k !== 'unique-id');
                         return (
-                            <div key={iface['unique-id'] + idx} style={cardStyle}>
+                            <div key={idx} style={cardStyle}>
                                 <div
                                     style={cardHeaderStyle}
                                     onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
@@ -121,7 +105,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
                                                 readonly={readonly}
                                                 onKeyRename={(newKey) => handlePropertyKeyRename(idx, key, newKey)}
                                                 onValueChange={(val) => handleFieldChange(idx, key, val)}
-                                                onNestedChange={(obj) => handleNestedChange(idx, key, obj)}
+                                                onNestedChange={(obj) => handleFieldChange(idx, key, obj)}
                                                 onDelete={() => handlePropertyDelete(idx, key)}
                                             />
                                         ))}

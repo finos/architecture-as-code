@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { ToolbarMenu } from '../panels/ToolbarMenu';
 import { getEnabledFeatureDefinitions } from './registry';
 import type { CanvasFeatureId, CanvasFeatureRuntime, CanvasToolbarAction, CanvasToolbarState } from './types';
@@ -26,6 +26,11 @@ export function CanvasToolbar({ enabledFeatures, state, runtime }: CanvasToolbar
         .filter((action) => isVisible(action.visibleWhen, state, runtime) && action.execute)
         .sort((left, right) => left.order - right.order);
 
+    // An action reads the canvas after the write, which can draw it again
+    const latest = useRef(runtime);
+    useLayoutEffect(() => { latest.current = runtime; });
+    const run = (execute: (runtime: CanvasFeatureRuntime) => void) => runtime.afterWrite(() => execute(latest.current));
+
     return (
         <>
             {actions.map((action, index) => {
@@ -38,7 +43,7 @@ export function CanvasToolbar({ enabledFeatures, state, runtime }: CanvasToolbar
                     <React.Fragment key={action.id}>
                         {groupChanged && <span className="fid-toolbar-sep" />}
                         <button
-                            onClick={() => action.execute?.(runtime)}
+                            onClick={() => run(action.execute!)}
                             className={className}
                             disabled={action.disabledWhen?.(runtime)}
                             title={title}
@@ -52,7 +57,7 @@ export function CanvasToolbar({ enabledFeatures, state, runtime }: CanvasToolbar
                 <ToolbarMenu items={menuActions.map((action) => ({
                     id: action.id,
                     label: action.label,
-                    onClick: () => action.execute?.(runtime),
+                    onClick: () => run(action.execute!),
                 }))} />
             )}
         </>
