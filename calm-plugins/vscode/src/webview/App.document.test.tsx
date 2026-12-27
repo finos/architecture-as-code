@@ -166,38 +166,6 @@ describe('App: the document and the canvas', () => {
         expect(flow.nodes.filter((n) => n.selected).map((n) => n.data.label)).toEqual(['C']);
     });
 
-    it('selects the picked relationship after a delete, when relationships have no unique-id', () => {
-        fileChanges(JSON.stringify({
-            nodes: ['a', 'b', 'c', 'd'].map(system),
-            relationships: [connects('gone', 'a', 'b'), connects(undefined, 'b', 'c'), connects(undefined, 'c', 'd')],
-        }));
-        settle();
-
-        act(() => flow.onEdgesChange([{ id: 'gone', type: 'remove' }]));
-        settle();
-        act(() => row('edge-1').click());
-
-        expect(flow.edges.filter((e) => e.selected).map((e) => [e.source, e.target])).toEqual([['c', 'd']]);
-    });
-
-    it.each(['node', 'relationship'])('keeps list metadata as a list after a %s delete renumbers', (deleted) => {
-        const metadata = [{ owner: 'team' }];
-        fileChanges(JSON.stringify({
-            metadata,
-            nodes: [system('a'), { 'node-type': 'system', name: 'B' }, { 'node-type': 'system', name: 'C' }],
-            relationships: [connects('gone', 'a', 'b'), connects(undefined, 'b', 'c')],
-        }));
-        settle();
-
-        if (deleted === 'node') deleteFirst();
-        else {
-            act(() => flow.onEdgesChange([{ id: 'gone', type: 'remove' }]));
-            settle();
-        }
-
-        expect(JSON.parse(saves().pop()!.json!).metadata).toEqual([{ ...metadata[0], _layout: expect.any(Object) }]);
-    });
-
     it('updates the highlight of a flow when the file changes what it joins', () => {
         const document = (relationship: string) => JSON.stringify({
             nodes: ['a', 'b', 'c'].map(system),

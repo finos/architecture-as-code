@@ -23,7 +23,7 @@ The canvas asks before it does these:
 | Case | Choice |
 | --- | --- |
 | A line goes to an `actor` from another node | Swap the ends, so that the actor is the `actor` of an `interacts` |
-| The actor already has an `interacts` | Add the target to it, or keep a separate relationship. The values of the existing relationship are kept, and the canvas names those that are lost. It does not offer a relationship with no `unique-id`. |
+| The actor already has an `interacts` | Add the target to it, or keep a separate relationship. The values of the existing relationship are kept, and the canvas names those that are lost. |
 | A `connects` with interfaces changes to `interacts` | Remove the interfaces from the relationship, or cancel. The nodes keep their interfaces. |
 
 When you change one line of an `interacts` to `connects`, only that line changes. It gets a new `unique-id` if other lines remain, and it keeps the other fields of the relationship.

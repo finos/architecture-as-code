@@ -69,7 +69,7 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
         return true;
     }
 
-    const id = `${nodeType}-${Date.now()}`;
+    const id = `${nodeType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
     const hasCustomId = standardNode.id && /[a-zA-Z]/.test(standardNode.id);
     const newNode: Node = {
         id,

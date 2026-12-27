@@ -1,4 +1,6 @@
+import { findIdProblems } from '../../core/ids';
 import { describe, it, expect } from 'vitest';
+import { applyPatternTo } from '../features/patterns/merge-pattern';
 import { exportAsPattern, generateId } from './pattern-doc';
 import { instantiateFromPattern } from './pattern-instantiation';
 import { CALM_META_SCHEMA_BASE_URL } from '../../core/calm-schema-release';
@@ -307,6 +309,28 @@ describe('instantiateFromPattern', () => {
         expect(result.flows).toBeUndefined();
     });
 
+    it('gives each unfixed ID from its place, so that a second apply adds nothing', () => {
+        const entry = { properties: { 'node-type': { const: 'service' } } };
+        const schema = { properties: { nodes: { prefixItems: [entry, entry] } } };
+
+        const first = instantiateFromPattern(schema, [], 'Two_Nodes');
+        const again = applyPatternTo(first, instantiateFromPattern(schema, [], 'Two_Nodes'), 'Two_Nodes');
+
+        expect(first.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(['two-nodes-node-1', 'two-nodes-node-2']);
+        expect(again.nodes).toEqual(first.nodes);
+    });
+
+    it('gives its own ID to each item whose ID the pattern only types as text', () => {
+        const id = { type: 'string' };
+        const node = { properties: { 'unique-id': id, interfaces: { prefixItems: [{ properties: { 'unique-id': id } }, { properties: {} }] } } };
+        const schema = { properties: { nodes: { prefixItems: [node, node] }, flows: { prefixItems: [{ properties: { 'unique-id': id } }] } } };
+
+        const result = instantiateFromPattern(schema, [], 'web');
+
+        expect(findIdProblems(result)).toBeNull();
+        expect(result.nodes[1].interfaces).toEqual([{ 'unique-id': 'web-node-2-interface-1' }, { 'unique-id': 'web-node-2-interface-2' }]);
+    });
+
     it('provides defaults for missing flow fields', () => {
         const schema = {
             properties: {
@@ -319,7 +343,7 @@ describe('instantiateFromPattern', () => {
         };
 
         const result = instantiateFromPattern(schema);
-        expect(result.flows[0]['unique-id']).toBe('[[PLACEHOLDER]]');
+        expect(result.flows[0]['unique-id']).toBe('pattern-flow-1');
         expect(result.flows[0].name).toBe('[[PLACEHOLDER]]');
         expect(result.flows[0].description).toBe('');
         expect(result.flows[0].transitions).toEqual([]);

@@ -1,3 +1,4 @@
+import { findIdProblems } from '../../core/ids';
 import { schemaErrors } from '../../core/validation';
 import { useCanvasStore } from './canvas-store';
 
@@ -23,9 +24,25 @@ function newSchemaErrors(before: string | null, after: string): string[] {
     }
 }
 
+/** The canvas never writes a missing or duplicate ID into a document that has none. */
+function newIdErrors(before: string | null, after: string): string[] {
+    const problems = (json: string) => findIdProblems(JSON.parse(json));
+    try {
+        if (before?.trim() && problems(before)) return [];
+        const found = problems(after);
+        if (!found) return [];
+        return [
+            ...(found.missing ? ['an item has no unique-id'] : []),
+            ...found.invalid.map((id) => `duplicate unique-id "${id}"`),
+        ];
+    } catch {
+        return [];
+    }
+}
+
 /** Whether the canvas can write `after` over `before`. A refusal is shown to the user. */
 export function acceptEdit(before: string | null, after: string): boolean {
-    const errors = newSchemaErrors(before, after);
+    const errors = [...newIdErrors(before, after), ...newSchemaErrors(before, after)];
     useCanvasStore.setState({ rejectedEdit: errors.length > 0 ? errors : null });
     return errors.length === 0;
 }

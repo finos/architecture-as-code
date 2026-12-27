@@ -47,7 +47,6 @@ import {
     stripResolvedNoise,
 } from './transforms/calm-editor-transformer';
 import { applyCanvasEdit } from './transforms/document-edit';
-import { relayoutRenumbered, renumbers } from './transforms/renumbering';
 import { SyncedInput, SyncedTextarea } from './panels/SyncedField';
 import { refreshDocumentSchemas, whenSchemasKnown } from './stores/document-schemas';
 import { ContainerHandleHoles } from './canvas/handle-holes';
@@ -58,6 +57,9 @@ import { keepSelectedNodes, keepSelectedEdges } from './transforms/keep-selectio
 import { MembershipField } from './panels/MembershipField';
 import { withoutUncheckedLayout } from './transforms/unchecked-layout';
 import { acceptEdit } from './stores/schema-guard';
+import { findIdProblems, idsIn } from '../core/ids';
+import { addMissingIds } from './transforms/add-ids';
+import { IdProblemsBanner } from './panels/IdProblemsBanner';
 import { withMetadataKey } from './transforms/metadata-key';
 import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
@@ -228,10 +230,6 @@ function CanvasApp() {
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
             if (reload) arch.metadata = withMetadataKey(arch.metadata, '_layout', relayoutByPath(arch, currentNodes));
             let json = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, arch);
-            const renumbered = renumbers(lastEmittedJson.current ?? '', json);
-            if (renumbered) {
-                json = relayoutRenumbered(json, (arch.nodes ?? []).map((n) => n['unique-id'] as string), currentNodes);
-            }
             const checked = withoutUncheckedLayout(lastEmittedJson.current, json);
             if (checked !== json) {
                 json = checked;
@@ -270,17 +268,12 @@ function CanvasApp() {
             notifyCanvasChanged(json, base);
             suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
             // The write can come after the schema reply, so the redraw follows the write and not the call
-            if (renumbered) {
-                // The selection is kept by id, which now names another element
-                setSelectedNode(null); setSelectedEdge(null);
-                setNodes([]); setEdges([]);
-            }
-            if (reload || renumbered) loadArchitectureRef.current?.(json);
+            if (reload) loadArchitectureRef.current?.(json);
         };
 
         if (immediate) pendingWrite.now(write, forReload);
         else pendingWrite.later(write, delayMs, forReload);
-    }, [pendingWrite, store.readonlyMode, restoreDocument, setNodes, setEdges]);
+    }, [pendingWrite, store.readonlyMode, restoreDocument]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -371,6 +364,7 @@ function CanvasApp() {
             setNodes([]); setEdges([]); setLastParsedArch(null);
             void refreshDocumentSchemas();
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
+            useCanvasStore.getState().setIdProblems(null);
             useCanvasStore.getState().setFlows([]);
             setEmittedDocument(lastEmittedJson, json);
             baseline.current = flowToCalm([], [], {}, []);
@@ -378,6 +372,8 @@ function CanvasApp() {
         }
         try {
             const arch = JSON.parse(json) as CalmArchitecture;
+            const idProblems = findIdProblems(arch);
+            useCanvasStore.getState().setIdProblems(idProblems);
             if (!arch || !arch.nodes || arch.nodes.length === 0) {
                 // Keep the document, so that the first node added does not remove its other fields
                 setNodes([]); setEdges([]);
@@ -387,7 +383,8 @@ function CanvasApp() {
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
                 setEmittedDocument(lastEmittedJson, json);
                 const { documentControls, flows } = useCanvasStore.getState();
-                baseline.current = flowToCalm([], [], documentControls, flows);
+                // A document with ID problems is read-only, and the writer takes none
+                baseline.current = idProblems ? {} : flowToCalm([], [], documentControls, flows);
                 return;
             }
             setLastParsedArch(arch);
@@ -402,7 +399,9 @@ function CanvasApp() {
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.getState().setFlows(parsedFlows);
             setEmittedDocument(lastEmittedJson, json);
-            baseline.current = flowToCalm(layoutedNodes, parsedEdges, useCanvasStore.getState().documentControls, parsedFlows);
+            baseline.current = idProblems
+                ? {}
+                : flowToCalm(layoutedNodes, parsedEdges, useCanvasStore.getState().documentControls, parsedFlows);
             // Request resolution for any nodes with definition-id references, once per CALM node:
             // the result is applied to every drawing of it
             const originals = originalsOf(layoutedNodes);
@@ -523,7 +522,7 @@ function CanvasApp() {
     useEffect(() => {
         const handleKeydown = (e: KeyboardEvent) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && !isInputDOMNode(e)) {
-                if (store.readonlyMode) return;
+                if (useCanvasStore.getState().drillReadonly) return;
                 e.preventDefault();
                 pendingWrite.after(() => {
                     if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
@@ -539,7 +538,7 @@ function CanvasApp() {
                 });
             }
             if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key === 'y')) && !isInputDOMNode(e)) {
-                if (store.readonlyMode) return;
+                if (useCanvasStore.getState().drillReadonly) return;
                 e.preventDefault();
                 pendingWrite.after(() => {
                     if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
@@ -573,8 +572,10 @@ function CanvasApp() {
                 e.preventDefault();
                 const src = clipboardNode.current;
                 const calmType = ((src.data as Record<string, unknown>)?.calmType as string) ?? 'system';
-                const newId = `${calmType.replace(/[^a-zA-Z0-9]/g, '-')}-${Date.now()}`;
-                const newNode = pastedNode(src, newId, usedIdsOf(nodes, edges));
+                const newId = `${calmType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
+                // The file also has IDs that are not drawn, such as those of containment relationships
+                const used = [...usedIdsOf(nodes, edges), ...idsIn(JSON.parse(lastEmittedJson.current || '{}'))];
+                const newNode = pastedNode(src, newId, used);
                 setNodes((nds) => [...nds, newNode]);
                 selectDrawing(newNode);
                 store.selectNode(newId);
@@ -1169,11 +1170,25 @@ function CanvasApp() {
         : canvasView.edges), [canvasView.edges, highlight]);
     const stacked = useMemo(() => stackForClicks(displayNodes, attachLines(displayNodes, displayEdges)), [displayNodes, displayEdges]);
 
+    // --- Add IDs ---
+    const addIds = useCallback(() => changeAfterWrite(() => {
+        const base = lastEmittedJson.current;
+        if (!base) return;
+        const json = addMissingIds(base);
+        if (json === base || !acceptEdit(base, json)) return;
+        undoStack.current.push(base);
+        redoStack.current = [];
+        loadArchitecture(json);
+        notifyCanvasChanged(json, base);
+        suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
+    }), [changeAfterWrite, loadArchitecture]);
+
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
         setShowClearConfirm(false);
         changeAfterWrite(() => {
-            if (isEmptyDocument(lastEmittedJson.current)) return;
+            // The file can have become read-only while the dialog was open
+            if (useCanvasStore.getState().readonlyMode || isEmptyDocument(lastEmittedJson.current)) return;
             if (lastEmittedJson.current !== null) {
                 undoStack.current.push(lastEmittedJson.current);
                 if (undoStack.current.length > 50) undoStack.current.shift();
@@ -1251,7 +1266,8 @@ function CanvasApp() {
             )}
 
             {/* Banners */}
-            {store.readonlyMode && <div style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px', fontWeight: 600 }}>Standard Node — Read Only</div>}
+            <IdProblemsBanner onAddIds={addIds} />
+            {store.drillReadonly && <div style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px', fontWeight: 600 }}>Standard Node — Read Only</div>}
             {store.copiesLimited && <div role="status" style={{ background: 'var(--vscode-editorWarning-foreground, #fbbf24)', color: 'var(--calm-bg)', textAlign: 'center', padding: '4px', fontSize: '11px' }}>This diagram is too large to draw a node in each of its containers. Each node is drawn in one container only.</div>}
 
             <RejectedEditNotice />
@@ -1382,6 +1398,7 @@ function CanvasApp() {
                                         interfaces={(data.interfaces as any[]) ?? []}
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
                                         readonly={store.readonlyMode}
+                                        takenIds={() => idsIn(JSON.parse(lastEmittedJson.current || '{}'))}
                                     />
                                     <CanvasFeatureSlot
                                         slot="properties"

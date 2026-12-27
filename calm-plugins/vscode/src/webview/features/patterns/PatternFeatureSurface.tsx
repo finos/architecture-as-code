@@ -20,6 +20,8 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
         setMode(null);
         // Runs on the canvas as it is then, and not at all if the document reloads first
         runtime.afterSchemas(() => {
+            // The file can have become read-only while the picker was open
+            if (useCanvasStore.getState().readonlyMode) return;
             const current = flowToCalm(
                 runtime.getCurrentNodes(),
                 runtime.getCurrentEdges(),

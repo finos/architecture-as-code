@@ -31,7 +31,7 @@ export function PatternPicker({ visible, mode = 'apply', patterns, onApply, onCl
 
     const handleApply = (entry: PatternEntry) => {
         const standardNodes = useCanvasStore.getState().standardNodes as StandardNodeDef[];
-        const arch = instantiateFromPattern(entry.schema, standardNodes);
+        const arch = instantiateFromPattern(entry.schema, standardNodes, entry.id);
         onApply(arch, entry.id);
         onClose();
     };

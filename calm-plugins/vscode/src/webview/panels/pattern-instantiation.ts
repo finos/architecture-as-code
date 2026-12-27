@@ -1,14 +1,29 @@
+import { idPart } from '../transforms/fallback-ids';
+import { isObject } from '../transforms/json-text';
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../core/asset-types';
 
-export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[]): any {
+export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[], patternId = ''): any {
     const p = schema as any;
+    // An ID that the pattern does not fix comes from the item's place in it. To apply the pattern
+    // again then gives the same ID, so the item is not added twice.
+    const prefix = idPart(patternId) || 'pattern';
+    const newId = (kind: string, index: number) => `${prefix}-${kind}-${index + 1}`;
 
     const nodes = (p?.properties?.nodes?.prefixItems ?? [])
-        .map((entry: any) => firstBuildable(entry))
+        .map((entry: any, index: number) => {
+            const n = firstBuildable(entry);
+            if (!n) return n;
+            if (isUnfixed(n['unique-id'])) n['unique-id'] = newId('node', index);
+            if (Array.isArray(n.interfaces)) {
+                n.interfaces.forEach((iface: any, i: number) => {
+                    if (isObject(iface) && isUnfixed(iface['unique-id'])) iface['unique-id'] = `${newId('node', index)}-interface-${i + 1}`;
+                });
+            }
+            return n;
+        })
         .filter(Boolean)
         .map((n: any) => {
-            if (!n['unique-id']) n['unique-id'] = '[[PLACEHOLDER]]';
             if (!n['node-type']) n['node-type'] = 'system';
             if (!n['name']) n['name'] = '[[PLACEHOLDER]]';
             return n;
@@ -22,20 +37,22 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
 
     const built = new Set<string>(nodes.map((n: any) => n['unique-id']));
     const relationships = (p?.properties?.relationships?.prefixItems ?? [])
-        .map((entry: any) => firstBuildable(entry, (r) => endpointsOf(r).every((id) => built.has(id))))
-        // A relationship must have a type, and the pattern does not always fix one.
-        .filter((r: any) => Object.keys(r?.['relationship-type'] ?? {}).length > 0)
-        .map((r: any) => {
-            if (!r['unique-id']) r['unique-id'] = '[[PLACEHOLDER]]';
+        .map((entry: any, index: number) => {
+            const r = firstBuildable(entry, (candidate) => endpointsOf(candidate).every((id) => built.has(id)));
+            if (r && isUnfixed(r['unique-id'])) r['unique-id'] = newId('relationship', index);
             return r;
-        });
+        })
+        // A relationship must have a type, and the pattern does not always fix one.
+        .filter((r: any) => Object.keys(r?.['relationship-type'] ?? {}).length > 0);
 
     const flows = (p?.properties?.flows?.prefixItems ?? [])
-        .map((entry: any) => firstBuildable(entry))
+        .map((entry: any, index: number) => {
+            const flow = firstBuildable(entry);
+            return flow && { ...flow, 'unique-id': isUnfixed(flow['unique-id']) ? newId('flow', index) : flow['unique-id'] };
+        })
         .filter(Boolean)
         .map((flow: any) => ({
             ...flow,
-            'unique-id': flow['unique-id'] || '[[PLACEHOLDER]]',
             name: flow.name || '[[PLACEHOLDER]]',
             description: flow.description ?? '',
             transitions: flow.transitions ?? [],
@@ -43,6 +60,9 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
 
     return { nodes, relationships, ...(flows.length > 0 ? { flows } : {}) };
 }
+
+/** Whether the pattern leaves the ID open: it has none, or only the placeholder for some text. */
+const isUnfixed = (id: unknown) => !id || id === '[[PLACEHOLDER]]';
 
 /**
  * The declaration a position is built from. Where it offers alternatives the first one that

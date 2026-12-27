@@ -1,3 +1,4 @@
+import { idPart } from './fallback-ids';
 import type { Node, Edge } from 'reactflow';
 import { getAbsolutePosition, removeContainment } from '../utils/containment';
 import { getDetailNodeVisual } from '../canvas/nodes/nodeVisuals';
@@ -81,9 +82,10 @@ export function usedIdsOf(nodes: Node[], edges: Edge[] = []): Set<string> {
 }
 
 function nextInterfaceId(baseId: string, taken: Set<string>): string {
+    const base = idPart(baseId);
     let n = 1;
-    while (taken.has(`${baseId}-${n}`)) n++;
-    const candidate = `${baseId}-${n}`;
+    while (taken.has(`${base}-${n}`)) n++;
+    const candidate = `${base}-${n}`;
     taken.add(candidate);
     return candidate;
 }
