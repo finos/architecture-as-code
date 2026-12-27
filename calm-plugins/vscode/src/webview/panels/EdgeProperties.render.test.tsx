@@ -31,3 +31,29 @@ describe('EdgeProperties', () => {
         expect(render(edge('r1', 'a', 'b', { calmVariant: 'bespoke' }))).toContain('value="bespoke"');
     });
 });
+
+describe('EdgeProperties interfaces and recommendation', () => {
+    const ends = [
+        { end: 'source' as const, node: 'a', available: ['out'], used: ['gone'] },
+        { end: 'destination' as const, node: 'b', available: [], used: [] },
+    ];
+
+    it('lists the interfaces of a connects directly under the type, and marks an unknown one', () => {
+        const html = renderToStaticMarkup(<EdgeProperties edge={edge('r1', 'a', 'b')} ends={ends} />);
+        expect(html).toContain('out');
+        expect(html).toContain('(missing)');
+        expect(html).toContain('The node has no interfaces');
+        expect(html.indexOf('Source interfaces')).toBeGreaterThan(html.indexOf('Relationship Type'));
+        expect(html.indexOf('Destination interfaces')).toBeLessThan(html.indexOf('Direction'));
+    });
+
+    it('hides the interfaces for interacts', () => {
+        const html = renderToStaticMarkup(<EdgeProperties edge={edge('r1', 'a', 'b', { calmVariant: 'interacts' })} ends={ends} />);
+        expect(html).not.toContain('Source interfaces');
+    });
+
+    it('recommends interacts only when the source is an actor', () => {
+        expect(renderToStaticMarkup(<EdgeProperties edge={edge('r1', 'a', 'b')} sourceIsActor />)).toContain('Interacts (recommended)');
+        expect(renderToStaticMarkup(<EdgeProperties edge={edge('r1', 'a', 'b')} />)).not.toContain('(recommended)');
+    });
+});
