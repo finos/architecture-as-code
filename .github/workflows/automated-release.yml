@@ -87,19 +87,12 @@ jobs:
         run: |
           echo "Checking if build-cli.yml has passed on main branch..."
           
-          # Get the latest build-cli workflow run for main branch
-          BUILD_CLI_OUTPUT=$(gh run list \
-            --workflow=build-cli.yml \
-            --branch=main \
-            --limit=1)
-          
-          echo "Latest build-cli run details:"
-          echo "$BUILD_CLI_OUTPUT"
-          
-          if echo "$BUILD_CLI_OUTPUT" | grep -q "success"; then
+          # Not the text of the run: that contains the commit title.
+          CONCLUSION=$(gh run list --workflow=build-cli.yml --branch=main --event=push --limit=1 --json conclusion --jq '.[0].conclusion // empty')
+          if [ "$CONCLUSION" = "success" ]; then
             echo "✅ build-cli.yml has passed on main branch."
           else
-            echo "❌ build-cli.yml has not passed on main branch. Skipping release."
+            echo "❌ build-cli.yml has not passed on main branch (${CONCLUSION:-no result}). Skipping release."
             echo "Please ensure the CLI build is successful before releasing."
             exit 1
           fi
@@ -110,19 +103,12 @@ jobs:
         run: |
           echo "Checking if build-shared.yml has passed on main branch..."
           
-          # Get the latest build-shared workflow run for main branch
-          BUILD_SHARED_OUTPUT=$(gh run list \
-            --workflow=build-shared.yml \
-            --branch=main \
-            --limit=1)
-          
-          echo "Latest build-shared run details:"
-          echo "$BUILD_SHARED_OUTPUT"
-          
-          if echo "$BUILD_SHARED_OUTPUT" | grep -q "success"; then
+          # Not the text of the run: that contains the commit title.
+          CONCLUSION=$(gh run list --workflow=build-shared.yml --branch=main --event=push --limit=1 --json conclusion --jq '.[0].conclusion // empty')
+          if [ "$CONCLUSION" = "success" ]; then
             echo "✅ build-shared.yml has passed on main branch. Proceeding with release check."
           else
-            echo "❌ build-shared.yml has not passed on main branch. Skipping release."
+            echo "❌ build-shared.yml has not passed on main branch (${CONCLUSION:-no result}). Skipping release."
             echo "Please ensure the shared library build is successful before releasing."
             exit 1
           fi
@@ -171,17 +157,21 @@ jobs:
             echo "🔍 Forced Release: $CURRENT_VERSION → $NEXT_VERSION ($FORCE_RELEASE_TYPE)"
           else
             # Normal semantic-release analysis
-            npx semantic-release --dry-run > analysis.txt 2>&1 || true
+            # A failed analysis must not look like "no release needed".
+            if ! NEXT_VERSION=$(node ../scripts/next-release-version.mjs 2> analysis.txt); then
+              cat analysis.txt
+              echo "::error::semantic-release failed. See the output above."
+              exit 1
+            fi
             
             echo "=== SEMANTIC RELEASE ANALYSIS OUTPUT ==="
             cat analysis.txt
             echo "========================================"
             
-            if grep -q "The next release version is" analysis.txt; then
-              NEXT_VERSION=$(grep "The next release version is" analysis.txt | sed 's/.*The next release version is \([^[:space:]]\+\).*/\1/')
-              
+            if [ -n "$NEXT_VERSION" ]; then
               # Get current version from latest git tag instead of package.json
-              CURRENT_VERSION=$(git describe --tags --abbrev=0 --match 'cli-v*' 2>/dev/null | sed 's/cli-v//')
+              # Later steps put this version in their scripts, so accept only numbers from a tag.
+              CURRENT_VERSION=$(git describe --tags --abbrev=0 --match 'cli-v*' 2>/dev/null | sed 's/cli-v//' | grep -xE '[0-9]+\.[0-9]+\.[0-9]+' || true)
               
               if [ -z "$CURRENT_VERSION" ]; then
                 echo "⚠️ No cli-v* git tag found; falling back to package.json version."

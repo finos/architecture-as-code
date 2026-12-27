@@ -87,19 +87,12 @@ jobs:
         run: |
           echo "Checking if build-calm-server.yml has passed on main branch..."
           
-          # Get the latest build-calm-server workflow run for main branch
-          BUILD_CALM_SERVER_OUTPUT=$(gh run list \
-            --workflow=build-calm-server.yml \
-            --branch=main \
-            --limit=1)
-          
-          echo "Latest build-calm-server run details:"
-          echo "$BUILD_CALM_SERVER_OUTPUT"
-          
-          if echo "$BUILD_CALM_SERVER_OUTPUT" | grep -q "success"; then
+          # Not the text of the run: that contains the commit title.
+          CONCLUSION=$(gh run list --workflow=build-calm-server.yml --branch=main --event=push --limit=1 --json conclusion --jq '.[0].conclusion // empty')
+          if [ "$CONCLUSION" = "success" ]; then
             echo "✅ build-calm-server.yml has passed on main branch."
           else
-            echo "❌ build-calm-server.yml has not passed on main branch. Skipping release."
+            echo "❌ build-calm-server.yml has not passed on main branch (${CONCLUSION:-no result}). Skipping release."
             echo "Please ensure the CALM Server build is successful before releasing."
             exit 1
           fi
@@ -110,19 +103,12 @@ jobs:
         run: |
           echo "Checking if build-shared.yml has passed on main branch..."
           
-          # Get the latest build-shared workflow run for main branch
-          BUILD_SHARED_OUTPUT=$(gh run list \
-            --workflow=build-shared.yml \
-            --branch=main \
-            --limit=1)
-          
-          echo "Latest build-shared run details:"
-          echo "$BUILD_SHARED_OUTPUT"
-          
-          if echo "$BUILD_SHARED_OUTPUT" | grep -q "success"; then
+          # Not the text of the run: that contains the commit title.
+          CONCLUSION=$(gh run list --workflow=build-shared.yml --branch=main --event=push --limit=1 --json conclusion --jq '.[0].conclusion // empty')
+          if [ "$CONCLUSION" = "success" ]; then
             echo "✅ build-shared.yml has passed on main branch. Proceeding with release check."
           else
-            echo "❌ build-shared.yml has not passed on main branch. Skipping release."
+            echo "❌ build-shared.yml has not passed on main branch (${CONCLUSION:-no result}). Skipping release."
             echo "Please ensure the shared library build is successful before releasing."
             exit 1
           fi
@@ -171,17 +157,21 @@ jobs:
             echo "🔍 Forced Release: $CURRENT_VERSION → $NEXT_VERSION ($FORCE_RELEASE_TYPE)"
           else
             # Normal semantic-release analysis
-            npx semantic-release --dry-run > analysis.txt 2>&1 || true
+            # A failed analysis must not look like "no release needed".
+            if ! NEXT_VERSION=$(node ../scripts/next-release-version.mjs 2> analysis.txt); then
+              cat analysis.txt
+              echo "::error::semantic-release failed. See the output above."
+              exit 1
+            fi
             
             echo "=== SEMANTIC RELEASE ANALYSIS OUTPUT ==="
             cat analysis.txt
             echo "========================================"
             
-            if grep -q "The next release version is" analysis.txt; then
-              NEXT_VERSION=$(grep "The next release version is" analysis.txt | sed 's/.*The next release version is \([^[:space:]]\+\).*/\1/')
-              
+            if [ -n "$NEXT_VERSION" ]; then
               # Get current version from latest git tag; if none, fall back to package.json (or 0.0.0)
-              CURRENT_TAG=$(git describe --tags --abbrev=0 --match 'calm-server-v*' 2>/dev/null || true)
+              # Later steps put this version in their scripts, so accept only numbers from a tag.
+              CURRENT_TAG=$(git describe --tags --abbrev=0 --match 'calm-server-v*' 2>/dev/null | grep -xE 'calm-server-v[0-9]+\.[0-9]+\.[0-9]+' || true)
               if [ -n "$CURRENT_TAG" ]; then
                 CURRENT_VERSION=$(echo "$CURRENT_TAG" | sed 's/calm-server-v//')
               else

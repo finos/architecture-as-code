@@ -119,14 +119,13 @@ jobs:
           else
             cd calm-hub
             # A failed analysis must not look like "no release needed".
-            if ! npx semantic-release --dry-run > analysis.txt 2>&1; then
+            if ! NEXT_VERSION=$(node ../scripts/next-release-version.mjs 2> analysis.txt); then
               cat analysis.txt
               echo "::error::semantic-release failed. See the output above."
               exit 1
             fi
             cat analysis.txt
 
-            NEXT_VERSION=$(sed -n 's/.*The next release version is \([^[:space:]]*\).*/\1/p' analysis.txt)
             if [ -z "$NEXT_VERSION" ]; then
               echo "should-release=false" >> "$GITHUB_OUTPUT"
               echo "ℹ️ No release needed" >> "$GITHUB_STEP_SUMMARY"
