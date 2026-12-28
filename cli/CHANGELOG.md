@@ -5,6 +5,14 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.78.1](https://github.com/finos/architecture-as-code/compare/cli-v1.78.0...cli-v1.78.1) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* keep workspace commands inside the workspace ([e5432bb](https://github.com/finos/architecture-as-code/commit/e5432bb31ac8032bcec558da9daa4892f516a295))
+* refuse a network path as a reference in a document ([2143e44](https://github.com/finos/architecture-as-code/commit/2143e446d9251f0041c3233827d11656f6446441))
+* refuse a workspace folder that is a link ([e5432bb](https://github.com/finos/architecture-as-code/commit/e5432bb31ac8032bcec558da9daa4892f516a295))
+
 ## [1.78.0](https://github.com/finos/architecture-as-code/compare/cli-v1.77.2...cli-v1.78.0) (2026-12-27)
 
 ### 🚀 Features
