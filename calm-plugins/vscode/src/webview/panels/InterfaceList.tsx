@@ -1,3 +1,6 @@
+import { valueText } from '../transforms/value-text';
+import { ValueField } from './ValueField';
+import { AddField } from './AddField';
 import { useCanvasStore } from '../stores/canvas-store';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
@@ -33,10 +36,10 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
         return true;
     };
 
-    const handlePropertyAdd = (idx: number) => {
+    const handlePropertyAdd = (idx: number, value: unknown) => {
         const updated = [...interfaces];
         const newKey = `property-${Date.now()}`;
-        updated[idx] = { ...updated[idx], [newKey]: '' };
+        updated[idx] = { ...updated[idx], [newKey]: value };
         onUpdate(updated);
     };
 
@@ -70,9 +73,9 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
     };
 
     const getSummary = (iface: CalmInterface): string => {
-        if (iface.value) return String(iface.value);
-        if (iface.url) return String(iface.url);
-        if (iface['definition-url']) return String(iface['definition-url']);
+        if (iface.value) return valueText(iface.value);
+        if (iface.url) return valueText(iface.url);
+        if (iface['definition-url']) return valueText(iface['definition-url']);
         const extra = Object.keys(iface).filter((k) => k !== 'unique-id');
         if (extra.length > 0) return `${extra.length} propert${extra.length === 1 ? 'y' : 'ies'}`;
         return '';
@@ -128,7 +131,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
                                         ))}
 
                                         {!readonly && (
-                                            <button onClick={() => handlePropertyAdd(idx)} style={addPropBtnStyle}>+ Add Property</button>
+                                            <AddField label="+ Add Property" onAdd={(value) => handlePropertyAdd(idx, value)} buttonStyle={addPropBtnStyle} />
                                         )}
                                     </div>
                                 )}
@@ -167,7 +170,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
             <div style={{ marginBottom: '4px', marginLeft: depth > 0 ? '12px' : 0 }}>
                 <div style={{ ...rowStyle, marginBottom: '2px' }}>
                     <span style={nestedChevronStyle} onClick={() => setExpanded(!expanded)}>{expanded ? '▾' : '▸'}</span>
-                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
+                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', minWidth: 0, fontSize: '10px', fontWeight: 600 }}
                         type="text" value={propKey} readOnly={readonly}
                         onBlur={(e) => onKeyRename(e.target.value)} />
                     <span style={{ fontSize: '9px', color: 'var(--calm-fg-muted)' }}>{`{${entries.length}}`}</span>
@@ -200,7 +203,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
                             />
                         ))}
                         {!readonly && (
-                            <button onClick={() => onNestedChange({ ...obj, [`field-${Date.now()}`]: '' })} style={{ ...addPropBtnStyle, marginLeft: '18px' }}>+ Add</button>
+                            <AddField label="+ Add" onAdd={(added) => onNestedChange({ ...obj, [`field-${Date.now()}`]: added })} buttonStyle={addPropBtnStyle} />
                         )}
                     </div>
                 )}
@@ -210,12 +213,11 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
 
     return (
         <div style={{ ...rowStyle, marginLeft: depth > 0 ? '12px' : 0 }}>
-            <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
+            <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', minWidth: 0, fontSize: '10px', fontWeight: 600 }}
                 type="text" value={propKey} readOnly={readonly}
                 onBlur={(e) => onKeyRename(e.target.value)} />
-            <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
-                type="text" value={String(value ?? '')} readOnly={readonly}
-                onChange={(e) => onValueChange(e.target.value)} />
+            <ValueField style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
+                value={value} readOnly={readonly} onChange={onValueChange} />
             {!readonly && <button onClick={onDelete} style={propDeleteBtnStyle}>&times;</button>}
         </div>
     );

@@ -31,7 +31,6 @@ import {
     setControlsChangedCallback,
     setSaveRequestedCallback,
     notifySaveDocument,
-    notifyCanvasChanged,
     notifyDrillInto,
     notifyDrillUp,
     requestControlResolve,
@@ -60,6 +59,8 @@ import { acceptEdit } from './stores/schema-guard';
 import { findIdProblems, idsIn } from '../core/ids';
 import { addMissingIds } from './transforms/add-ids';
 import { IdProblemsBanner } from './panels/IdProblemsBanner';
+import { createCanvasDocument } from './stores/canvas-document';
+import { fileValue, isComplex } from './transforms/value-text';
 import { withMetadataKey } from './transforms/metadata-key';
 import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
@@ -116,7 +117,6 @@ import { useFeatureRuntimeRevision } from './features/runtime-invalidation';
 import { isEmptyDocument } from './utils/empty-document';
 import { createPendingWrite } from './utils/pending-write';
 
-const SUPPRESS_ECHO_MS = 1200;
 const isEmptyObject = (value: unknown) => JSON.stringify(value) === '{}';
 
 function isInputDOMNode(e: KeyboardEvent): boolean {
@@ -161,13 +161,10 @@ function CanvasApp() {
     const [prompt, setPrompt] = useState<{ kind: PromptKind; edgeId: string; source: string; target: string } | null>(null);
 
     // Undo/redo
-    const undoStack = useRef<string[]>([]);
-    const redoStack = useRef<string[]>([]);
-    const lastEmittedJson = useRef<string | null>(null);
-    // The document as the canvas builds it from the drawing of lastEmittedJson. An edit is what differs from this.
+    const [doc] = useState(createCanvasDocument);
+    // The document as the canvas builds it from the drawing of doc.text. An edit is what differs from this.
     const baseline = useRef<CalmArchitecture>({});
     const [pendingWrite] = useState(() => createPendingWrite(whenSchemasKnown));
-    const suppressFileUpdatesUntil = useRef(0);
     const syncingRef = useRef(false);
     const undoingOrRedoing = useRef(false);
     const loadGeneration = useRef(0);
@@ -206,8 +203,8 @@ function CanvasApp() {
     const restoreDocument = useCallback(() => {
         setSelectedNode(null); setSelectedEdge(null);
         useCanvasStore.getState().selectNode(null); useCanvasStore.getState().selectEdge(null);
-        loadArchitectureRef.current?.(lastEmittedJson.current ?? '');
-    }, []);
+        loadArchitectureRef.current?.(doc.text ?? '');
+    }, [doc]);
 
     /** As `afterWrite`, for a change that must not reach a document that the user did not choose it for. */
     const changeAfterWrite = useCallback((change: () => void) => {
@@ -229,51 +226,42 @@ function CanvasApp() {
             const currentEdges = edgesRef.current;
             const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
             if (reload) arch.metadata = withMetadataKey(arch.metadata, '_layout', relayoutByPath(arch, currentNodes));
-            let json = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, arch);
-            const checked = withoutUncheckedLayout(lastEmittedJson.current, json);
+            let json = applyCanvasEdit(doc.text ?? '', baseline.current, arch);
+            const checked = withoutUncheckedLayout(doc.text, json);
             if (checked !== json) {
                 json = checked;
                 useCanvasStore.setState({ layoutNotSaved: true });
             }
-            if (json === lastEmittedJson.current) {
+            if (json === doc.text) {
                 baseline.current = arch;
                 return;
             }
-            if (!acceptEdit(lastEmittedJson.current, json)) {
+            if (!acceptEdit(doc.text, json)) {
                 // A pattern can reject `_layout`. Then write the model edit without it.
-                const model = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, {
+                const model = applyCanvasEdit(doc.text ?? '', baseline.current, {
                     ...arch,
                     metadata: baseline.current.metadata,
                 });
-                if (model === json || !acceptEdit(lastEmittedJson.current, model)) {
+                if (model === json || !acceptEdit(doc.text, model)) {
                     restoreDocument();
                     return;
                 }
                 json = model;
                 useCanvasStore.setState({ layoutNotSaved: true });
-                if (json === lastEmittedJson.current) {
+                if (json === doc.text) {
                     baseline.current = arch;
                     return;
                 }
             }
-            // Push undo state
-            if (lastEmittedJson.current !== null) {
-                undoStack.current.push(lastEmittedJson.current);
-                if (undoStack.current.length > 50) undoStack.current.shift();
-                redoStack.current = [];
-            }
-            const base = lastEmittedJson.current ?? '';
-            setEmittedDocument(lastEmittedJson, json);
+            doc.changeDocument(json);
             baseline.current = arch;
-            notifyCanvasChanged(json, base);
-            suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
             // The write can come after the schema reply, so the redraw follows the write and not the call
             if (reload) loadArchitectureRef.current?.(json);
         };
 
         if (immediate) pendingWrite.now(write, forReload);
         else pendingWrite.later(write, delayMs, forReload);
-    }, [pendingWrite, store.readonlyMode, restoreDocument]);
+    }, [doc, pendingWrite, store.readonlyMode, restoreDocument]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -366,7 +354,7 @@ function CanvasApp() {
             useCanvasStore.setState({ documentControls: {}, copiesLimited: false });
             useCanvasStore.getState().setIdProblems(null);
             useCanvasStore.getState().setFlows([]);
-            setEmittedDocument(lastEmittedJson, json);
+            doc.show(json);
             baseline.current = flowToCalm([], [], {}, []);
             return;
         }
@@ -381,7 +369,7 @@ function CanvasApp() {
                 void refreshDocumentSchemas();
                 useCanvasStore.setState({ documentControls: (arch as Record<string, unknown>)?.controls as Record<string, unknown> ?? {}, copiesLimited: false });
                 useCanvasStore.getState().setFlows(arch?.flows ?? []);
-                setEmittedDocument(lastEmittedJson, json);
+                doc.show(json);
                 const { documentControls, flows } = useCanvasStore.getState();
                 // A document with ID problems is read-only, and the writer takes none
                 baseline.current = idProblems ? {} : flowToCalm([], [], documentControls, flows);
@@ -398,7 +386,7 @@ function CanvasApp() {
             setNodes((current) => keepSelectedNodes(layoutedNodes, current));
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.getState().setFlows(parsedFlows);
-            setEmittedDocument(lastEmittedJson, json);
+            doc.show(json);
             baseline.current = idProblems
                 ? {}
                 : flowToCalm(layoutedNodes, parsedEdges, useCanvasStore.getState().documentControls, parsedFlows);
@@ -425,7 +413,7 @@ function CanvasApp() {
         } catch (err) {
             console.error('[CALM Canvas] Failed to load architecture:', err);
         }
-    }, [pendingWrite, setNodes, setEdges, enrichAllControls]);
+    }, [doc, pendingWrite, setNodes, setEdges, enrichAllControls]);
     useEffect(() => { loadArchitectureRef.current = loadArchitecture; }, [loadArchitecture]);
 
     // After an edit that changes which drawings a node has, rebuild the canvas from the file,
@@ -446,11 +434,13 @@ function CanvasApp() {
     useEffect(() => {
         setModelUpdateCallback((json, source) => {
             if (source !== 'import') {
-                if (source === 'file' && Date.now() < suppressFileUpdatesUntil.current) return;
-                if (lastEmittedJson.current !== null && json === lastEmittedJson.current) return;
+                if (source === 'file' && doc.isEcho()) return;
+                if (doc.text !== null && json === doc.text) return;
                 // Undo would write an older text over the change made outside the canvas
-                undoStack.current = [];
-                redoStack.current = [];
+                doc.forgetSteps();
+            } else if (json !== doc.text) {
+                // The host has written the file. The import is one step for undo.
+                doc.addUndoStep();
             }
             hostLoads.current++;
             useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false });
@@ -462,8 +452,7 @@ function CanvasApp() {
         setHubLoadingCallback((loading) => useCanvasStore.setState({ hubLoading: loading }));
         setStandardNodesLoadedCallback((n) => useCanvasStore.setState({ standardNodes: n }));
         setDrillResultCallback((json, label, _filePath, readonly) => {
-            undoStack.current = [];
-            redoStack.current = [];
+            doc.forgetSteps();
             setSelectedNode(null);
             setSelectedEdge(null);
             store.selectNode(null);
@@ -525,15 +514,11 @@ function CanvasApp() {
                 if (useCanvasStore.getState().drillReadonly) return;
                 e.preventDefault();
                 pendingWrite.after(() => {
-                    if (undoStack.current.length === 0 || undoingOrRedoing.current) return;
-                    const prev = undoStack.current.pop()!;
-                    const base = lastEmittedJson.current ?? '';
-                    if (base) redoStack.current.push(base);
-                    setEmittedDocument(lastEmittedJson, prev);
+                    if (undoingOrRedoing.current) return;
+                    const prev = doc.undo();
+                    if (prev === null) return;
                     undoingOrRedoing.current = true;
                     loadArchitecture(prev);
-                    notifyCanvasChanged(prev, base);
-                    suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                     setTimeout(() => { undoingOrRedoing.current = false; }, 100);
                 });
             }
@@ -541,15 +526,11 @@ function CanvasApp() {
                 if (useCanvasStore.getState().drillReadonly) return;
                 e.preventDefault();
                 pendingWrite.after(() => {
-                    if (redoStack.current.length === 0 || undoingOrRedoing.current) return;
-                    const next = redoStack.current.pop()!;
-                    const base = lastEmittedJson.current ?? '';
-                    if (base) undoStack.current.push(base);
-                    setEmittedDocument(lastEmittedJson, next);
+                    if (undoingOrRedoing.current) return;
+                    const next = doc.redo();
+                    if (next === null) return;
                     undoingOrRedoing.current = true;
                     loadArchitecture(next);
-                    notifyCanvasChanged(next, base);
-                    suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
                     setTimeout(() => { undoingOrRedoing.current = false; }, 100);
                 });
             }
@@ -571,10 +552,12 @@ function CanvasApp() {
                 if (store.readonlyMode || !clipboardNode.current) return;
                 e.preventDefault();
                 const src = clipboardNode.current;
-                const calmType = ((src.data as Record<string, unknown>)?.calmType as string) ?? 'system';
+                // A placeholder is no part of an ID
+                const srcData = src.data as Record<string, unknown>;
+                const calmType = isComplex(fileValue(srcData, 'calmType')) ? 'node' : (srcData?.calmType as string) ?? 'system';
                 const newId = `${calmType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
                 // The file also has IDs that are not drawn, such as those of containment relationships
-                const used = [...usedIdsOf(nodes, edges), ...idsIn(JSON.parse(lastEmittedJson.current || '{}'))];
+                const used = [...usedIdsOf(nodes, edges), ...idsIn(JSON.parse(doc.text || '{}'))];
                 const newNode = pastedNode(src, newId, used);
                 setNodes((nds) => [...nds, newNode]);
                 selectDrawing(newNode);
@@ -584,7 +567,7 @@ function CanvasApp() {
         };
         window.addEventListener('keydown', handleKeydown);
         return () => window.removeEventListener('keydown', handleKeydown);
-    }, [pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode]);
+    }, [doc, pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode]);
 
     // --- Node changes (position, dimension, remove) ---
     const onNodesChange = useCallback((changes: NodeChange[]) => {
@@ -654,7 +637,7 @@ function CanvasApp() {
     const onConnect = useCallback((connection: Connection) => {
         if (store.readonlyMode) return;
         const current = edgesRef.current;
-        const id = newRelationshipId(current, lastEmittedJson.current ?? '');
+        const id = newRelationshipId(current, doc.text ?? '');
         const actor = connection.source!;
         const variant = isActor(nodesRef.current, actor) ? 'interacts' : 'connects';
         // An actor cannot interact with itself
@@ -675,10 +658,10 @@ function CanvasApp() {
         });
         setTimeout(() => emitChange(true), 0);
         const ask = variant === 'interacts'
-            ? combineCandidates(nodesRef.current, [...current, edge], id, actor, connection.target!, lastEmittedJson.current ?? '').length > 0
+            ? combineCandidates(nodesRef.current, [...current, edge], id, actor, connection.target!, doc.text ?? '').length > 0
             : isActor(nodesRef.current, connection.target!);
         if (ask) setPrompt({ kind: variant === 'interacts' ? 'join' : 'offer', edgeId: id, source: actor, target: connection.target! });
-    }, [setEdges, emitChange, store.readonlyMode, setPrompt]);
+    }, [doc, setEdges, emitChange, store.readonlyMode, setPrompt]);
 
     // --- Delete ---
     const onNodesDelete = useCallback((deletedNodes: Node[]) => {
@@ -924,11 +907,13 @@ function CanvasApp() {
         afterWrite: pendingWrite.after,
         afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
-        loadArchitecture,
-        documentText: () => lastEmittedJson.current ?? '',
+        changeDocument: (json: string) => {
+            if (doc.changeDocument(json, { check: true })) loadArchitecture(json);
+        },
+        documentText: () => doc.text ?? '',
         editedDocument: (architecture: unknown) => {
-            const edited = applyCanvasEdit(lastEmittedJson.current ?? '', baseline.current, architecture);
-            const checked = withoutUncheckedLayout(lastEmittedJson.current, edited);
+            const edited = applyCanvasEdit(doc.text ?? '', baseline.current, architecture);
+            const checked = withoutUncheckedLayout(doc.text, edited);
             if (checked !== edited) useCanvasStore.setState({ layoutNotSaved: true });
             return checked;
         },
@@ -972,9 +957,9 @@ function CanvasApp() {
 
     // --- Layout ---
     const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {
-        if (!lastEmittedJson.current) return;
+        if (!doc.text) return;
         try {
-            const arch = JSON.parse(lastEmittedJson.current) as CalmArchitecture;
+            const arch = JSON.parse(doc.text) as CalmArchitecture;
             if (!arch?.nodes?.length) return;
             // The new drawing is written from the document that it is read from
             setLastParsedArch(arch);
@@ -985,7 +970,7 @@ function CanvasApp() {
             useCanvasStore.getState().setFlows(arch.flows ?? []);
             setTimeout(() => emitChange(true), 0);
         } catch { /* */ }
-    }), [changeAfterWrite, setNodes, setEdges, emitChange]);
+    }), [doc, changeAfterWrite, setNodes, setEdges, emitChange]);
 
     // --- Panel resize ---
     const handlePanelResizeStart = useCallback((e: React.MouseEvent) => {
@@ -1009,8 +994,7 @@ function CanvasApp() {
         pendingWrite.after(() => {
             loadGeneration.current++;
             pendingNodesRef.current = null;
-            undoStack.current = [];
-            redoStack.current = [];
+            doc.forgetSteps();
             setSelectedNode(null);
             setSelectedEdge(null);
             store.selectNode(null);
@@ -1019,13 +1003,13 @@ function CanvasApp() {
             store.popDrill(index);
             setNodes([]); setEdges([]);
             // The next document must be drawn, also when its text is the same as this one's
-            setEmittedDocument(lastEmittedJson, null);
+            doc.show(null);
             store.setReadonlyMode(readonly);
             // Clear echo suppression so the returning model update gets through
-            suppressFileUpdatesUntil.current = 0;
+            doc.expectFile();
             notifyDrillUp(index, target?.filePath, readonly);
         });
-    }, [pendingWrite, store, setNodes, setEdges]);
+    }, [doc, pendingWrite, store, setNodes, setEdges]);
 
     // --- Edge update ---
     /** What a change of the line to `interacts`, or a join with a relationship, has to ask about. */
@@ -1053,7 +1037,7 @@ function CanvasApp() {
         if (!line) return;
         const relId = (line.data?.calmRelId as string | undefined) ?? line.id;
         let next = type
-            ? changeType(before, edgeId, type, { newId: newRelationshipId(before, lastEmittedJson.current ?? ''), swap })
+            ? changeType(before, edgeId, type, { newId: newRelationshipId(before, doc.text ?? ''), swap })
             : before;
         if (joinRelId) next = combine(next, edgeId, joinRelId);
         const { flows, setFlows } = useCanvasStore.getState();
@@ -1063,7 +1047,7 @@ function CanvasApp() {
         flushSync(() => setEdges(next));
         setSelectedEdge((current) => (current?.id === edgeId ? next.find((e) => e.id === edgeId) ?? null : current));
         setTimeout(() => emitChange(true), 0);
-    }, [setEdges, emitChange]);
+    }, [doc, setEdges, emitChange]);
 
     const onEdgeUpdate = useCallback((edgeId: string, field: string, value: unknown) => {
         if (field === 'calmVariant') {
@@ -1075,7 +1059,7 @@ function CanvasApp() {
                 usedInterfaces(current, edge, 'source').length > 0
                 || usedInterfaces(current, edge, 'destination').length > 0
                 || (!isActor(current, edge.source) && isActor(current, edge.target))
-                || combineCandidates(current, edgesRef.current, edgeId, edge.source, edge.target, lastEmittedJson.current ?? '').length > 0);
+                || combineCandidates(current, edgesRef.current, edgeId, edge.source, edge.target, doc.text ?? '').length > 0);
             if (ask) setPrompt({ kind: 'change', edgeId, source: edge.source, target: edge.target });
             else applyType(edgeId, value as string, { swap: false });
             return;
@@ -1110,7 +1094,7 @@ function CanvasApp() {
         // These fields can be typed, so their write waits
         const typed = field === 'description' || field === 'protocol' || field === 'controls' || field === 'edgeMetadata';
         setTimeout(() => emitChange(!typed), 0);
-    }, [setEdges, emitChange, applyType, setPrompt]);
+    }, [doc, setEdges, emitChange, applyType, setPrompt]);
 
     // --- Edge reconnect (drag a wire endpoint onto a different handle to re-route) ---
     const handleEdgeReconnect = useCallback((oldEdge: Edge, newConnection: Connection) => {
@@ -1172,35 +1156,22 @@ function CanvasApp() {
 
     // --- Add IDs ---
     const addIds = useCallback(() => changeAfterWrite(() => {
-        const base = lastEmittedJson.current;
-        if (!base) return;
-        const json = addMissingIds(base);
-        if (json === base || !acceptEdit(base, json)) return;
-        undoStack.current.push(base);
-        redoStack.current = [];
-        loadArchitecture(json);
-        notifyCanvasChanged(json, base);
-        suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
-    }), [changeAfterWrite, loadArchitecture]);
+        if (!doc.text) return;
+        const json = addMissingIds(doc.text);
+        if (json !== doc.text && doc.changeDocument(json, { check: true })) loadArchitecture(json);
+    }), [doc, changeAfterWrite, loadArchitecture]);
 
     // --- Clear canvas ---
     const confirmClear = useCallback(() => {
         setShowClearConfirm(false);
         changeAfterWrite(() => {
             // The file can have become read-only while the dialog was open
-            if (useCanvasStore.getState().readonlyMode || isEmptyDocument(lastEmittedJson.current)) return;
-            if (lastEmittedJson.current !== null) {
-                undoStack.current.push(lastEmittedJson.current);
-                if (undoStack.current.length > 50) undoStack.current.shift();
-                redoStack.current = [];
-            }
+            if (useCanvasStore.getState().readonlyMode || isEmptyDocument(doc.text)) return;
             const emptyJson = '{}';
-            const base = lastEmittedJson.current ?? '';
+            doc.changeDocument(emptyJson);
             loadArchitecture(emptyJson);
-            notifyCanvasChanged(emptyJson, base);
-            suppressFileUpdatesUntil.current = Date.now() + SUPPRESS_ECHO_MS;
         });
-    }, [changeAfterWrite, loadArchitecture, setShowClearConfirm]);
+    }, [doc, changeAfterWrite, loadArchitecture, setShowClearConfirm]);
 
     useEffect(() => {
         if (!showClearConfirm) return;
@@ -1375,12 +1346,12 @@ function CanvasApp() {
                                     <div style={{ padding: '12px' }}>
                                         <Field label="ID"><span style={{ fontFamily: 'monospace', fontSize: '11px', opacity: 0.8 }}>{data.calmId as string ?? liveSelectedNode.id}</span></Field>
                                         <Field label="Name">
-                                            <SyncedInput type="text" value={String(data.label ?? '')} key={`${liveSelectedNode.id}-name`}
+                                            <SyncedInput type="text" value={fileValue(data, 'label') ?? ''} key={`${liveSelectedNode.id}-name`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'name', e.target.value)} style={inputStyle} readOnly={store.readonlyMode} />
                                         </Field>
                                         <Field label="Type"><span style={{ fontSize: '12px', color: 'var(--calm-fg)' }}>{data.calmType as string ?? 'system'}</span></Field>
                                         <Field label="Description">
-                                            <SyncedTextarea value={String(data.description ?? '')} key={`${liveSelectedNode.id}-desc`}
+                                            <SyncedTextarea value={fileValue(data, 'description') ?? ''} key={`${liveSelectedNode.id}-desc`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'description', e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', minHeight: '60px' }} readOnly={store.readonlyMode} />
                                         </Field>
                                         <MembershipField
@@ -1398,7 +1369,7 @@ function CanvasApp() {
                                         interfaces={(data.interfaces as any[]) ?? []}
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
                                         readonly={store.readonlyMode}
-                                        takenIds={() => idsIn(JSON.parse(lastEmittedJson.current || '{}'))}
+                                        takenIds={() => idsIn(JSON.parse(doc.text || '{}'))}
                                     />
                                     <CanvasFeatureSlot
                                         slot="properties"
@@ -1486,12 +1457,6 @@ const clearOverlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, ba
 const clearModalStyle: React.CSSProperties = { width: '380px', maxWidth: '90vw', background: 'var(--calm-bg)', border: '1px solid var(--calm-border-heavy)', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' };
 const clearCancelBtnStyle: React.CSSProperties = { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', border: '1px solid var(--calm-border)', borderRadius: '4px' };
 const clearConfirmBtnStyle: React.CSSProperties = { fontSize: '12px', fontWeight: 600, padding: '6px 14px', cursor: 'pointer', background: 'var(--vscode-editorError-foreground, #f14c4c)', color: 'var(--vscode-button-foreground, #fff)', border: 'none', borderRadius: '4px' };
-
-/** Keeps the text of the document, and shows it to the Model pane. */
-function setEmittedDocument(ref: React.MutableRefObject<string | null>, json: string | null) {
-    ref.current = json;
-    useCanvasStore.setState({ documentText: json ?? '' });
-}
 
 export function App() {
     return <ReactFlowProvider><CanvasApp /></ReactFlowProvider>;

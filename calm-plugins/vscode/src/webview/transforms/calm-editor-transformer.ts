@@ -1,3 +1,4 @@
+import { fileValue } from './value-text';
 import { idPart } from './fallback-ids';
 import { idsIn } from '../../core/ids';
 import type { Node, Edge } from 'reactflow';
@@ -134,9 +135,9 @@ export function flowToCalm(
         }
         calmNodes.push(applyCanvasFields(originalNodes.get(id), {
             'unique-id': id,
-            'node-type': data.calmType ?? n.type ?? 'system',
-            name: data.label ?? '',
-            description: data.description ?? '',
+            'node-type': fileValue(data, 'calmType') ?? n.type ?? 'system',
+            name: fileValue(data, 'label') ?? '',
+            description: fileValue(data, 'description') ?? '',
             'definition-id': data['definition-id'] || undefined,
             interfaces: data.interfaces || undefined,
             controls,
@@ -270,7 +271,7 @@ export function flowToCalm(
             'unique-id': relId,
             'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original, data),
             protocol: data.protocol,
-            description: data.description || undefined,
+            description: fileValue(data, 'description') || undefined,
             controls: data.controls || undefined,
             metadata,
         }));
@@ -286,7 +287,7 @@ export function flowToCalm(
                 interacts: { ...originalVariant(original, 'interacts'), actor: group.actor, nodes: group.targets },
             },
             protocol: data.protocol,
-            description: data.description || undefined,
+            description: fileValue(data, 'description') || undefined,
             controls: data.controls || undefined,
             metadata: buildEdgeMetadata(data, original, group.edge),
         }));

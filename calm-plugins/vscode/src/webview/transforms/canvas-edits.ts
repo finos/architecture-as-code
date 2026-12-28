@@ -1,3 +1,4 @@
+import { fileValue, isComplex } from './value-text';
 import { idPart } from './fallback-ids';
 import type { Node, Edge } from 'reactflow';
 import { getAbsolutePosition, removeContainment } from '../utils/containment';
@@ -94,7 +95,8 @@ function nextInterfaceId(baseId: string, taken: Set<string>): string {
 export function pastedNode(src: Node, newId: string, usedIds: Iterable<string> = []): Node {
     const data = JSON.parse(JSON.stringify(src.data)) as Record<string, unknown>;
     data.calmId = newId;
-    data.label = `${data.label ?? ''} (copy)`;
+    // A name that is a placeholder stays as it is, so that the file keeps the value
+    if (!isComplex(fileValue(data, 'label'))) data.label = `${data.label ?? ''} (copy)`;
     // Strip resolved definition data and memberships — the copy is independent
     delete data['definition-id'];
     delete data._resolvedControls;

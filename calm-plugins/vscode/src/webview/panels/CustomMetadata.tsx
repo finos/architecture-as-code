@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
+import { ValueField } from './ValueField';
+import { AddField } from './AddField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
 const INTERNAL_KEYS = new Set([
@@ -53,7 +55,7 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
     const replace = (at: number, item: Item) =>
         onUpdate(Array.isArray(metadata) ? metadata.map((other, i) => (i === at ? item : other)) : item);
 
-    const handleValueChange = ({ at, key }: Row, value: string) => replace(at, { ...itemAt(at), [key]: value });
+    const handleValueChange = ({ at, key }: Row, value: unknown) => replace(at, { ...itemAt(at), [key]: value });
 
     /** False when the name is taken, as the rename would drop one of the two values. */
     const handleRename = ({ id, at, key }: Row, name: string): boolean => {
@@ -71,8 +73,8 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
     };
 
     // The field goes into the first item: a pattern can fix the number of items
-    const handleAdd = () => {
-        const field = { [newKey()]: '' };
+    const handleAdd = (value: unknown) => {
+        const field = { [newKey()]: value };
         const at = listOf(metadata).findIndex(isItem);
         if (at >= 0) replace(at, { ...itemAt(at), ...field });
         else if (metadata === undefined) onUpdate(field);
@@ -97,14 +99,14 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
                             onBlur={(e) => {
                                 if (e.target.value !== row.key && !handleRename(row, e.target.value)) e.target.value = row.key;
                             }} />
-                        <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }} type="text" value={field.value as string} readOnly={readonly}
-                            onChange={(e) => handleValueChange(row, e.target.value)} />
+                        <ValueField style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }} value={field.value} readOnly={readonly}
+                            onChange={(value) => handleValueChange(row, value)} />
                         {!readonly && <button onClick={() => handleDelete(row)} style={deleteBtnStyle}>&times;</button>}
                     </div>
                 );
             })}
 
-            {!readonly && <button onClick={handleAdd} style={addBtnStyle}>+ Add Field</button>}
+            {!readonly && <AddField label="+ Add Field" onAdd={handleAdd} buttonStyle={addBtnStyle} />}
         </div>
     );
 }

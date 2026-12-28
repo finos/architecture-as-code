@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { flowToCalm } from '../../transforms/calm-editor-transformer';
-import { notifyCanvasChanged } from '../../stores/sync-bridge';
-import { acceptEdit } from '../../stores/schema-guard';
 import { applyPatternTo, withPattern } from './merge-pattern';
 import type { CanvasFeatureRuntime } from '../types';
 import { PatternPicker } from '../../panels/PatternPicker';
@@ -34,12 +32,8 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
 
             // A new document from a pattern replaces the text. A merge changes it.
             const json = applying && patternId ? runtime.editedDocument(architecture) : JSON.stringify(architecture, null, 2);
-            // Against the text of the file: the rebuilt document can fail where the file passes
-            const base = runtime.documentText();
-            if (acceptEdit(base, json)) {
-                runtime.loadArchitecture(json);
-                notifyCanvasChanged(json, base);
-            }
+            // Checked against the text of the file: the rebuilt document can fail where the file passes
+            runtime.changeDocument(json);
         });
     };
 
