@@ -280,6 +280,19 @@ To launch CalmHub with the proxy auth mode enabled:
 The secure profile requires an Identity Provider (IdP) to authenticate users. 
 The IdP will most likely be managed by your organisation in an enterprise environment, or by your Cloud Service Provider if you're deploying on public cloud.
 
+CalmHub checks the certificate of the IdP. If Java does not trust it, for example because a private CA signed it, set a named truststore.
+Until CalmHub trusts the certificate, it cannot check tokens, so every request that needs one fails.
+
+```properties
+quarkus.tls.idp.trust-store.pem.certs=/path/to/ca.pem
+quarkus.oidc.tls.tls-configuration-name=idp
+```
+
+In a container, mount the file and use its path in the container.
+The sign-in of the VS Code extension (`oidc` profile) does not use this truststore. For it, also add the CA to the default truststore of Java.
+
+> **Warning:** Do not set `quarkus.oidc.tls.verification=none`. Anyone who can answer for the IdP can then sign in as any user.
+
 However, for local testing and development purposes, CalmHub includes a simple pre-configured IdP, Keycloak, that you can spin up locally to simulate a real IdP.
 
 The following sections describe how to start Keycloak, and how to configure CalmHub to use it correctly.
@@ -319,10 +332,13 @@ From the `calm-hub` directory
       -subj "/C=GB/ST=England/L=Manchester/O=finos/OU=Technology/CN=calm-hub.finos.org"
     ```
 2. `../mvnw package`
-3. `../mvnw quarkus:dev -Dquarkus.profile=secure`
-4. When using a self-signed certificate, you have two options to avoid the `No name matching localhost found` CertificateException in the backend.
-   1. Add a host entry in `/etc/hosts` file, for example `127.0.0.1 calm-hub.finos.org`
-   2. Alternatively, create the self-signed certificate with localhost as the CN or SAN.
+3. Add `127.0.0.1 calm-hub.finos.org` to `/etc/hosts`. CalmHub connects to Keycloak with this name, so the certificate must have it too.
+4. Start CalmHub, and trust the certificate that you made for Keycloak:
+    ```shell
+    ../mvnw quarkus:dev -Dquarkus.profile=secure \
+      -Dquarkus.tls.keycloak.trust-store.pem.certs=keycloak-dev/certs/cert.pem \
+      -Dquarkus.oidc.tls.tls-configuration-name=keycloak
+    ```
 5. Some browsers may block `.well-known` endpoints that use self-signed certificates (e.g., https://calm-hub.finos.org:9443/realms/calm-hub-realm/.well-known/openid-configuration). Ensure these endpoints are accessible in your browser before accessing `calm-hub-ui`.
 6. Open Calm UI at the URL matching your self-signed certificate’s CN: https://calm-hub.finos.org:8443 or https://localhost:8443.
 

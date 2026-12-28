@@ -30,7 +30,7 @@ This guide helps AI assistants work efficiently with the CALM Hub backend codeba
 ../mvnw quarkus:dev -Dquarkus.profile=no-auth        # No-auth (local testing, MongoDB)
 ../mvnw quarkus:dev -Pstandalone                     # Standalone (NitriteDB) — no-auth is implicit, no Docker needed
 ../mvnw quarkus:dev -Pstandalone,server-only         # Standalone + no frontend build — profiles compose
-../mvnw quarkus:dev -Dquarkus.profile=secure         # Secure mode (Keycloak)
+../mvnw quarkus:dev -Dquarkus.profile=secure         # Secure mode (Keycloak; needs the truststore flags in README.md)
 
 # Docker
 docker-compose up                         # From deploy/ - production-like
@@ -284,6 +284,8 @@ There are **four auth modes**, each selected by a separate property file:
 - `quarkus.oidc.tenant-enabled=true`, `calm.auth.enabled=true`
 - `quarkus.oidc.auth-server-url=https://calm-hub.finos.org:9443/realms/calm-hub-realm`
   (requires an `/etc/hosts` entry mapping `calm-hub.finos.org`; uses self-signed certs)
+- Hub checks the certificate of the IdP. Trust a self-signed one with a named truststore (see README.md). OIDC ignores the
+  default `quarkus.tls.trust-store`. Do not turn the check off in a profile: `TestProfilePropertiesShould` refuses it
 - App serves SSL on port **8443** (`quarkus.http.ssl-port=8443`)
 
 **Proxy-auth** (proxy-injected header) — `application-proxy-auth.properties`:
@@ -957,7 +959,7 @@ is the only record. `GitHubStartupInitializer` logs a warning about this at star
 4. Login to Keycloak: https://calm-hub.finos.org:9443 (admin/password)
 5. Switch to `calm-hub-realm`
 6. Use `demo` user for testing
-7. Run app: `../mvnw quarkus:dev -Dquarkus.profile=secure` (serves SSL on port 8443)
+7. Run the app with the truststore flags from README.md (serves SSL on port 8443)
 
 ## Configuration Files
 

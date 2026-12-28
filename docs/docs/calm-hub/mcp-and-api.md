@@ -298,6 +298,8 @@ Namespace permissions follow a hierarchical model using `.` as a separator (`org
 
 Authentication is on by default, but the default profile has no way to sign a caller in. Thus it rejects protected API requests with `401`. To sign callers in, use the `secure`, `oidc` or `proxy-auth` Quarkus profile. The `no-auth` and `standalone` profiles turn authentication off, and each caller then has full access without a token. Use them only for local testing. The read-only images also use `standalone`, but they reject writes. Use those images only for data that can be public.
 
+With the `secure` and `oidc` profiles, CALM Hub checks the certificate of the identity provider. If Java does not trust it, for example because a private CA signed it, configure a truststore. Without one, every request that needs a token fails. See [Secure profile](https://github.com/finos/architecture-as-code/blob/main/calm-hub/README.md#secure-profile).
+
 When authentication is off, CALM Hub refuses a request with `403` unless its `Host` header is `localhost`, an IP address, the host of `calm.hub.base-url` or a name in `calm.hub.allowed-hosts`. This stops a web page that uses DNS rebinding to reach a CALM Hub on your machine or network. Two Quarkus settings change this:
 
 - When CALM Hub listens only on localhost (`quarkus.http.host`, the default in dev mode), Quarkus first returns `400` for every name except `localhost`, `127.0.0.1` and `[::1]`. To accept others, also list them in `quarkus.http.host-validation.allowed-hosts`, together with `localhost`.
