@@ -123,3 +123,65 @@ describe('applyCanvasEdit: array metadata', () => {
     });
 });
 
+
+describe('applyCanvasEdit: a rename (#4336)', () => {
+    // A number that JavaScript cannot hold, so a value that is written again shows
+    const file = `{ "nodes": [ { "unique-id": "n",
+    "interfaces": [
+        { "unique-id": "if-1", "big": 12345678901234567890, "w": 1.50 },
+
+        { "unique-id": "if-2" }
+    ],
+    "metadata": { "old": { "big": 12345678901234567890 }, "last": 1 } } ],
+  "relationships": [ { "unique-id": "r", "uses": ["if-1"] } ] }`;
+    type Doc = { nodes: { interfaces: Record<string, unknown>[]; metadata: Record<string, unknown> }[]; relationships: { uses: string[] }[] };
+    const edited = (edit: (d: Doc) => void, before: Doc = JSON.parse(file)) => {
+        const after = structuredClone(before);
+        edit(after);
+        return applyCanvasEdit(file, before, after);
+    };
+
+    it.each([[0, 'if-1'], [1, 'if-2']])('changes only the unique-id of item %i', (i, id) => {
+        expect(edited((d) => { d.nodes[0].interfaces[i]['unique-id'] = 'new'; }))
+            .toBe(file.replace(`"unique-id": "${id}"`, '"unique-id": "new"'));
+    });
+
+    it('changes the references with the unique-id, and nothing else', () => {
+        const result = edited((d) => { d.nodes[0].interfaces[0]['unique-id'] = 'new'; d.relationships[0].uses = ['new']; });
+
+        expect(result).toBe(file.replaceAll('"if-1"', '"new"'));
+    });
+
+    it('changes only the name of an entry, which keeps its place', () => {
+        const result = edited((d) => {
+            const { old, last } = d.nodes[0].metadata;
+            d.nodes[0].metadata = { last, renamed: old };
+        });
+
+        expect(result).toBe(file.replace('"old":', '"renamed":'));
+    });
+
+    it('keeps what the canvas does not draw of a renamed entry', () => {
+        const drawn: Doc = JSON.parse(file);
+        delete drawn.nodes[0].interfaces[0].w;
+        delete (drawn.nodes[0].metadata.old as Record<string, unknown>).big;
+
+        const item = edited((d) => { d.nodes[0].interfaces[0]['unique-id'] = 'new'; }, drawn);
+        const entry = edited((d) => { d.nodes[0].metadata = { last: 1, renamed: d.nodes[0].metadata.old }; }, drawn);
+
+        expect(item).toBe(file.replace('"unique-id": "if-1"', '"unique-id": "new"'));
+        expect(entry).toBe(file.replace('"old":', '"renamed":'));
+    });
+
+    it('does not take a different value for a rename', () => {
+        const result = edited((d) => { d.nodes[0].metadata = { last: 1, other: 2 }; });
+
+        expect(JSON.parse(result).nodes[0].metadata).toEqual({ last: 1, other: 2 });
+    });
+
+    it('takes a new name that Object.prototype has too', () => {
+        const result = edited((d) => { d.nodes[0].metadata = { last: 1, toString: d.nodes[0].metadata.old }; });
+
+        expect(result).toBe(file.replace('"old":', '"toString":'));
+    });
+});

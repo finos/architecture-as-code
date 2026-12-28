@@ -109,6 +109,37 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe('App: the unique-id of an interface is changed (#4291)', () => {
+    const owner = (id: string, own: string) => ({ ...node(id), interfaces: [{ 'unique-id': own }] });
+    const connects = (id: string, source: string, sourceId: string, destination: string, destinationId: string) => ({
+        'unique-id': id, 'relationship-type': { connects: { source: { node: source, interfaces: [sourceId] }, destination: { node: destination, interfaces: [destinationId] } } },
+    });
+    const ends = () => saved().relationships.map((r: any) => [r['relationship-type'].connects.source.interfaces, r['relationship-type'].connects.destination.interfaces]);
+
+    it('changes each line that uses it, in one undo step', async () => {
+        const arch = {
+            nodes: [owner('a', 'ia'), owner('b', 'ib')],
+            relationships: [connects('out', 'a', 'ia', 'b', 'ib'), connects('back', 'b', 'ib', 'a', 'ia')],
+        };
+        await open(arch);
+        act(() => flow.onNodeClick({}, drawing('a')));
+        act(() => [...document.querySelectorAll('span')].find((s) => s.textContent === 'ia')!.click());
+        const field = [...document.querySelectorAll('input')].find((i) => i.value === 'ia')!;
+        act(() => {
+            field.focus();
+            field.value = 'new';
+            field.blur();
+        });
+        await settle();
+
+        expect(saved().nodes[0].interfaces).toEqual([{ 'unique-id': 'new' }]);
+        expect(ends()).toEqual([[['new'], ['ib']], [['ib'], ['new']]]);
+
+        await undo();
+        expect(saved()).toEqual(arch);
+    });
+});
+
 describe('App: a write is what the next one builds on (#4277)', () => {
     it('keeps a changed membership through Layout', async () => {
         await open(cluster(['service']));

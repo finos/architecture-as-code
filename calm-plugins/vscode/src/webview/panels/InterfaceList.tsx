@@ -11,12 +11,14 @@ interface CalmInterface { 'unique-id': string; [key: string]: unknown }
 interface InterfaceListProps {
     interfaces: CalmInterface[];
     onUpdate: (interfaces: CalmInterface[]) => void;
+    /** What refers to the interface must follow its new ID. */
+    onIdChange: (from: string, to: string) => void;
     readonly?: boolean;
     /** The IDs of the document, which a new interface ID must differ from. */
     takenIds?: () => Set<string>;
 }
 
-export function InterfaceList({ interfaces = [], onUpdate, readonly = false, takenIds = () => new Set() }: InterfaceListProps) {
+export function InterfaceList({ interfaces = [], onUpdate, onIdChange, readonly = false, takenIds = () => new Set() }: InterfaceListProps) {
     const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
     const handleFieldChange = (idx: number, field: string, value: unknown) => {
@@ -33,6 +35,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
             useCanvasStore.setState({ rejectedEdit: [id ? `unique-id "${id}" is already used` : 'an interface needs a unique-id'] });
             return false;
         }
+        if (own) onIdChange(own, id);
         handleFieldChange(idx, 'unique-id', id);
         return true;
     };

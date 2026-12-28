@@ -201,6 +201,22 @@ export function reverseFlows(flows: CalmFlow[], relId: string): CalmFlow[] {
     });
 }
 
+/** Lines that use the interface `from` of `node` use `to` instead. */
+export function repointInterfaces(edges: Edge[], node: string, from: string, to: string): Edge[] {
+    const repoint = (value: unknown) => {
+        const end = value as ConnectsEnd | undefined;
+        if (end?.node !== node || !Array.isArray(end.interfaces) || !end.interfaces.includes(from)) return end;
+        return { ...end, interfaces: end.interfaces.map((id) => (id === from ? to : id)) };
+    };
+    return edges.map((e) => {
+        const { sourceEnd, destinationEnd } = dataOf(e);
+        const source = repoint(sourceEnd);
+        const destination = repoint(destinationEnd);
+        if (source === sourceEnd && destination === destinationEnd) return e;
+        return { ...e, data: { ...e.data, sourceEnd: source, destinationEnd: destination } };
+    });
+}
+
 /** Flows that use `from` use `to` instead. */
 export function repointFlows(flows: CalmFlow[], from: string, to: string): CalmFlow[] {
     return flows.map((flow) => {

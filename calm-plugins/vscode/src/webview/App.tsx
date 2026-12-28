@@ -92,6 +92,7 @@ import {
     repointFlows,
     reverseFlows,
     usedInterfaces,
+    repointInterfaces,
 } from './transforms/relationship-type';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -1369,6 +1370,8 @@ function CanvasApp() {
                                         key={`interfaces-${liveSelectedNode.id}`}
                                         interfaces={(data.interfaces as any[]) ?? []}
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
+                                        // Drawn by the write that follows, with the new ID of the interface
+                                        onIdChange={(from, to) => setEdges((eds) => repointInterfaces(eds, (data.calmId as string | undefined) ?? liveSelectedNode.id, from, to))}
                                         readonly={store.readonlyMode}
                                         takenIds={() => idsIn(JSON.parse(doc.text || '{}'))}
                                     />
