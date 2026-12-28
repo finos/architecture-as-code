@@ -1,5 +1,5 @@
 import { DocumentLoadError } from './document-loader';
-import { assertNoTraversal, isSafeRequestPath, unsafeRequestPathError } from './request-guards';
+import { assertNoTraversal, isNetworkPath, isSafeRequestPath, refuseNetworkPath, unsafeRequestPathError } from './request-guards';
 
 describe('request-guards', () => {
     describe('assertNoTraversal', () => {
@@ -89,5 +89,24 @@ describe('request-guards', () => {
             expect(error.message)
                 .toBe(`Test loader rejected a path that does not start with a single '/': ${path}`);
         });
+    });
+});
+
+describe('isNetworkPath', () => {
+    it.each([
+        '\\\\host\\share\\a.json',
+        '//host/share/a.json',
+        '/\\host/share/a.json',
+        '\\/host/share/a.json',
+        '\\\\?\\UNC\\host\\share\\a.json',
+        '\\??\\UNC\\host\\share\\a.json',
+    ])('is true for %s', (reference) => {
+        expect(isNetworkPath(reference)).toBe(true);
+        expect(() => refuseNetworkPath(reference)).toThrow('network path');
+    });
+
+    it.each(['/a/b.json', 'C:\\a\\b.json', '..\\b.json', './/b.json', 'https://host/a.json', 'calm://host/a', '#/defs/a', ''])('is false for "%s"', (reference) => {
+        expect(isNetworkPath(reference)).toBe(false);
+        expect(() => refuseNetworkPath(reference)).not.toThrow();
     });
 });

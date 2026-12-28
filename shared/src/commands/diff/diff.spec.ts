@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { tmpdir } from 'node:os';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { runDiff, formatDiff, hasChanges, detectDocumentType, diffDocuments } from './diff.js';
+import { createFileSystemArchitectureResolver, runDiff, formatDiff, hasChanges, detectDocumentType, diffDocuments } from './diff.js';
 import type { NodesAndRelationshipsDiffResult } from '@finos/calm-models/diff';
 import type { TimelineInput } from '@finos/calm-models/diff';
 import testArchitectures from '../../../../calm-models/src/diff/fixtures/diff-test-architectures.json' with { type: 'json' };
@@ -523,5 +523,24 @@ describe('diffDocuments: layout changes', () => {
         expect(plain.formatted).toContain('Layout:        changed');
         expect(plain.hasChanges).toBe(false);
         expect(diffDocuments(architecture(1), architecture(2), { includeLayout: true }).hasChanges).toBe(true);
+    });
+});
+
+describe('createFileSystemArchitectureResolver', () => {
+    let workDir: string;
+
+    beforeEach(() => {
+        workDir = mkdtempSync(path.join(tmpdir(), 'calm-diff-'));
+        writeFileSync(path.join(workDir, 'arch.json'), '{"nodes": []}');
+    });
+
+    afterEach(() => rmSync(workDir, { recursive: true, force: true }));
+
+    it('reads a relative or absolute reference, but not a network path', async () => {
+        const resolver = createFileSystemArchitectureResolver(workDir);
+
+        await expect(resolver('arch.json')).resolves.toEqual({ nodes: [] });
+        await expect(resolver(path.join(workDir, 'arch.json'))).resolves.toEqual({ nodes: [] });
+        await expect(resolver('/' + path.join(workDir, 'arch.json'))).rejects.toThrow('network path');
     });
 });

@@ -192,7 +192,7 @@ calm workspace add <file> [--id <id>] [--type <type>] [--namespace <namespace>] 
 - **`--id <id>`**: The manifest ID. The default is the `title` of the document (the `name` of a flow), or the front matter `title` for Markdown. If the document has neither, the command asks for an ID.
 - **`--type <type>`**: The document type: `pattern`, `architecture`, `interface`, `flow`, `control`, `schema`, `timeline`, `adr`, `knowledge` or `sad`. If you do not supply it, the type comes from the `$id`, or the command asks for it.
 - **`--namespace <namespace>`**: The CALM Hub namespace. Necessary for narrative documents. For JSON documents, the default comes from the `$id`.
-- **`--copy`**: Copy the file into the bundle `files/` directory. By default, the workspace refers to the file at its location.
+- **`--copy`**: Copy the file into the bundle `files/` directory. By default, the workspace refers to the file at its location. On Windows, a file on another network share needs this option.
 - **`--calm-hub-document-id <id>`** and **`--ver <version>`**: Add a narrative document that is already in CALM Hub. Use them together. See [Recovering a Narrative Document](#recovering-a-narrative-document).
 - **`--calm-hub-url <url>`**: The CALM Hub URL for narrative document recovery.
 

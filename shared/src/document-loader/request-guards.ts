@@ -62,3 +62,21 @@ export function unsafeRequestPathError(path: string, loaderName: string): Docume
         recoverable: false
     });
 }
+
+/**
+ * Windows opens such a path on another computer, and offers that computer the sign-in of the user. Check the
+ * reference as the document gives it. A path that the user gives, or that comes from one, can be on a network share.
+ */
+export function isNetworkPath(reference: string): boolean {
+    return /^[\\/](?:[\\/]|\?\?[\\/])/.test(reference);
+}
+
+export function refuseNetworkPath(reference: string): void {
+    if (isNetworkPath(reference)) {
+        throw new DocumentLoadError({
+            name: 'UNKNOWN',
+            message: `A reference cannot be a network path: ${reference}`,
+            recoverable: false
+        });
+    }
+}

@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { refuseNetworkPath } from '@finos/calm-shared/bundle';
 import type { HubClient } from './hub-client';
 
 /** The CLI allows the same remote host by default. */
@@ -50,6 +51,8 @@ async function loadPublic(url: URL): Promise<unknown> {
 }
 
 async function loadFile(ref: string, { baseDir, roots }: PatternSources): Promise<unknown> {
+    // Before realpath, which already connects to the other computer.
+    refuseNetworkPath(ref);
     // Real paths, so that a symlink cannot lead out of a known folder.
     const file = await fs.promises.realpath(path.resolve(baseDir, ref));
     const folders = await Promise.all([baseDir, ...roots].map((dir) => fs.promises.realpath(dir).catch(() => undefined)));

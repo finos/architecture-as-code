@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import yaml from 'yaml';
 import { readUrlMappingFile } from './url-mapping.js';
+import { refuseNetworkPath } from '../document-loader/request-guards.js';
 import { WidgetsOptions } from '@finos/calm-widgets';
 
 export interface ParsedFrontMatter {
@@ -99,6 +100,7 @@ function resolveUrlMapping(frontMatter: Record<string, unknown>, basePath?: stri
         return {};
     }
 
+    refuseNetworkPath(mappingKey);
     let mappingPath = mappingKey;
     if (basePath && !path.isAbsolute(mappingPath)) {
         mappingPath = path.resolve(basePath, mappingPath);

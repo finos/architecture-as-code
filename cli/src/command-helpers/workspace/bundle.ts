@@ -2,6 +2,7 @@ import path from 'path';
 import { mkdir, copyFile, readFile, writeFile } from 'fs/promises';
 import { existsSync, lstatSync } from 'fs';
 import { JSONPath } from 'jsonpath-plus';
+import { isNetworkPath, refuseNetworkPath } from '@finos/calm-shared';
 import { isNarrativeDocumentType, type CalmDocumentType, type NarrativeDocumentType } from '@finos/calm-models/types';
 import { validateNarrativeDocumentLocation, validateNarrativeNamespace } from './narrative-document';
 import { isNarrativeWorkspaceManifestEntry } from './document-kind';
@@ -21,6 +22,7 @@ export const REFERENCE_PROPERTIES = ['$ref', '$schema', 'requirement-url', 'conf
  * absolute path, which is returned unchanged for backwards compatibility.
  */
 export function resolveFilePath(bundlePath: string, entryPath: string): string {
+    refuseNetworkPath(entryPath);
     return path.isAbsolute(entryPath) ? entryPath : path.join(bundlePath, entryPath);
 }
 
@@ -383,6 +385,9 @@ export async function addFileToBundle(
         // directory so the manifest is portable across machines/checkouts.
         destPath = path.resolve(srcPath);
         rel = path.relative(bundlePath, destPath).split(path.sep).join('/');
+        if (isNetworkPath(rel)) {
+            throw new Error(`'${srcPath}' is on a different network share. Use --copy to add it.`);
+        }
     }
 
     if (isNarrativeAddFileToBundleOptions(opts)) {

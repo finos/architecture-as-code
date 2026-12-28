@@ -39,6 +39,10 @@ describe('loadPatternSchema', () => {
         await expect(loadPatternSchema('link.json', { baseDir, roots })).rejects.toThrow('outside the workspace');
     });
 
+    it.each(['//host/share/p.json', '\\\\host\\share\\p.json'])('does not open the network path %s', async (ref) => {
+        await expect(loadPatternSchema(ref, { baseDir, roots: [] })).rejects.toThrow('cannot be a network path');
+    });
+
     it('fails for a pattern with no $schema', async () => {
         write('workspace/architectures/bare.json', {});
         await expect(loadPatternSchema('bare.json', { baseDir, roots: [] })).rejects.toThrow('has no $schema');

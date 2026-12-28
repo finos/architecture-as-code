@@ -75,6 +75,12 @@ describe('file-system-document-loader', () => {
         expect(loader.resolvePath('subdir/file.json')).toBe('/project/subdir/file.json');
     });
 
+    it('loads a network path that the user gives, for example with --architecture', async () => {
+        vol.fromJSON({ '/share/arch.json': '{"nodes": []}' });
+
+        await expect(new FileSystemDocumentLoader([], false).loadMissingDocument('//share/arch.json', 'architecture')).resolves.toEqual({ nodes: [] });
+    });
+
     it('reports a missing local file as a non-recoverable ENOENT error', async () => {
         const thrown = await fileSystemDocumentLoader.loadMissingDocument('missing.json', 'architecture').catch((e) => e);
         expect(thrown).toBeInstanceOf(DocumentLoadError);

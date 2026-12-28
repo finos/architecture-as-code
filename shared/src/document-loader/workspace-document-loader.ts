@@ -4,6 +4,7 @@ import { initLogger, Logger } from '../logger';
 import { readFile } from 'fs/promises';
 import { existsSync, readFileSync } from 'fs';
 import { SchemaDirectory } from '../schema-directory';
+import { isNetworkPath } from './request-guards';
 import path from 'path';
 import {
     getWorkspaceDocumentLoadPolicy,
@@ -90,6 +91,10 @@ export class WorkspaceDocumentLoader implements DocumentLoader {
                     ? (value as { path: string }).path
                     : undefined);
             if (!relPath) continue;
+            if (isNetworkPath(relPath)) {
+                this.logger.warn(`Ignoring '${bareId}': a workspace document cannot be a network path: ${relPath}`);
+                continue;
+            }
 
             const type = value && typeof value === 'object'
                 ? (value as { type?: unknown }).type

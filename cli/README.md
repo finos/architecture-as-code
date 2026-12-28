@@ -926,7 +926,7 @@ calm workspace add <file> [--id <id>] [--type <type>] [--namespace <namespace>] 
 | `--id <id>` | Explicit manifest registration id. Overrides automatic resolution. |
 | `--type <type>` | Document type. If omitted, it comes from a conformant CalmHub `$id`, or else an interactive dropdown is shown. One of: `pattern`, `architecture`, `interface`, `flow`, `control`, `schema`, `timeline`, `adr`, `knowledge`, `sad`. |
 | `--namespace <namespace>` | CalmHub namespace to record in the manifest. It is required for narrative Markdown and otherwise derived from the document `$id` when omitted. |
-| `--copy` | Copy the file into the bundle's `files/` directory instead of referencing it in place. |
+| `--copy` | Copy the file into the bundle's `files/` directory instead of referencing it in place. On Windows, a file on another network share needs this option. |
 | `--calm-hub-document-id <id>` and `--ver <version>` | Recover an existing narrative document. Both options are required together. |
 | `--calm-hub-url <url>` | Optional CalmHub URL used only for narrative recovery. It otherwise uses the configured URL. |
 
