@@ -87,7 +87,7 @@ import {
     drawn,
     interfaceIdsOf,
     isActor,
-    isDecisionTarget,
+    decisionNaming,
     isSameNode,
     labelOf,
     newRelationshipId,
@@ -457,8 +457,13 @@ function CanvasApp() {
         // Checked against the file, once it has each edit made before this one
         const ids = idsIn(JSON.parse(doc.text || '{}'));
         if (useCanvasStore.getState().readonlyMode || !ids.has(from)) return;
-        if (!to || ids.has(to)) {
-            useCanvasStore.setState({ rejectedEdit: [to ? `unique-id "${to}" is already used` : 'a unique-id cannot be empty'] });
+        const decision = decisionNaming(doc.text ?? '', from);
+        const refusal = !to ? 'a unique-id cannot be empty'
+            : ids.has(to) ? `unique-id "${to}" is already used`
+                : decision !== undefined ? `the decision "${decision}" names "${from}", so its unique-id cannot change here`
+                    : undefined;
+        if (refusal) {
+            useCanvasStore.setState({ rejectedEdit: [refusal] });
             return;
         }
         const text = doc.text ?? '';
@@ -1073,7 +1078,7 @@ function CanvasApp() {
         const canSwap = kind !== 'join' && !isActor(nodes, edge.source) && isActor(nodes, edge.target);
         const candidates = (swap: boolean) => {
             const relId = (edge.data?.calmRelId as string | undefined) ?? edge.id;
-            if (isDecisionTarget(store.documentText, relId)) return [];
+            if (decisionNaming(store.documentText, relId) !== undefined) return [];
             return combineCandidates(nodes, edges, edgeId,
                 swap ? edge.target : edge.source, swap ? edge.source : edge.target, store.documentText);
         };

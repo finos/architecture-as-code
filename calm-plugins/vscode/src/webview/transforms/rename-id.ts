@@ -31,10 +31,6 @@ function pathsOf(document: Item, id: string): Path[] {
         const type = relationship?.['relationship-type'] as Item | undefined;
         const at: Path = ['relationships', i, 'relationship-type'];
         for (const keys of ENDS) look(valueAt(type, keys), [...at, ...keys]);
-        list(type?.options).forEach((option, j) => {
-            look(option?.nodes, [...at, 'options', j, 'nodes']);
-            look(option?.relationships, [...at, 'options', j, 'relationships']);
-        });
     });
     list(document.flows).forEach((flow, i) => list(flow?.transitions).forEach((step, j) =>
         look(step?.['relationship-unique-id'], ['flows', i, 'transitions', j, 'relationship-unique-id'])));

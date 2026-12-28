@@ -13,8 +13,7 @@ const file = `{
     { "unique-id": "on", "relationship-type": { "deployed-in": { "container": "box", "nodes": ["api"] } } },
     { "unique-id": "use", "relationship-type": { "interacts": { "actor": "user", "nodes": ["api"] } } },
     { "unique-id": "call", "description": "api", "relationship-type": { "connects": {
-        "source": { "node": "user" }, "destination": { "node": "api", "interfaces": ["port"] } } } },
-    { "unique-id": "pick", "relationship-type": { "options": [ { "description": "d", "nodes": ["api"], "relationships": ["call"] } ] } }
+        "source": { "node": "user" }, "destination": { "node": "api", "interfaces": ["port"] } } } }
   ],
   "flows": [ { "unique-id": "api", "transitions": [ { "relationship-unique-id": "call", "description": "call" } ] } ],
   "metadata": [ { "other": 1 }, { "_layout": { "box": { "x": 1 }, "api": { "x": 2 }, "user": { "x": 3 } } } ]
@@ -39,9 +38,8 @@ describe('renameId', () => {
         expect(renameId(file, 'user', 'admin')).toBe(file.replaceAll('"user"', '"admin"'));
     });
 
-    it('changes a relationship where a flow or a decision names it', () => {
+    it('changes a relationship where a flow names it', () => {
         const expected = file.replace('"unique-id": "call"', '"unique-id": "rpc"')
-            .replace('"relationships": ["call"]', '"relationships": ["rpc"]')
             .replace('"relationship-unique-id": "call"', '"relationship-unique-id": "rpc"');
 
         expect(renameId(file, 'call', 'rpc')).toBe(expected);

@@ -19,12 +19,6 @@ interface InterfaceListProps {
 export function InterfaceList({ interfaces = [], onUpdate, idRename, readonly = false }: InterfaceListProps) {
     const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
-    const handleFieldChange = (idx: number, field: string, value: unknown) => {
-        const updated = [...interfaces];
-        updated[idx] = { ...updated[idx], [field]: value };
-        onUpdate(updated);
-    };
-
     const handlePropertyAdd = (idx: number, value: unknown) => {
         const updated = [...interfaces];
         const newKey = `property-${Date.now()}`;

@@ -42,7 +42,8 @@ you why.
 
 Select a node or a relationship and type in **ID** or **Edge ID**. For an interface, open it and type
 in **unique-id**. The canvas also changes the references to it in the file, such as relationships and
-flows. An ID that is in use is refused. Container relationships have no line, so change their ID in
+flows. An ID that is in use is refused, and so is a change to a node or relationship that a decision
+(an `options` relationship) names. Container relationships have no line, so change their ID in
 the text editor.
 
 ## Move and arrange

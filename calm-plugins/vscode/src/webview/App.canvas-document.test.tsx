@@ -234,6 +234,19 @@ describe('App: the unique-id of a node or relationship is changed (#4340)', () =
         expect(saves()).toEqual([]);
     });
 
+    it.each([['node', 'a'], ['relationship', 'r']])('refuses to change a %s that a decision names', async (kind, id) => {
+        const chosen = arch();
+        chosen.relationships.push({ 'unique-id': 'pick', 'relationship-type': { options: [{ description: 'd', nodes: ['a'], relationships: ['r'] }] } } as never);
+        await open(chosen);
+        act(() => (kind === 'node' ? flow.onNodeClick({}, drawing('a')) : flow.onEdgeClick({}, flow.edges[0]!)));
+
+        await changeId('other');
+
+        expect(idField().value).toBe(id);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(`the decision "pick" names "${id}"`);
+        expect(saves()).toEqual([]);
+    });
+
     it('takes an ID that only the canvas uses, such as that of an interacts line', async () => {
         await open({ nodes: [{ ...node('a'), 'node-type': 'actor' }, node('b')],
             relationships: [{ 'unique-id': 'uses', 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } }] });
