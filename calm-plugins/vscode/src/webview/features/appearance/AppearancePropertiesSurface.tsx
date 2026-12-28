@@ -11,7 +11,7 @@ export function AppearancePropertiesSurface({ runtime }: { runtime: CanvasFeatur
 
     return (
         <NodeAppearance
-            key={`${node.id}-appearance`}
+            key={`${runtime.selectedKey ?? node.id}-appearance`}
             style={getNodeStyleOverride(data)}
             defaults={defaultNodeColours(node.type)}
             onUpdate={(style) => runtime.updateNode(node.id, 'appearance', style)}

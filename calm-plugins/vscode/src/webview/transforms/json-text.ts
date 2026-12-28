@@ -15,12 +15,6 @@ export function sameJson(a: unknown, b: unknown): boolean {
     return keys.length === Object.keys(b).length && keys.every((k) => has(b, k) && sameJson(a[k], b[k]));
 }
 
-/** Whether two items differ in their `unique-id` only, as after a rename. */
-export function sameButId(a: unknown, b: unknown): boolean {
-    return isObject(a) && isObject(b) && a['unique-id'] !== undefined && b['unique-id'] !== undefined
-        && sameJson({ ...a, 'unique-id': 0 }, { ...b, 'unique-id': 0 });
-}
-
 interface Style { eol: string; indent: string }
 
 /** An object member or array element of the original text, with the text that came before it. */
@@ -129,7 +123,7 @@ function renderContainer(text: string, node: JsonNode, value: unknown[] | Record
 
 /**
  * The original element that each new element comes from: an equal one, else one with its `unique-id`,
- * else one that was renamed, else its place.
+ * else its place.
  */
 function matchElements(text: string, entries: Entry[], value: unknown[]): (Entry | undefined)[] {
     const originals = entries.map((e) => JSON.parse(text.slice(e.node.offset, e.node.offset + e.node.length)) as unknown);
@@ -147,7 +141,6 @@ function matchElements(text: string, entries: Entry[], value: unknown[]): (Entry
     const idOf = (v: unknown) => (isObject(v) ? v['unique-id'] : undefined);
     pass((original, next) => sameJson(original, next));
     pass((original, next) => idOf(next) !== undefined && idOf(original) === idOf(next));
-    pass(sameButId);
     pass((original, next, i, j) => i === j && idOf(original) === undefined && idOf(next) === undefined);
     return matches.map((j) => (j === undefined ? undefined : entries[j]));
 }

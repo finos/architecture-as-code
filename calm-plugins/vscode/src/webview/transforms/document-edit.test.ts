@@ -141,17 +141,6 @@ describe('applyCanvasEdit: a rename (#4336)', () => {
         return applyCanvasEdit(file, before, after);
     };
 
-    it.each([[0, 'if-1'], [1, 'if-2']])('changes only the unique-id of item %i', (i, id) => {
-        expect(edited((d) => { d.nodes[0].interfaces[i]['unique-id'] = 'new'; }))
-            .toBe(file.replace(`"unique-id": "${id}"`, '"unique-id": "new"'));
-    });
-
-    it('changes the references with the unique-id, and nothing else', () => {
-        const result = edited((d) => { d.nodes[0].interfaces[0]['unique-id'] = 'new'; d.relationships[0].uses = ['new']; });
-
-        expect(result).toBe(file.replaceAll('"if-1"', '"new"'));
-    });
-
     it('changes only the name of an entry, which keeps its place', () => {
         const result = edited((d) => {
             const { old, last } = d.nodes[0].metadata;
@@ -163,13 +152,10 @@ describe('applyCanvasEdit: a rename (#4336)', () => {
 
     it('keeps what the canvas does not draw of a renamed entry', () => {
         const drawn: Doc = JSON.parse(file);
-        delete drawn.nodes[0].interfaces[0].w;
         delete (drawn.nodes[0].metadata.old as Record<string, unknown>).big;
 
-        const item = edited((d) => { d.nodes[0].interfaces[0]['unique-id'] = 'new'; }, drawn);
         const entry = edited((d) => { d.nodes[0].metadata = { last: 1, renamed: d.nodes[0].metadata.old }; }, drawn);
 
-        expect(item).toBe(file.replace('"unique-id": "if-1"', '"unique-id": "new"'));
         expect(entry).toBe(file.replace('"old":', '"renamed":'));
     });
 

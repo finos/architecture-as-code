@@ -386,7 +386,7 @@ describe('App: edits on a canvas with copies', () => {
         act(() => vi.runAllTimers());
         expect(flow.nodes.some((n) => n.id === copy.id)).toBe(false);
 
-        const input = [...document.querySelectorAll('input')].find((i) => i.value === 'ns')!;
+        const input = [...document.querySelectorAll<HTMLInputElement>('input:not([aria-label])')].find((i) => i.value === 'ns')!;
         act(() => {
             input.value = 'renamed';
             input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
@@ -400,7 +400,7 @@ describe('App: edits on a canvas with copies', () => {
         open(sharedNamespace);
         const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
         act(() => flow.onNodeClick({}, copy));
-        const input = [...document.querySelectorAll('input')].find((i) => i.value === 'svc')!;
+        const input = [...document.querySelectorAll<HTMLInputElement>('input:not([aria-label])')].find((i) => i.value === 'svc')!;
         act(() => {
             input.value = 'renamed';
             input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));

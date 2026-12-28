@@ -151,7 +151,7 @@ describe('App: the canvas makes no ID problem', () => {
         await settle();
 
         expect(field.value).toBe('public');
-        expect(banner()).toContain(id ? `"${id}" is already used` : 'needs a unique-id');
+        expect(banner()).toContain(id ? `"${id}" is already used` : 'a unique-id cannot be empty');
         expect(saves()).toEqual([]);
     });
 });

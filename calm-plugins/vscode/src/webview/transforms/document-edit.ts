@@ -1,4 +1,4 @@
-import { has, isObject, patchJsonText, sameButId, sameJson } from './json-text';
+import { has, isObject, patchJsonText, sameJson } from './json-text';
 import { metadataValue, withMetadataKey } from './metadata-key';
 
 /**
@@ -74,13 +74,6 @@ function keyed(items: unknown[]): Map<string, unknown> {
 function mergeById(original: unknown[], before: unknown[], after: unknown[]): unknown[] {
     const was = keyed(before);
     const is = keyed(after);
-    // A renamed item goes under its old key, so that it keeps its place and the rest of its text
-    for (const [key, item] of [...is]) {
-        const old = was.has(key) ? undefined : [...was].find(([k, v]) => !is.has(k) && sameButId(v, item))?.[0];
-        if (old === undefined) continue;
-        is.delete(key);
-        is.set(old, item);
-    }
     const result: [string, unknown][] = [];
     for (const [key, item] of keyed(original)) {
         if (!was.has(key)) result.push([key, item]);

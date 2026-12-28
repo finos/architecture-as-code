@@ -87,7 +87,7 @@ const layout = async () => {
 };
 const rename = async (id: string, name: string) => {
     act(() => flow.onNodeClick({}, drawing(id)));
-    const field = document.querySelector<HTMLInputElement>('input[type="text"]:not([placeholder])')!;
+    const field = document.querySelector<HTMLInputElement>('input[type="text"]:not([placeholder]):not([aria-label])')!;
     act(() => {
         field.focus();
         field.value = name;
@@ -137,6 +137,111 @@ describe('App: the unique-id of an interface is changed (#4291)', () => {
 
         await undo();
         expect(saved()).toEqual(arch);
+    });
+});
+
+describe('App: the unique-id of a node or relationship is changed (#4340)', () => {
+    const arch = () => ({
+        nodes: [node('a'), node('b')],
+        relationships: [{ 'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } }],
+        flows: [{ 'unique-id': 'f', name: 'f', description: 'f', transitions: [{ 'relationship-unique-id': 'r', 'sequence-number': 1, description: 'd' }] }],
+        metadata: { _layout: { a: at(0), b: at(400) } },
+    });
+    const idField = () => document.querySelector<HTMLInputElement>('input[aria-label="unique-id"]')!;
+    const changeId = async (value: string) => {
+        const field = idField();
+        act(() => {
+            field.focus();
+            field.value = value;
+            field.blur();
+        });
+        await settle();
+    };
+
+    it('changes a node and its references in one undo step, and keeps it in the panel', async () => {
+        await open(arch());
+        act(() => flow.onNodeClick({}, drawing('a')));
+
+        await changeId('api');
+
+        expect(saved().nodes[0]['unique-id']).toBe('api');
+        expect(saved().relationships[0]['relationship-type'].connects.source.node).toBe('api');
+        expect(Object.keys(saved().metadata._layout)).toEqual(['api', 'b']);
+        expect(idField().value).toBe('api');
+
+        await undo();
+        expect(saved()).toEqual(arch());
+    });
+
+    it('changes a relationship and the flow that uses it, and keeps it in the panel', async () => {
+        await open(arch());
+        act(() => flow.onEdgeClick({}, flow.edges[0]!));
+
+        await changeId('rpc');
+
+        expect(saved().relationships[0]['unique-id']).toBe('rpc');
+        expect(saved().flows[0].transitions[0]['relationship-unique-id']).toBe('rpc');
+        expect(idField().value).toBe('rpc');
+    });
+
+    it.each([['', 'cannot be empty'], ['b', 'already used'], ['r', 'already used']])('refuses the node ID "%s"', async (id, message) => {
+        await open(arch());
+        act(() => flow.onNodeClick({}, drawing('a')));
+
+        await changeId(id);
+
+        expect(idField().value).toBe('a');
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(message);
+        expect(saves()).toEqual([]);
+    });
+
+    it.each([['node', 'a'], ['line', 'r']])('keeps the fields of the panel of a renamed %s, so the focus stays', async (kind) => {
+        await open(arch());
+        act(() => (kind === 'node' ? flow.onNodeClick({}, drawing('a')) : flow.onEdgeClick({}, flow.edges[0]!)));
+        const fields = () => [...document.querySelectorAll('input[type="text"], textarea')];
+        const before = fields();
+
+        await changeId('other');
+
+        expect(before.length).toBeGreaterThan(1);
+        expect(fields().flatMap((field, i) => (field === before[i] ? [] : [`${i} ${(field as HTMLInputElement).value}`]))).toEqual([]);
+    });
+
+    it('keeps the fields for an ID that has the separator of copies in it', async () => {
+        await open({ nodes: [node('a__in__b')] });
+        act(() => flow.onNodeClick({}, drawing('a__in__b')));
+        const name = () => document.querySelector('textarea');
+        const before = name();
+
+        await changeId('other');
+
+        expect(name()).toBe(before);
+    });
+
+    it('does not rename in a document that replaced the one it was typed for', async () => {
+        await open(arch());
+        act(() => flow.onNodeClick({}, drawing('a')));
+        const field = idField();
+        act(() => {
+            field.focus();
+            field.value = 'api';
+            field.blur();
+        });
+
+        send({ type: 'modelUpdated', json: JSON.stringify(cluster(['a'])), source: 'text-editor' });
+        await settle();
+
+        expect(saves()).toEqual([]);
+    });
+
+    it('takes an ID that only the canvas uses, such as that of an interacts line', async () => {
+        await open({ nodes: [{ ...node('a'), 'node-type': 'actor' }, node('b')],
+            relationships: [{ 'unique-id': 'uses', 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } }] });
+        act(() => flow.onNodeClick({}, drawing('b')));
+
+        await changeId(flow.edges[0]!.id);
+
+        expect(saved().nodes[1]['unique-id']).toBe('uses#b');
     });
 });
 

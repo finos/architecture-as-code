@@ -38,6 +38,13 @@ you why.
 | Items with no `unique-id` | Select **Add IDs**. You can undo it. |
 | Duplicate `unique-id`s | Change them in the text editor. |
 
+## Change an ID
+
+Select a node or a relationship and type in **ID** or **Edge ID**. For an interface, open it and type
+in **unique-id**. The canvas also changes the references to it in the file, such as relationships and
+flows. An ID that is in use is refused. Container relationships have no line, so change their ID in
+the text editor.
+
 ## Move and arrange
 
 - Drag the background to move the view. Use the wheel or the controls to zoom.

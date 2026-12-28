@@ -57,6 +57,9 @@ import { MembershipField } from './panels/MembershipField';
 import { withoutUncheckedLayout } from './transforms/unchecked-layout';
 import { acceptEdit } from './stores/schema-guard';
 import { findIdProblems, idsIn } from '../core/ids';
+import { IdField } from './panels/IdField';
+import { renameId, renamedDrawings } from './transforms/rename-id';
+import { interactsLineId } from './transforms/fallback-ids';
 import { addMissingIds } from './transforms/add-ids';
 import { IdProblemsBanner } from './panels/IdProblemsBanner';
 import { createCanvasDocument } from './stores/canvas-document';
@@ -66,7 +69,7 @@ import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
-import { updateInstances, hasSharedDrawings, pathOf } from './transforms/node-instances';
+import { updateInstances, hasSharedDrawings, pathOf, calmIdOf } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
 import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
@@ -92,7 +95,6 @@ import {
     repointFlows,
     reverseFlows,
     usedInterfaces,
-    repointInterfaces,
 } from './transforms/relationship-type';
 import { InterfaceList } from './panels/InterfaceList';
 import { CustomMetadata } from './panels/CustomMetadata';
@@ -416,6 +418,56 @@ function CanvasApp() {
         }
     }, [doc, pendingWrite, setNodes, setEdges, enrichAllControls]);
     useEffect(() => { loadArchitectureRef.current = loadArchitecture; }, [loadArchitecture]);
+
+    // The fields of the panel are keyed by element. An element with a new ID keeps its key, so that its
+    // fields are not built again, which would drop the focus and let Backspace delete the element.
+    const [keptKeys, setKeptKeys] = useState<ReadonlyMap<string, string>>(new Map());
+    const panelKey = (id: string) => keptKeys.get(id) ?? id;
+    const keepPanelKeys = useCallback((renamed: [string, string][]) => setKeptKeys((keys) => {
+        const next = new Map(keys);
+        for (const [id, newId] of renamed) {
+            const key = keys.get(id) ?? id;
+            next.set(newId, key);
+            // Another element can take the old ID, and must not get the same key
+            next.set(id, `after ${key}`);
+        }
+        return next;
+    }), []);
+
+    /** Gives the selection the new ID, so that it is still selected once the canvas is drawn again. */
+    const renameSelection = useCallback((from: string, to: string, drawings: Map<string, string>) => {
+        const node = (n: Node) => (calmIdOf(n) === from ? { ...n, data: { ...n.data, calmId: to } } : n);
+        const edge = (e: Edge) => {
+            if (e.data?.calmRelId !== from) return e;
+            const target = nodesRef.current.find((n) => n.id === e.target);
+            const id = e.data.calmVariant === 'interacts' && target ? interactsLineId(to, calmIdOf(target)) : to;
+            return { ...e, id, data: { ...e.data, calmRelId: to } };
+        };
+        const lines = edgesRef.current.filter((e) => e.data?.calmRelId === from).map((e): [string, string] => [e.id, edge(e).id]);
+        keepPanelKeys([...drawings, ...lines.filter(([id, newId]) => id !== newId)]);
+        setNodes((current) => current.map(node));
+        setEdges((current) => current.map(edge));
+        setSelectedNode((current) => current && node(current));
+        setSelectedEdge((current) => current && edge(current));
+        setSelectedPlace((place) => place && JSON.stringify((JSON.parse(place) as string[]).map((id) => (id === from ? to : id))));
+    }, [setNodes, setEdges, keepPanelKeys]);
+
+    // A new unique-id changes the file in each place that has it, and the canvas is drawn from the file
+    const renameElement = useCallback((from: string, to: string) => changeAfterWrite(() => {
+        // Checked against the file, once it has each edit made before this one
+        const ids = idsIn(JSON.parse(doc.text || '{}'));
+        if (useCanvasStore.getState().readonlyMode || !ids.has(from)) return;
+        if (!to || ids.has(to)) {
+            useCanvasStore.setState({ rejectedEdit: [to ? `unique-id "${to}" is already used` : 'a unique-id cannot be empty'] });
+            return;
+        }
+        const text = doc.text ?? '';
+        const json = renameId(text, from, to);
+        if (!doc.changeDocument(json, { check: true })) return;
+        renameSelection(from, to, renamedDrawings(text, json));
+        loadArchitecture(json);
+    }), [doc, changeAfterWrite, renameSelection, loadArchitecture]);
+    const idRename = store.readonlyMode ? undefined : renameElement;
 
     // After an edit that changes which drawings a node has, rebuild the canvas from the file,
     // so every drawing of a container shows the same members
@@ -891,6 +943,7 @@ function CanvasApp() {
         nodes,
         edges,
         selectedNode: liveSelectedNode,
+        selectedKey: liveSelectedNode ? panelKey(liveSelectedNode.id) : undefined,
         selectedEdge: liveSelectedEdge,
         expandControlKey,
         containerRef,
@@ -1333,7 +1386,8 @@ function CanvasApp() {
                             {liveSelectedEdge && !liveSelectedNode ? (
                                 <>
                                 <EdgeProperties edge={liveSelectedEdge} readonlyMode={store.readonlyMode} onEdgeUpdate={onEdgeUpdate}
-                                    sourceIsActor={isActor(nodes, liveSelectedEdge.source)} ends={edgeEnds}
+                                    sourceIsActor={isActor(nodes, liveSelectedEdge.source)} ends={edgeEnds} idRename={idRename}
+                                    elementKey={panelKey(liveSelectedEdge.id)}
                                     selfLine={isSameNode(nodes, liveSelectedEdge.source, liveSelectedEdge.target)} />
                                 <CanvasFeatureSlot
                                     slot="properties"
@@ -1345,14 +1399,17 @@ function CanvasApp() {
                             ) : liveSelectedNode && data ? (
                                 <>
                                     <div style={{ padding: '12px' }}>
-                                        <Field label="ID"><span style={{ fontFamily: 'monospace', fontSize: '11px', opacity: 0.8 }}>{data.calmId as string ?? liveSelectedNode.id}</span></Field>
+                                        <Field label="ID">
+                                            <IdField key={`${panelKey(liveSelectedNode.id)}-id`} style={{ ...inputStyle, fontFamily: 'monospace' }}
+                                                id={data.calmId as string ?? liveSelectedNode.id} rename={idRename} readOnly={store.readonlyMode} />
+                                        </Field>
                                         <Field label="Name">
-                                            <SyncedInput type="text" value={fileValue(data, 'label') ?? ''} key={`${liveSelectedNode.id}-name`}
+                                            <SyncedInput type="text" value={fileValue(data, 'label') ?? ''} key={`${panelKey(liveSelectedNode.id)}-name`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'name', e.target.value)} style={inputStyle} readOnly={store.readonlyMode} />
                                         </Field>
                                         <Field label="Type"><span style={{ fontSize: '12px', color: 'var(--calm-fg)' }}>{data.calmType as string ?? 'system'}</span></Field>
                                         <Field label="Description">
-                                            <SyncedTextarea value={fileValue(data, 'description') ?? ''} key={`${liveSelectedNode.id}-desc`}
+                                            <SyncedTextarea value={fileValue(data, 'description') ?? ''} key={`${panelKey(liveSelectedNode.id)}-desc`}
                                                 onBlur={(e) => onNodeUpdate(liveSelectedNode.id, 'description', e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', minHeight: '60px' }} readOnly={store.readonlyMode} />
                                         </Field>
                                         <MembershipField
@@ -1367,13 +1424,11 @@ function CanvasApp() {
                                     </div>
                                     <InterfaceList
                                         // Siblings need different keys, or React leaves the old one in the panel
-                                        key={`interfaces-${liveSelectedNode.id}`}
+                                        key={`interfaces-${panelKey(liveSelectedNode.id)}`}
                                         interfaces={(data.interfaces as any[]) ?? []}
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
-                                        // Drawn by the write that follows, with the new ID of the interface
-                                        onIdChange={(from, to) => setEdges((eds) => repointInterfaces(eds, (data.calmId as string | undefined) ?? liveSelectedNode.id, from, to))}
                                         readonly={store.readonlyMode}
-                                        takenIds={() => idsIn(JSON.parse(doc.text || '{}'))}
+                                        idRename={idRename}
                                     />
                                     <CanvasFeatureSlot
                                         slot="properties"
@@ -1383,7 +1438,7 @@ function CanvasApp() {
                                     />
                                     <CustomMetadata
                                         // The row order of one element is not that of another
-                                        key={`metadata-${liveSelectedNode.id}`}
+                                        key={`metadata-${panelKey(liveSelectedNode.id)}`}
                                         metadata={data.metadata}
                                         onUpdate={(meta) => onNodeUpdate(liveSelectedNode.id, 'metadata', meta)}
                                         readonly={store.readonlyMode}
