@@ -1,4 +1,5 @@
 import React from 'react';
+import { SyncedInput } from './SyncedField';
 
 interface ProtocolFieldProps {
     value: string;
@@ -33,7 +34,7 @@ export function ProtocolField({ value, values, release, relationshipType, readon
     }
 
     if (values.length === 0) {
-        return <input type="text" key={value} defaultValue={value} onBlur={(e) => { if (e.target.value !== value) onChange(e.target.value); }} style={style} />;
+        return <SyncedInput type="text" value={value} onBlur={(e) => { if (e.target.value !== value) onChange(e.target.value); }} style={style} />;
     }
 
     const allowed = !value || values.includes(value);

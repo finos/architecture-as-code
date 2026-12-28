@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { SyncedInput } from './SyncedField';
 import { ValueField } from './ValueField';
 import { AddField } from './AddField';
+import { useRows } from './use-rows';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
 const INTERNAL_KEYS = new Set([
@@ -29,44 +30,32 @@ interface CustomMetadataProps {
     reserved?: string[];
 }
 
-/** One row of the panel. `id` stays with the field when its name changes. */
-interface Row { id: number; at: number; key: string }
-
-/** The rows of `fields` in the order that they have now, with new ones at the end. */
-function keepOrder(rows: Row[], fields: { at: number; key: string }[]): Row[] {
-    const same = (a: { at: number; key: string }) => (b: { at: number; key: string }) => a.at === b.at && a.key === b.key;
-    const kept = rows.filter((row) => fields.some(same(row)));
-    let id = Math.max(0, ...rows.map((row) => row.id));
-    const added = fields.filter((field) => !kept.some(same(field))).map(({ at, key }) => ({ id: ++id, at, key }));
-    return [...kept, ...added];
-}
+/** The name of a row says which item of the list it is in. */
+const rowName = ({ at, key }: { at: number; key: string }) => `${at}:${key}`;
 
 export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, reserved = [] }: CustomMetadataProps) {
     const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
     const fields = listOf(metadata).flatMap((item, at) => isItem(item)
         ? Object.entries(item).filter(([k]) => !INTERNAL_KEYS.has(k)).map(([key, value]) => ({ at, key, value }))
         : []);
-    // `Object.entries` puts a name that is a number first, so the rows keep their own order
-    const [rows, setRows] = useState<Row[]>([]);
-    const ordered = keepOrder(rows, fields);
-    if (ordered.length !== rows.length || ordered.some((row, i) => row !== rows[i])) setRows(ordered);
+    const { rows, rename } = useRows(fields.map(rowName));
 
     const itemAt = (at: number) => listOf(metadata)[at] as Item;
     const replace = (at: number, item: Item) =>
         onUpdate(Array.isArray(metadata) ? metadata.map((other, i) => (i === at ? item : other)) : item);
 
-    const handleValueChange = ({ at, key }: Row, value: unknown) => replace(at, { ...itemAt(at), [key]: value });
+    const handleValueChange = ({ at, key }: (typeof fields)[number], value: unknown) => replace(at, { ...itemAt(at), [key]: value });
 
     /** False when the name is taken, as the rename would drop one of the two values. */
-    const handleRename = ({ id, at, key }: Row, name: string): boolean => {
+    const handleRename = ({ at, key }: (typeof fields)[number], name: string): boolean => {
         const item = itemAt(at);
         if (reserved.includes(name) || Object.prototype.hasOwnProperty.call(item, name)) return false;
-        setRows(ordered.map((row) => (row.id === id ? { id, at, key: name } : row)));
+        rename(rowName({ at, key }), rowName({ at, key: name }));
         replace(at, Object.fromEntries(Object.entries(item).map(([k, v]) => [k === key ? name : k, v])));
         return true;
     };
 
-    const handleDelete = ({ at, key }: Row) => {
+    const handleDelete = ({ at, key }: (typeof fields)[number]) => {
         const updated = { ...itemAt(at) };
         delete updated[key];
         replace(at, updated);
@@ -90,18 +79,18 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
                 {fields.length > 0 && <span style={badgeStyle}>{fields.length}</span>}
             </div>
 
-            {ordered.map((row) => {
-                const field = fields.find((f) => f.at === row.at && f.key === row.key);
+            {rows.map((row) => {
+                const field = fields.find((f) => rowName(f) === row.name);
                 if (!field) return null;
                 return (
                     <div key={row.id} style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '4px' }}>
-                        <SyncedInput style={{ ...inputStyle, flex: '0 0 30%', minWidth: 0, boxSizing: 'border-box', fontSize: '10px' }} type="text" value={row.key} readOnly={readonly}
+                        <SyncedInput style={{ ...inputStyle, flex: '0 0 30%', minWidth: 0, boxSizing: 'border-box', fontSize: '10px' }} type="text" value={field.key} readOnly={readonly}
                             onBlur={(e) => {
-                                if (e.target.value !== row.key && !handleRename(row, e.target.value)) e.target.value = row.key;
+                                if (e.target.value !== field.key && !handleRename(field, e.target.value)) e.target.value = field.key;
                             }} />
                         <ValueField style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }} value={field.value} readOnly={readonly}
-                            onChange={(value) => handleValueChange(row, value)} />
-                        {!readonly && <button onClick={() => handleDelete(row)} style={deleteBtnStyle}>&times;</button>}
+                            onChange={(value) => handleValueChange(field, value)} />
+                        {!readonly && <button onClick={() => handleDelete(field)} style={deleteBtnStyle}>&times;</button>}
                     </div>
                 );
             })}

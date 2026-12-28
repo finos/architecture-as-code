@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { COMPLEX_HINT, isComplex, valueText } from '../transforms/value-text';
+import { commitField } from '../utils/commit-field';
 
 /**
  * An uncontrolled field that shows a new `value` when the document changes. It keeps its element,
@@ -25,9 +26,14 @@ function fieldProps<T>(value: unknown, props: T & { readOnly?: boolean; title?: 
     };
 }
 
-export function SyncedInput({ value, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'> & { value: unknown }) {
+/** Enter gives the edit. Not while an input method composes text, which Enter then ends. */
+function commitOnEnter(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) commitField(event.currentTarget);
+}
+
+export function SyncedInput({ value, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onKeyDown'> & { value: unknown }) {
     const { text, props } = fieldProps(value, rest);
-    return <input {...props} ref={useSyncedValue<HTMLInputElement>(text)} defaultValue={text} />;
+    return <input {...props} onKeyDown={commitOnEnter} ref={useSyncedValue<HTMLInputElement>(text)} defaultValue={text} />;
 }
 
 export function SyncedTextarea({ value, ...rest }: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & { value: unknown }) {

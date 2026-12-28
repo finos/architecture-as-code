@@ -61,7 +61,7 @@ text, number or true/false.
 
 ## Save
 
-A canvas change updates the file in the editor. To write it to disk, save as usual. `Ctrl+S` also works when the canvas has the focus.
+A canvas change updates the file in the editor. In a single-line field, `Enter` applies the value. To write it to disk, save as usual. `Ctrl+S` also works when the canvas has the focus.
 
 ## Layout and styles in the file
 
