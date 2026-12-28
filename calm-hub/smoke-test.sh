@@ -20,6 +20,7 @@
 #
 # Readonly and readwrite modes (authentication is off):
 #   GET    /api/calm/namespaces  with an unknown Host         -> 403  (HostHeaderFilter)
+#   GET    /api/calm/user-access/current                     -> 200 + body contains "permission":"admin","namespace":"GLOBAL"
 #
 # Readonly mode assertions (curated hosted-hub dataset):
 #   GET    /api/calm/namespaces  with Host hub.calm.finos.org -> 200  (the hosted Hub takes each image from main)
@@ -154,6 +155,7 @@ echo "[smoke] Running assertions (mode: ${MODE})..."
 
 if [[ "${MODE}" != "oidc" ]]; then
     assert GET /api/calm/namespaces 403 -H 'Host: site.example'
+    assert_body_contains_all GET /api/calm/user-access/current '"permission":"admin"' '"namespace":"GLOBAL"'
 fi
 
 if [[ "${MODE}" == "oidc" ]]; then
