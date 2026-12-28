@@ -380,6 +380,23 @@ describe('instantiateFromPattern', () => {
         });
     });
 
+    describe('the IDs that it makes from the name of the pattern (#4274)', () => {
+        const schema = { properties: { nodes: { prefixItems: [{ properties: {} }] } } };
+        const idFor = (name: string): string => instantiateFromPattern(schema, [], name).nodes[0]['unique-id'];
+
+        it.each([['web-tier', 'web-tier-node-1'], ['Web_Tier.v2', 'web-tier-v2-node-1'], ['', 'pattern-node-1']])(
+            'keeps those of "%s"', (name, id) => expect(idFor(name)).toBe(id));
+
+        it('tells names apart that have other letters', () => {
+            const ids = ['服務', '支付', 'café', 'caf', '支付-api', 'платежи'].map(idFor);
+
+            expect(new Set(ids).size).toBe(ids.length);
+            for (const id of ids) expect(id).toMatch(/^[0-9a-z-]+$/);
+            expect(idFor('支付-api')).toMatch(/^api-[0-9a-f]{8}-node-1$/);
+            expect(idFor('café')).toBe(idFor('cafe\u0301'));
+        });
+    });
+
     it('provides defaults for missing flow fields', () => {
         const schema = {
             properties: {

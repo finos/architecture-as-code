@@ -79,6 +79,21 @@ describe('WorkspaceAssetService.scanPatterns, file content', () => {
     });
 });
 
+describe('WorkspaceAssetService.scanPatterns, a file named .pattern.json', () => {
+    it('gives the pattern an ID', async () => {
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => undefined });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { pattern?: string }) =>
+            glob?.pattern?.startsWith('patterns/') ? [vscode.Uri.file('/ws/patterns/.pattern.json')] : []);
+        (vscode.workspace as any).fs = { readFile: vi.fn(async () => encode('{}')) };
+
+        const svc = new WorkspaceAssetService('/ws');
+        await (svc as any).scanPatterns();
+
+        expect(svc.getPatterns()).toEqual([expect.objectContaining({ id: '.pattern.json', name: '.pattern.json' })]);
+    });
+});
+
 describe('WorkspaceAssetService.scanStandardNodes', () => {
     it('keeps the description of the node in the file', async () => {
         (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
