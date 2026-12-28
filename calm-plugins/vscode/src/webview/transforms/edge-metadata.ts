@@ -83,15 +83,24 @@ export function splitEdgeMetadata(metadata: unknown): EdgeMetadataFields {
     };
 }
 
+/**
+ * `drawn` with the items that an earlier write added to the list for a direction or style. The drawing
+ * does not have them, and `original` can be the file of that write.
+ */
+function withAddedItems(drawn: Record<string, unknown> | unknown[], original: Record<string, unknown> | unknown[]) {
+    if (!Array.isArray(drawn) || !Array.isArray(original)) return drawn;
+    return [...drawn, ...original.slice(drawn.length).filter((item) => isItem(item) && Object.keys(item).length === 0)];
+}
+
 export function joinEdgeMetadata(
     fields: Partial<EdgeMetadataFields>,
     originalMetadata: unknown,
 ): Record<string, unknown> | unknown[] | undefined {
     const lineStyle = fields.lineStyle ?? 'solid';
     const routing = fields.routing ?? 'bezier';
-    const edgeMetadata = fields.edgeMetadata ?? {};
     // If the canvas did not change the metadata, keep its original form (an array, {}, or explicit defaults)
     const parsed = splitEdgeMetadata(originalMetadata);
+    const edgeMetadata = withAddedItems(fields.edgeMetadata ?? {}, parsed.edgeMetadata);
     if (lineStyle === parsed.lineStyle && routing === parsed.routing
         && fields.sourceHandle === parsed.sourceHandle && fields.targetHandle === parsed.targetHandle
         && canvasDirection(fields.direction) === canvasDirection(parsed.direction)

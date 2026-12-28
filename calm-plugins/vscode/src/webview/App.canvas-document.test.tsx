@@ -10,6 +10,7 @@ type FlowProps = {
     onNodesChange: (changes: NodeChange[]) => void;
     onNodesDelete: (nodes: Node[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
+    onEdgeClick: (event: unknown, edge: Edge) => void;
     onNodeDragStop: (event: unknown, node: Node) => void;
 };
 let flow: FlowProps;
@@ -347,6 +348,26 @@ describe('App: the type of a new value', () => {
         const added = (object: Record<string, unknown>, prefix: string) =>
             Object.entries(object).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value);
         expect([added(metadata, 'custom-'), added(iface, 'property-'), added(iface.nested, 'field-')]).toEqual([[initial], [initial], [initial]]);
+    });
+});
+
+describe('App: a line with list metadata', () => {
+    it('keeps a changed direction through the next edit', async () => {
+        await open({
+            nodes: [node('a'), node('b')],
+            relationships: [{ 'unique-id': 'ab', metadata: [], 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } }],
+        });
+        act(() => flow.onEdgeClick({}, flow.edges[0]!));
+        const direction = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'none'))!;
+        act(() => {
+            direction.value = 'none';
+            direction.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await settle();
+
+        await rename('a', 'A1');
+
+        expect(saved().relationships[0].metadata).toEqual([{ direction: 'none' }]);
     });
 });
 
