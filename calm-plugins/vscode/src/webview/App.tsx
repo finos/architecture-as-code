@@ -1365,7 +1365,8 @@ function CanvasApp() {
                                         )}
                                     </div>
                                     <InterfaceList
-                                        key={liveSelectedNode.id}
+                                        // Siblings need different keys, or React leaves the old one in the panel
+                                        key={`interfaces-${liveSelectedNode.id}`}
                                         interfaces={(data.interfaces as any[]) ?? []}
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
                                         readonly={store.readonlyMode}
@@ -1379,7 +1380,7 @@ function CanvasApp() {
                                     />
                                     <CustomMetadata
                                         // The row order of one element is not that of another
-                                        key={liveSelectedNode.id}
+                                        key={`metadata-${liveSelectedNode.id}`}
                                         metadata={data.metadata}
                                         onUpdate={(meta) => onNodeUpdate(liveSelectedNode.id, 'metadata', meta)}
                                         readonly={store.readonlyMode}
