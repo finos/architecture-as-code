@@ -1,6 +1,6 @@
 import type { CalmArchitecture } from '../transforms/calm-editor-transformer';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
-import { getResolvedRequirement, type ControlEntry } from '../panels/control-metadata';
+import { getResolvedRequirement, type ControlEntry, type ControlRequirement } from '../panels/control-metadata';
 import { validateCalmArchitecture, type SchemaOptions, type ValidationIssue as CoreIssue } from '../../core/validation.js';
 import { checkRequirementConfig } from './requirement-validator';
 
@@ -18,8 +18,8 @@ export type ResolvedRequirements = Record<string, ParsedRequirement>;
 export type HostIssue = ValidationIssue & Pick<CoreIssue, 'path' | 'property' | 'relatedPath'>;
 
 /**
- * Validate a control's inline config against its resolved requirement schema. A control whose
- * requirement is not resolved, or does not compile, gets a warning: the canvas did not check it.
+ * Validate the inline config of each requirement of a control against its resolved schema. A
+ * requirement that is not resolved, or does not compile, gets a warning: the canvas did not check it.
  */
 export function validateControlConfig(
     controlId: string,
@@ -29,18 +29,32 @@ export function validateControlConfig(
     resolved: ResolvedRequirements = {},
     ownerPath = ''
 ): HostIssue[] {
-    const requirement = control?.requirements?.[0];
+    const requirements: unknown = control?.requirements;
+    if (!Array.isArray(requirements)) return [];
+    const controlPath = `${ownerPath}/controls/${controlId.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+    return requirements.flatMap((requirement: ControlRequirement | undefined, index) =>
+        validateRequirement(controlId, control, requirement, scopeLabel, nodeId, resolved, `${controlPath}/requirements/${index}`));
+}
+
+function validateRequirement(
+    controlId: string,
+    control: ControlEntry,
+    requirement: ControlRequirement | undefined,
+    scopeLabel: string,
+    nodeId: string | undefined,
+    resolved: ResolvedRequirements,
+    pointer: string
+): HostIssue[] {
     const requirementUrl = requirement?.['requirement-url'];
     // The schema check reports a `requirement-url` that is not a string.
     if (!requirementUrl || typeof requirementUrl !== 'string') return [];
     // A config-url document is not part of the architecture. `calm validate` checks it.
     if (!requirement.config && requirement['config-url']) return [];
 
-    const pointer = `${ownerPath}/controls/${controlId.replace(/~/g, '~0').replace(/\//g, '~1')}/requirements/0`;
     const issue = (severity: ValidationIssue['severity'], message: string): HostIssue =>
         ({ severity, message, nodeId, controlId, path: `${pointer}/${requirement.config ? 'config' : 'requirement-url'}` });
 
-    const schema = getResolvedRequirement(control, resolved)?.schema;
+    const schema = getResolvedRequirement(control, resolved, requirementUrl)?.schema;
     if (!schema) {
         return [issue('warning', `Requirement for control "${controlId}" on ${scopeLabel} could not be resolved; config was not validated`)];
     }

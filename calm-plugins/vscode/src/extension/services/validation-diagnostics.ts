@@ -12,7 +12,7 @@ import { namesPattern } from '../../core/calm-schemas';
 import { getReferencedNodeIds } from '../../core/helpers';
 import type { CanvasProblems } from '../types/messages';
 import type { LocalSchema } from '../../core/local-schema';
-import { getRequirementUrl, requirementCacheKey, type ControlEntry } from '../../webview/panels/control-metadata';
+import { getRequirementIdentity, requirementCacheKey, type ControlEntry } from '../../webview/panels/control-metadata';
 import { validateArchitecture, validateControls, type HostIssue, type ResolvedRequirements } from '../../webview/utils/validation';
 import type { CalmArchitecture } from '../../webview/transforms/calm-editor-transformer';
 
@@ -385,13 +385,19 @@ export class ValidationDiagnostics implements vscode.Disposable {
 
     private async loadRequirements(controls: ControlEntry[]): Promise<ResolvedRequirements> {
         const resolved: ResolvedRequirements = {};
-        await Promise.all(controls.map(async (control) => {
-            const ref = getRequirementUrl(control);
+        const refs = controls.flatMap((control) => {
+            const requirements: unknown = control?.requirements;
+            return Array.isArray(requirements)
+                ? requirements.map((requirement) => ({ control, ref: requirement?.['requirement-url'] as unknown }))
+                : [];
+        });
+        await Promise.all(refs.map(async ({ control, ref }) => {
             if (typeof ref !== 'string' || !isControlRef(ref)) return;
-            const key = requirementCacheKey(ref, control.hubIdentity);
+            const identity = getRequirementIdentity(control, ref);
+            const key = requirementCacheKey(ref, identity);
             let result = this.requirements.get(key);
             if (!result) {
-                result = resolveRequirement(ref, control.hubIdentity, {
+                result = resolveRequirement(ref, identity, {
                     roots: workspaceRoots(),
                     externalPath: externalAssetsPath(),
                     hub: this.hub,
