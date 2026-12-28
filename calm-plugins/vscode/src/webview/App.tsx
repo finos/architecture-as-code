@@ -58,6 +58,7 @@ import { withoutUncheckedLayout } from './transforms/unchecked-layout';
 import { acceptEdit } from './stores/schema-guard';
 import { findIdProblems, idsIn } from '../core/ids';
 import { IdField } from './panels/IdField';
+import { nameRefusal } from './panels/name-refusal';
 import { renameId, renamedDrawings } from './transforms/rename-id';
 import { interactsLineId } from './transforms/fallback-ids';
 import { addMissingIds } from './transforms/add-ids';
@@ -458,10 +459,8 @@ function CanvasApp() {
         const ids = idsIn(JSON.parse(doc.text || '{}'));
         if (useCanvasStore.getState().readonlyMode || !ids.has(from)) return;
         const decision = decisionNaming(doc.text ?? '', from);
-        const refusal = !to ? 'a unique-id cannot be empty'
-            : ids.has(to) ? `unique-id "${to}" is already used`
-                : decision !== undefined ? `the decision "${decision}" names "${from}", so its unique-id cannot change here`
-                    : undefined;
+        const refusal = nameRefusal(to, Object.fromEntries([...ids].map((id) => [id, true])), [], 'unique-id')
+            ?? (decision !== undefined ? `the decision "${decision}" names "${from}", so its unique-id cannot change here` : undefined);
         if (refusal) {
             refuseEdit(refusal);
             return;

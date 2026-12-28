@@ -90,7 +90,7 @@ describe('a name that cannot be used is refused, the field goes back, and the ca
         expect(refused()?.[0]).toContain(reason);
     }
 
-    it.each([['two', 'already used'], ['  ', 'cannot be empty']])('for a control renamed to "%s"', (to, reason) => {
+    it.each([['two', 'already used'], ['  ', 'cannot be empty'], ['__proto__', 'cannot be used']])('for a control renamed to "%s"', (to, reason) => {
         render(<Controls />);
         click('Controls');
 
@@ -119,6 +119,12 @@ describe('a name that cannot be used is refused, the field goes back, and the ca
         render(<CustomMetadata metadata={{ count: 8 }} onUpdate={onChange} />);
 
         check(leave('count', to), 'count', 'the canvas uses the name');
+    });
+
+    it.each([['__proto__', 'cannot be used'], ['   ', 'cannot be empty']])('for metadata renamed to "%s"', (to, reason) => {
+        render(<CustomMetadata metadata={{ count: 8 }} onUpdate={onChange} />);
+
+        check(leave('count', to), 'count', reason);
     });
 
     it('for metadata renamed to a name in use', () => {

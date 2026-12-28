@@ -247,6 +247,17 @@ describe('App: the unique-id of a node or relationship is changed (#4340)', () =
         expect(saves()).toEqual([]);
     });
 
+    it.each([['   ', 'cannot be empty'], ['__proto__', 'cannot be used']])('refuses the ID "%s"', async (to, reason) => {
+        await open(arch());
+        act(() => flow.onNodeClick({}, drawing('a')));
+
+        await changeId(to);
+
+        expect(idField().value).toBe('a');
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(reason);
+        expect(saves()).toEqual([]);
+    });
+
     it('takes an ID that only the canvas uses, such as that of an interacts line', async () => {
         await open({ nodes: [{ ...node('a'), 'node-type': 'actor' }, node('b')],
             relationships: [{ 'unique-id': 'uses', 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } }] });
