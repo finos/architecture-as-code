@@ -1,14 +1,22 @@
 import path from 'path';
 import { mkdir, writeFile, readdir, readFile, rm } from 'fs/promises';
 import { existsSync } from 'fs';
-import { MANIFEST_FILENAME } from './bundle';
+import { MANIFEST_FILENAME, refuseLinks } from './bundle';
 
 /**
  * Return the absolute path to a named workspace bundle directory.
  * Centralises the path formula so it is defined in exactly one place.
+ * The name can come from a cloned repository, so it must not lead out of the bundles directory, also not through a link.
  */
 export function getWorkspaceBundlePath(gitRoot: string, workspaceName: string): string {
-    return path.join(gitRoot, '.calm-workspace', 'bundles', workspaceName);
+    const bundlesPath = path.join(gitRoot, '.calm-workspace', 'bundles');
+    const bundlePath = path.join(bundlesPath, workspaceName);
+    const relative = path.relative(bundlesPath, bundlePath);
+    if (relative === '' || relative.split(path.sep)[0] === '..') {
+        throw new Error(`Invalid workspace name '${workspaceName}'`);
+    }
+    refuseLinks(path.dirname(bundlesPath), bundlePath);
+    return bundlePath;
 }
 
 /**
@@ -53,6 +61,7 @@ export async function setActiveWorkspace(targetDir: string, workspaceName: strin
     const calmWorkspacePath = path.join(targetDir, '.calm-workspace');
     const workspaceJsonPath = path.join(calmWorkspacePath, 'workspace.json');
     const workspaceJson = { name: workspaceName };
+    refuseLinks(calmWorkspacePath, workspaceJsonPath);
     await writeFile(workspaceJsonPath, JSON.stringify(workspaceJson, null, 2), 'utf8');
 }
 
@@ -63,6 +72,8 @@ export async function setActiveWorkspace(targetDir: string, workspaceName: strin
  */
 export async function cleanWorkspaceBundle(targetDir: string, workspaceName: string): Promise<void> {
     const bundlePath = getWorkspaceBundlePath(targetDir, workspaceName);
+    const manifestPath = path.join(bundlePath, MANIFEST_FILENAME);
+    refuseLinks(targetDir, manifestPath);
     if (existsSync(bundlePath)) {
         // Delete the files directory
         const filesPath = path.join(bundlePath, 'files');
@@ -70,7 +81,7 @@ export async function cleanWorkspaceBundle(targetDir: string, workspaceName: str
             await rm(filesPath, { recursive: true, force: true });
         }
         // Reset the manifest to empty
-        await writeFile(path.join(bundlePath, MANIFEST_FILENAME), '{}', 'utf8');
+        await writeFile(manifestPath, '{}', 'utf8');
     }
 }
 
@@ -81,6 +92,9 @@ export async function cleanAllWorkspaces(targetDir: string): Promise<void> {
     const calmWorkspacePath = path.join(targetDir, '.calm-workspace');
     const bundlesPath = path.join(calmWorkspacePath, 'bundles');
     const workspaceJsonPath = path.join(calmWorkspacePath, 'workspace.json');
+
+    refuseLinks(targetDir, bundlesPath);
+    refuseLinks(targetDir, workspaceJsonPath);
 
     // Delete all bundle files
     if (existsSync(bundlesPath)) {

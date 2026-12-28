@@ -19,6 +19,8 @@ Use [`calm hub`](hub.md) to push or pull one document at a time. Use a workspace
 - `workspace-manifest.json` — the list of tracked documents. Each entry has the file path, document type and CALM Hub namespace. Entries for narrative documents also have their CALM Hub identity.
 - `files/` — copies of documents that you added with `--copy`. By default, the workspace refers to each document at its location in the repository.
 
+The bundle directory cannot be a symbolic link, and `bundles/` cannot be one either.
+
 **Manifest ID** — the name of a document in the workspace. Other workspace commands use it, for example `calm workspace rm <id>`.
 
 **Document `$id`** — the CALM Hub address of a JSON document, which includes its version. The workspace uses it to know where to push the document:
@@ -374,6 +376,8 @@ calm workspace clean [--all]
 ```
 
 - **`--all`**: Clean all workspaces and reset `workspace.json`.
+
+The command does not follow symbolic links, so it cannot change files outside the workspace.
 
 :::warning
 `clean` removes all documents from the workspace, not only the copied files. To track the documents again, add them again.

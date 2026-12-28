@@ -889,6 +889,8 @@ The `calm workspace` commands give you a local development environment for worki
 - `workspace-manifest.json` — an index of every tracked document, keyed by document ID, with each entry recording its file path, document type, and (optionally) its CalmHub namespace.
 - `files/` — documents copied into the bundle (when `--copy` is used). Referenced documents are stored at their original location.
 
+The bundle directory cannot be a symbolic link, and `bundles/` cannot be one either.
+
 **Document ID** — the key used to identify a document within a workspace. Resolved in order: `--id` flag → `title` field in the JSON → user prompt.
 
 ### Commands
@@ -1225,6 +1227,8 @@ calm workspace clean [--all]
 | Option | Description |
 |--------|-------------|
 | `--all` | Clean all workspaces and reset `workspace.json`. |
+
+The command does not follow symbolic links, so it cannot change files outside the workspace.
 
 ```shell
 # Clean the active workspace
