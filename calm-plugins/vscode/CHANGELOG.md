@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.13](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.12...vscode-v0.9.13) (2026-12-28)
+
+### 🚀 Features
+
+* **vscode:** make connects and interacts edits consistent on the canvas ([#4312](https://github.com/finos/architecture-as-code/issues/4312)) ([f0b9ea2](https://github.com/finos/architecture-as-code/commit/f0b9ea2e2109b176735c43096c8078cbf86513eb)), closes [#4272](https://github.com/finos/architecture-as-code/issues/4272)
+
+### 🐛 Bug Fixes
+
+* **vscode:** do not lose or misplace a CALM Canvas edit ([#4313](https://github.com/finos/architecture-as-code/issues/4313)) ([47bc0a6](https://github.com/finos/architecture-as-code/commit/47bc0a600a00dd279a7e0357facfc3f6720e450c)), closes [#4273](https://github.com/finos/architecture-as-code/issues/4273) [#4275](https://github.com/finos/architecture-as-code/issues/4275) [#4276](https://github.com/finos/architecture-as-code/issues/4276) [#4279](https://github.com/finos/architecture-as-code/issues/4279) [#4280](https://github.com/finos/architecture-as-code/issues/4280) [#4290](https://github.com/finos/architecture-as-code/issues/4290)
+* **vscode:** give an item with no unique-id an ID that the file does not use ([1bebb8c](https://github.com/finos/architecture-as-code/commit/1bebb8c8ee00f4ca43faba2b5ef98d840fc74ba7))
+* **vscode:** import a CALM bundle only into a new folder ([75794cf](https://github.com/finos/architecture-as-code/commit/75794cfce02efaeebd67af856546812c64ba525a))
+* **vscode:** keep list metadata when custom metadata is edited ([9d1e172](https://github.com/finos/architecture-as-code/commit/9d1e172c99dc10d36d822ce67a03e73ed184376d))
+* **vscode:** save a drawn line in the direction it was dragged ([#4271](https://github.com/finos/architecture-as-code/issues/4271)) ([a867c49](https://github.com/finos/architecture-as-code/commit/a867c49589b386eda038357d1132e3118716f039))
+
+### 📚 Documentation
+
+* **vscode:** say that a bundle import always makes a new folder ([75794cf](https://github.com/finos/architecture-as-code/commit/75794cfce02efaeebd67af856546812c64ba525a))
+
 ## [0.9.12](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.11...vscode-v0.9.12) (2026-12-27)
 
 ### 🚀 Features
