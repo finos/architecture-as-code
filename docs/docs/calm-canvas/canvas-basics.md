@@ -46,6 +46,9 @@ flows. An ID that is in use is refused, and so is a change to a node or relation
 (an `options` relationship) names. Container relationships have no line, so change their ID in
 the text editor.
 
+The names of controls, metadata fields and interface properties can be changed in the same way. The
+canvas refuses a name that is in use, or one that it uses itself, and says why.
+
 ## Move and arrange
 
 - Drag the background to move the view. Use the wheel or the controls to zoom.

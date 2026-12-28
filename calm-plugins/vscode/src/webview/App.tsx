@@ -17,7 +17,7 @@ import ReactFlow, {
     type EdgeChange,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { useCanvasStore } from './stores/canvas-store';
+import { useCanvasStore, refuseEdit } from './stores/canvas-store';
 import {
     initBridge,
     setModelUpdateCallback,
@@ -463,7 +463,7 @@ function CanvasApp() {
                 : decision !== undefined ? `the decision "${decision}" names "${from}", so its unique-id cannot change here`
                     : undefined;
         if (refusal) {
-            useCanvasStore.setState({ rejectedEdit: [refusal] });
+            refuseEdit(refusal);
             return;
         }
         const text = doc.text ?? '';

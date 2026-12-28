@@ -2,6 +2,8 @@ import { valueText } from '../transforms/value-text';
 import { ValueField } from './ValueField';
 import { AddField } from './AddField';
 import { useRows } from './use-rows';
+import { nameRefusal } from './name-refusal';
+import { refuseEdit } from '../stores/canvas-store';
 import { IdField } from './IdField';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
@@ -115,9 +117,13 @@ interface PropertyListProps {
 function PropertyList({ object, hidden, readonly, onChange, depth = 0 }: PropertyListProps) {
     const { rows, rename } = useRows(Object.keys(object).filter((name) => name !== hidden));
 
-    /** False when the name is empty or taken, as the rename would drop one of the two values. */
+    /** False when the name cannot be used. */
     const handleRename = (from: string, to: string): boolean => {
-        if (!to || Object.prototype.hasOwnProperty.call(object, to)) return false;
+        const refusal = nameRefusal(to, object);
+        if (refusal) {
+            refuseEdit(refusal);
+            return false;
+        }
         rename(from, to);
         onChange(Object.fromEntries(Object.entries(object).map(([name, value]) => [name === from ? to : name, value])));
         return true;

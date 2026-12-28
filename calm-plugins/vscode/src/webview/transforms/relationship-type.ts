@@ -214,17 +214,17 @@ export function repointFlows(flows: CalmFlow[], from: string, to: string): CalmF
 }
 
 /**
- * The ID of an `options` relationship with a decision that names the node or relationship `id`. A decision
+ * The ID of an `options` relationship with a decision that names `id` in one of its `lists`. A decision
  * records a choice from a pattern, so the canvas keeps what it names as it is.
  */
-export function decisionNaming(documentText: string, id: string): string | undefined {
+export function decisionNaming(documentText: string, id: string, lists = ['nodes', 'relationships']): string | undefined {
     const names = (list: unknown) => Array.isArray(list) && list.includes(id);
     try {
         const relationships = (JSON.parse(documentText) as { relationships?: unknown }).relationships;
         const holder = Array.isArray(relationships) ? (relationships as (Data | null)[]).find((r) => {
             const options = (r?.['relationship-type'] as Data | undefined)?.options;
             return Array.isArray(options)
-                && (options as (Data | null)[]).some((d) => names(d?.nodes) || names(d?.relationships));
+                && (options as (Data | null)[]).some((d) => lists.some((list) => names(d?.[list])));
         }) : undefined;
         return holder ? String(holder['unique-id']) : undefined;
     } catch {

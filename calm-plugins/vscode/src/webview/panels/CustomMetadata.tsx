@@ -3,6 +3,8 @@ import { SyncedInput } from './SyncedField';
 import { ValueField } from './ValueField';
 import { AddField } from './AddField';
 import { useRows } from './use-rows';
+import { nameRefusal } from './name-refusal';
+import { refuseEdit } from '../stores/canvas-store';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
 const INTERNAL_KEYS = new Set([
@@ -46,10 +48,14 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
 
     const handleValueChange = ({ at, key }: (typeof fields)[number], value: unknown) => replace(at, { ...itemAt(at), [key]: value });
 
-    /** False when the name is taken, as the rename would drop one of the two values. */
+    /** False when the name cannot be used. */
     const handleRename = ({ at, key }: (typeof fields)[number], name: string): boolean => {
         const item = itemAt(at);
-        if (reserved.includes(name) || Object.prototype.hasOwnProperty.call(item, name)) return false;
+        const refusal = nameRefusal(name, item, [...reserved, ...INTERNAL_KEYS]);
+        if (refusal) {
+            refuseEdit(refusal);
+            return false;
+        }
         rename(rowName({ at, key }), rowName({ at, key: name }));
         replace(at, Object.fromEntries(Object.entries(item).map(([k, v]) => [k === key ? name : k, v])));
         return true;

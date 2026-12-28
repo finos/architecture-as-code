@@ -4,6 +4,8 @@ import { render, fireEvent, cleanup } from '@testing-library/react';
 import React, { useState } from 'react';
 import { InterfaceList } from './InterfaceList';
 import { ControlsList } from './ControlsList';
+import { CustomMetadata } from './CustomMetadata';
+import { useCanvasStore } from '../stores/canvas-store';
 
 afterEach(() => { cleanup(); onChange.mockClear(); });
 
@@ -66,4 +68,102 @@ describe('a field that is renamed keeps the focus, so Backspace does not delete 
             expect(onChange).not.toHaveBeenCalled();
             expect(input.value).toBe(from);
         });
+});
+
+const refused = () => useCanvasStore.getState().rejectedEdit;
+
+/** Types `to` over the name `from` and leaves the field. */
+function leave(from: string, to: string) {
+    const input = field(from);
+    input.focus();
+    fireEvent.change(input, { target: { value: to } });
+    fireEvent.blur(input);
+    return input;
+}
+
+describe('a name that cannot be used is refused, the field goes back, and the canvas says why', () => {
+    afterEach(() => useCanvasStore.setState({ rejectedEdit: null, documentText: '', resolvedRequirements: {} }));
+
+    function check(input: HTMLInputElement, from: string, reason: string) {
+        expect(onChange).not.toHaveBeenCalled();
+        expect(input.value).toBe(from);
+        expect(refused()?.[0]).toContain(reason);
+    }
+
+    it.each([['two', 'already used'], ['  ', 'cannot be empty']])('for a control renamed to "%s"', (to, reason) => {
+        render(<Controls />);
+        click('Controls');
+
+        check(leave('sec', to), 'sec', reason);
+    });
+
+    it('takes a control name that only Object.prototype has', () => {
+        render(<Controls />);
+        click('Controls');
+
+        leave('sec', 'toString');
+
+        expect(Object.keys(latest())).toEqual(['toString', 'two']);
+    });
+
+    it('for a control that a decision names', () => {
+        useCanvasStore.setState({ documentText: JSON.stringify({ relationships: [
+            { 'unique-id': 'pick', 'relationship-type': { options: [{ controls: ['sec'] }] } }] }) });
+        render(<Controls />);
+        click('Controls');
+
+        check(leave('sec', 'other'), 'sec', 'the decision "pick" names the control "sec"');
+    });
+
+    it.each(['_style', 'source-standard-node'])('for metadata renamed to "%s", which the canvas uses (#4286)', (to) => {
+        render(<CustomMetadata metadata={{ count: 8 }} onUpdate={onChange} />);
+
+        check(leave('count', to), 'count', 'the canvas uses the name');
+    });
+
+    it('for metadata renamed to a name in use', () => {
+        render(<CustomMetadata metadata={{ count: 8, owner: 'o' }} onUpdate={onChange} />);
+
+        check(leave('count', 'owner'), 'count', 'already used');
+    });
+
+    it('for an interface property renamed to a name in use', () => {
+        render(<Interfaces />);
+        click('▸');
+
+        check(leave('host', 'port'), 'host', 'already used');
+    });
+});
+
+describe('the name field of a control (#4292)', () => {
+    const resolved = () => useCanvasStore.setState({ resolvedRequirements: { './r.json': { identity: { name: 'Data handling' }, properties: {} } as never } });
+
+    function Named({ readonly = false }) {
+        return <ControlsList controls={{ data: { description: 'd', requirements: [{ 'requirement-url': './r.json' }] } } as never}
+            onUpdate={onChange} readonly={readonly} />;
+    }
+
+    it('shows the name of the control, with that of the requirement beside it', () => {
+        resolved();
+        render(<Named />);
+        click('Controls');
+
+        expect(field('data')).toBeDefined();
+        expect(document.body.textContent).toContain('Data handling');
+        const input = field('data');
+        input.focus();
+        fireEvent.blur(input);
+        expect(onChange).not.toHaveBeenCalled();
+        useCanvasStore.setState({ resolvedRequirements: {} });
+    });
+
+    it('shows both names in a read-only canvas', () => {
+        resolved();
+        render(<Named readonly />);
+        click('Controls');
+
+        expect(document.body.textContent).toContain('data');
+        expect(document.body.textContent).toContain('Data handling');
+        useCanvasStore.setState({ resolvedRequirements: {} });
+    });
 });
