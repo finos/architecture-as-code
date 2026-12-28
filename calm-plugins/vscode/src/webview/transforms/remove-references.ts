@@ -53,3 +53,13 @@ export function removeReferences(text: string, gone: ReadonlySet<string>): strin
     const { document } = withoutReferences(before, gone);
     return sameJson(before, document) ? text : patchJsonText(text, document);
 }
+
+/** The controls that go with the nodes, relationships and flows of `before` that `after` does not have. */
+export function controlsThatLeave(before: unknown, after: unknown): { holder: string; name: string }[] {
+    const holders = (document: unknown) => idItems(document).filter((item) => item.kind !== 'interface');
+    const kept = new Set(holders(after).map((item) => `${item.kind} ${item.id}`));
+    return holders(before).filter((item) => !kept.has(`${item.kind} ${item.id}`)).flatMap((item) => {
+        const element = item.path.reduce<unknown>((value, key) => (value as Item)[key], before) as Item;
+        return Object.keys(element.controls ?? {}).map((name) => ({ holder: String(item.id), name }));
+    });
+}

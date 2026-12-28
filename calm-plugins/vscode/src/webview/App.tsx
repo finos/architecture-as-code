@@ -60,7 +60,7 @@ import { acceptEdit } from './stores/schema-guard';
 import { findIdProblems, idsIn } from '../core/ids';
 import { IdField } from './panels/IdField';
 import { nameRefusal } from './panels/name-refusal';
-import { idsThatLeave, removeReferences, withoutReferences, type FlowChange } from './transforms/remove-references';
+import { controlsThatLeave, idsThatLeave, removeReferences, withoutReferences, type FlowChange } from './transforms/remove-references';
 import { DeleteFlowsPrompt } from './panels/DeleteFlowsPrompt';
 import { renameId, renamedDrawings } from './transforms/rename-id';
 import { interactsLineId } from './transforms/fallback-ids';
@@ -779,7 +779,16 @@ function CanvasApp() {
                 return;
             }
         }
-        const affected = withoutReferences(JSON.parse(text), gone).flows;
+        const before = JSON.parse(text);
+        // A decision names a control by its name only, so any control of that name counts
+        for (const { holder, name } of controlsThatLeave(before, withoutReferences(JSON.parse(after), gone).document)) {
+            const decision = decisionNaming(text, name, ['controls']);
+            if (decision !== undefined) {
+                refuseEdit(`the decision "${decision}" names the control "${name}" of "${holder}", so it cannot be deleted here`);
+                return;
+            }
+        }
+        const affected = withoutReferences(before, gone).flows;
         if (affected.length > 0 && !confirmed) {
             setDeleteWarning(affected);
             return;

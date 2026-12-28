@@ -182,6 +182,30 @@ describe('App: a delete of what a decision names', () => {
     });
 });
 
+describe('App: a delete of an element with a control that a decision names', () => {
+    const controls = { sec: { description: 'd', requirements: [] } };
+    const decision = { 'unique-id': 'pick', 'relationship-type': { options: [{ description: 'd', nodes: [], relationships: [], controls: ['sec'] }] } };
+
+    it.each([
+        ['a node', (file: any) => { file.nodes[2].controls = controls; }, 'c'],
+        ['a line of a node', (file: any) => { file.relationships[1].controls = controls; }, 'bc'],
+        ['a flow that would be left with no step', (file: any) => { file.flows[1].controls = controls; }, 'one'],
+    ])('is refused for %s', async (_, give, holder) => {
+        const file = arch();
+        give(file);
+        file.relationships.push(decision as never);
+        await open(file);
+        select(holder === 'one' ? 'a' : 'c');
+
+        await key('Delete');
+
+        expect(message()).toContain(`the decision "pick" names the control "sec" of "${holder}"`);
+        expect(dialog()).toBeNull();
+        expect(flow.nodes).toHaveLength(3);
+        expect(saves()).toEqual([]);
+    });
+});
+
 describe('App: an interface is deleted (#4344)', () => {
     it('leaves no line that names it, in one undo step', async () => {
         await open(arch());
