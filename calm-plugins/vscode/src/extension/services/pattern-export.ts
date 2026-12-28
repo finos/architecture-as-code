@@ -64,7 +64,9 @@ export function buildArchitecturePattern(
     name: string
 ): { fileName: string; json: string } {
     const title = name.trim();
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    // Words of letters and digits of any script, so nothing that means something in a path. A mark stays
+    // only with the letter before it.
+    const slug = (title.normalize('NFC').toLowerCase().match(/(?:[\p{L}\p{N}]\p{M}*)+/gu) ?? []).join('-') || 'untitled';
     const fileName = `${slug}.pattern.json`;
 
     const nodes = (doc.nodes ?? []) as Record<string, unknown>[];

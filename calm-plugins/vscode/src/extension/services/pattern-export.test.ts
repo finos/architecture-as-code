@@ -245,3 +245,21 @@ describe('buildArchitecturePattern', () => {
         expect(b.properties.metadata).toEqual({ type: 'array', prefixItems: [] });
     });
 });
+
+describe('buildArchitecturePattern: the file name from the title (#4274)', () => {
+    it.each([
+        ['Web Tier', 'web-tier'],
+        ['Café', 'café'],
+        ['Cafe\u0301', 'café'],
+        ['服務', '服務'],
+        ['支付 API', '支付-api'],
+        ['हिन्दी', 'हिन्दी'],
+        ['../../etc', 'etc'],
+        ['!!!', 'untitled'],
+        // An emoji ends in a mark that is not seen, which must not be left as the name
+        ['❤️', 'untitled'],
+        ['Web ❤️ Tier', 'web-tier'],
+    ])('names "%s" as %s.pattern.json', (title, stem) => {
+        expect(buildArchitecturePattern({}, title).fileName).toBe(`${stem}.pattern.json`);
+    });
+});

@@ -384,6 +384,24 @@ describe('App: the panel after another node is selected (#4329)', () => {
     });
 });
 
+describe('App: Apply Pattern (#4274)', () => {
+    it.each(['', 'p'])('adds to the architecture, and can be undone, for the pattern ID "%s"', async (id) => {
+        await open({ nodes: [node('a')] });
+        const entry = { properties: { 'unique-id': { const: 'added' }, 'node-type': { const: 'service' }, name: { const: 'P' }, description: { const: 'P' } } };
+        act(() => useCanvasStore.setState({ loadedPatterns: [{ id, name: 'Pat', description: '', category: 'general',
+            schema: { properties: { nodes: { prefixItems: [entry] } } } }] }));
+        act(() => openPatternPicker.emit('apply'));
+        act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Pat'))!.click());
+        await settle();
+
+        expect(saved().nodes.map((n: any) => n['unique-id'])).toEqual(['a', 'added']);
+
+        act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })); });
+        await settle();
+        expect(saved().nodes.map((n: any) => n['unique-id'])).toEqual(['a']);
+    });
+});
+
 describe('App: several writes in a row', () => {
     const link = (from: string, to: string) => ({ 'unique-id': `${from}-${to}`, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } } });
     const start = { nodes: [node('a'), node('b'), node('first'), node('second')], relationships: [link('a', 'b')] };

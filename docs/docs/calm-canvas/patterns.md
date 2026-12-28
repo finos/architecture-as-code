@@ -36,4 +36,4 @@ calm validate -p my.pattern.json -a my.architecture.json
 
 ## Make a pattern
 
-Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`. It does not include colours or line styles.
+Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`, in a file named after it. It does not include colours or line styles.

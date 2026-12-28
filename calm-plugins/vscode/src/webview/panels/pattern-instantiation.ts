@@ -1,4 +1,5 @@
 import { idPart } from '../transforms/fallback-ids';
+import { identityHash } from '../../extension/services/control-curie';
 import { isObject } from '../transforms/json-text';
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../core/asset-types';
@@ -7,7 +8,7 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
     const p = schema as any;
     // An ID that the pattern does not fix comes from the item's place in it. To apply the pattern
     // again then gives the same ID, so the item is not added twice.
-    const prefix = idPart(patternId) || 'pattern';
+    const prefix = idPrefix(patternId);
     const newId = (kind: string, index: number) => `${prefix}-${kind}-${index + 1}`;
     // The IDs that the pattern left open, so that the references to them can follow
     const opened = { node: [] as string[], interface: [] as string[], relationship: [] as string[] };
@@ -79,6 +80,18 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
         }));
 
     return { nodes, relationships, ...(flows.length > 0 ? { flows } : {}) };
+}
+
+/**
+ * The start of the IDs that a pattern gives. An ID has no letters beyond ASCII, so a name that has
+ * them gets a hash, to tell its IDs from those of another pattern.
+ */
+function idPrefix(patternId: string): string {
+    const name = patternId.normalize('NFC').toLowerCase();
+    // eslint-disable-next-line no-control-regex
+    if (/^[\x00-\x7f]*$/.test(name)) return idPart(name) || 'pattern';
+    const ascii = name.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return `${ascii || 'pattern'}-${identityHash([name])}`;
 }
 
 const PLACEHOLDER = '[[PLACEHOLDER]]';

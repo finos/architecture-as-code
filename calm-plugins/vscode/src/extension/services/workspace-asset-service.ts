@@ -245,9 +245,9 @@ export class WorkspaceAssetService {
                     const json = JSON.parse(
                         Buffer.from(content).toString('utf-8')
                     );
-                    const id = path
-                        .basename(file.fsPath)
-                        .replace(/\.pattern\.json$/, '');
+                    const fileName = path.basename(file.fsPath);
+                    // A file named `.pattern.json` needs an ID too
+                    const id = fileName.replace(/\.pattern\.json$/, '') || fileName;
                     if (seen.has(id)) continue;
                     seen.add(id);
                     patterns.push({
