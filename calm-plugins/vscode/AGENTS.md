@@ -56,9 +56,10 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
   (`src/webview/transforms/document-edit.ts`) puts the difference between that
   document before and after the edit into the file text, and keeps its formatting.
   Change `baseline` in `App.tsx` for each change that is not a user edit.
-- A field changes the canvas at once. Do not delay an edit in a panel. The only delay is the
-  write to the file (`src/webview/utils/pending-write.ts`). Run each action that reads or
-  replaces the document through `afterWrite`, and in the host after `canvasWrite`.
+- A field changes the canvas at once. The exceptions are those where a half-typed value would be
+  wrong: a name, an ID or a number changes it when the field is left. Do not delay an edit in a panel
+  otherwise. The only delay is the write to the file (`src/webview/utils/pending-write.ts`). Run each
+  action that reads or replaces the document through `afterWrite`, and in the host after `canvasWrite`.
 - The canvas edits only a document in which each item has its own `unique-id` (`src/core/ids.ts`),
   so code that writes does not handle missing ones. `acceptEdit` refuses a write that breaks this.
   A new ID uses only `a-z`, `0-9` and `-`, and differs from each ID of the file.
