@@ -9,16 +9,23 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
     // again then gives the same ID, so the item is not added twice.
     const prefix = idPart(patternId) || 'pattern';
     const newId = (kind: string, index: number) => `${prefix}-${kind}-${index + 1}`;
+    // The IDs that the pattern left open, so that the references to them can follow
+    const opened = { node: [] as string[], interface: [] as string[], relationship: [] as string[] };
+    const open = (kind: keyof typeof opened, id: string) => {
+        opened[kind].push(id);
+        return id;
+    };
 
     const nodes = (p?.properties?.nodes?.prefixItems ?? [])
         .map((entry: any, index: number) => {
             const n = firstBuildable(entry);
             if (!n) return n;
-            if (isUnfixed(n['unique-id'])) n['unique-id'] = newId('node', index);
+            if (isUnfixed(n['unique-id'])) n['unique-id'] = open('node', newId('node', index));
             if (Array.isArray(n.interfaces)) {
-                n.interfaces.forEach((iface: any, i: number) => {
-                    if (isObject(iface) && isUnfixed(iface['unique-id'])) iface['unique-id'] = `${newId('node', index)}-interface-${i + 1}`;
-                });
+                // New objects: a `const` of the pattern must not change
+                n.interfaces = n.interfaces.map((iface: any, i: number) => (isObject(iface) && isUnfixed(iface['unique-id'])
+                    ? { ...iface, 'unique-id': open('interface', `${newId('node', index)}-interface-${i + 1}`) }
+                    : iface));
             }
             return n;
         })
@@ -36,15 +43,24 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
     }
 
     const built = new Set<string>(nodes.map((n: any) => n['unique-id']));
+    const openNode = only(opened.node);
+    const openInterface = only(opened.interface);
+    const isBuilt = (id: string) => built.has(id) || (id === PLACEHOLDER && !!openNode);
     const relationships = (p?.properties?.relationships?.prefixItems ?? [])
         .map((entry: any, index: number) => {
-            const r = firstBuildable(entry, (candidate) => endpointsOf(candidate).every((id) => built.has(id)));
-            if (r && isUnfixed(r['unique-id'])) r['unique-id'] = newId('relationship', index);
+            const r = firstBuildable(entry, (candidate) => endpointsOf(candidate).every(isBuilt));
+            if (!r) return r;
+            if (isUnfixed(r['unique-id'])) r['unique-id'] = open('relationship', newId('relationship', index));
+            if (isObject(r['relationship-type'])) {
+                r['relationship-type'] = Object.fromEntries(Object.entries(r['relationship-type'])
+                    .map(([type, body]) => [type, withReferences(body, openNode, openInterface)]));
+            }
             return r;
         })
         // A relationship must have a type, and the pattern does not always fix one.
         .filter((r: any) => Object.keys(r?.['relationship-type'] ?? {}).length > 0);
 
+    const openRelationship = only(opened.relationship);
     const flows = (p?.properties?.flows?.prefixItems ?? [])
         .map((entry: any, index: number) => {
             const flow = firstBuildable(entry);
@@ -55,14 +71,49 @@ export function instantiateFromPattern(schema: unknown, standardNodes?: Standard
             ...flow,
             name: flow.name || '[[PLACEHOLDER]]',
             description: flow.description ?? '',
-            transitions: flow.transitions ?? [],
+            transitions: Array.isArray(flow.transitions)
+                ? flow.transitions.map((step: unknown) => withFields(step, {
+                    'relationship-unique-id': (id) => filled(id, openRelationship),
+                }))
+                : flow.transitions ?? [],
         }));
 
     return { nodes, relationships, ...(flows.length > 0 ? { flows } : {}) };
 }
 
+const PLACEHOLDER = '[[PLACEHOLDER]]';
+
 /** Whether the pattern leaves the ID open: it has none, or only the placeholder for some text. */
-const isUnfixed = (id: unknown) => !id || id === '[[PLACEHOLDER]]';
+const isUnfixed = (id: unknown) => !id || id === PLACEHOLDER;
+
+/** The one ID that an open reference can mean, or undefined when there are more, or none. */
+const only = (ids: string[]) => (ids.length === 1 ? ids[0] : undefined);
+
+const filled = (reference: unknown, id: string | undefined) => (id && reference === PLACEHOLDER ? id : reference);
+
+const filledList = (references: unknown, id: string | undefined) => (Array.isArray(references)
+    ? references.map((reference) => filled(reference, id))
+    : references);
+
+/** A copy of `value` with the given fields changed, where it has them. */
+function withFields(value: unknown, changes: Record<string, (field: unknown) => unknown>): unknown {
+    if (!isObject(value)) return value;
+    return Object.fromEntries(Object.entries(value)
+        .map(([key, field]) => [key, Object.prototype.hasOwnProperty.call(changes, key) ? changes[key]!(field) : field]));
+}
+
+/** The body of a relationship type, with its open references filled. */
+function withReferences(body: unknown, nodeId: string | undefined, interfaceId: string | undefined): unknown {
+    const node = (reference: unknown) => filled(reference, nodeId);
+    const end = (value: unknown) => withFields(value, { node, interfaces: (list) => filledList(list, interfaceId) });
+    return withFields(body, {
+        actor: node,
+        container: node,
+        nodes: (list) => filledList(list, nodeId),
+        source: end,
+        destination: end,
+    });
+}
 
 /**
  * The declaration a position is built from. Where it offers alternatives the first one that
