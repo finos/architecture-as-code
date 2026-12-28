@@ -1,5 +1,6 @@
 import { valueText } from '../transforms/value-text';
 import { ValueField } from './ValueField';
+import { AddField } from './AddField';
 import { useCanvasStore } from '../stores/canvas-store';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
@@ -35,10 +36,10 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
         return true;
     };
 
-    const handlePropertyAdd = (idx: number) => {
+    const handlePropertyAdd = (idx: number, value: unknown) => {
         const updated = [...interfaces];
         const newKey = `property-${Date.now()}`;
-        updated[idx] = { ...updated[idx], [newKey]: '' };
+        updated[idx] = { ...updated[idx], [newKey]: value };
         onUpdate(updated);
     };
 
@@ -130,7 +131,7 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
                                         ))}
 
                                         {!readonly && (
-                                            <button onClick={() => handlePropertyAdd(idx)} style={addPropBtnStyle}>+ Add Property</button>
+                                            <AddField label="+ Add Property" onAdd={(value) => handlePropertyAdd(idx, value)} buttonStyle={addPropBtnStyle} />
                                         )}
                                     </div>
                                 )}
@@ -202,7 +203,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
                             />
                         ))}
                         {!readonly && (
-                            <button onClick={() => onNestedChange({ ...obj, [`field-${Date.now()}`]: '' })} style={{ ...addPropBtnStyle, marginLeft: '18px' }}>+ Add</button>
+                            <AddField label="+ Add" onAdd={(added) => onNestedChange({ ...obj, [`field-${Date.now()}`]: added })} buttonStyle={addPropBtnStyle} />
                         )}
                     </div>
                 )}

@@ -323,6 +323,33 @@ describe('App: an edit keeps the type of a value (#4284)', () => {
     });
 });
 
+describe('App: the type of a new value', () => {
+    const b = { ...node('b'), metadata: { team: 'a' }, interfaces: [{ 'unique-id': 'i', nested: { x: 'y' } }] };
+    const add = async (button: string, type: string) => {
+        const control = [...document.querySelectorAll('button')].find((e) => e.textContent === button)!;
+        const choice = control.parentElement!.querySelector('select')!;
+        act(() => {
+            choice.value = type;
+            choice.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        act(() => control.click());
+        await settle();
+    };
+
+    it.each([['text', ''], ['number', 0], ['boolean', false]])('adds a %s field to metadata, a property and an object', async (type, initial) => {
+        await open({ nodes: [node('a'), b] });
+        act(() => flow.onNodeClick({}, drawing('b')));
+        act(() => [...document.querySelectorAll('span')].find((s) => s.textContent === 'i')!.click());
+
+        for (const button of ['+ Add Field', '+ Add Property', '+ Add']) await add(button, type);
+
+        const { metadata, interfaces: [iface] } = saved().nodes[1];
+        const added = (object: Record<string, unknown>, prefix: string) =>
+            Object.entries(object).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value);
+        expect([added(metadata, 'custom-'), added(iface, 'property-'), added(iface.nested, 'field-')]).toEqual([[initial], [initial], [initial]]);
+    });
+});
+
 describe('App: several writes in a row', () => {
     const link = (from: string, to: string) => ({ 'unique-id': `${from}-${to}`, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } } });
     const start = { nodes: [node('a'), node('b'), node('first'), node('second')], relationships: [link('a', 'b')] };

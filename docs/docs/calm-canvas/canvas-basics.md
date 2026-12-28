@@ -56,7 +56,8 @@ you why.
 
 A value keeps its type when you edit it: a number stays a number, and you choose `true` or `false`
 from a list. The canvas shows `[list]`, `[object]` or `null` for a value that you can only change in
-the text editor.
+the text editor. When you add a metadata field or an interface property, first choose its type:
+text, number or true/false.
 
 ## Save
 

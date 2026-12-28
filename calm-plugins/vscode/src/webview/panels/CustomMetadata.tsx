@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
 import { ValueField } from './ValueField';
+import { AddField } from './AddField';
 import { STANDARD_IDENTITY_METADATA_KEY } from '../../extension/services/standard-identity';
 
 const INTERNAL_KEYS = new Set([
@@ -72,8 +73,8 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
     };
 
     // The field goes into the first item: a pattern can fix the number of items
-    const handleAdd = () => {
-        const field = { [newKey()]: '' };
+    const handleAdd = (value: unknown) => {
+        const field = { [newKey()]: value };
         const at = listOf(metadata).findIndex(isItem);
         if (at >= 0) replace(at, { ...itemAt(at), ...field });
         else if (metadata === undefined) onUpdate(field);
@@ -105,7 +106,7 @@ export function CustomMetadata({ metadata = {}, onUpdate, readonly = false, rese
                 );
             })}
 
-            {!readonly && <button onClick={handleAdd} style={addBtnStyle}>+ Add Field</button>}
+            {!readonly && <AddField label="+ Add Field" onAdd={handleAdd} buttonStyle={addBtnStyle} />}
         </div>
     );
 }
