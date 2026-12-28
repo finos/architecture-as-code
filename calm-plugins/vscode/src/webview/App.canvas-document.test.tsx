@@ -371,6 +371,19 @@ describe('App: a line with list metadata', () => {
     });
 });
 
+describe('App: the panel after another node is selected (#4329)', () => {
+    it('shows the sections of the selected node only', async () => {
+        const withInterface = (id: string, own: string) => ({ ...node(id), interfaces: [{ 'unique-id': own }], metadata: { own } });
+        await open({ nodes: [withInterface('a', 'ia'), withInterface('b', 'ib')] });
+
+        for (const id of ['a', 'b', 'a', 'b']) act(() => flow.onNodeClick({}, drawing(id)));
+
+        const texts = [...document.querySelectorAll('span')].map((s) => s.textContent);
+        expect(texts.filter((t) => t === 'Interfaces' || t === 'Metadata')).toEqual(['Interfaces', 'Metadata']);
+        expect(texts.filter((t) => t === 'ia' || t === 'ib')).toEqual(['ib']);
+    });
+});
+
 describe('App: Apply Pattern (#4274)', () => {
     it.each(['', 'p'])('adds to the architecture, and can be undone, for the pattern ID "%s"', async (id) => {
         await open({ nodes: [node('a')] });
