@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { elementAt } from '../../extension/services/element-location';
 import { buildModelTree } from '../panels/model-tree';
-import { flowToCalm, setLastParsedArch } from './calm-editor-transformer';
 import { parseCALMData } from './calm-parser';
-import { applyCanvasEdit } from './document-edit';
-import { fallbackIds, fallbackRelationshipId } from './fallback-ids';
+import { fallbackIds, fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 
 const node = (id?: string) => ({ ...(id ? { 'unique-id': id } : {}), 'node-type': 'system', name: 'n', description: 'n' });
 const connects = (source: string, destination: string, id?: string) =>
@@ -22,6 +20,11 @@ describe('fallbackIds', () => {
 
         expect(fallbackIds(items, fallbackRelationshipId)).toEqual(['edge-0', 'edge-1-3', 'edge-2', 'edge-3']);
     });
+
+    it('keeps clear of the part before # for relationships only, as only they have line IDs (#4311)', () => {
+        expect(fallbackIds([{ 'unique-id': 'node-1#b' }, {}], fallbackNodeId)).toEqual(['node-0', 'node-1']);
+        expect(fallbackIds([{ 'unique-id': 'edge-1#b' }, {}], fallbackRelationshipId)).toEqual(['edge-0', 'edge-1-2']);
+    });
 });
 
 describe('a generated ID that is also a unique-id in the file', () => {
@@ -30,20 +33,6 @@ describe('a generated ID that is also a unique-id in the file', () => {
 
         expect(nodes.map((n) => n.id).sort()).toEqual(['c', 'd', 'node-1', 'node-1-2']);
         expect(edges.map((e) => e.id).sort()).toEqual(['edge-1', 'edge-1-2']);
-    });
-
-    it('writes an edit of each line to that relationship', () => {
-        for (const [line, index] of [['edge-1', 0], ['edge-1-2', 1]] as const) {
-            setLastParsedArch(file);
-            const { nodes, edges } = parseCALMData(file);
-            const before = flowToCalm(nodes, edges, {}, []);
-            edges.find((e) => e.id === line)!.data.lineStyle = 'dashed';
-
-            const result = JSON.parse(applyCanvasEdit(JSON.stringify(file), before, flowToCalm(nodes, edges, {}, [])));
-
-            const expected = file.relationships.map((r, i) => (i === index ? { ...r, metadata: { _style: { 'line-style': 'dashed' } } } : r));
-            expect(result).toEqual({ ...file, relationships: expected });
-        }
     });
 
     it('gives the model tree and the editor the same IDs as the canvas', () => {

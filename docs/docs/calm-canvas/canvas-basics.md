@@ -27,6 +27,17 @@ The canvas opens a `.json` file when:
 
 The Explorer context menu cannot read file content. It offers only files that match the setting, or that are open.
 
+## Missing or duplicate IDs
+
+Each node, interface, relationship and flow needs its own `unique-id`. Nodes, interfaces and
+relationships cannot share one. If the file breaks this rule, the canvas opens it read-only and tells
+you why.
+
+| Problem | What to do |
+|---|---|
+| Items with no `unique-id` | Select **Add IDs**. You can undo it. |
+| Duplicate `unique-id`s | Change them in the text editor. |
+
 ## Move and arrange
 
 - Drag the background to move the view. Use the wheel or the controls to zoom.

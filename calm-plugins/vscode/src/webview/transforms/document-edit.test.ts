@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import type { Edge } from 'reactflow';
 import { applyCanvasEdit } from './document-edit';
 import { patchJsonText } from './json-text';
 import { parseCALMData } from './calm-parser';
@@ -96,83 +95,6 @@ describe('patchJsonText', () => {
     });
 });
 
-describe('applyCanvasEdit: relationships with no unique-id', () => {
-    const connects = { 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } };
-    const deployedIn = { 'relationship-type': { 'deployed-in': { container: 'c', nodes: ['a'] } } };
-    const file = { nodes: [{ 'unique-id': 'a' }, { 'unique-id': 'b' }, { 'unique-id': 'c' }], relationships: [deployedIn, connects] };
-
-    const edited = (change: (drawing: ReturnType<typeof parseCALMData>) => void) => {
-        setLastParsedArch(file);
-        const drawing = parseCALMData(file);
-        const before = flowToCalm(drawing.nodes, drawing.edges, {}, []);
-        change(drawing);
-        const after = flowToCalm(drawing.nodes, drawing.edges, {}, []);
-        return JSON.parse(applyCanvasEdit(JSON.stringify(file), before, after)).relationships;
-    };
-
-    it('changes the line of the relationship, and adds no ID', () => {
-        const result = edited((d) => { d.edges[0].data.lineStyle = 'dashed'; });
-
-        expect(result).toEqual([deployedIn, { ...connects, metadata: { _style: { 'line-style': 'dashed' } } }]);
-    });
-
-    it('keeps list metadata as a list when the line changes', () => {
-        const listed = { ...connects, metadata: [{ owner: 'payments' }] };
-        const withList = { nodes: file.nodes, relationships: [deployedIn, listed] };
-        setLastParsedArch(withList);
-        const { nodes, edges } = parseCALMData(withList);
-        const before = flowToCalm(nodes, edges, {}, []);
-        edges[0].data.lineStyle = 'dashed';
-
-        const result = JSON.parse(applyCanvasEdit(JSON.stringify(withList), before, flowToCalm(nodes, edges, {}, [])));
-
-        expect(result.relationships[1].metadata).toEqual([{ owner: 'payments', _style: { 'line-style': 'dashed' } }]);
-    });
-
-    it('keeps the metadata of a line whose unique-id is the fallback ID of another relationship', () => {
-        // The containment has no unique-id, and comes second: its fallback ID is `edge-1`
-        const clash = { nodes: file.nodes, relationships: [{ ...connects, 'unique-id': 'edge-1', metadata: [{ owner: 'payments' }] }, deployedIn] };
-        setLastParsedArch(clash);
-        const { nodes, edges } = parseCALMData(clash);
-        const before = flowToCalm(nodes, edges, {}, []);
-        edges[0].data.lineStyle = 'dashed';
-
-        const result = JSON.parse(applyCanvasEdit(JSON.stringify(clash), before, flowToCalm(nodes, edges, {}, [])));
-
-        expect(result.relationships[0].metadata).toEqual([{ owner: 'payments', _style: { 'line-style': 'dashed' } }]);
-        expect(result.relationships[1]).toEqual(deployedIn);
-    });
-
-    it('removes a deleted line, and keeps the containment', () => {
-        expect(edited((d) => { d.edges = []; })).toEqual([deployedIn]);
-    });
-
-    /** Deletes the first of two lines, writes, then makes a second edit to the other. */
-    const deleteThen = (second: (edges: Edge[]) => Edge[]) => {
-        const rel = (source: string, destination: string) =>
-            ({ 'relationship-type': { connects: { source: { node: source }, destination: { node: destination } } } });
-        const two = { nodes: file.nodes, relationships: [rel('a', 'b'), rel('b', 'c')] };
-        setLastParsedArch(two);
-        const { nodes, edges } = parseCALMData(two);
-        const left = edges.slice(1);
-        const loaded = flowToCalm(nodes, edges, {}, []);
-        const deleted = flowToCalm(nodes, left, {}, []);
-        const first = applyCanvasEdit(JSON.stringify(two), loaded, deleted);
-        const result = applyCanvasEdit(first, deleted, flowToCalm(nodes, second(left), {}, []));
-        return { rel: rel('b', 'c'), relationships: JSON.parse(result).relationships ?? [] };
-    };
-
-    it('restyles the line that moved up after a deletion', () => {
-        const { rel, relationships } = deleteThen((edges) => edges.map((e) => ({ ...e, data: { ...e.data, lineStyle: 'dashed' } })));
-
-        expect(relationships).toEqual([{ ...rel, metadata: { _style: { 'line-style': 'dashed' } } }]);
-    });
-
-    it('deletes the line that moved up after a deletion', () => {
-        expect(deleteThen(() => []).relationships).toEqual([]);
-    });
-});
-
 describe('applyCanvasEdit: array metadata', () => {
     const file = { nodes: [{ 'unique-id': 'a', name: 'A' }, { 'unique-id': 'c', name: 'C' }], metadata: [{ owner: 'payments' }] };
 
@@ -201,31 +123,3 @@ describe('applyCanvasEdit: array metadata', () => {
     });
 });
 
-describe('applyCanvasEdit: nodes with no unique-id', () => {
-    it('renames the node that moved up after a deletion', () => {
-        const file = JSON.stringify({ nodes: [{ 'node-type': 'database' }, { 'node-type': 'system' }] });
-        const second = { 'unique-id': 'node-1', 'node-type': 'system', name: 'node-1', description: '' };
-        // The canvas still calls the second node `node-1` after the first has gone
-        const result = applyCanvasEdit(
-            applyCanvasEdit(file, { nodes: [{ 'unique-id': 'node-0', 'node-type': 'database', name: 'node-0' }, second] }, { nodes: [second] }),
-            { nodes: [second] },
-            { nodes: [{ ...second, name: 'Orders' }] },
-        );
-
-        expect(JSON.parse(result).nodes).toEqual([{ 'node-type': 'system', name: 'Orders' }]);
-    });
-
-    it.each([
-        ['looks like a temporary ID', 'node-1'],
-        ['is null', null],
-    ])('renames a node whose name %s, and adds no second node', (_case, name) => {
-        const file = { nodes: [{ 'unique-id': 'a', name: 'A' }, { name }] };
-        setLastParsedArch(file);
-        const { nodes, edges } = parseCALMData(file);
-        const renamed = nodes.map((n) => (n.id === 'node-1' ? { ...n, data: { ...n.data, label: 'Orders' } } : n));
-
-        const result = applyCanvasEdit(JSON.stringify(file), flowToCalm(nodes, edges, {}, []), flowToCalm(renamed, edges, {}, []));
-
-        expect(JSON.parse(result).nodes).toEqual([file.nodes[0], { name: 'Orders' }]);
-    });
-});

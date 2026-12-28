@@ -1,3 +1,4 @@
+import { useCanvasStore } from '../stores/canvas-store';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
 
@@ -7,15 +8,29 @@ interface InterfaceListProps {
     interfaces: CalmInterface[];
     onUpdate: (interfaces: CalmInterface[]) => void;
     readonly?: boolean;
+    /** The IDs of the document, which a new interface ID must differ from. */
+    takenIds?: () => Set<string>;
 }
 
-export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: InterfaceListProps) {
+export function InterfaceList({ interfaces = [], onUpdate, readonly = false, takenIds = () => new Set() }: InterfaceListProps) {
     const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
     const handleFieldChange = (idx: number, field: string, value: unknown) => {
         const updated = [...interfaces];
         updated[idx] = { ...updated[idx], [field]: value };
         onUpdate(updated);
+    };
+
+    /** False when the ID is empty or another item has it. The user is then told why. */
+    const handleIdChange = (idx: number, id: string): boolean => {
+        const own = interfaces[idx]?.['unique-id'];
+        if (id === own) return true;
+        if (!id || takenIds().has(id) || interfaces.some((other) => other['unique-id'] === id)) {
+            useCanvasStore.setState({ rejectedEdit: [id ? `unique-id "${id}" is already used` : 'an interface needs a unique-id'] });
+            return false;
+        }
+        handleFieldChange(idx, 'unique-id', id);
+        return true;
     };
 
     const handlePropertyAdd = (idx: number) => {
@@ -94,7 +109,9 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false }: I
                                             <span style={{ ...rowLabelStyle, color: 'var(--calm-fg)' }}>unique-id *</span>
                                             <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0 }} type="text" value={iface['unique-id']}
                                                 key={`${idx}-uid`}
-                                                onChange={(e) => handleFieldChange(idx, 'unique-id', e.target.value)} readOnly={readonly} />
+                                                // On blur: while it is typed, an ID can be one that another item has
+                                                onBlur={(e) => { if (!handleIdChange(idx, e.target.value)) e.target.value = iface['unique-id']; }}
+                                                readOnly={readonly} />
                                         </div>
 
                                         {extraProps.map(([key, value]) => (

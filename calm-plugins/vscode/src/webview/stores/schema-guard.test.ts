@@ -20,7 +20,12 @@ describe('acceptEdit', () => {
     });
 
     it('takes every edit to a document that already fails, also one that adds an error', () => {
-        expect(acceptEdit(doc(nameless), doc(nameless, nameless))).toBe(true);
+        expect(acceptEdit(doc(nameless), doc(nameless, { ...nameless, 'unique-id': 'b' }))).toBe(true);
+    });
+
+    it('refuses an ID that another item has, also in a document that fails the schema', () => {
+        expect(acceptEdit(doc(nameless), doc(nameless, nameless))).toBe(false);
+        expect(rejected()).toEqual(['duplicate unique-id "a"']);
     });
 
     it('clears an earlier refusal', () => {

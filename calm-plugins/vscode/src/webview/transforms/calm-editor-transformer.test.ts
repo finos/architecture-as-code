@@ -926,12 +926,6 @@ describe('flowToCalm - nodes with several parents', () => {
         expect((out.metadata as { _layout: Record<string, object> })._layout.box).toMatchObject({ container: 'composed-of' });
     });
 
-    it('keeps the place in the file of a node with no unique-id', () => {
-        const nameless = { 'node-type': 'system', name: 'x', description: '' };
-        const { out } = roundTrip({ nodes: [nameless, node('c')], relationships: [deployedIn('r1', 'c', ['node-0'])] });
-        expect(out.nodes!.map((n) => n['unique-id'])).toEqual(['node-0', 'c']);
-    });
-
     it('carries positions over for a reload in the order of the file', () => {
         const arch: CalmArchitecture = { nodes: [node('b'), node('a')], relationships: [] };
         const layout = relayoutByPath(arch, parseCALMData({ nodes: [node('a'), node('b')], relationships: [] }).nodes);

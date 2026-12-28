@@ -135,18 +135,6 @@ describe('App: change the type of a line', () => {
         expect(ids).toContain('r');
     });
 
-    it('gives the two relationships different ids when the file has none', () => {
-        const unnamed = interacts('x', 'user', ['web', 'api']) as Record<string, unknown>;
-        delete unnamed['unique-id'];
-        open({ nodes, relationships: [unnamed] });
-        select(line('web'));
-        setType('connects');
-
-        const ids = relationships().map((r) => r['unique-id']);
-        expect(ids).toHaveLength(2);
-        expect(new Set(ids).size).toBe(2);
-    });
-
     it('asks before it removes interfaces, and keeps them on Cancel', () => {
         open({ nodes, relationships: [connects('c', 'web', 'api', {}, ['https'])] });
         select(line('api'));
@@ -282,15 +270,6 @@ describe('App: review cases', () => {
         choose('Add to r');
 
         expect(dialog()!.textContent).toContain('This line loses its x-owner.');
-    });
-
-    it('does not offer a relationship with no unique-id', () => {
-        const unnamed = interacts('x', 'user', ['web']) as Record<string, unknown>;
-        delete unnamed['unique-id'];
-        open({ nodes, relationships: [unnamed] });
-        connect('user', 'api');
-
-        expect(dialog()).toBeNull();
     });
 
     it('tells apart relationships with one description', () => {

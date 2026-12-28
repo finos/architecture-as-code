@@ -1,4 +1,6 @@
+import { findIdProblems } from '../../core/ids';
 import { describe, it, expect } from 'vitest';
+import { applyPatternTo } from '../features/patterns/merge-pattern';
 import { exportAsPattern, generateId } from './pattern-doc';
 import { instantiateFromPattern } from './pattern-instantiation';
 import { CALM_META_SCHEMA_BASE_URL } from '../../core/calm-schema-release';
@@ -307,6 +309,77 @@ describe('instantiateFromPattern', () => {
         expect(result.flows).toBeUndefined();
     });
 
+    it('gives each unfixed ID from its place, so that a second apply adds nothing', () => {
+        const entry = { properties: { 'node-type': { const: 'service' } } };
+        const schema = { properties: { nodes: { prefixItems: [entry, entry] } } };
+
+        const first = instantiateFromPattern(schema, [], 'Two_Nodes');
+        const again = applyPatternTo(first, instantiateFromPattern(schema, [], 'Two_Nodes'), 'Two_Nodes');
+
+        expect(first.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(['two-nodes-node-1', 'two-nodes-node-2']);
+        expect(again.nodes).toEqual(first.nodes);
+    });
+
+    it('gives its own ID to each item whose ID the pattern only types as text', () => {
+        const id = { type: 'string' };
+        const node = { properties: { 'unique-id': id, interfaces: { prefixItems: [{ properties: { 'unique-id': id } }, { properties: {} }] } } };
+        const schema = { properties: { nodes: { prefixItems: [node, node] }, flows: { prefixItems: [{ properties: { 'unique-id': id } }] } } };
+
+        const result = instantiateFromPattern(schema, [], 'web');
+
+        expect(findIdProblems(result)).toBeNull();
+        expect(result.nodes[1].interfaces).toEqual([{ 'unique-id': 'web-node-2-interface-1' }, { 'unique-id': 'web-node-2-interface-2' }]);
+    });
+
+    describe('references to an ID that the pattern leaves open', () => {
+        const open = { type: 'string' };
+        const fixed = (value: unknown) => ({ const: value });
+        const object = (properties: object) => ({ properties });
+        const node = (id: object, ...interfaces: object[]) => object({
+            'unique-id': id,
+            interfaces: { prefixItems: interfaces.map((own) => object({ 'unique-id': own })) },
+        });
+        const pattern = (nodes: object[]) => object({
+            nodes: { prefixItems: nodes },
+            relationships: { prefixItems: [object({
+                'unique-id': open,
+                'relationship-type': object({ connects: object({
+                    source: object({ node: open, interfaces: { prefixItems: [open] } }),
+                    destination: object({ node: fixed('db') }),
+                }) }),
+            })] },
+            flows: { prefixItems: [object({ transitions: { prefixItems: [object({ 'relationship-unique-id': open })] } })] },
+        });
+
+        it('takes the new ID when there is only one of its kind', () => {
+            const result = instantiateFromPattern(pattern([node(open, open), node(fixed('db'))]), [], 'one');
+
+            expect(result.relationships[0]['relationship-type'].connects.source)
+                .toEqual({ node: 'one-node-1', interfaces: ['one-node-1-interface-1'] });
+            expect(result.flows[0].transitions).toEqual([{ 'relationship-unique-id': 'one-relationship-1' }]);
+        });
+
+        it('stays open when it could mean more than one', () => {
+            const result = instantiateFromPattern(pattern([node(open, open), node(open, open), node(fixed('db'))]), [], 'two');
+
+            expect(result.relationships[0]['relationship-type'].connects.source)
+                .toEqual({ node: '[[PLACEHOLDER]]', interfaces: ['[[PLACEHOLDER]]'] });
+        });
+
+        it('does not change the pattern', () => {
+            const schema = object({
+                nodes: { prefixItems: [object({ 'unique-id': open, interfaces: fixed([{ port: 1 }]) })] },
+                relationships: { prefixItems: [object({ 'relationship-type': fixed({ 'composed-of': { container: '[[PLACEHOLDER]]', nodes: ['[[PLACEHOLDER]]'] } }) })] },
+            });
+            const before = JSON.stringify(schema);
+
+            const result = instantiateFromPattern(schema, [], 'p');
+
+            expect(result.relationships[0]['relationship-type']['composed-of']).toEqual({ container: 'p-node-1', nodes: ['p-node-1'] });
+            expect(JSON.stringify(schema)).toBe(before);
+        });
+    });
+
     it('provides defaults for missing flow fields', () => {
         const schema = {
             properties: {
@@ -319,7 +392,7 @@ describe('instantiateFromPattern', () => {
         };
 
         const result = instantiateFromPattern(schema);
-        expect(result.flows[0]['unique-id']).toBe('[[PLACEHOLDER]]');
+        expect(result.flows[0]['unique-id']).toBe('pattern-flow-1');
         expect(result.flows[0].name).toBe('[[PLACEHOLDER]]');
         expect(result.flows[0].description).toBe('');
         expect(result.flows[0].transitions).toEqual([]);
