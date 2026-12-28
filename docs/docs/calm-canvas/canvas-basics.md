@@ -65,6 +65,16 @@ canvas refuses a name that is in use, or one that it uses itself, and says why.
 | Delete the selection | `Delete` or `Backspace` |
 | Remove everything | **Clear** in the toolbar, then confirm. You can undo it. |
 
+The delete keys work on the canvas, not while the focus is in the Properties panel.
+
+## Delete
+
+A delete also removes the references to what it deletes, and one Undo brings everything back. A line
+that used a deleted interface stays. If a flow step uses a node or relationship that you delete, the
+canvas first names the flows, and you choose **Delete** or **Cancel**. **Delete** removes those steps,
+and a flow with no step left. The canvas does not delete what a decision (an `options` relationship)
+names.
+
 A value keeps its type when you edit it: a number stays a number, and you choose `true` or `false`
 from a list. The canvas shows `[list]`, `[object]` or `null` for a value that you can only change in
 the text editor. When you add a metadata field or an interface property, first choose its type:

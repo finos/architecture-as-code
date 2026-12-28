@@ -88,9 +88,9 @@ export function RelationshipPrompt({ kind, actor, sourceInterfaces, destinationI
     );
 }
 
-const overlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 };
-const modalStyle: React.CSSProperties = { width: '380px', maxWidth: '90vw', padding: '16px', color: 'var(--calm-fg)', background: 'var(--calm-bg)', border: '1px solid var(--calm-border-heavy)', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' };
-const textStyle: React.CSSProperties = { fontSize: '12px', margin: '0 0 6px' };
+export const overlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 };
+export const modalStyle: React.CSSProperties = { width: '380px', maxWidth: '90vw', padding: '16px', color: 'var(--calm-fg)', background: 'var(--calm-bg)', border: '1px solid var(--calm-border-heavy)', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' };
+export const textStyle: React.CSSProperties = { fontSize: '12px', margin: '0 0 6px' };
 const choiceStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', marginBottom: '4px' };
-const buttonStyle: React.CSSProperties = { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', border: '1px solid var(--calm-border)', borderRadius: '4px' };
-const primaryStyle: React.CSSProperties = { ...buttonStyle, fontWeight: 600, background: 'var(--vscode-button-background, #0e639c)', color: 'var(--vscode-button-foreground, #fff)', border: 'none' };
+export const buttonStyle: React.CSSProperties = { fontSize: '12px', padding: '6px 14px', cursor: 'pointer', background: 'var(--calm-bg-secondary)', color: 'var(--calm-fg)', border: '1px solid var(--calm-border)', borderRadius: '4px' };
+export const primaryStyle: React.CSSProperties = { ...buttonStyle, fontWeight: 600, background: 'var(--vscode-button-background, #0e639c)', color: 'var(--vscode-button-foreground, #fff)', border: 'none' };
