@@ -80,7 +80,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
         onUpdate(updated);
     };
 
-    const { rows, rename } = useRows(Object.keys(controls ?? {}));
+    const { rows, rename } = useRows(Object.keys(controls ?? {}), owner);
 
     const handleRemove = (key: string) => { const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
     /** False when the name stays as it was. */

@@ -173,3 +173,20 @@ describe('the name field of a control (#4292)', () => {
         useCanvasStore.setState({ resolvedRequirements: {} });
     });
 });
+
+describe('the controls of another element (#4342)', () => {
+    const names = () => [...document.querySelectorAll('input')].map((i) => i.value);
+    const list = (owner: string, controls: string[]) => (
+        <ControlsList owner={owner} onUpdate={onChange}
+            controls={Object.fromEntries(controls.map((name) => [name, { description: name, requirements: [] }])) as never} />
+    );
+
+    it('are listed in the order of the file, with the section still open', () => {
+        const { rerender } = render(list('a', ['third', 'own', 'first']));
+        click('Controls');
+
+        rerender(list('b', ['first', 'second', 'third']));
+
+        expect(names()).toEqual(['first', 'second', 'third']);
+    });
+});
