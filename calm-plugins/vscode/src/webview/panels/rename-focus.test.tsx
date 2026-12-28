@@ -106,6 +106,18 @@ describe('a name that cannot be used is refused, the field goes back, and the ca
         expect(Object.keys(latest())).toEqual(['toString', 'two']);
     });
 
+    it.each([' padded ', '  '])('leaves the control "%s" as it is when its field is only left', (name) => {
+        render(<ControlsList controls={{ [name]: { description: 'd', requirements: [] } } as never} onUpdate={onChange} />);
+        click('Controls');
+
+        const input = [...document.querySelectorAll('input')].find((i) => i.value === name)!;
+        input.focus();
+        fireEvent.blur(input);
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(refused()).toBeNull();
+    });
+
     it('for a control that a decision names', () => {
         useCanvasStore.setState({ documentText: JSON.stringify({ relationships: [
             { 'unique-id': 'pick', 'relationship-type': { options: [{ controls: ['sec'] }] } }] }) });

@@ -86,7 +86,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
     /** False when the name stays as it was. */
     const handleRename = (oldKey: string, newKey: string): boolean => {
         const trimmed = newKey.trim();
-        if (trimmed === oldKey) return false;
+        if (newKey === oldKey || trimmed === oldKey) return false;
         const existing = controls ?? {};
         const decision = decisionNaming(useCanvasStore.getState().documentText, oldKey, ['controls']);
         const refusal = decision !== undefined
