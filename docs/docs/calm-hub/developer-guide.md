@@ -92,7 +92,7 @@ cd calm-hub
 It:
 1. Polls `/q/swagger-ui` until the application is ready (Swagger UI endpoint is always available, regardless of storage profile).
 2. In **`readonly`** mode: asserts read access across pre-seeded namespaces (`finos`, `traderx`), then verifies `POST`, `PUT`, and `DELETE` each return HTTP 405.
-3. In **`readwrite`** mode: creates a namespace, creates an architecture within it, then retrieves the architecture by list, version list, and specific version.
+3. In **`readwrite`** mode: creates a namespace, creates an architecture within it, then retrieves the architecture by list, version list, and specific version. It also creates a decorator and a document, and checks that their fields come back.
 4. In **`oidc`** mode: checks that sign-in is on in a container started with the `oidc` profile and `CALM_OIDC_CLIENT_ID=calm-hub`. It does not sign in. The native workflow runs this mode.
 
 ```bash
