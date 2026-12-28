@@ -41,7 +41,7 @@ sidebar_label: Settings and commands
 | `calm.packs.enabled` | Packs to show. Empty shows all. | `[]` |
 | `calm.packs.excludeNodes` | Node types to hide, as `pack:type` | `[]` |
 | `calm.canvas.enabledFeatures` | Optional canvas features to turn on. Not set turns on all. | not set |
-| `calm.hub.url` | CALM Hub address | empty |
+| `calm.hub.url` | CALM Hub address. Only your user settings can set it, not a project | empty |
 | `calm.hub.autoConnect` | Connect when the project has a CALM file | `true` |
 | `calm.hub.selectedNamespaces` | Namespaces to show. Empty shows all. | not set |
 

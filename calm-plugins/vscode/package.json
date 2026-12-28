@@ -180,6 +180,7 @@
         },
         "calm.hub.url": {
           "type": "string",
+          "scope": "application",
           "default": "",
           "description": "CalmHub endpoint URL (e.g. https://calmhub.example.com)"
         },

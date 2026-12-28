@@ -374,6 +374,7 @@ All settings live under the `calm.*` prefix in `settings.json` (`Cmd+,` / `Ctrl+
 | `calm.preview.layout` | enum | `elk` | Layout engine for the diagram. See [Layout Engines](#layout-engines). |
 | `calm.urlMapping` | string | `""` | Path to a JSON file mapping URLs to local files. See [Multi-Document Navigation](#multi-document-navigation). |
 | `calm.schemas.additionalFolders` | string[] | `[]` | Extra folders to load CALM schemas from. See [Schema Development](#schema-development). |
+| `calm.hub.url` | string | `""` | URL of your CALM Hub. Set it in your user settings: a project cannot set it. |
 
 ---
 

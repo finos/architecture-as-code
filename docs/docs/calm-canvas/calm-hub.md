@@ -16,7 +16,9 @@ Connect to [CALM Hub](../working-with-calm/calm-hub.md) to use the standard node
 2. Type the Hub URL.
 3. If the Hub needs you to sign in, finish the sign-in in your browser.
 
-The extension saves the URL in `calm.hub.url`. When `calm.hub.autoConnect` is on, it connects by itself in a project that has a CALM file.
+The extension saves the URL in `calm.hub.url` in your user settings. VS Code ignores this setting in a project. When `calm.hub.autoConnect` is on, it connects by itself in a project that has a CALM file.
+
+Earlier versions also read the URL from project and remote settings. If you have it there, remove it, then run **CALM: Connect to Hub** and type the URL. One URL applies to all your VS Code profiles.
 
 ## The status bar menu
 
