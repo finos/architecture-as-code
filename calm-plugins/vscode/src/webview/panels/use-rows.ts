@@ -3,12 +3,18 @@ import { useState } from 'react';
 /** One row of a panel. `id` keys its fields, and stays when the name of the row changes. */
 export interface Row { id: number; name: string }
 
-/** The rows of `names` in the order that they have now, with new ones at the end. */
+/**
+ * The rows of `names`: those that stay keep their order. A name with no row, such as one that an undo
+ * brings back, goes after the row of the name before it.
+ */
 function keepOrder(rows: Row[], names: string[]): Row[] {
-    const kept = rows.filter((row) => names.includes(row.name));
+    const ordered = rows.filter((row) => names.includes(row.name));
     let id = Math.max(0, ...rows.map((row) => row.id));
-    const added = names.filter((name) => !kept.some((row) => row.name === name)).map((name) => ({ id: ++id, name }));
-    return [...kept, ...added];
+    names.forEach((name, i) => {
+        if (ordered.some((row) => row.name === name)) return;
+        ordered.splice(ordered.findIndex((row) => row.name === names[i - 1]) + 1, 0, { id: ++id, name });
+    });
+    return ordered;
 }
 
 /**

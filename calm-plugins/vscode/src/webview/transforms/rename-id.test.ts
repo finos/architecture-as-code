@@ -77,4 +77,10 @@ describe('renameId', () => {
 
         expect(JSON.parse(result).nodes[1].interfaces[0]['unique-id']).toBe('a"\\b');
     });
+
+    it('drops a saved position that an item which is gone left under the new ID', () => {
+        const text = '{ "nodes": [{ "unique-id": "b" }], "metadata": { "_layout": { "b": { "x": 1 }, "ghost": { "x": 9 } } } }';
+
+        expect(renameId(text, 'b', 'ghost')).toBe('{ "nodes": [{ "unique-id": "ghost" }], "metadata": { "_layout": { "ghost": { "x": 1 } } } }');
+    });
 });

@@ -202,3 +202,38 @@ describe('the controls of another element (#4342)', () => {
         expect(names()).toEqual(['first', 'second', 'third']);
     });
 });
+
+describe('an undo gives a row its place in the file again (#4342)', () => {
+    const values = () => [...document.querySelectorAll('input')].map((i) => i.value);
+    const controls = (names: string[]) => (
+        <ControlsList owner="a" onUpdate={onChange}
+            controls={Object.fromEntries(names.map((name) => [name, { description: name, requirements: [] }])) as never} />
+    );
+
+    it.each([
+        ['a rename of the first', 'one', ['new', 'two', 'three']],
+        ['a rename of the middle one', 'two', ['one', 'new', 'three']],
+        ['a removal of the first', undefined, ['two', 'three']],
+    ])('after %s', (_, renamed, changed) => {
+        const { rerender } = render(controls(['one', 'two', 'three']));
+        click('Controls');
+        // A rename as the panel makes it keeps the place of its row
+        if (renamed) leave(renamed, 'new');
+        rerender(controls(changed));
+
+        rerender(controls(['one', 'two', 'three']));
+
+        expect(values()).toEqual(['one', 'two', 'three']);
+    });
+
+    it('after a rename of the first metadata field', () => {
+        const metadata = (first: string) => <CustomMetadata metadata={{ [first]: 1, owner: 'o' }} onUpdate={onChange} />;
+        const { rerender } = render(metadata('count'));
+        leave('count', 'total');
+        rerender(metadata('total'));
+
+        rerender(metadata('count'));
+
+        expect(values()).toEqual(['count', '1', 'owner', 'o']);
+    });
+});

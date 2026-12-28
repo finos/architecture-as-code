@@ -2,6 +2,7 @@ import { parseTree, type Node as JsonNode } from 'jsonc-parser';
 import { idItems } from '../../core/ids';
 import type { CalmArchitecture } from './calm-editor-transformer';
 import { parseCALMData } from './calm-parser';
+import { has, patchJsonText } from './json-text';
 
 type Path = (string | number)[];
 type Item = Record<string, unknown>;
@@ -71,8 +72,14 @@ function renameLayout(text: string, renamed: Map<string, string>): string {
     const metadata = (JSON.parse(text) as Item).metadata;
     const holder = Array.isArray(metadata) ? list(metadata).findIndex((item) => item && '_layout' in item) : undefined;
     const path: Path = holder === undefined ? ['metadata', '_layout'] : ['metadata', holder, '_layout'];
-    const layout = nodeAt(parseTree(text)!, path);
-    return replaceStrings(text, (layout?.children ?? []).flatMap((entry) => {
+    const document = JSON.parse(text) as Item;
+    const saved = valueAt(document, path) as Item | undefined;
+    // A position under a new ID is of an item that is gone, and would replace that of the renamed one
+    const stale = saved ? [...renamed.values()].filter((id) => !renamed.has(id) && has(saved, id)) : [];
+    for (const id of stale) delete saved![id];
+    const current = stale.length > 0 ? patchJsonText(text, document) : text;
+    const layout = nodeAt(parseTree(current)!, path);
+    return replaceStrings(current, (layout?.children ?? []).flatMap((entry) => {
         const key = entry.children![0]!;
         const next = renamed.get(key.value as string);
         return next === undefined ? [] : [[key, next] as [JsonNode, string]];
