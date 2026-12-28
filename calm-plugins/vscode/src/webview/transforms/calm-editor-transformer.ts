@@ -7,7 +7,7 @@ import { joinEdgeMetadata } from './edge-metadata';
 import { metadataValue, withMetadataKey } from './metadata-key';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import type { ConnectsEnd } from './relationship-type';
-import { parseCALMData } from './calm-parser';
+import { parseCALMData, GROUP_PADDING } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
@@ -72,10 +72,11 @@ export function buildLayoutMap(nodes: Node[]): LayoutMap {
 export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[] {
     const layoutData = metadataValue(metadata, '_layout') as LayoutMap | undefined;
     if (!layoutData) return nodes;
-    return nodes.map((n) => {
-        const entry = layoutData[n.id];
-        // The entry comes from the file, so it can hold anything
-        if (!Number.isFinite(entry?.x) || !Number.isFinite(entry?.y)) return n;
+    // The entry comes from the file, so it can hold anything
+    const isPlaced = (n: Node) => Number.isFinite(layoutData[n.id]?.x) && Number.isFinite(layoutData[n.id]?.y);
+    const applied = nodes.map((n) => {
+        if (!isPlaced(n)) return n;
+        const entry = layoutData[n.id]!;
         const shouldApplySize = typeof entry.w === 'number' && typeof entry.h === 'number';
         return {
             ...n,
@@ -83,6 +84,34 @@ export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[
             ...(shouldApplySize ? { width: entry.w, height: entry.h, style: { ...n.style, width: entry.w, height: entry.h } } : {}),
         };
     });
+    return placeNewMembers(applied, isPlaced);
+}
+
+/**
+ * A container that the file gives a size, or positions of members, can have a member with no position, such
+ * as one added in the text editor. Those go below the others, and the container grows to hold them.
+ */
+function placeNewMembers(nodes: Node[], isPlaced: (node: Node) => boolean): Node[] {
+    const result = nodes.map((n) => ({ ...n }));
+    // Inner containers first: each is after the one that holds it
+    for (const container of [...result].reverse()) {
+        const members = result.filter((n) => n.parentId === container.id);
+        const placed = members.filter(isPlaced);
+        const added = members.filter((n) => !isPlaced(n));
+        if (added.length === 0 || (placed.length === 0 && !isPlaced(container))) continue;
+        const top = placed.length
+            ? Math.max(...placed.map((n) => n.position.y + (n.height ?? 0))) + 40
+            : GROUP_PADDING + 30;
+        let right = GROUP_PADDING - 40;
+        for (const node of added) {
+            node.position = { x: right + 40, y: top };
+            right = node.position.x + (node.width ?? 0);
+        }
+        const width = Math.max(container.width ?? 0, right + GROUP_PADDING);
+        const height = Math.max(container.height ?? 0, top + Math.max(...added.map((n) => n.height ?? 0)) + GROUP_PADDING);
+        Object.assign(container, { width, height, style: { ...container.style, width, height } });
+    }
+    return result;
 }
 
 export function flowToCalm(
