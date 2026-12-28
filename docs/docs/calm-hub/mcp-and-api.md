@@ -288,13 +288,13 @@ Endpoints are protected by **per-namespace permissions**. Access is granted via 
 |:-----------|:------|:---------------|
 | `read` | namespace | Read artefacts in a namespace |
 | `write` | namespace | Read + write artefacts (implies `read`) |
-| `admin` | namespace | Read + write + manage access grants (implies `write`) |
+| `admin` | namespace | Read + write + manage access grants (implies `read` and `write`) |
 | `domain_read` | control domain | Read controls in a domain |
 | `domain_write` | control domain | Write controls in a domain |
 | `domain_admin` | control domain | Manage the access grants of a domain |
 | `global_admin` | all namespaces | Bypasses all namespace permission checks (`admin` on the reserved `GLOBAL` namespace) |
 
-Namespace permissions follow a hierarchical model using `.` as a separator (`org`, `org.team`, `org.team.project`). `read` is AND-ed across the ancestor chain (every level must have a matching grant); `write` and `admin` cascade from any ancestor via OR. See [`calm-hub/PERMISSIONS.md`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/PERMISSIONS.md) and the [entitlements guide](../working-with-calm/calm-hub-entitlements.md) for the full model.
+Namespace permissions follow a hierarchical model using `.` as a separator (`org`, `org.team`, `org.team.project`). You can read a namespace if you can write to it, or if you have a grant on it and on each of its parent namespaces. A `write` or `admin` grant also applies to all child namespaces. See [`calm-hub/PERMISSIONS.md`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/PERMISSIONS.md) and the [entitlements guide](../working-with-calm/calm-hub-entitlements.md) for the full model.
 
 Authentication is on by default, but the default profile has no way to sign a caller in. Thus it rejects protected API requests with `401`. To sign callers in, use the `secure`, `oidc` or `proxy-auth` Quarkus profile. The `no-auth` and `standalone` profiles turn authentication off, and each caller then has full access without a token. Use them only for local testing. The read-only images also use `standalone`, but they reject writes. Use those images only for data that can be public.
 

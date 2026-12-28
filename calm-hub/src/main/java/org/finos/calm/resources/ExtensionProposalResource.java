@@ -289,10 +289,6 @@ public class ExtensionProposalResource {
         if (!permissions.canWrite(identity, namespace)) {
             return error(403, "You cannot write to " + STRICT_SANITIZATION_POLICY.sanitize(namespace));
         }
-        // The reply has the stored document, and a WRITE grant on a parent namespace does not give READ.
-        if (!permissions.canRead(identity, namespace)) {
-            return error(403, "You cannot read " + STRICT_SANITIZATION_POLICY.sanitize(namespace));
-        }
         if (!undo) {
             ArchitectureSchemaValidator.Result checked =
                     validator.validate(new JsonObject(proposal.get("document").toString()));

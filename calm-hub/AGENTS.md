@@ -679,8 +679,8 @@ from; it fails if there is none.
   `max-response-bytes`: `before` came from Hub, and a change can repair or shrink it. A refused write's plain-text
   body is wrapped as `{"error": ...}`, the field that the chat shows. The
   conversation id is no access check: the WRITE grant is, and a writer can save over any snapshot anyway. The reply
-  holds `before`, the base document, for Undo, so the endpoint also needs READ: WRITE on a parent namespace does not
-  give it. Reply with a Jackson `ObjectNode` as a string: the REST layer writes a `JsonNode` inside a `Map` as a bean
+  holds `before`, the base document, for Undo. The WRITE grant also gives READ.
+  Reply with a Jackson `ObjectNode` as a string: the REST layer writes a `JsonNode` inside a `Map` as a bean
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
   allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or
   a `GET` that is not `readOnly`, then has no `jti` in its entry.

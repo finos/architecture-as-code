@@ -38,8 +38,10 @@ Facts in the code:
 
 Hub fails at start up for any other value. Hub takes the namespace only from the
 matched path parameter, never from the query or the body. It applies the same
-ancestor rules as `CalmHubPermissionChecker`: READ needs every ancestor, WRITE
-needs any ancestor. When `calm.auth.allow-public-read` is on, an `authenticated`
+rules as `CalmHubPermissionChecker`: WRITE needs a grant on the namespace or
+any parent. READ needs WRITE, or a grant on the namespace and each parent
+([PERMISSIONS.md](../PERMISSIONS.md)). When
+`calm.auth.allow-public-read` is on, an `authenticated`
 route still needs a non-anonymous identity.
 
 **Read-only mode.** `ReadOnlyRequestFilter` exempts only the proxy and form

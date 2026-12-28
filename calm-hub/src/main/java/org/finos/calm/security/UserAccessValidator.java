@@ -4,6 +4,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.finos.calm.domain.UserAccess;
+import org.finos.calm.domain.namespaces.NamespaceInfo;
+import org.finos.calm.store.NamespaceStore;
 import org.finos.calm.store.UserAccessStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.finos.calm.security.CalmHubPermissionChecker.GLOBAL_ACCESS;
 import static org.finos.calm.security.CalmHubPermissionChecker.ancestorChain;
@@ -38,12 +41,15 @@ public class UserAccessValidator {
 
     private final UserAccessStore userAccessStore;
     private final GroupGrants groupGrants;
+    private final NamespaceStore namespaceStore;
 
     @Inject
     @ConfigProperty(name = "calm.auth.allow-public-read", defaultValue = "false")
     boolean allowPublicRead;
 
-    public UserAccessValidator(UserAccessStore userAccessStore, GroupGrants groupGrants) {
+    public UserAccessValidator(UserAccessStore userAccessStore, GroupGrants groupGrants,
+                               NamespaceStore namespaceStore) {
+        this.namespaceStore = namespaceStore;
         this.userAccessStore = userAccessStore;
         this.groupGrants = groupGrants;
     }
@@ -58,10 +64,10 @@ public class UserAccessValidator {
      *   <li>the user holds a {@code GLOBAL admin} grant</li>
      * </ul>
      *
-     * <p>Otherwise a namespace is included only if every level in its ancestor chain
-     * has a READ-sufficient grant (own, {@code *} or group) — the same AND rule enforced by
-     * {@link CalmHubPermissionChecker#canRead}.  An empty {@code Optional.of(Set.of())}
-     * is returned when the user has no grants at all.
+     * <p>Otherwise a namespace is included if every level in its ancestor chain has a
+     * READ-sufficient grant (own, {@code *} or group), or the user can write to it
+     * — the same rule enforced by {@link CalmHubPermissionChecker#canRead}.  An empty
+     * {@code Optional.of(Set.of())} is returned when the user has no grants at all.
      *
      * <p>The candidates are the user's own grants, all {@code *} grants and the group grants
      * of each group the user is a member of, so the set of candidates is complete.
@@ -97,9 +103,27 @@ public class UserAccessValidator {
                 .collect(Collectors.toSet());
 
         // Keep only those whose full ancestor chain is also covered
-        return Optional.of(readableGranted.stream()
+        Set<String> readable = readableGranted.stream()
                 .filter(ns -> ancestorChain(ns).stream().allMatch(readableGranted::contains))
-                .collect(Collectors.toSet()));
+                .collect(Collectors.toSet());
+        readable.addAll(writableNamespaces(grants));
+
+        return Optional.of(readable);
+    }
+
+    /** The namespaces that the user can read because they can write to them. */
+    private Set<String> writableNamespaces(List<UserAccess> grants) {
+        Set<String> granted = grants.stream()
+                .filter(g -> g.getNamespace() != null && isWriteSufficient(g))
+                .map(UserAccess::getNamespace)
+                .collect(Collectors.toSet());
+        if (granted.isEmpty()) {
+            return granted;
+        }
+
+        return Stream.concat(granted.stream(), namespaceStore.getNamespaces().stream().map(NamespaceInfo::getName))
+                .filter(ns -> ancestorChain(ns).stream().anyMatch(granted::contains))
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -165,8 +189,11 @@ public class UserAccessValidator {
     }
 
     private boolean isReadSufficient(UserAccess grant) {
-        return grant.getPermission() == UserAccess.Permission.read
-                || grant.getPermission() == UserAccess.Permission.write
+        return grant.getPermission() == UserAccess.Permission.read || isWriteSufficient(grant);
+    }
+
+    private boolean isWriteSufficient(UserAccess grant) {
+        return grant.getPermission() == UserAccess.Permission.write
                 || grant.getPermission() == UserAccess.Permission.admin;
     }
 }

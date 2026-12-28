@@ -19,7 +19,7 @@ MCP or any other client, with the same rules as for its own resources (see
 | Scope | The caller must | Path |
 |---|---|---|
 | `authenticated` | Be signed in | Any |
-| `read` | Read the namespace and each of its parent namespaces | Has `{namespace}` |
+| `read` | Be able to write the namespace, or have a grant on it and on each of its parent namespaces (see [reading](../working-with-calm/calm-hub-entitlements.md#reading)) | Has `{namespace}` |
 | `write` | Write the namespace or one of its parent namespaces | Has `{namespace}` |
 | `admin` | Administer the namespace or one of its parent namespaces | Has `{namespace}` |
 | `domain_read`, `domain_write`, `domain_admin` | Have that permission on the domain | Has `{domain}` |

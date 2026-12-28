@@ -1,6 +1,8 @@
 package org.finos.calm.security;
 
 import org.finos.calm.domain.UserAccess;
+import org.finos.calm.domain.namespaces.NamespaceInfo;
+import org.finos.calm.store.NamespaceStore;
 import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,11 +33,14 @@ class TestUserAccessValidatorShould {
     @Mock
     GroupMembershipResolver mockGroupMembershipResolver;
 
+    @Mock
+    NamespaceStore mockNamespaceStore;
+
     UserAccessValidator validator;
 
     @BeforeEach
     void setUp() {
-        validator = new UserAccessValidator(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver));
+        validator = new UserAccessValidator(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver), mockNamespaceStore);
         validator.allowPublicRead = false;
     }
 
@@ -146,8 +151,18 @@ class TestUserAccessValidatorShould {
                 grant("carol", UserAccess.Permission.admin, "org.ab.cd")
         ));
 
-        // "org.ab.cd" fails AND at "org.ab" (no grant there)
-        assertEquals(Optional.of(Set.of("org")), validator.getReadableNamespaces("carol"));
+        // "org.ab.cd" is readable because carol can write to it
+        assertEquals(Optional.of(Set.of("org", "org.ab.cd")), validator.getReadableNamespaces("carol"));
+    }
+
+    @Test
+    void include_the_descendants_of_a_writable_namespace() {
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                grant("alice", UserAccess.Permission.write, "org")));
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(
+                new NamespaceInfo("org", ""), new NamespaceInfo("org.ab", ""), new NamespaceInfo("orgx", "")));
+
+        assertEquals(Optional.of(Set.of("org", "org.ab")), validator.getReadableNamespaces("alice"));
     }
 
     @Test
@@ -179,7 +194,7 @@ class TestUserAccessValidatorShould {
     }
 
     @Test
-    void design_example_mark_can_only_read_up_to_org_ab_not_org_ab_cd() {
+    void design_example_mark_can_read_org_ab_cd_through_the_write_grant() {
         // * read org, * read org.ab, mark write org.ab — no grant at org.ab.cd
         when(mockUserAccessStore.getGrantsForUser("mark")).thenReturn(List.of(
                 grant("*", UserAccess.Permission.read, "org"),
@@ -187,8 +202,9 @@ class TestUserAccessValidatorShould {
                 grant("mark", UserAccess.Permission.write, "org.ab")
         ));
 
-        // org.ab.cd has no grant in the combined list → excluded
-        assertEquals(Optional.of(Set.of("org", "org.ab")), validator.getReadableNamespaces("mark"));
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(new NamespaceInfo("org.ab.cd", "")));
+
+        assertEquals(Optional.of(Set.of("org", "org.ab", "org.ab.cd")), validator.getReadableNamespaces("mark"));
     }
 
     // --- getReadableDomains: bypass cases (Optional.empty() means "all domains") ---
