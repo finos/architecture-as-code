@@ -365,6 +365,16 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         ).toHaveLength(locks));
     });
 
+    it('tells the user when an action of the canvas fails (#4337)', async () => {
+        const error = vi.spyOn(vscode.window, 'showErrorMessage');
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+        vi.spyOn(vscode.commands, 'executeCommand').mockRejectedValue(new Error('EROFS: read-only file system'));
+
+        messageHandler!({ type: 'requestImportBundle' });
+
+        await vi.waitFor(() => expect(error).toHaveBeenCalledWith('CALM Canvas: EROFS: read-only file system'));
+    });
+
     it('names the panel after the file that it shows', async () => {
         const webviewPanel = vscode.window.createWebviewPanel('calmCanvas', '', vscode.ViewColumn.One) as vscode.WebviewPanel;
         vscode.window.createWebviewPanel = () => webviewPanel;

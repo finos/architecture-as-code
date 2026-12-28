@@ -58,6 +58,19 @@ function itemSchema(entry: Record<string, unknown>, ref: string): Record<string,
     return { $ref: ref, type: 'object', properties: props };
 }
 
+/** The most bytes that common file systems take in a file name. */
+const MAX_FILE_NAME_BYTES = 255;
+
+/** The start of `slug` that fits in `bytes`. A letter keeps its marks. */
+function cutToBytes(slug: string, bytes: number): string {
+    let start = '';
+    for (const [character] of slug.matchAll(/\P{M}\p{M}*/gu)) {
+        if (new TextEncoder().encode(start + character).length > bytes) break;
+        start += character;
+    }
+    return start.replace(/-$/, '');
+}
+
 /** The pattern file name and JSON for an architecture document exported under `name`. */
 export function buildArchitecturePattern(
     doc: Record<string, unknown>,
@@ -66,8 +79,9 @@ export function buildArchitecturePattern(
     const title = name.trim();
     // Words of letters and digits of any script, so nothing that means something in a path. A mark stays
     // only with the letter before it.
-    const slug = (title.normalize('NFC').toLowerCase().match(/(?:[\p{L}\p{N}]\p{M}*)+/gu) ?? []).join('-') || 'untitled';
-    const fileName = `${slug}.pattern.json`;
+    const words = (title.normalize('NFC').toLowerCase().match(/(?:[\p{L}\p{N}]\p{M}*)+/gu) ?? []).join('-');
+    const suffix = '.pattern.json';
+    const fileName = `${cutToBytes(words, MAX_FILE_NAME_BYTES - suffix.length) || 'untitled'}${suffix}`;
 
     const nodes = (doc.nodes ?? []) as Record<string, unknown>[];
     const rels = (doc.relationships ?? []) as Record<string, unknown>[];

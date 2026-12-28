@@ -36,4 +36,4 @@ calm validate -p my.pattern.json -a my.architecture.json
 
 ## Make a pattern
 
-Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`, in a file named after it. It does not include colours or line styles.
+Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`, in a file named after it. A long name is cut to the 255 bytes that a file name can have, and the pattern's title keeps the whole name. It does not include colours or line styles. If the file cannot be written, an error message says why.
