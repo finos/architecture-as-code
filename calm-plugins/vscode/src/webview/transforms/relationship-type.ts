@@ -5,7 +5,6 @@
 import { MarkerType, updateEdge, type Connection, type Edge, type Node } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
 import { calmIdOf } from './node-instances';
-import { fallbackIds, fallbackRelationshipId } from './fallback-ids';
 import { freeAutomaticEnds, isAutomaticEnd } from '../utils/line-ends';
 
 type Data = Record<string, unknown>;
@@ -140,10 +139,7 @@ function relationshipsOf(documentText: string): Data[] {
     }
 }
 
-/**
- * The `interacts` relationships of `actor` that a line to `target` can join. One with no `unique-id` in
- * the document is not offered, as nothing could refer to it after the join.
- */
+/** The `interacts` relationships of `actor` that a line to `target` can join. */
 export function combineCandidates(
     nodes: Node[],
     edges: Edge[],
@@ -161,12 +157,9 @@ export function combineCandidates(
         }
     }
     const relationships = relationshipsOf(documentText);
-    const ids = fallbackIds(relationships, fallbackRelationshipId);
-    const unnamed = new Set(ids.filter((_, i) => relationships[i]!['unique-id'] === undefined));
-    const fieldsOf = (id: unknown) => relationships.find((r, i) => (r['unique-id'] ?? ids[i]) === id) ?? {};
+    const fieldsOf = (id: unknown) => relationships.find((r) => r['unique-id'] === id) ?? {};
     const own = fieldsOf(dataOf(line).splitFrom ?? relIdOf(line));
     return [...groups].flatMap(([relId, lines]) => {
-        if (unnamed.has(relId)) return [];
         const first = lines[0]!;
         if (calmId(nodes, first.source) !== calmId(nodes, actor)) return [];
         if (lines.some((e) => calmId(nodes, e.target) === calmId(nodes, target))) return [];

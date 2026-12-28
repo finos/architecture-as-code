@@ -272,15 +272,6 @@ describe('App: review cases', () => {
         expect(dialog()!.textContent).toContain('This line loses its x-owner.');
     });
 
-    it('does not offer a relationship with no unique-id', () => {
-        const unnamed = interacts('x', 'user', ['web']) as Record<string, unknown>;
-        delete unnamed['unique-id'];
-        open({ nodes, relationships: [unnamed] });
-        connect('user', 'api');
-
-        expect(dialog()).toBeNull();
-    });
-
     it('tells apart relationships with one description', () => {
         const same = { description: 'uses' };
         open({ nodes, relationships: [interacts('r1', 'user', ['web'], same), interacts('r2', 'user', ['admin'], same)] });
