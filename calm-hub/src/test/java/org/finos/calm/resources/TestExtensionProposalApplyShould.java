@@ -59,7 +59,6 @@ class TestExtensionProposalApplyShould {
             Map<String, String> overrides = new HashMap<>(super.getConfigOverrides());
             overrides.put("calm.extensions.\"proxy-test\".apply-proposals", "snapshot");
             overrides.put("calm.extensions.\"proxy-test\".max-response-bytes", "1024");
-            overrides.put("calm.namespaces.personal.enabled", "true");
             return overrides;
         }
     }
@@ -309,28 +308,6 @@ class TestExtensionProposalApplyShould {
                 .when().post(APPLY).then().statusCode(400);
 
         verify(mockMappingService, never()).createOrAddVersion(anyString(), any(), anyString(), anyString(), any(), any());
-        verify(mockMappingService, never()).addArchitectureVersion(anyString(), any(Integer.class), anyString(), any(), any(),
-                anyBoolean());
-    }
-
-    @Test
-    @TestSecurity(user = "alice")
-    void not_return_the_document_of_a_namespace_that_the_caller_can_write_but_not_read() throws Exception {
-        // Write on the personal namespace root reaches users.bob, but does not give read there.
-        when(mockUserAccessStore.getGrantsForUser("alice"))
-                .thenReturn(List.of(new UserAccess("alice", UserAccess.Permission.write, "users")));
-        when(mockMappingService.getVersions("users.bob", ResourceType.ARCHITECTURE, SEVEN)).thenReturn(List.of("1.0.0"));
-        when(mockMappingService.getResourceJson("users.bob", ResourceType.ARCHITECTURE, SEVEN, "1.0.0")).thenReturn(VALID);
-        when(mockMappingService.architectureDetails("users.bob", 7)).thenReturn(DETAILS);
-        when(mockMappingService.addArchitectureVersion(eq("users.bob"), eq(7), anyString(), any(), any(), anyBoolean()))
-                .thenReturn(Response.status(201).build());
-
-        String unreadable = target("users.bob", "7", "1.0.0");
-        for (String body : List.of(apply(unreadable, VALID, "c1"), undo(unreadable, "c1"))) {
-            given().contentType("application/json").body(body)
-                    .when().post(APPLY).then().statusCode(403).body("error", is("You cannot read users.bob"));
-        }
-
         verify(mockMappingService, never()).addArchitectureVersion(anyString(), any(Integer.class), anyString(), any(), any(),
                 anyBoolean());
     }

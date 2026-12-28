@@ -4,7 +4,6 @@ import io.quarkus.security.identity.SecurityIdentity;
 import org.finos.calm.domain.UserAccess;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.finos.calm.config.PersonalNamespacesConfig;
 import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,7 +12,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.lenient;
 import java.security.Principal;
 import java.util.Collections;
 import java.util.List;
@@ -38,9 +36,6 @@ class TestCalmHubPermissionCheckerShould {
     GroupMembershipResolver mockGroupMembershipResolver;
 
     @Mock
-    PersonalNamespacesConfig personalNamespaces;
-
-    @Mock
     SecurityIdentity mockIdentity;
 
     @Mock
@@ -50,8 +45,7 @@ class TestCalmHubPermissionCheckerShould {
 
     @BeforeEach
     void setUp() {
-        checker = new CalmHubPermissionChecker(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver),
-                new WriteImpliesRead(personalNamespaces));
+        checker = new CalmHubPermissionChecker(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver));
         checker.authEnabled = true;
     }
 
@@ -256,38 +250,16 @@ class TestCalmHubPermissionCheckerShould {
         assertTrue(checker.allowNamespaceAdmin(mockIdentity, "org.ab.cd"));
     }
 
-    // --- WRITE implies READ, except below the personal namespace root ---
+    // --- WRITE and ADMIN imply READ on child namespaces ---
 
     @ParameterizedTest
-    @CsvSource({
-            "users, users.alice, false",
-            "users, users.alice.drafts, false",
-            "users, users, true",
-            "users.alice, users.alice, true",
-            "users.alice, users.alice.drafts, true",
-            "org, org.ab, true"
-    })
-    void give_read_with_a_write_or_admin_grant(String grantedOn, String namespace, boolean readable) {
-        lenient().when(personalNamespaces.enabled()).thenReturn(true);
-        lenient().when(personalNamespaces.root()).thenReturn("users");
-        givenAuthenticatedUser("alice");
-        for (UserAccess.Permission permission : List.of(UserAccess.Permission.write, UserAccess.Permission.admin)) {
-            when(mockUserAccessStore.getGrantsForUser("alice"))
-                    .thenReturn(List.of(grant("alice", permission, grantedOn)));
-
-            assertEquals(readable, checker.canRead(mockIdentity, namespace), permission.name());
-            assertTrue(checker.canWrite(mockIdentity, namespace), permission.name());
-        }
-    }
-
-    @Test
-    void treat_the_personal_root_as_a_normal_namespace_when_the_feature_is_off() {
-        when(personalNamespaces.root()).thenReturn("users");
+    @CsvSource({"write", "admin"})
+    void give_read_on_child_namespaces_with_a_write_or_admin_grant(UserAccess.Permission permission) {
         givenAuthenticatedUser("alice");
         when(mockUserAccessStore.getGrantsForUser("alice"))
-                .thenReturn(List.of(grant("alice", UserAccess.Permission.write, "users")));
+                .thenReturn(List.of(grant("alice", permission, "org")));
 
-        assertTrue(checker.canRead(mockIdentity, "users.bob"));
+        assertTrue(checker.canRead(mockIdentity, "org.ab.cd"));
     }
 
     // --- mark/carol/bob worked example from design doc ---

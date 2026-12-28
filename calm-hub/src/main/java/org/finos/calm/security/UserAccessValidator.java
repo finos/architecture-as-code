@@ -42,15 +42,13 @@ public class UserAccessValidator {
     private final UserAccessStore userAccessStore;
     private final GroupGrants groupGrants;
     private final NamespaceStore namespaceStore;
-    private final WriteImpliesRead writeImpliesRead;
 
     @Inject
     @ConfigProperty(name = "calm.auth.allow-public-read", defaultValue = "false")
     boolean allowPublicRead;
 
     public UserAccessValidator(UserAccessStore userAccessStore, GroupGrants groupGrants,
-                               NamespaceStore namespaceStore, WriteImpliesRead writeImpliesRead) {
-        this.writeImpliesRead = writeImpliesRead;
+                               NamespaceStore namespaceStore) {
         this.namespaceStore = namespaceStore;
         this.userAccessStore = userAccessStore;
         this.groupGrants = groupGrants;
@@ -67,7 +65,7 @@ public class UserAccessValidator {
      * </ul>
      *
      * <p>Otherwise a namespace is included if every level in its ancestor chain has a
-     * READ-sufficient grant (own, {@code *} or group), or {@link WriteImpliesRead} applies
+     * READ-sufficient grant (own, {@code *} or group), or the user can write to it
      * — the same rule enforced by {@link CalmHubPermissionChecker#canRead}.  An empty
      * {@code Optional.of(Set.of())} is returned when the user has no grants at all.
      *
@@ -124,7 +122,7 @@ public class UserAccessValidator {
         }
 
         return Stream.concat(granted.stream(), namespaceStore.getNamespaces().stream().map(NamespaceInfo::getName))
-                .filter(ns -> writeImpliesRead.levels(ns).stream().anyMatch(granted::contains))
+                .filter(ns -> ancestorChain(ns).stream().anyMatch(granted::contains))
                 .collect(Collectors.toSet());
     }
 

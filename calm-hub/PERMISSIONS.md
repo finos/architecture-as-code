@@ -33,7 +33,9 @@ User names and group names are unique, so the unique indexes on `userAccess` do 
 
 Namespaces use `.` as a separator (`org`, `org.ab`, `org.ab.cd`). The ancestor chain for a namespace is the list of all prefixes, inclusive of the namespace itself.
 
-### READ — AND across ancestor chain, or WRITE
+### READ
+
+You can read a namespace if you can write to it, or if you have a grant on it and on each of its parent namespaces.
 
 ```
 canRead(username, namespace):
@@ -44,11 +46,9 @@ canRead(username, namespace):
             grants.ANY(g → g.namespace == level && permissionSufficient(g, READ)))
 ```
 
-**Every** level must have a matching grant. This allows a parent to be public while a child is restricted.
+Without write access, **every** level must have a matching grant. This allows a parent to be public while a child is restricted to its readers and writers.
 
-A caller who can write can also read, so no namespace is write-only.
-
-Personal namespaces are the exception (`WriteImpliesRead`). While `calm.namespaces.personal.enabled` is true, a WRITE or ADMIN grant on the personal root, or above it, does not give READ below the root. A grant on the personal namespace itself does.
+No namespace is write-only.
 
 ### WRITE / ADMIN — OR across ancestor chain
 
@@ -94,7 +94,7 @@ canWrite(username, namespace):
 
 | Permission | Scope | Capabilities | Evaluation rule |
 |------------|-------|--------------|-----------------|
-| `read` | Namespace `N` | Read content in `N` | **AND all ancestors** — every ancestor level must have a matching grant, unless the user can write to `N` (see the personal namespace exception above) |
+| `read` | Namespace `N` | Read content in `N` | A grant on **every level**, or write access to `N` (see [READ](#read)) |
 | `read` | Domain `D` | Read content in `D` | Flat — no hierarchy |
 | `write` | Namespace `N` | Read + write content in `N` and descendants | **OR any ancestor** — one ancestor grant covers all descendants |
 | `write` | Domain `D` | Read + write content in `D` | Flat — no hierarchy |
@@ -125,7 +125,7 @@ delete (`409`) while it still has configurations; delete those first.
 
 When a namespace is created via `NamespaceService`, a `UserAccess("*", read, namespace)` record is inserted automatically. When a domain is created, a `UserAccess("*", read, domain)` record is inserted in the same way. This keeps both namespaces and domains open by default.
 
-To restrict a namespace: delete the `* read` record. The AND rule for child namespaces means restriction cascades automatically. To restrict a domain: delete the `* read` record for that domain.
+To restrict who can read a namespace: delete the `* read` record. This also restricts its child namespaces for users who only have `read`. Users who can write can still read. To restrict a domain: delete the `* read` record for that domain.
 
 ---
 
@@ -133,9 +133,8 @@ To restrict a namespace: delete the `* read` record. The AND rule for child name
 
 When `calm.namespaces.personal.enabled=true`, `PersonalNamespaceService` creates the root (default
 `users`) at start up with the normal `* read` grant. `PUT /api/calm/me/namespace` creates
-`users.<segment>` with an `admin` grant for the caller and **no** `* read` grant. Because READ needs
-a grant at each level, only the owner can read it. ADMIN on the root gives WRITE and ADMIN, but not
-READ, on every personal namespace. See [PERSONAL_NAMESPACES.md](PERSONAL_NAMESPACES.md).
+`users.<segment>` with an `admin` grant for the caller and **no** `* read` grant, so other users cannot
+read it, except a `GLOBAL admin`. We don't recommend granting `write` or `admin` on the personal namespace root, or on any parent of it if the root is dotted. Those grants give read and write access to every personal namespace. See [PERSONAL_NAMESPACES.md](PERSONAL_NAMESPACES.md).
 
 ---
 

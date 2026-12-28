@@ -6,8 +6,8 @@
 > [#3075](https://github.com/finos/architecture-as-code/issues/3075).
 
 A personal namespace is a private namespace for scratch work. Each user can create
-one without an admin. Only the owner can read it until they grant access to other
-users.
+one without an admin. By default, only the owner and a `GLOBAL admin` can read it. The owner can grant access to
+other users.
 
 ## Configuration
 
@@ -118,19 +118,17 @@ that returns 200 does not write it again, so an owner who deletes it keeps it de
 | Root (`users`) | `*` read. Created at start up if it does not exist |
 | `users.alice` | `alice` admin. No `*` read |
 
-READ needs a grant at each level, so all users can see the root, and only Alice
-can see `users.alice`. Alice adds and removes grants with the existing
+All users can see the root. `users.alice` can be seen by Alice and a `GLOBAL admin`, and by no one else
+until Alice adds a grant. Alice adds and removes grants with the existing
 `/api/calm/namespaces/{namespace}/user-access` endpoints and the entitlements panel.
 
 Hub checks the root on each request. If the root does not exist, or has no `*` read
 grant, the feature is off: both personal namespace endpoints return 404 and the UI
-card is hidden. Without that grant, owners could not read their own namespaces. If the
+card is hidden. Owners can still read and write their own namespaces. If the
 root exists at start up without the grant, Hub does not add one, and logs an error.
 
-ADMIN on the root gives WRITE and ADMIN on every personal namespace, because WRITE
-and ADMIN need a grant at one level only. It does not give READ, unlike a `write` or
-`admin` grant on other namespaces, but an admin can
-grant READ to themselves. Give root ADMIN to GLOBAL_ADMIN users only.
+We don't recommend granting `write` or `admin` on the personal namespace root, or on any parent of it if the root is dotted.
+Those grants give read and write access to every personal namespace.
 
 ## Clashes
 
