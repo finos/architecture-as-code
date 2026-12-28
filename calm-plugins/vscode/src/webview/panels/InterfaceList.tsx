@@ -170,7 +170,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
             <div style={{ marginBottom: '4px', marginLeft: depth > 0 ? '12px' : 0 }}>
                 <div style={{ ...rowStyle, marginBottom: '2px' }}>
                     <span style={nestedChevronStyle} onClick={() => setExpanded(!expanded)}>{expanded ? '▾' : '▸'}</span>
-                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
+                    <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', minWidth: 0, fontSize: '10px', fontWeight: 600 }}
                         type="text" value={propKey} readOnly={readonly}
                         onBlur={(e) => onKeyRename(e.target.value)} />
                     <span style={{ fontSize: '9px', color: 'var(--calm-fg-muted)' }}>{`{${entries.length}}`}</span>
@@ -213,7 +213,7 @@ function PropertyRow({ propKey, value, readonly, onKeyRename, onValueChange, onN
 
     return (
         <div style={{ ...rowStyle, marginLeft: depth > 0 ? '12px' : 0 }}>
-            <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', fontSize: '10px', fontWeight: 600 }}
+            <SyncedInput style={{ ...inputStyle, flex: '0 0 80px', minWidth: 0, fontSize: '10px', fontWeight: 600 }}
                 type="text" value={propKey} readOnly={readonly}
                 onBlur={(e) => onKeyRename(e.target.value)} />
             <ValueField style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: '10px' }}
