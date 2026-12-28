@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.14](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.13...vscode-v0.9.14) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* **shared:** refuse a network path as a reference in a document ([2143e44](https://github.com/finos/architecture-as-code/commit/2143e446d9251f0041c3233827d11656f6446441))
+* **vscode:** let only the user settings choose the CALM Hub ([bc6c4d6](https://github.com/finos/architecture-as-code/commit/bc6c4d66d57728ed030056f7a5b7af0a6de8f111))
+* **vscode:** open a CALM file with missing or duplicate unique-ids as read-only ([#4315](https://github.com/finos/architecture-as-code/issues/4315)) ([6fec9f6](https://github.com/finos/architecture-as-code/commit/6fec9f6d43d90f8f21790cb3729df9e6217f600e)), closes [#4314](https://github.com/finos/architecture-as-code/issues/4314) [#4300](https://github.com/finos/architecture-as-code/issues/4300) [#4311](https://github.com/finos/architecture-as-code/issues/4311)
+* **vscode:** refuse a network path as a pattern reference ([2143e44](https://github.com/finos/architecture-as-code/commit/2143e446d9251f0041c3233827d11656f6446441))
+
+### 📚 Documentation
+
+* **vscode:** say that only the user settings hold the CALM Hub URL ([bc6c4d6](https://github.com/finos/architecture-as-code/commit/bc6c4d66d57728ed030056f7a5b7af0a6de8f111))
+
 ## [0.9.13](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.12...vscode-v0.9.13) (2026-12-28)
 
 ### 🚀 Features
