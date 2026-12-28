@@ -67,13 +67,18 @@ export function requirementCacheKey(ref: string, identity?: ControlIdentity): st
     return identityKey === makeControlMapKey(ref) ? ref : `${ref}#${identityKey}`;
 }
 
-/** The resolved requirement of a control's first requirement-url, if any. */
+/** The Hub identity of a requirement-url. A control keeps only that of its first one, which the picker sets. */
+export function getRequirementIdentity(control: ControlEntry, ref: string): ControlIdentity | undefined {
+    return ref === getRequirementUrl(control) ? control.hubIdentity : undefined;
+}
+
+/** The resolved requirement of one requirement-url of a control, the first by default, if any. */
 export function getResolvedRequirement(
     control: ControlEntry,
-    resolved: Record<string, ParsedRequirement> = {}
+    resolved: Record<string, ParsedRequirement> = {},
+    ref = getRequirementUrl(control)
 ): ParsedRequirement | undefined {
-    const ref = getRequirementUrl(control);
-    return ref ? resolved[requirementCacheKey(ref, control?.hubIdentity)] : undefined;
+    return ref ? resolved[requirementCacheKey(ref, getRequirementIdentity(control, ref))] : undefined;
 }
 
 /** Whether the first requirement pins a `config-url` (inline config is then read-only). */

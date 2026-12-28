@@ -105,6 +105,27 @@ describe('validateControlConfig', () => {
         expect(validateControlConfig('gw', ctrl, '"Svc"', undefined, {})).toEqual([]);
     });
 
+    it('checks each requirement of a control', () => {
+        const URL_B = 'https://example.com/controls/tls.requirement.json';
+        const tls = requirement({ type: 'object', properties: { version: { enum: ['1.3'] } } });
+        const ctrl = {
+            requirements: [
+                { 'requirement-url': URL_A, config: { gateway: 'Kong' } },
+                { 'requirement-url': URL_B, config: { version: '1.0' } },
+                { 'requirement-url': URL_A, 'config-url': 'https://example.com/config.json' },
+                { 'requirement-url': 'https://example.com/unknown.json', config: {} },
+            ],
+        };
+
+        const issues = validateControlConfig('gw', ctrl, '"Svc"', undefined, { ...resolved, [URL_B]: tls });
+
+        expect(issues.map(({ severity, path }) => [severity, path])).toEqual([
+            ['error', '/controls/gw/requirements/1/config'],
+            ['warning', '/controls/gw/requirements/3/config'],
+        ]);
+        expect(issues[0].message).toBe('Control "gw" on "Svc": property "version" must be one of: 1.3');
+    });
+
     it('does not read a metadata.validation copy', () => {
         const ctrl = { ...control({}), metadata: { validation: { 'allowed-values': ['Kong'] } } };
         const issues = validateControlConfig('gw', ctrl, '"Svc"', undefined, resolved);
@@ -212,6 +233,15 @@ describe('validateControlConfig with tagged controls that share a CURIE', () => 
         expect(validateControlConfig('a', tagged('team-a', { port: 443 }), '"Svc"', undefined, byIdentity)).toEqual([]);
         expect(validateControlConfig('b', tagged('team-b', { port: 443 }), '"Svc"', undefined, byIdentity).map((i) => i.message))
             .toEqual(['Control "b" on "Svc": property "region" is required']);
+    });
+
+    it('uses the identity for the first requirement only', () => {
+        const OTHER = 'finos:controls:other@abc1234';
+        const control = tagged('team-a', { port: 443 });
+        control.requirements.push({ 'requirement-url': OTHER, config: {} });
+
+        expect(validateControlConfig('a', control, '"Svc"', undefined, { ...byIdentity, [OTHER]: needs('owner') }).map((i) => i.message))
+            .toEqual(['Control "a" on "Svc": property "owner" is required']);
     });
 });
 

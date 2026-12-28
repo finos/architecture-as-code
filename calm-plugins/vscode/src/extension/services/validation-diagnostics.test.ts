@@ -210,6 +210,21 @@ describe('ValidationDiagnostics', () => {
         expect(underlined(document, (await results(document))![0]!.range)).toBe('"config"');
     });
 
+    it('checks the config of the second requirement of a control', async () => {
+        const schema = (version: string) => JSON.stringify({ type: 'object', title: 'TLS', properties: { version: { enum: [version] } } });
+        fs.writeFileSync(path.join(folder, 'tls.requirement.json'), schema('1.3'));
+        fs.writeFileSync(path.join(folder, 'mtls.requirement.json'), schema('2.0'));
+        const requirements = [
+            { 'requirement-url': 'tls.requirement.json', config: { version: '1.3' } },
+            { 'requirement-url': 'mtls.requirement.json', config: { version: '1.0' } },
+        ];
+        const document = open(architecture('db', { controls: { tls: { description: 'd', requirements } } }));
+
+        await vi.waitFor(async () => expect(await messages(document))
+            .toEqual(['Control "tls" on the architecture: property "version" must be one of: 2.0']));
+        expect((await results(document))![0]!.range).toMatchObject({ startLine: document.text.lastIndexOf('"config"') });
+    });
+
     it('drops a slow result for text that has since changed', async () => {
         let answer: (schema: unknown) => void = () => {};
         const hub = {
