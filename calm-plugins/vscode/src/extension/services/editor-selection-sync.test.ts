@@ -79,4 +79,35 @@ describe('EditorSelectionSync', () => {
         expect(editor.revealRange).not.toHaveBeenCalled();
         expect(editor.setDecorations.mock.calls.map((call) => call[1])).toEqual([expect.objectContaining({ length: 1 }), []]);
     });
+
+    const click = (id: string) => {
+        const editor = editorFor(text.indexOf(`"${id}"`));
+        move({ textEditor: editor, selections: [editor.selection], kind: 1 });
+    };
+
+    it.each([
+        ['another element', { kind: 'nodes' as const, id: 'b' }],
+        ['nothing', undefined],
+    ])('drops a cursor move that waits when the canvas selects %s (#4305)', (_, element) => {
+        click('a');
+        vi.runAllTimers();
+        select.mockClear();
+        click('a');
+
+        sync.reveal(element ?? undefined);
+        vi.runAllTimers();
+
+        expect(select).not.toHaveBeenCalled();
+    });
+
+    it('keeps a newer cursor move when the canvas shows what the editor selected', () => {
+        click('a');
+        vi.runAllTimers();
+        click('b');
+
+        sync.reveal({ kind: 'nodes', id: 'a' });
+        vi.runAllTimers();
+
+        expect(select).toHaveBeenLastCalledWith({ kind: 'nodes', id: 'b' });
+    });
 });
