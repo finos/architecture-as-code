@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
+import { useRows } from './use-rows';
 import type { RequirementPropertyDef } from '../../extension/services/requirement-parser';
 import { isControlCurie } from '../../extension/services/control-curie';
 import { notifyOpenControlInHub } from '../stores/sync-bridge';
@@ -77,12 +78,15 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
         onUpdate(updated);
     };
 
+    const { rows, rename } = useRows(Object.keys(controls ?? {}));
+
     const handleRemove = (key: string) => { const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
     const handleRename = (oldKey: string, newKey: string) => {
         const trimmed = newKey.trim();
         if (!trimmed || trimmed === oldKey) return;
         const existing = controls ?? {};
         if (trimmed in existing) return;
+        rename(oldKey, trimmed);
         const updated: Record<string, ControlEntry> = {};
         for (const [k, v] of Object.entries(existing)) {
             if (k === oldKey) updated[trimmed] = v;
@@ -129,12 +133,14 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
             {sectionExpanded && (
                 <div style={{ padding: '0 14px 10px' }}>
                     {entries.length === 0 && <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', fontStyle: 'italic' }}>No controls defined</p>}
-                    {entries.map(([key, control]) => {
+                    {rows.map(({ id, name: key }) => {
+                        const control = controls?.[key];
+                        if (!control) return null;
                         const properties = getProperties(control);
                         const configUrlLocked = hasConfigUrl(control);
                         const isExpanded = expandedControls.has(key);
                         return (
-                            <div key={`${owner}:${key}`} style={{ border: '1px solid var(--calm-border)', borderRadius: '4px', marginBottom: '4px' }}>
+                            <div key={`${owner}:${id}`} style={{ border: '1px solid var(--calm-border)', borderRadius: '4px', marginBottom: '4px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', background: 'var(--calm-bg-secondary)' }}>
                                     <button type="button" onClick={() => toggleControl(key)} style={{ display: 'flex', alignItems: 'center', gap: '5px', flex: readonly ? 1 : 0, padding: '6px 8px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg)', flexShrink: 0 }}>
                                         <span style={{ fontSize: '7px', display: 'inline-block', transform: isExpanded ? 'rotate(90deg)' : 'none' }}>&#9654;</span>
@@ -144,7 +150,6 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                         <SyncedInput
                                             type="text"
                                             value={getDisplayName(control, key)}
-                                            key={`rename-${key}`}
                                             onBlur={(e) => handleRename(key, e.target.value)}
                                             style={{ flex: 1, fontSize: '11px', fontWeight: 600, fontFamily: 'monospace', color: 'var(--calm-fg)', background: 'transparent', border: 'none', outline: 'none', padding: '4px 0', minWidth: 0 }}
                                         />
