@@ -5,6 +5,15 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.2...calm-hub-v0.13.3) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* check the certificate of the identity provider in the secure profile ([4469460](https://github.com/finos/architecture-as-code/commit/4469460891e45134aede0b58a915fb26f8db1dbf))
+
+### 📚 Documentation
+
+* say that Hub checks the certificate of the identity provider ([4469460](https://github.com/finos/architecture-as-code/commit/4469460891e45134aede0b58a915fb26f8db1dbf))
 ## [0.13.2](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.1...calm-hub-v0.13.2) (2026-12-27)
 
 ### 🐛 Bug Fixes
