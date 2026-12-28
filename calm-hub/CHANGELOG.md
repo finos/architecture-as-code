@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.13.3](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.2...calm-hub-v0.13.3) (2026-12-28)
 
+### ⚠ Before you upgrade
+
+* With the `secure` profile, CALM Hub now checks the certificate of the identity provider. If Java does not trust that certificate, for example because a private CA signed it, configure a truststore when you upgrade. The certificate must also be valid for the host name in `quarkus.oidc.auth-server-url`. Otherwise, every request that needs a token fails. See [Secure profile](https://github.com/finos/architecture-as-code/blob/main/calm-hub/README.md#secure-profile).
+
 ### 🐛 Bug Fixes
 
 * check the certificate of the identity provider in the secure profile ([4469460](https://github.com/finos/architecture-as-code/commit/4469460891e45134aede0b58a915fb26f8db1dbf))
