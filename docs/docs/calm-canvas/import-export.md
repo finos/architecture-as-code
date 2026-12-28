@@ -31,6 +31,8 @@ Select **Import Bundle**, or run **CALM: Import CALM Bundle**. The extension che
 
 The checksums find damage. They do not prove who made the bundle.
 
+The import always makes a new folder, with the name of the ZIP file without `.zip`. If that folder already exists, enter another name. The extension does not change a folder that exists.
+
 ## Generate a solution design
 
 **Generate Spec** asks GitHub Copilot Chat to write a solution design document for the architecture. It needs:

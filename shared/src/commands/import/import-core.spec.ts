@@ -44,9 +44,10 @@ describe('bundle import core', () => {
         return Buffer.from(JSON.stringify(manifest));
     };
 
-    const runImport = (entries: ZipEntry[], outputDir = tempDirectory) => runImportCommand({
+    const runImport = (entries: ZipEntry[], outputDir = tempDirectory, directoryName?: string) => runImportCommand({
         inputPath: archivePath,
         outputDir,
+        directoryName,
         verbose: false,
     }, { getEntries: () => entries }, createLogger());
 
@@ -135,6 +136,58 @@ describe('bundle import core', () => {
         expect(fs.readFileSync(path.join(result.destinationPath, 'docs', 'spec.json'), 'utf8')).toBe('{"nodes":[]}');
     });
 
+    const validBundle = () => {
+        const data = Buffer.from('# Architecture');
+        return [makeEntry('index.md', data), makeEntry('manifest.json', makeManifest([{ path: 'index.md', data }]))];
+    };
+
+    it('refuses a folder that already has files, and does not change it', () => {
+        const destination = path.join(tempDirectory, 'bundle');
+        fs.mkdirSync(destination);
+        fs.writeFileSync(path.join(destination, 'index.md'), 'mine');
+
+        expect(() => runImport(validBundle())).toThrow('already exists');
+        expect(fs.readdirSync(destination)).toEqual(['index.md']);
+        expect(fs.readFileSync(path.join(destination, 'index.md'), 'utf8')).toBe('mine');
+    });
+
+    it('refuses an empty folder, a file and a dangling symbolic link at the destination', () => {
+        const destination = path.join(tempDirectory, 'bundle');
+
+        fs.mkdirSync(destination);
+        expect(() => runImport(validBundle())).toThrow('already exists');
+        expect(fs.readdirSync(destination)).toEqual([]);
+        fs.rmdirSync(destination);
+
+        fs.writeFileSync(destination, 'mine');
+        expect(() => runImport(validBundle())).toThrow('already exists');
+        expect(fs.readFileSync(destination, 'utf8')).toBe('mine');
+        fs.rmSync(destination);
+
+        const outside = path.join(tempDirectory, 'outside');
+        fs.symlinkSync(outside, destination);
+        expect(() => runImport(validBundle())).toThrow('already exists');
+        expect(fs.readlinkSync(destination)).toBe(outside);
+        expect(fs.existsSync(outside)).toBe(false);
+    });
+
+    it('imports into a new folder with another name', () => {
+        fs.mkdirSync(path.join(tempDirectory, 'bundle'));
+
+        const result = runImport(validBundle(), tempDirectory, 'bundle-2');
+
+        expect(result.destinationPath).toBe(path.join(tempDirectory, 'bundle-2'));
+        expect(fs.readFileSync(path.join(result.destinationPath, 'index.md'), 'utf8')).toBe('# Architecture');
+        expect(fs.readdirSync(path.join(tempDirectory, 'bundle'))).toEqual([]);
+    });
+
+    it.each(['', '.', '..', '../other', 'a/b', '/absolute', 'bundle/', '.vscode', '.git'])(
+        'rejects %j as the name of the new folder',
+        (name) => {
+            expect(() => runImport(validBundle(), tempDirectory, name)).toThrow('valid destination directory');
+        },
+    );
+
     it('rejects invalid archives before extraction', () => {
         expect(() => runImport([makeEntry('../escape.txt', 'x')])).toThrow('Unsafe ZIP entry path');
         expect(() => runImport([])).toThrow('manifest.json not found');
@@ -197,6 +250,7 @@ describe('bundle import core', () => {
         expect(() => runImport([
             makeEntry('index.md', content),
             makeEntry('manifest.json', manifest),
-        ])).toThrow('symlink');
+        ])).toThrow('already exists');
+        expect(fs.readdirSync(outside)).toEqual([]);
     });
 });

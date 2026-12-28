@@ -83,25 +83,17 @@ export class ImportService {
         // Prompt for extraction directory
         const extractDir = await this.promptForExtractionDir();
 
-        // Core extracts into <extractDir>/<zip name>, so check that folder
+        // Core extracts into <extractDir>/<zip name>, and refuses a folder that exists
         const destination = getImportDestination(zipPath, extractDir);
-        const exists = await this.directoryExistsAndHasContent(destination);
-        if (exists) {
-            const choice = await vscode.window.showWarningMessage(
-                `Directory "${path.basename(destination)}" already exists and contains files.`,
-                { modal: true },
-                'Overwrite',
-                'Cancel'
-            );
-            if (choice !== 'Overwrite') {
-                throw new ImportCancelledError('Import cancelled by user');
-            }
-        }
+        const directoryName = await this.exists(destination)
+            ? await this.promptForDirectoryName(zipPath, extractDir, path.basename(destination))
+            : undefined;
 
         // Run import using shared core
         const importOptions: ImportCommandOptions = {
             inputPath: zipPath,
             outputDir: extractDir,
+            directoryName,
             verbose: false,
         };
 
@@ -163,6 +155,30 @@ export class ImportService {
         }
 
         return uri.fsPath;
+    }
+
+    /**
+     * Prompt user for the name of a new folder, because the default one exists
+     */
+    private async promptForDirectoryName(zipPath: string, extractDir: string, existing: string): Promise<string> {
+        const name = await vscode.window.showInputBox({
+            title: 'Import CALM Bundle',
+            prompt: `"${existing}" already exists. Enter a name for a new folder.`,
+            value: existing,
+            ignoreFocusOut: true,
+            validateInput: async (value) => {
+                try {
+                    const destination = getImportDestination(zipPath, extractDir, value);
+                    return await this.exists(destination) ? `"${value}" already exists.` : undefined;
+                } catch (err) {
+                    return err instanceof Error ? err.message : String(err);
+                }
+            },
+        });
+        if (name === undefined) {
+            throw new ImportCancelledError('Import cancelled by user');
+        }
+        return name;
     }
 
     /**
@@ -266,19 +282,14 @@ export class ImportService {
         }
     }
 
-    /**
-     * Check if directory exists and has content
-     */
-    private async directoryExistsAndHasContent(dirPath: string): Promise<boolean> {
+    /** True for a dangling symbolic link too, because the import cannot create a folder there. */
+    private async exists(target: string): Promise<boolean> {
         try {
-            const stat = await fs.stat(dirPath);
-            if (!stat.isDirectory()) {
-                return false;
-            }
-            const entries = await fs.readdir(dirPath);
-            return entries.length > 0;
-        } catch {
-            return false;
+            await fs.lstat(target);
+            return true;
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+            throw err;
         }
     }
 

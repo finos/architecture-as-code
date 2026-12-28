@@ -105,6 +105,8 @@ The extension exports the selected document's directory. If the directory has an
 
 The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher. The extension refuses a bundle that contains a Git repository, because Git can run commands from its configuration. If an earlier version of the extension made the bundle, export it again.
 
+The import always makes a new folder, with the name of the ZIP file without `.zip`. If that folder already exists, the extension asks for another name and does not change the folder.
+
 Both features run inside the extension. You do not need to install the CALM CLI.
 
 ## Adding node icons and mapping them

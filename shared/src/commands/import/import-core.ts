@@ -11,6 +11,8 @@ import type { ExportManifest } from '../export/export-core.js';
 export interface ImportCommandOptions {
     inputPath: string;
     outputDir?: string;
+    /** The name of the new folder. Default: the archive name without `.zip`. */
+    directoryName?: string;
     verbose: boolean;
 }
 
@@ -34,12 +36,15 @@ function archiveDirectoryName(archivePath: string): string {
     return name.toLowerCase().endsWith('.zip') ? name.slice(0, -4) : name;
 }
 
-export function getImportDestination(inputPath: string, outputDir?: string): string {
-    const archivePath = path.resolve(inputPath);
-    const parent = outputDir ? path.resolve(outputDir) : path.dirname(archivePath);
-    const directoryName = archiveDirectoryName(archivePath);
-    if (!directoryName || directoryName.startsWith('.') || isGitRepositoryPath(`${directoryName}/`)) {
-        throw new Error(`Import archive name must produce a valid destination directory: ${path.basename(archivePath)}`);
+export function getImportDestination(
+    inputPath: string,
+    outputDir?: string,
+    directoryName = archiveDirectoryName(path.resolve(inputPath))
+): string {
+    const parent = outputDir ? path.resolve(outputDir) : path.dirname(path.resolve(inputPath));
+    if (!directoryName || directoryName !== path.basename(directoryName) || directoryName.startsWith('.') ||
+        isGitRepositoryPath(`${directoryName}/`)) {
+        throw new Error(`Import needs a valid destination directory name: ${directoryName}`);
     }
     return path.join(parent, directoryName);
 }
@@ -181,6 +186,19 @@ function verifyBundle(entries: ZipEntry[]): Map<string, Buffer> {
     return verified;
 }
 
+/** Never import into a folder that exists: Git, an editor or a build tool can already trust the files there. */
+function createDestination(destinationPath: string): void {
+    fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
+    try {
+        fs.mkdirSync(destinationPath);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+            throw new Error(`Import destination already exists: ${destinationPath}`, { cause: error });
+        }
+        throw error;
+    }
+}
+
 export function runImportCommand(
     options: ImportCommandOptions,
     zipReader: ZipReader,
@@ -195,15 +213,11 @@ export function runImportCommand(
         throw new Error(`Import input must be a .zip file: ${options.inputPath}`);
     }
 
-    const destinationPath = getImportDestination(archivePath, options.outputDir);
+    const destinationPath = getImportDestination(archivePath, options.outputDir, options.directoryName);
     const entries = zipReader.getEntries();
     const verified = verifyBundle(entries);
 
-    for (const entry of entries) {
-        ensureWithinDestination(destinationPath, entry.entryName);
-    }
-
-    fs.mkdirSync(destinationPath, { recursive: true });
+    createDestination(destinationPath);
     let fileCount = 0;
     for (const entry of entries) {
         if (entry.isDirectory) {
