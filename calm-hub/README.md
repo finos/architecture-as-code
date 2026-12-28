@@ -227,6 +227,8 @@ The default profile is **secure by default**: no authentication mechanism is wir
 | `secure` | `-Dquarkus.profile=secure` | Production with JWT/OIDC (Keycloak or another IdP) |
 | `proxy-auth` | `-Dquarkus.profile=proxy-auth` | Production behind an authenticating reverse proxy |
 
+With a native image, set `QUARKUS_PROFILE` to `no-auth`, `secure` or `oidc`. Native images do not read `JAVA_OPTS`. If you already run a native image with a profile, read the [upgrade notes](../docs/docs/calm-hub/developer-guide.md#upgrade-and-rollback-notes) first.
+
 #### no-auth profile
 
 For local development and testing where you do not want to configure an IdP:

@@ -3,7 +3,7 @@
 #
 # Usage: smoke-test.sh [BASE_URL] [MODE] [TIMEOUT]
 #   BASE_URL  - base URL of the running container (default: http://localhost:8080)
-#   MODE      - 'readonly' or 'readwrite' (default: readwrite)
+#   MODE      - 'readonly', 'readwrite' or 'oidc' (default: readwrite)
 #   TIMEOUT   - seconds to wait for readiness (default: 120)
 #
 # API surface tested
@@ -18,7 +18,7 @@
 #   GET  /calm/namespaces/{ns}/{type}
 #   PUT  /calm  → 403 when allow.put.operations=false (default)
 #
-# Both modes (the images are tested with authentication off):
+# Readonly and readwrite modes (authentication is off):
 #   GET    /api/calm/namespaces  with an unknown Host         -> 403  (HostHeaderFilter)
 #
 # Readonly mode assertions (curated hosted-hub dataset):
@@ -58,6 +58,10 @@
 #   GET    /calm/namespaces/smoke-test/architectures/smoke-arch/versions/1.0.0  body contains "$id"
 #   GET    /calm/search?q=smoke                                          -> 200 + body contains "architectures"
 #   PUT    /calm                                                         -> 403  (allow.put.operations=false)
+#
+# Oidc mode assertions (start the container with the oidc profile and CALM_OIDC_CLIENT_ID=calm-hub). They show that
+# the settings of the profile apply. No login server is needed, so no request signs in:
+#   GET    /api/calm/auth/config                            -> 200 + body contains "enabled":true,"clientId":"calm-hub"
 #
 # Readiness polling uses /q/swagger-ui rather than /q/health/ready because the
 # MongoDB health check is disabled in standalone profile, causing /q/health/ready
@@ -148,9 +152,13 @@ assert_body_contains_all() {
 # ── Assertions ────────────────────────────────────────────────────────────────
 echo "[smoke] Running assertions (mode: ${MODE})..."
 
-assert GET /api/calm/namespaces 403 -H 'Host: site.example'
+if [[ "${MODE}" != "oidc" ]]; then
+    assert GET /api/calm/namespaces 403 -H 'Host: site.example'
+fi
 
-if [[ "${MODE}" == "readonly" ]]; then
+if [[ "${MODE}" == "oidc" ]]; then
+    assert_body_contains_all GET /api/calm/auth/config '"enabled":true' '"clientId":"calm-hub"'
+elif [[ "${MODE}" == "readonly" ]]; then
     # Read access and curated namespace list
     assert GET /api/calm/namespaces 200
     assert GET /api/calm/namespaces 200 -H 'Host: hub.calm.finos.org'
