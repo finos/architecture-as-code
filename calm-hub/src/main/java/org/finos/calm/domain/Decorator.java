@@ -1,6 +1,7 @@
 package org.finos.calm.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.Objects;
  *
  * <p>Immutable</p>
  */
+@RegisterForReflection
 public class Decorator {
     private final String schema;
     private final String uniqueId;

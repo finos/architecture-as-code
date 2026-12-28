@@ -57,6 +57,10 @@
 #   GET    /calm/namespaces/smoke-test/architectures/smoke-arch/versions -> 200
 #   GET    /calm/namespaces/smoke-test/architectures/smoke-arch/versions/1.0.0  -> 200
 #   GET    /calm/namespaces/smoke-test/architectures/smoke-arch/versions/1.0.0  body contains "$id"
+#   POST   /api/calm/namespaces/smoke-test/decorators                   -> 201
+#   GET    /api/calm/namespaces/smoke-test/decorators/values             body contains "uniqueId":"smoke-decorator"
+#   POST   /api/calm/namespaces/smoke-test/documents/knowledge          -> 201
+#   GET    /api/calm/namespaces/smoke-test/documents/knowledge/{id}/versions/1.0.0  body contains "documentMarkdown"
 #   GET    /calm/search?q=smoke                                          -> 200 + body contains "architectures"
 #   PUT    /calm                                                         -> 403  (allow.put.operations=false)
 #
@@ -278,6 +282,16 @@ else
     assert GET /calm/namespaces/smoke-test/architectures/smoke-arch/versions/1.0.0 200
     # The returned document must carry $id rewritten to the canonical versioned URL
     assert_body_contains GET /calm/namespaces/smoke-test/architectures/smoke-arch/versions/1.0.0 '"$id"'
+
+    # A decorator and a document must carry their fields. The native {} guards for them are here, because the
+    # read-only dataset has neither.
+    assert POST /api/calm/namespaces/smoke-test/decorators 201 -H 'Content-Type: application/json' \
+        -d '{"$schema":"https://example.com/smoke.json","unique-id":"smoke-decorator","type":"smoke","target":["/calm/namespaces/smoke-test/architectures/smoke-arch/versions/1.0.0"],"applies-to":["smoke"],"data":{}}'
+    assert_body_contains GET /api/calm/namespaces/smoke-test/decorators/values '"uniqueId":"smoke-decorator"'
+    assert POST /api/calm/namespaces/smoke-test/documents/knowledge 201 -H 'Content-Type: application/json' \
+        -d '{"name":"Smoke Document","description":"smoke test document","documentMarkdown":"---\ntitle: Smoke Document\n---\n# Smoke"}'
+    doc_id=$(curl -s "${BASE_URL}/api/calm/namespaces/smoke-test/documents/knowledge" | jq -r '.values[0]')
+    assert_body_contains GET "/api/calm/namespaces/smoke-test/documents/knowledge/${doc_id}/versions/1.0.0" '"documentMarkdown":"---\ntitle: Smoke Document'
 
     # Global search reachable + returns the grouped envelope. (The native {} regression
     # is guarded in the readonly block; on a JVM container this always passes.)
