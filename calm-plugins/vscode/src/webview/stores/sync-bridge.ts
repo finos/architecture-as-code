@@ -4,6 +4,7 @@ import type { ControlBrowseGroup } from '../../extension/services/control-asset-
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import type { LocalSchema } from '../../core/local-schema';
 import { postMessage } from '../vscode-api';
+import { commitField } from '../utils/commit-field';
 
 // --- Correlated request/response result shapes (mirror the discriminated
 // unions in messages.ts, minus the transport `type`/`requestId` fields). ---
@@ -167,10 +168,7 @@ export function initBridge(): void {
                     useCanvasStore.getState().setProblems(msg.problems);
                     break;
                 case 'saveRequested': {
-                    // A field with focus gives its edit on blur
-                    const field = document.activeElement as HTMLElement | null;
-                    field?.blur();
-                    field?.focus();
+                    commitField(document.activeElement as HTMLElement | null);
                     saveRequestedCallback?.(msg.requestId);
                     break;
                 }
