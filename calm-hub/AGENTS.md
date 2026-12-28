@@ -49,7 +49,7 @@ bash calm-hub/build-readonly-image.sh                 # JVM read-only (calm-hub:
 bash calm-hub/build-native-image.sh                   # Native MongoDB (calm-hub:native)
 bash calm-hub/build-readonly-native-image.sh          # Native read-only (calm-hub:read-only-native)
 
-# Smoke tests — validate a running image (MODE: readonly | readwrite)
+# Smoke tests — validate a running image (MODE: readonly | readwrite | oidc)
 bash calm-hub/smoke-test.sh http://localhost:8080 readonly 120
 bash calm-hub/smoke-test.sh http://localhost:8080 readwrite 120
 ```
@@ -362,14 +362,16 @@ Stage 2 — runtime (minimal base)
 
 **Arguments:**
 - `BASE_URL` — default `http://localhost:8080`
-- `MODE` — `readonly` or `readwrite` (default: `readwrite`)
+- `MODE` — `readonly`, `readwrite` or `oidc` (default: `readwrite`)
 - `TIMEOUT` — seconds to wait for startup (default: `120`)
 
 **Readiness:** polls `/q/swagger-ui` (always available regardless of DB profile).
 
 **Assertions:**
+- `readonly` and `readwrite`: `GET /api/calm/user-access/current` lists a grant with its fields. A native image can return an empty object if Quarkus has no reflection metadata for a type returned in a plain `Response`; `@RegisterForReflection` on the type fixes it
 - `readonly`: `GET /api/calm/namespaces` → 200 (reads seeded data); POST/PUT/DELETE → 405 on both `/api/calm/...` and `/calm` (ReadOnlyRequestFilter)
 - `readwrite`: `GET /api/calm/namespaces` → 200; `POST /api/calm/namespaces` → 201; name-based `/calm/...` POST/GET → 201/200; `PUT /calm` → 403
+- `oidc`: `/api/calm/auth/config` shows that sign-in is on, with the client ID from `CALM_OIDC_CLIENT_ID=calm-hub`. The native workflow runs it, because a native binary ignores the `application-<profile>.properties` file of a profile chosen at startup unless `quarkus.native.resources.includes` has it
 
 ```bash
 # Read-only image (auth disabled by the standalone profile baked into the image)

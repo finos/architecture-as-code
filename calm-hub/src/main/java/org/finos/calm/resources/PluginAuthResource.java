@@ -1,6 +1,7 @@
 package org.finos.calm.resources;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;
@@ -388,8 +389,10 @@ public class PluginAuthResource {
     /**
      * Everything the callback page's script needs, carried as a JSON data island rather
      * than interpolated into JavaScript/HTML — {@code code} in particular is IdP-supplied
-     * and must never be concatenated into a script.
+     * and must never be concatenated into a script. The endpoint returns HTML, so Quarkus cannot
+     * infer that {@code MAPPER} serializes this record.
      */
+    @RegisterForReflection
     record CallbackPageData(String tokenEndpoint, String clientId, String code, String redirectUri,
                             String codeVerifier, String pluginOrigin, String redirectPath, String replayGuard) {}
 

@@ -93,6 +93,7 @@ It:
 1. Polls `/q/swagger-ui` until the application is ready (Swagger UI endpoint is always available, regardless of storage profile).
 2. In **`readonly`** mode: asserts read access across pre-seeded namespaces (`finos`, `traderx`), then verifies `POST`, `PUT`, and `DELETE` each return HTTP 405.
 3. In **`readwrite`** mode: creates a namespace, creates an architecture within it, then retrieves the architecture by list, version list, and specific version.
+4. In **`oidc`** mode: checks that sign-in is on in a container started with the `oidc` profile and `CALM_OIDC_CLIENT_ID=calm-hub`. It does not sign in. The native workflow runs this mode.
 
 ```bash
 # Test a locally running image
@@ -205,6 +206,7 @@ This is how the published `latest-read-only-static` and `latest-read-only-native
 
 ## Upgrade and Rollback Notes
 
+- **Native images apply the chosen profile:** before, a native image ignored the settings file of the profile in `QUARKUS_PROFILE`. It refused every token with `secure` and `oidc`, and every request with `no-auth`. Before you upgrade, check the profile that you set. `no-auth` now gives every caller full access. `secure` now needs a certificate and a key for HTTPS, and turns off plain HTTP. `oidc` now needs `CALM_OIDC_ISSUER_URL` and `CALM_OIDC_CLIENT_ID`. If you want sign-in, also remove `CALM_AUTH_ENABLED=false`.
 - **Writers can now read:** a `write` or `admin` grant on a namespace now lets its holder read that namespace and all its child namespaces. Before, a child namespace with no `read` grant for the holder was hidden from them. Before you upgrade, review your `write` and `admin` grants, including `*` and [group](../working-with-calm/calm-hub-entitlements.md#group-access) grants. This includes [personal namespaces](../working-with-calm/calm-hub-entitlements.md#personal-namespaces): a grant on the personal namespace root, or on a parent of it, now gives read access to each of them.
 - **Host names when authentication is off:** CALM Hub returns `403` for a request unless its `Host` header is `localhost`, an IP address or the host of `calm.hub.base-url`. If clients or [extensions](index.md#extensions) use another name, such as a container name, add it to `calm.hub.allowed-hosts`. The `secure`, `oidc` and `proxy-auth` profiles do not change.
 - **Audit log values:** the audit log stores each enum value by name. The extensions release ([#3396](https://github.com/finos/architecture-as-code/issues/3396)) adds the action `READ`, the entity type `EXTENSION` and the outcomes `FAILURE` and `UNKNOWN`. An older CALM Hub fails when it reads an entry that has one of these values. Before you roll back, delete or archive these entries in the `auditLogs` collection (MongoDB) or store (NitriteDB).
