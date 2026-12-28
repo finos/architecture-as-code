@@ -26,7 +26,7 @@ export function TemplatePicker({ visible, templates, onApply, onClose }: Templat
     };
 
     return (
-        <div style={overlayStyle}>
+        <div style={overlayStyle} role="dialog" aria-label="Apply Template">
             <div style={modalStyle}>
                 <div style={headerStyle}>
                     <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Apply Template</h3>

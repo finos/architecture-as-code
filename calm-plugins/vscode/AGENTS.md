@@ -148,7 +148,9 @@ field. If a change needs special cases, look again at the cause.
 **Focus and timing**
 
 - Delete and Backspace remove the selection, except from a text field or an element with the class
-  `nokey`, such as the Properties panel (`deleteSelection` in `App.tsx`). Give each dialog `nokey`.
+  `nokey`, such as the Properties panel (`deleteSelection` in `App.tsx`).
+- The canvas keys do nothing while a dialog is open. Give each dialog `role="dialog"` or
+  `role="alertdialog"`, which `dialogOpen` in `App.tsx` looks for.
 - An edit must not build again a field that has the focus or can get it next: the focus would leave
   the panel, and the next Delete or Backspace would delete the element. Do not key a field or a row by
   a name or an ID that the user can change: use `useRows`, or `panelKey` in `App.tsx`.

@@ -212,3 +212,38 @@ describe('App: the delete keys in the properties panel (#4341)', () => {
         expect(saves()).toEqual([]);
     });
 });
+
+describe('App: the canvas keys while a dialog is open', () => {
+    const clear = async () => {
+        act(() => document.querySelector<HTMLButtonElement>('button[title="Clear the whole document"]')!.click());
+        await settle();
+    };
+
+    it.each(['Delete', 'Backspace'])('%s deletes nothing behind it', async (name) => {
+        await open({ ...arch(), flows: [] });
+        select('c');
+        await clear();
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+        await key(name);
+
+        expect(flow.nodes).toHaveLength(3);
+        expect(saves()).toEqual([]);
+    });
+
+    it('an undo does not change the file behind the warning', async () => {
+        await open(arch());
+        act(() => flow.onEdgesChange([{ id: 'bc', type: 'select', selected: true }]));
+        await key('Delete');
+        await press('Delete');
+        select('a');
+        await key('Delete');
+        posted.length = 0;
+
+        act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })); });
+        await settle();
+
+        expect(dialog()).not.toBeNull();
+        expect(saves()).toEqual([]);
+    });
+});

@@ -136,6 +136,8 @@ function getInitialCalmJson(): string | undefined {
 }
 
 const DELETE_KEYS = ['Backspace', 'Delete'];
+/** The canvas keys do nothing while a dialog is open: they would change what is behind it. */
+const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
 function CanvasApp() {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -596,6 +598,7 @@ function CanvasApp() {
     // --- Undo/Redo ---
     useEffect(() => {
         const handleKeydown = (e: KeyboardEvent) => {
+            if (dialogOpen()) return;
             if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && !isInputDOMNode(e)) {
                 if (useCanvasStore.getState().drillReadonly) return;
                 e.preventDefault();
@@ -788,8 +791,8 @@ function CanvasApp() {
     }), [doc, changeAfterWrite, deleteElements, storeApi, setDeleteWarning]);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!DELETE_KEYS.includes(e.key) || e.repeat) return;
-            // Not from a text field, or from the panel and dialogs, which are `nokey`
+            if (!DELETE_KEYS.includes(e.key) || e.repeat || dialogOpen()) return;
+            // Not from a text field, or from the panel, which is `nokey`
             if ((e.target as Element).closest?.('input, select, textarea, [contenteditable], .nokey')) return;
             deleteSelection(false);
         };

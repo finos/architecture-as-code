@@ -17,8 +17,7 @@ export function DeleteFlowsPrompt({ flows, onCancel, onConfirm }: DeleteFlowsPro
     }, [onCancel]);
 
     return (
-        // `nokey`: Delete and Backspace in here are not for the canvas
-        <div style={overlayStyle} className="nokey" role="alertdialog" aria-label="Delete flow steps?">
+        <div style={overlayStyle} role="alertdialog" aria-label="Delete flow steps?">
             <div style={modalStyle}>
                 <h3 style={{ margin: '0 0 8px', fontSize: '14px' }}>Delete flow steps?</h3>
                 <p style={textStyle}>Flows use what you are deleting. Their steps that use it are removed too.</p>
