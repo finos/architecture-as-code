@@ -33,17 +33,22 @@ User names and group names are unique, so the unique indexes on `userAccess` do 
 
 Namespaces use `.` as a separator (`org`, `org.ab`, `org.ab.cd`). The ancestor chain for a namespace is the list of all prefixes, inclusive of the namespace itself.
 
-### READ — AND across ancestor chain
+### READ — AND across ancestor chain, or WRITE
 
 ```
 canRead(username, namespace):
     grants = store.getGrantsForUser(username)   // user grants + * grants in one query
     ancestors = ancestorChain(namespace)         // ["org", "org.ab", "org.ab.cd"] for "org.ab.cd"
-    return ancestors.ALL(level →
-        grants.ANY(g → g.namespace == level && permissionSufficient(g, READ)))
+    return canWrite(username, namespace)
+        OR ancestors.ALL(level →
+            grants.ANY(g → g.namespace == level && permissionSufficient(g, READ)))
 ```
 
 **Every** level must have a matching grant. This allows a parent to be public while a child is restricted.
+
+A caller who can write can also read, so no namespace is write-only.
+
+Personal namespaces are the exception (`WriteImpliesRead`). While `calm.namespaces.personal.enabled` is true, a WRITE or ADMIN grant on the personal root, or above it, does not give READ below the root. A grant on the personal namespace itself does.
 
 ### WRITE / ADMIN — OR across ancestor chain
 
@@ -55,7 +60,7 @@ canWrite(username, namespace):
         grants.ANY(g → g.namespace == level && permissionSufficient(g, WRITE)))
 ```
 
-**Any** ancestor (including the namespace itself) with a sufficient grant is enough. Grants at a parent cascade to all descendants for write/admin purposes.
+**Any** ancestor (including the namespace itself) with a sufficient grant is enough. Grants at a parent cascade to all descendants for write/admin purposes, and so also for read.
 
 ### `permissionSufficient`
 
@@ -75,7 +80,7 @@ canWrite(username, namespace):
 | `UserAccessStore` (interface) | `getGrantsForUser(username)` returns user + `*` grants in one query; `getGroupGrantsForNamespaces`, `getGroupGrantsForDomain` and `getAllGroupGrants` return group grants |
 | `MongoUserAccessStore` | Mongo implementation |
 | `NitriteUserAccessStore` | Nitrite implementation |
-| `UserAccessValidator` | `getReadableNamespaces(username)` — exact ancestor-chain filter used by search and the namespace list (REST and MCP); `getReadableDomains(username)` — the same for controls, used by search and domain counts. Both include group grants |
+| `UserAccessValidator` | `getReadableNamespaces(username)` — the same rule as `canRead`, used by search and the namespace list (REST and MCP); `getReadableDomains(username)` — the same for controls, used by search and domain counts. Both include group grants |
 | `GroupGrants` | Keeps the group grants whose group the user is a member of, with one resolver call |
 | `GroupMembershipResolver` | Extension point: `memberGroups(username, groups)` |
 | `NamespaceService` | Orchestrates namespace creation + automatic `* read` grant insertion |
@@ -89,7 +94,7 @@ canWrite(username, namespace):
 
 | Permission | Scope | Capabilities | Evaluation rule |
 |------------|-------|--------------|-----------------|
-| `read` | Namespace `N` | Read content in `N` | **AND all ancestors** — every ancestor level must have a matching grant |
+| `read` | Namespace `N` | Read content in `N` | **AND all ancestors** — every ancestor level must have a matching grant, unless the user can write to `N` (see the personal namespace exception above) |
 | `read` | Domain `D` | Read content in `D` | Flat — no hierarchy |
 | `write` | Namespace `N` | Read + write content in `N` and descendants | **OR any ancestor** — one ancestor grant covers all descendants |
 | `write` | Domain `D` | Read + write content in `D` | Flat — no hierarchy |

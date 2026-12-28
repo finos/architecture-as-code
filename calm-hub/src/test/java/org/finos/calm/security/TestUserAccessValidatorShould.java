@@ -1,6 +1,9 @@
 package org.finos.calm.security;
 
+import org.finos.calm.config.PersonalNamespacesConfig;
 import org.finos.calm.domain.UserAccess;
+import org.finos.calm.domain.namespaces.NamespaceInfo;
+import org.finos.calm.store.NamespaceStore;
 import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,11 +34,18 @@ class TestUserAccessValidatorShould {
     @Mock
     GroupMembershipResolver mockGroupMembershipResolver;
 
+    @Mock
+    NamespaceStore mockNamespaceStore;
+
+    @Mock
+    PersonalNamespacesConfig personalNamespaces;
+
     UserAccessValidator validator;
 
     @BeforeEach
     void setUp() {
-        validator = new UserAccessValidator(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver));
+        validator = new UserAccessValidator(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver),
+                mockNamespaceStore, new WriteImpliesRead(personalNamespaces));
         validator.allowPublicRead = false;
     }
 
@@ -146,8 +156,32 @@ class TestUserAccessValidatorShould {
                 grant("carol", UserAccess.Permission.admin, "org.ab.cd")
         ));
 
-        // "org.ab.cd" fails AND at "org.ab" (no grant there)
-        assertEquals(Optional.of(Set.of("org")), validator.getReadableNamespaces("carol"));
+        // "org.ab.cd" is readable because carol can write to it
+        assertEquals(Optional.of(Set.of("org", "org.ab.cd")), validator.getReadableNamespaces("carol"));
+    }
+
+    @Test
+    void include_the_descendants_of_a_writable_namespace() {
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                grant("alice", UserAccess.Permission.write, "org")));
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(
+                new NamespaceInfo("org", ""), new NamespaceInfo("org.ab", ""), new NamespaceInfo("orgx", "")));
+
+        assertEquals(Optional.of(Set.of("org", "org.ab")), validator.getReadableNamespaces("alice"));
+    }
+
+    @Test
+    void exclude_personal_namespaces_from_a_write_grant_on_the_root() {
+        when(personalNamespaces.enabled()).thenReturn(true);
+        when(personalNamespaces.root()).thenReturn("users");
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                grant("alice", UserAccess.Permission.admin, "users"),
+                grant("alice", UserAccess.Permission.admin, "users.alice")));
+        when(mockNamespaceStore.getNamespaces()).thenReturn(List.of(
+                new NamespaceInfo("users", ""), new NamespaceInfo("users.alice", ""),
+                new NamespaceInfo("users.bob", "")));
+
+        assertEquals(Optional.of(Set.of("users", "users.alice")), validator.getReadableNamespaces("alice"));
     }
 
     @Test

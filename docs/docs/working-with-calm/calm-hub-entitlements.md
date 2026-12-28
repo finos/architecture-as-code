@@ -40,7 +40,7 @@ Access grants are evaluated across the full ancestor chain, not just the directl
 
 To **read** a namespace, a user must have a sufficient grant at the requested namespace **and every ancestor namespace**.
 
-If any level in the chain is missing a grant for the user, access is denied — even if the target namespace itself has a grant.
+If any level in the chain is missing a grant for the user, access is denied — even if the target namespace itself has a grant. A user who can write to the namespace (see below) can also read it, except in [personal namespaces](#personal-namespaces).
 
 **Example**
 
@@ -61,7 +61,7 @@ This rule makes it possible to have a publicly visible parent namespace with res
 
 To **write** or **admin** a namespace, a user must have a sufficient grant at the requested namespace **or any ancestor namespace**.
 
-A grant at `org` is sufficient to write anything under `org.ecosystem`, `org.ecosystem.system`, and so on. This lets you delegate broad access with a single grant rather than one per sub-namespace.
+A grant at `org` is sufficient to write anything under `org.ecosystem`, `org.ecosystem.system`, and so on. It is also sufficient to read it, except in [personal namespaces](#personal-namespaces). This lets you delegate broad access with a single grant rather than one per sub-namespace.
 
 ### Creating Namespaces
 
@@ -237,7 +237,7 @@ Consider three users on a hub with the following grants:
 | User | Can read? | Can write? | Can admin? |
 | :--- | :--- | :--- | :--- |
 | Anyone (unauthenticated) | No (`org.ab.cd` has no `*` read grant) | No | No |
-| `mark` | No (no grant at `org.ab.cd` for mark or `*` — AND fails at that level) | Yes (write grant at `org.ab` is an ancestor — OR passes) | No |
+| `mark` | Yes (`mark` can write, so can also read) | Yes (write grant at `org.ab` is an ancestor — OR passes) | No |
 | `carol` | Yes (admin at `org.ab.cd` implies read; `*` read at ancestors passes the AND check) | Yes | Yes |
 | `bob` | Yes (`*` at ancestors + own read at `org.ab.cd`) | No | No |
 
@@ -323,7 +323,7 @@ To make a namespace private:
 1. Find the `* read` grant for the namespace using `GET /api/calm/namespaces/org.ab/user-access`.
 2. Delete it with `DELETE /api/calm/namespaces/org.ab/user-access/{id}`.
 
-Once removed, only users with explicit grants — or a write/admin grant on an ancestor — can access that namespace.
+Once removed, only users with explicit grants — or a write/admin grant on the namespace or an ancestor — can access that namespace.
 
 :::note
 Removing the `*` grant at a parent namespace cascades access restriction down the tree automatically, because child namespaces still require the AND check to pass at every ancestor.

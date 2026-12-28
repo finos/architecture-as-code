@@ -2,6 +2,9 @@ package org.finos.calm.security;
 
 import io.quarkus.security.identity.SecurityIdentity;
 import org.finos.calm.domain.UserAccess;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.finos.calm.config.PersonalNamespacesConfig;
 import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,6 +12,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.lenient;
 import java.security.Principal;
 import java.util.Collections;
 import java.util.List;
@@ -33,6 +38,9 @@ class TestCalmHubPermissionCheckerShould {
     GroupMembershipResolver mockGroupMembershipResolver;
 
     @Mock
+    PersonalNamespacesConfig personalNamespaces;
+
+    @Mock
     SecurityIdentity mockIdentity;
 
     @Mock
@@ -42,7 +50,8 @@ class TestCalmHubPermissionCheckerShould {
 
     @BeforeEach
     void setUp() {
-        checker = new CalmHubPermissionChecker(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver));
+        checker = new CalmHubPermissionChecker(mockUserAccessStore, new GroupGrants(mockGroupMembershipResolver),
+                new WriteImpliesRead(personalNamespaces));
         checker.authEnabled = true;
     }
 
@@ -247,13 +256,47 @@ class TestCalmHubPermissionCheckerShould {
         assertTrue(checker.allowNamespaceAdmin(mockIdentity, "org.ab.cd"));
     }
 
+    // --- WRITE implies READ, except below the personal namespace root ---
+
+    @ParameterizedTest
+    @CsvSource({
+            "users, users.alice, false",
+            "users, users.alice.drafts, false",
+            "users, users, true",
+            "users.alice, users.alice, true",
+            "users.alice, users.alice.drafts, true",
+            "org, org.ab, true"
+    })
+    void give_read_with_a_write_or_admin_grant(String grantedOn, String namespace, boolean readable) {
+        lenient().when(personalNamespaces.enabled()).thenReturn(true);
+        lenient().when(personalNamespaces.root()).thenReturn("users");
+        givenAuthenticatedUser("alice");
+        for (UserAccess.Permission permission : List.of(UserAccess.Permission.write, UserAccess.Permission.admin)) {
+            when(mockUserAccessStore.getGrantsForUser("alice"))
+                    .thenReturn(List.of(grant("alice", permission, grantedOn)));
+
+            assertEquals(readable, checker.canRead(mockIdentity, namespace), permission.name());
+            assertTrue(checker.canWrite(mockIdentity, namespace), permission.name());
+        }
+    }
+
+    @Test
+    void treat_the_personal_root_as_a_normal_namespace_when_the_feature_is_off() {
+        when(personalNamespaces.root()).thenReturn("users");
+        givenAuthenticatedUser("alice");
+        when(mockUserAccessStore.getGrantsForUser("alice"))
+                .thenReturn(List.of(grant("alice", UserAccess.Permission.write, "users")));
+
+        assertTrue(checker.canRead(mockIdentity, "users.bob"));
+    }
+
     // --- mark/carol/bob worked example from design doc ---
 
     @Test
-    void design_example_mark_can_write_org_ab_cd_but_not_read_or_admin() {
+    void design_example_mark_can_read_and_write_org_ab_cd_but_not_admin() {
         // * read org, * read org.ab, mark write org.ab — no grant at org.ab.cd
         // write OR-rule: mark write at ancestor org.ab → can write org.ab.cd
-        // read AND-rule: no grant at org.ab.cd (mark or *) → cannot read org.ab.cd
+        // mark can write org.ab.cd → mark can read it
         givenAuthenticatedUser("mark");
         when(mockUserAccessStore.getGrantsForUser("mark")).thenReturn(List.of(
                 grant("*", UserAccess.Permission.read, "org"),
@@ -261,7 +304,7 @@ class TestCalmHubPermissionCheckerShould {
                 grant("mark", UserAccess.Permission.write, "org.ab")
         ));
 
-        assertFalse(checker.canRead(mockIdentity, "org.ab.cd"));
+        assertTrue(checker.canRead(mockIdentity, "org.ab.cd"));
         assertTrue(checker.canWrite(mockIdentity, "org.ab.cd"));
         assertFalse(checker.allowNamespaceAdmin(mockIdentity, "org.ab.cd"));
     }

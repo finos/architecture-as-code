@@ -15,7 +15,8 @@ Facts in the code:
   child, the parent must exist and the caller must have ADMIN on the parent or
   GLOBAL_ADMIN.
 - READ needs a grant at each level of the namespace. WRITE and ADMIN need a grant
-  at one level ([PERMISSIONS.md](../PERMISSIONS.md)).
+  at one level. A caller who can write can also read, except through a grant on the
+  personal root or above it ([PERMISSIONS.md](../PERMISSIONS.md)).
 - `NamespaceService.createNamespace` always adds a `*` read grant.
 - Hub checks `@PermissionsAllowed` before the resource method runs. A caller with
   no grant on a namespace that does not exist gets 403.

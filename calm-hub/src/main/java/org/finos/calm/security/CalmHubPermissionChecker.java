@@ -24,6 +24,7 @@ public class CalmHubPermissionChecker {
 
     private final UserAccessStore userAccessStore;
     private final GroupGrants groupGrants;
+    private final WriteImpliesRead writeImpliesRead;
 
     @Inject
     @ConfigProperty(name = "calm.auth.enabled", defaultValue = "false")
@@ -33,7 +34,9 @@ public class CalmHubPermissionChecker {
     @ConfigProperty(name = "calm.auth.allow-public-read", defaultValue = "false")
     boolean allowPublicRead;
 
-    public CalmHubPermissionChecker(UserAccessStore userAccessStore, GroupGrants groupGrants) {
+    public CalmHubPermissionChecker(UserAccessStore userAccessStore, GroupGrants groupGrants,
+                                    WriteImpliesRead writeImpliesRead) {
+        this.writeImpliesRead = writeImpliesRead;
         this.userAccessStore = userAccessStore;
         this.groupGrants = groupGrants;
     }
@@ -154,9 +157,11 @@ public class CalmHubPermissionChecker {
             logger.debug("User [{}] AUTHORIZED for [{}] in namespace [{}] via GLOBAL admin grant", username, action, namespace);
             return true;
         }
-        return action == UserAction.READ
-                ? allAncestorsHaveGrant(ancestors, grants, action)
-                : anyAncestorHasGrant(ancestors, grants, action);
+        if (action != UserAction.READ) {
+            return anyAncestorHasGrant(ancestors, grants, action);
+        }
+        return allAncestorsHaveGrant(ancestors, grants, action)
+                || anyAncestorHasGrant(writeImpliesRead.levels(namespace), grants, UserAction.WRITE);
     }
 
     private boolean isGlobalAdminFromGrants(String username, List<UserAccess> grants) {

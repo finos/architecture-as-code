@@ -128,7 +128,8 @@ card is hidden. Without that grant, owners could not read their own namespaces. 
 root exists at start up without the grant, Hub does not add one, and logs an error.
 
 ADMIN on the root gives WRITE and ADMIN on every personal namespace, because WRITE
-and ADMIN need a grant at one level only. It does not give READ, but an admin can
+and ADMIN need a grant at one level only. It does not give READ, unlike a `write` or
+`admin` grant on other namespaces, but an admin can
 grant READ to themselves. Give root ADMIN to GLOBAL_ADMIN users only.
 
 ## Clashes
