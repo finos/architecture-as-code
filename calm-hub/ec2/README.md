@@ -1,9 +1,9 @@
 # CALM Hub — EC2 deployment
 
-Runs [`finos/calm-hub:main-read-only-native`](https://hub.docker.com/r/finos/calm-hub) — the
+Runs [`finos/calm-hub:latest-read-only-native`](https://hub.docker.com/r/finos/calm-hub) — the
 self-contained CALM Hub image (NitriteDB baked in, no external database, no auth) — on a single
-EC2 host, auto-updated by [Watchtower](https://github.com/nicholas-fedor/watchtower) whenever a new
-image is published to Docker Hub.
+EC2 host, auto-updated by [Watchtower](https://github.com/nicholas-fedor/watchtower) on each
+CALM Hub release. A merge to `main` does not change it.
 
 Uses the [`nickfedor/watchtower`](https://hub.docker.com/r/nickfedor/watchtower) image — the
 actively maintained continuation of the original `containrrr/watchtower` project, which was
@@ -94,8 +94,8 @@ as Quarkus finishes booting.
 
 Each merge to `main` publishes `main-read-only-native` and a `sha-<short>-read-only-native` tag,
 from [`docker-publish-calm-hub-readonly-native.yml`](../../.github/workflows/docker-publish-calm-hub-readonly-native.yml).
-Each CALM Hub release publishes `<version>-read-only-native`. A sha or version tag never changes. To
-pin to a specific known-good build (or roll back a bad one):
+Each CALM Hub release publishes `<version>-read-only-native` and moves `latest-read-only-native` to it.
+A sha or version tag never changes. To pin to a specific known-good build (or roll back a bad one):
 
 ```bash
 cp .env.example .env   # first time only
@@ -107,7 +107,7 @@ sudo docker compose up -d
 defines it, so `echo ... >> .env` would leave two conflicting lines in the file.)
 
 Watchtower has nothing new to pull for a pinned tag, so it stops auto-updating `calm-hub` until
-you set `CALM_HUB_IMAGE` back to `main-read-only-native` in
+you set `CALM_HUB_IMAGE` back to `latest-read-only-native` in
 `.env` (or delete `.env` to use the default).
 
 ## Notifications (optional)
@@ -145,7 +145,7 @@ sudo docker compose down
 
 - TLS is terminated upstream (ALB / CloudFront / Cloudflare, etc.) — this stack serves plain HTTP
   on port 80. There is no TLS termination on the box itself.
-- The `main-read-only-native` image is self-contained: no external database or auth provider is
+- The `latest-read-only-native` image is self-contained: no external database or auth provider is
   required.
 - The public URL of the Hub is `https://hub.calm.finos.org`. The Hub uses `CALM_HUB_BASE_URL` as the
   base of the `$id` of each name-based document that it serves. If the Hub has a different public

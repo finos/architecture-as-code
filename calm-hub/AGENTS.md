@@ -275,7 +275,7 @@ There are **four auth modes**, each selected by a separate property file:
 - **Never use in production**; activate with `-Dquarkus.profile=no-auth`
 - With auth off, in every profile, `HostHeaderFilter` refuses a request with 403 unless its `Host` is `localhost`, an IP
   address, the host of `calm.hub.base-url` or a name in `calm.hub.allowed-hosts` (DNS rebinding). It is a Vert.x filter, so
-  it covers `/mcp`, the UI and Swagger UI too. `hub.calm.finos.org` has auth off and takes each image from `main`: it
+  it covers `/mcp`, the UI and Swagger UI too. `hub.calm.finos.org` has auth off and takes the image of each release: it
   works because the read-only images set `CALM_HUB_BASE_URL` to that name
 - When Hub listens only on localhost (the default in dev mode), `quarkus.http.host-validation` runs first and returns 400 for
   every other name and address, also for one in `calm.hub.allowed-hosts`
@@ -450,7 +450,8 @@ All four workflows:
 
 **Native workflows** (`-native.yml`) use a per-architecture build matrix (`ubuntu-latest` for `amd64`, `ubuntu-24.04-arm` for `arm64`). Each runner builds for its own arch, pushes by digest, and a final merge job assembles the multi-arch manifest via `docker buildx imagetools create`.
 
-The EC2 demo (`ec2/`) runs `main-read-only-native`, so it changes on every merge, not on a release.
+The hosted Hub, `hub.calm.finos.org`, follows CALM Hub releases, not merges. Its setup files (`ec2/`) default to
+`latest-read-only-native`.
 `docker-publish-calm-hub-extensions.yml` publishes each folder of `calm-hub-extensions/` as
 `finos/calm-hub-<id>`, with the `main` and `sha-<short>` tags on each merge. They have no release.
 
