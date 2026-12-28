@@ -108,6 +108,43 @@ enables or disables registered IDs and does not load code dynamically. Keep VS
 Code API access in the extension host, use the typed message contract for host
 requests, and preserve the file/canvas synchronization guards.
 
+## Editing rules
+
+Keep these when you add or change a field or an edit. Prefer one rule in one place to a fix for each
+field. If a change needs special cases, look again at the cause.
+
+**What the user sees**
+
+- A field shows what the file has, not a display name from elsewhere. To leave it unchanged writes
+  nothing.
+- A field writes back the type of the value. A list, an object or `null` that has no fields of its
+  own is read-only, with a placeholder.
+- In a single-line field, Enter does what Ctrl+S does: it applies the value and the cursor stays.
+  Use `SyncedInput`, which also ignores Enter while an input method composes text.
+- Do not drop or change a value without telling the user. Refuse an edit that cannot be made: the
+  field goes back, and `refuseEdit` says why.
+
+**Renames**
+
+- A rename changes the name and the references to it, and nothing else. The entry keeps its place and
+  its text, and one undo reverts the whole rename.
+- A new `unique-id` goes through `renameId` (`src/webview/transforms/rename-id.ts`), which edits the
+  text of the file. The canvas is then drawn from the file. When the schema gets a new reference to a
+  node, interface or relationship, add it to `pathsOf`. Never write an ID that only the canvas uses,
+  such as that of a drawing or a line.
+- Refuse a name that is empty, in use, or one that the canvas uses itself (`nameRefusal`).
+- Refuse to rename what a decision (an `options` relationship) names: a decision records a choice
+  from a pattern, which fixes those names (`decisionNaming`).
+
+**Focus and timing**
+
+- Delete and Backspace remove the selection when no text field has the focus. So an edit must not
+  build again a field that has the focus or can get it next. Do not key a field or a row by a name or
+  an ID that the user can change: use `useRows`, or `panelKey` in `App.tsx`.
+- A change that waits for a write must not reach another document: use `changeAfterWrite`.
+- jsdom does not show each focus or timing fault. Check such a change in the built webview in a real
+  browser: make the edit, go on to type and press Backspace, then read the file.
+
 ## Development commands
 
 Use Node 26 as specified by the root `.nvmrc`. Run npm commands from the

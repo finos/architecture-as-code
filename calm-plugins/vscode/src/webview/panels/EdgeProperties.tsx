@@ -5,6 +5,7 @@ import { CustomMetadata } from './CustomMetadata';
 import { RESERVED_EDGE_KEYS } from '../transforms/edge-metadata';
 import { ProtocolField } from './ProtocolField';
 import { COMPLEX_HINT, fileValue, isComplex, valueText } from '../transforms/value-text';
+import { IdField } from './IdField';
 import { useCanvasStore } from '../stores/canvas-store';
 import { SyncedTextarea } from './SyncedField';
 
@@ -36,6 +37,9 @@ interface EdgePropertiesProps {
     edge: Edge;
     readonlyMode?: boolean;
     onEdgeUpdate?: (edgeId: string, field: string, value: unknown) => void;
+    idRename?: (from: string, to: string) => void;
+    /** Keys the fields of this line. It stays the same when the line gets a new ID. */
+    elementKey?: string;
     sourceIsActor?: boolean;
     /** Both ends are one node, which cannot interact with itself. */
     selfLine?: boolean;
@@ -51,7 +55,7 @@ export interface EdgeEnd {
     used: string[];
 }
 
-export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourceIsActor = false, ends = [], selfLine = false }: EdgePropertiesProps) {
+export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourceIsActor = false, ends = [], selfLine = false, idRename, elementKey = edge.id }: EdgePropertiesProps) {
     const data = useMemo(() => (edge.data ?? {}) as Record<string, unknown>, [edge.data]);
     const relType = (data.calmVariant as string) ?? 'connects';
     // An existing value of another type stays selected.
@@ -68,7 +72,9 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
 
     return (
         <div style={{ padding: '12px' }}>
-            <Field label="Edge ID"><span style={monoStyle}>{data.calmRelId as string ?? edge.id}</span></Field>
+            <Field label="Edge ID">
+                <IdField key={elementKey} style={inputStyle} id={data.calmRelId as string ?? edge.id} rename={idRename} readOnly={readonlyMode} />
+            </Field>
             <Field label="Source → Target"><span style={{ fontSize: '11px', color: 'var(--calm-fg)' }}>{edge.source} → {edge.target}</span></Field>
 
             <Field label="Relationship Type">
@@ -129,7 +135,7 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
 
             <Field label="Description">
                 {readonlyMode ? <span style={{ fontSize: '12px' }}>{description || '—'}</span> : (
-                    <SyncedTextarea key={edge.id} value={descriptionValue}
+                    <SyncedTextarea key={elementKey} value={descriptionValue}
                         onChange={(e) => onEdgeUpdate?.(edge.id, 'description', e.target.value)}
                         rows={2} placeholder="Edge description" style={{ ...inputStyle, resize: 'vertical', minHeight: '44px' }} />
                 )}
@@ -139,7 +145,7 @@ export function EdgeProperties({ edge, readonlyMode = false, onEdgeUpdate, sourc
             <div style={{ margin: '0 -12px' }}>
                 <CustomMetadata
                     // The row order of one element is not that of another
-                    key={edge.id}
+                    key={elementKey}
                     metadata={data.edgeMetadata}
                     onUpdate={(meta) => onEdgeUpdate?.(edge.id, 'edgeMetadata', meta)}
                     readonly={readonlyMode}

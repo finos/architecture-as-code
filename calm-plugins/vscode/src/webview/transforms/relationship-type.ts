@@ -213,17 +213,22 @@ export function repointFlows(flows: CalmFlow[], from: string, to: string): CalmF
     });
 }
 
-/** Whether a decision of an `options` relationship names `relId`. The canvas cannot change those. */
-export function isDecisionTarget(documentText: string, relId: string): boolean {
+/**
+ * The ID of an `options` relationship with a decision that names `id` in one of its `lists`. A decision
+ * records a choice from a pattern, so the canvas keeps what it names as it is.
+ */
+export function decisionNaming(documentText: string, id: string, lists = ['nodes', 'relationships']): string | undefined {
+    const names = (list: unknown) => Array.isArray(list) && list.includes(id);
     try {
         const relationships = (JSON.parse(documentText) as { relationships?: unknown }).relationships;
-        return Array.isArray(relationships) && relationships.some((r) => {
-            const decisions = (r as Data | null)?.['relationship-type'] as Data | undefined;
-            return Array.isArray(decisions?.options)
-                && decisions.options.some((d) => (d as { relationships?: unknown[] } | null)?.relationships?.includes(relId));
-        });
+        const holder = Array.isArray(relationships) ? (relationships as (Data | null)[]).find((r) => {
+            const options = (r?.['relationship-type'] as Data | undefined)?.options;
+            return Array.isArray(options)
+                && (options as (Data | null)[]).some((d) => lists.some((list) => names(d?.[list])));
+        }) : undefined;
+        return holder ? String(holder['unique-id']) : undefined;
     } catch {
-        return false;
+        return undefined;
     }
 }
 

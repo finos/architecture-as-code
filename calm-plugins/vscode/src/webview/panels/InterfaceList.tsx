@@ -2,7 +2,9 @@ import { valueText } from '../transforms/value-text';
 import { ValueField } from './ValueField';
 import { AddField } from './AddField';
 import { useRows } from './use-rows';
-import { useCanvasStore } from '../stores/canvas-store';
+import { nameRefusal } from './name-refusal';
+import { refuseEdit } from '../stores/canvas-store';
+import { IdField } from './IdField';
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
 
@@ -11,31 +13,13 @@ interface CalmInterface { 'unique-id': string; [key: string]: unknown }
 interface InterfaceListProps {
     interfaces: CalmInterface[];
     onUpdate: (interfaces: CalmInterface[]) => void;
+    /** Without it, an ID cannot be changed. */
+    idRename?: (from: string, to: string) => void;
     readonly?: boolean;
-    /** The IDs of the document, which a new interface ID must differ from. */
-    takenIds?: () => Set<string>;
 }
 
-export function InterfaceList({ interfaces = [], onUpdate, readonly = false, takenIds = () => new Set() }: InterfaceListProps) {
+export function InterfaceList({ interfaces = [], onUpdate, idRename, readonly = false }: InterfaceListProps) {
     const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
-
-    const handleFieldChange = (idx: number, field: string, value: unknown) => {
-        const updated = [...interfaces];
-        updated[idx] = { ...updated[idx], [field]: value };
-        onUpdate(updated);
-    };
-
-    /** False when the ID is empty or another item has it. The user is then told why. */
-    const handleIdChange = (idx: number, id: string): boolean => {
-        const own = interfaces[idx]?.['unique-id'];
-        if (id === own) return true;
-        if (!id || takenIds().has(id) || interfaces.some((other) => other['unique-id'] === id)) {
-            useCanvasStore.setState({ rejectedEdit: [id ? `unique-id "${id}" is already used` : 'an interface needs a unique-id'] });
-            return false;
-        }
-        handleFieldChange(idx, 'unique-id', id);
-        return true;
-    };
 
     const handlePropertyAdd = (idx: number, value: unknown) => {
         const updated = [...interfaces];
@@ -91,11 +75,8 @@ export function InterfaceList({ interfaces = [], onUpdate, readonly = false, tak
                                     <div style={cardBodyStyle}>
                                         <div style={rowStyle}>
                                             <span style={{ ...rowLabelStyle, color: 'var(--calm-fg)' }}>unique-id *</span>
-                                            <SyncedInput style={{ ...inputStyle, flex: 1, minWidth: 0 }} type="text" value={iface['unique-id']}
-                                                key={`${idx}-uid`}
-                                                // On blur: while it is typed, an ID can be one that another item has
-                                                onBlur={(e) => { if (!handleIdChange(idx, e.target.value)) e.target.value = iface['unique-id']; }}
-                                                readOnly={readonly} />
+                                            <IdField style={{ ...inputStyle, flex: 1, minWidth: 0 }} id={iface['unique-id']}
+                                                key={`${idx}-uid`} rename={idRename} readOnly={readonly} />
                                         </div>
 
                                         <PropertyList
@@ -136,9 +117,13 @@ interface PropertyListProps {
 function PropertyList({ object, hidden, readonly, onChange, depth = 0 }: PropertyListProps) {
     const { rows, rename } = useRows(Object.keys(object).filter((name) => name !== hidden));
 
-    /** False when the name is empty or taken, as the rename would drop one of the two values. */
+    /** False when the name cannot be used. */
     const handleRename = (from: string, to: string): boolean => {
-        if (!to || Object.prototype.hasOwnProperty.call(object, to)) return false;
+        const refusal = nameRefusal(to, object);
+        if (refusal) {
+            refuseEdit(refusal);
+            return false;
+        }
         rename(from, to);
         onChange(Object.fromEntries(Object.entries(object).map(([name, value]) => [name === from ? to : name, value])));
         return true;

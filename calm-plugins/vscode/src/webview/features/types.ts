@@ -18,6 +18,8 @@ export interface CanvasFeatureRuntime {
     nodes: Node[];
     edges: Edge[];
     selectedNode: Node | null;
+    /** Keys the fields for the selected node. It stays the same when the node gets a new ID. */
+    selectedKey?: string;
     selectedEdge: Edge | null;
     expandControlKey: string | null;
     containerRef: RefObject<HTMLElement | null>;

@@ -64,7 +64,9 @@ const click = (label: string) => {
     if (!match) throw new Error(`No "${label}"`);
     act(() => match.click());
 };
-const inputWith = (value: string) => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')]
+const inputWith = (value: string) => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([aria-label="unique-id"]), textarea')]
+    .find((el) => el.value === value)!;
+const idWith = (value: string) => [...document.querySelectorAll<HTMLInputElement>('input[aria-label="unique-id"]')]
     .find((el) => el.value === value)!;
 /** Types without waiting, so that the write is still to come. */
 const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => act(() => {
@@ -142,7 +144,7 @@ describe('App: an edit that is not yet written', () => {
     it('keeps the focus while an interface ID is typed (#4275)', () => {
         select('a');
         click('a-public');
-        const id = inputWith('a-public');
+        const id = idWith('a-public');
         type(id, 'a-publi');
         settle();
 

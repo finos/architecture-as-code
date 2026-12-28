@@ -1,6 +1,6 @@
 import { parseTree, type Node as JsonNode } from 'jsonc-parser';
 
-const has = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
+export const has = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
 
 export function isObject(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -91,10 +91,19 @@ function renderContainer(text: string, node: JsonNode, value: unknown[] | Record
         });
     } else {
         const lastOf = new Map(entries.map((e) => [e.node.children![0].value as string, e]));
+        const added = new Set(Object.keys(value).filter((k) => !lastOf.has(k) && value[k] !== undefined));
         for (const entry of entries) {
             const [keyNode, valueNode] = entry.node.children!;
             const key = keyNode.value as string;
-            if (!has(value, key)) continue;
+            if (!has(value, key)) {
+                // A new name for this value: the entry keeps its place and its text
+                const old: unknown = JSON.parse(text.slice(valueNode.offset, valueNode.offset + valueNode.length));
+                const name = lastOf.get(key) === entry ? [...added].find((k) => sameJson(value[k], old)) : undefined;
+                if (name === undefined) continue;
+                added.delete(name);
+                add(entry.gap, JSON.stringify(name) + text.slice(keyNode.offset + keyNode.length, valueNode.offset + valueNode.length));
+                continue;
+            }
             const prefix = text.slice(keyNode.offset, valueNode.offset);
             // An earlier duplicate of a key is not what the parsed document holds: keep it as it is
             const body = lastOf.get(key) === entry
@@ -102,8 +111,7 @@ function renderContainer(text: string, node: JsonNode, value: unknown[] | Record
                 : text.slice(valueNode.offset, valueNode.offset + valueNode.length);
             add(entry.gap, prefix + body);
         }
-        for (const key of Object.keys(value)) {
-            if (lastOf.has(key) || value[key] === undefined) continue;
+        for (const key of added) {
             add(newGap, `${JSON.stringify(key)}:${space}${format(value[key], valueIndent, style, multiline)}`);
         }
     }
@@ -113,7 +121,10 @@ function renderContainer(text: string, node: JsonNode, value: unknown[] | Record
     return open + parts.join(',') + closing + close;
 }
 
-/** The original element that each new element comes from: an equal one, else one with its `unique-id`, else its place. */
+/**
+ * The original element that each new element comes from: an equal one, else one with its `unique-id`,
+ * else its place.
+ */
 function matchElements(text: string, entries: Entry[], value: unknown[]): (Entry | undefined)[] {
     const originals = entries.map((e) => JSON.parse(text.slice(e.node.offset, e.node.offset + e.node.length)) as unknown);
     const used = new Set<number>();

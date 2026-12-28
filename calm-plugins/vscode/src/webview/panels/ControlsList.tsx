@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { SyncedInput } from './SyncedField';
 import { useRows } from './use-rows';
+import { nameRefusal } from './name-refusal';
+import { decisionNaming } from '../transforms/relationship-type';
 import type { RequirementPropertyDef } from '../../extension/services/requirement-parser';
 import { isControlCurie } from '../../extension/services/control-curie';
 import { notifyOpenControlInHub } from '../stores/sync-bridge';
-import { useCanvasStore } from '../stores/canvas-store';
+import { useCanvasStore, refuseEdit } from '../stores/canvas-store';
 import {
     type ControlEntry,
     getPropertyValue,
@@ -78,14 +80,22 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
         onUpdate(updated);
     };
 
-    const { rows, rename } = useRows(Object.keys(controls ?? {}));
+    const { rows, rename } = useRows(Object.keys(controls ?? {}), owner);
 
     const handleRemove = (key: string) => { const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
-    const handleRename = (oldKey: string, newKey: string) => {
+    /** False when the name stays as it was. */
+    const handleRename = (oldKey: string, newKey: string): boolean => {
         const trimmed = newKey.trim();
-        if (!trimmed || trimmed === oldKey) return;
+        if (newKey === oldKey || trimmed === oldKey) return false;
         const existing = controls ?? {};
-        if (trimmed in existing) return;
+        const decision = decisionNaming(useCanvasStore.getState().documentText, oldKey, ['controls']);
+        const refusal = decision !== undefined
+            ? `the decision "${decision}" names the control "${oldKey}", so its name cannot change here`
+            : nameRefusal(trimmed, existing);
+        if (refusal) {
+            refuseEdit(refusal);
+            return false;
+        }
         rename(oldKey, trimmed);
         const updated: Record<string, ControlEntry> = {};
         for (const [k, v] of Object.entries(existing)) {
@@ -98,6 +108,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
             if (next.has(oldKey)) { next.delete(oldKey); next.add(trimmed); }
             return next;
         });
+        return true;
     };
     const handleAdd = () => {
         const key = `custom-control-${Date.now()}`;
@@ -108,9 +119,10 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
 
     const getConfigValue = (ctrl: ControlEntry): string => (ctrl?.requirements?.[0]?.config?.value as string) ?? '';
     const getResolved = (ctrl: ControlEntry) => getResolvedRequirement(ctrl, resolvedRequirements);
-    const getDisplayName = (ctrl: ControlEntry, key: string): string => {
+    /** The name that the requirement of a control gives it, when the control has another. */
+    const requirementName = (ctrl: ControlEntry, key: string): string | undefined => {
         const name = getResolved(ctrl)?.identity.name;
-        return name && name !== key ? name : key;
+        return name && name !== key ? name : undefined;
     };
     const getProperties = (ctrl: ControlEntry): Record<string, RequirementPropertyDef> | null =>
         getResolved(ctrl)?.properties ?? null;
@@ -144,16 +156,17 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                 <div style={{ display: 'flex', alignItems: 'center', background: 'var(--calm-bg-secondary)' }}>
                                     <button type="button" onClick={() => toggleControl(key)} style={{ display: 'flex', alignItems: 'center', gap: '5px', flex: readonly ? 1 : 0, padding: '6px 8px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg)', flexShrink: 0 }}>
                                         <span style={{ fontSize: '7px', display: 'inline-block', transform: isExpanded ? 'rotate(90deg)' : 'none' }}>&#9654;</span>
-                                        {readonly && <span style={{ fontSize: '11px', fontWeight: 600, fontFamily: 'monospace' }}>{getDisplayName(control, key)}</span>}
+                                        {readonly && <span style={{ fontSize: '11px', fontWeight: 600, fontFamily: 'monospace' }}>{key}</span>}
                                     </button>
                                     {!readonly && (
                                         <SyncedInput
                                             type="text"
-                                            value={getDisplayName(control, key)}
-                                            onBlur={(e) => handleRename(key, e.target.value)}
+                                            value={key}
+                                            onBlur={(e) => { if (!handleRename(key, e.target.value)) e.target.value = key; }}
                                             style={{ flex: 1, fontSize: '11px', fontWeight: 600, fontFamily: 'monospace', color: 'var(--calm-fg)', background: 'transparent', border: 'none', outline: 'none', padding: '4px 0', minWidth: 0 }}
                                         />
                                     )}
+                                    {requirementName(control, key) && <span style={requirementNameStyle} title="Name of the requirement">{requirementName(control, key)}</span>}
                                     {!readonly && <button type="button" onClick={() => handleRemove(key)} style={{ width: '20px', height: '20px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg-muted)', fontSize: '14px' }}>&times;</button>}
                                 </div>
                                 {isExpanded && (
@@ -270,7 +283,8 @@ function PropertyField({ controlKey, propName, def, value, readonly, onPropInput
 
 const toggleStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', width: '100%', padding: '10px 14px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--calm-fg)' };
 const fieldLabelStyle: React.CSSProperties = { fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px', color: 'var(--calm-fg-muted)', display: 'block', marginBottom: '3px' };
-const ctrlInputStyle: React.CSSProperties = { height: '26px', padding: '0 7px', fontSize: '11px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none', width: '100%' };
+const ctrlInputStyle: React.CSSProperties = { height: '26px', padding: '0 7px', fontSize: '11px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px', outline: 'none', width: '100%', boxSizing: 'border-box' };
 const helpTextStyle: React.CSSProperties = { fontSize: '10px', color: 'var(--calm-fg-muted)', margin: '2px 0 0', fontStyle: 'italic' };
+const requirementNameStyle: React.CSSProperties = { fontSize: '10px', color: 'var(--calm-fg-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '45%', marginRight: '4px' };
 const configLockedNoteStyle: React.CSSProperties = { fontSize: '10px', color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: '4px', padding: '4px 6px', margin: 0 };
 const addControlBtnStyle: React.CSSProperties = { padding: '4px 8px', fontSize: '11px', color: 'var(--calm-link)', background: 'none', border: '1px dashed var(--calm-link)', borderRadius: '4px', cursor: 'pointer' };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Edge, Node } from 'reactflow';
-import { changeType, combineCandidates, isDecisionTarget, labelOf, newRelationshipId, repointFlows } from './relationship-type';
+import { changeType, combineCandidates, decisionNaming, labelOf, newRelationshipId, repointFlows } from './relationship-type';
 
 const node = (id: string, data: Record<string, unknown> = {}): Node => ({ id, position: { x: 0, y: 0 }, data });
 const edge = (id: string, source: string, target: string, data: Record<string, unknown>): Edge =>
@@ -46,9 +46,9 @@ describe('values from a malformed file', () => {
     });
 
     it('finds a decision that names a relationship, and nothing in other text', () => {
-        const options = { relationships: [{ 'relationship-type': { options: [null, { relationships: ['r'] }] } }] };
-        expect(isDecisionTarget(JSON.stringify(options), 'r')).toBe(true);
-        expect(isDecisionTarget(JSON.stringify(options), 'other')).toBe(false);
-        expect(isDecisionTarget('not json', 'r')).toBe(false);
+        const options = { relationships: [{ 'unique-id': 'o', 'relationship-type': { options: [null, { relationships: ['r'] }] } }] };
+        expect(decisionNaming(JSON.stringify(options), 'r')).toBe('o');
+        expect(decisionNaming(JSON.stringify(options), 'other')).toBeUndefined();
+        expect(decisionNaming('not json', 'r')).toBeUndefined();
     });
 });

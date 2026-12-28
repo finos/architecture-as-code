@@ -1,5 +1,5 @@
 import React from 'react';
-import { useCanvasStore } from '../stores/canvas-store';
+import { refuseEdit } from '../stores/canvas-store';
 import { COMPLEX_HINT } from '../transforms/value-text';
 import { SyncedInput } from './SyncedField';
 
@@ -36,7 +36,7 @@ export function ValueField({ value, readOnly, onChange, style }: ValueFieldProps
                 onBlur={(e) => {
                     const next = numberOf(e.target.value);
                     if (readOnly || next === value) return;
-                    if (next === undefined) useCanvasStore.setState({ rejectedEdit: [`"${e.target.value}" is not a number`] });
+                    if (next === undefined) refuseEdit(`"${e.target.value}" is not a number`);
                     else onChange(next);
                     e.target.value = String(next ?? value);
                 }} />

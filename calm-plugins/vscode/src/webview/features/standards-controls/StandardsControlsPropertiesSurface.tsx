@@ -13,7 +13,7 @@ export function StandardsControlsPropertiesSurface({ runtime }: { runtime: Canva
         const data = selectedNode.data as Record<string, unknown>;
         return (
             <ControlsList
-                owner={selectedNode.id}
+                owner={runtime.selectedKey ?? selectedNode.id}
                 controls={data.controls as any}
                 onUpdate={(controls) => runtime.updateNode(selectedNode.id, 'controls', controls)}
                 readonly={runtime.readonlyMode}
