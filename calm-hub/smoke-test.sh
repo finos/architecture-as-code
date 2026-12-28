@@ -23,7 +23,7 @@
 #   GET    /api/calm/user-access/current                     -> 200 + body contains "permission":"admin","namespace":"GLOBAL"
 #
 # Readonly mode assertions (curated hosted-hub dataset):
-#   GET    /api/calm/namespaces  with Host hub.calm.finos.org -> 200  (the hosted Hub takes each image from main)
+#   GET    /api/calm/namespaces  with Host hub.calm.finos.org -> 200  (the hosted Hub takes the image of each release)
 #   GET    /api/calm/namespaces                              -> 200  (reads work)
 #   GET    /api/calm/namespaces                              body contains "finos.calm","finos.traderx","workshop","finos.fluxnova"
 #   GET    /api/calm/namespaces/finos.calm/standards         -> 200 + body contains "name"
