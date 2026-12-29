@@ -85,6 +85,10 @@ function createApi(token, fetchImpl) {
 // Only users with triage access can add the label. Anybody can open an issue with the notice title.
 const isNotice = (issue) => !issue.pull_request && issue.labels?.some((l) => (l.name ?? l) === NOTICE_LABEL);
 
+// The issue template adds the office-hours label for anybody. GitHub gives the bot that creates these issues CONTRIBUTOR.
+const TRUSTED_AUTHORS = ['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR'];
+const isMeeting = (issue) => !issue.pull_request && TRUSTED_AUTHORS.includes(issue.author_association);
+
 const mentions = (body, governanceRepo, number) =>
     new RegExp(`${governanceRepo.replace('/', '\\/')}(?:#|/issues/)${number}(?!\\d)`).test(body ?? '');
 
@@ -154,9 +158,7 @@ export async function run({ env, fetchImpl = fetch, template }) {
     const api = createApi(env.GITHUB_TOKEN, fetchImpl);
 
     const notices = (await api.paginate(`/repos/${governanceRepo}/issues?state=open&per_page=100`)).filter(isNotice);
-    const meetings = (await api.get(`/repos/${repo}/issues?labels=office-hours&state=all&sort=created&direction=desc&per_page=100`)).filter(
-        (i) => !i.pull_request,
-    );
+    const meetings = (await api.get(`/repos/${repo}/issues?labels=office-hours&state=all&sort=created&direction=desc&per_page=100`)).filter(isMeeting);
     // A closed Office Hours on or after the next meeting date was cancelled, so its agenda was not discussed.
     const first = nextMeetingDate(today);
     const cancelled = (m) => m.state === 'closed' && (m.title.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? '') >= first;

@@ -31,6 +31,7 @@ const officeHours = (number, date, state, body, createdAt) => ({
     state,
     created_at: createdAt,
     labels: [{ name: 'office-hours' }],
+    author_association: 'CONTRIBUTOR',
     body,
     html_url: `https://github.com/finos/architecture-as-code/issues/${number}`,
 });
@@ -192,6 +193,17 @@ describe('run', () => {
         await result;
 
         assert.equal(github.writes[0].body.title, 'Office Hours - 2026-12-17');
+    });
+
+    it('ignores an Office Hours issue from a person with no merged contribution', async () => {
+        const state = world();
+        const agenda = '## Agenda\n\n- [ ] finos/calm-governance#31 Maintainer removal notice\n';
+        state.officeHours.unshift({ ...officeHours(3990, '2026-12-10', 'open', agenda, '2026-12-06T09:00:00Z'), author_association: 'NONE' });
+        const { github, result } = runWith(state);
+        await result;
+
+        assert.deepEqual(github.writes.map((w) => w.method), ['POST']);
+        assert.match(github.writes[0].body.body, /^- \[ \] finos\/calm-governance#31 /m);
     });
 
     it('adds a notice again when the meeting that had it on the agenda was cancelled', async () => {
