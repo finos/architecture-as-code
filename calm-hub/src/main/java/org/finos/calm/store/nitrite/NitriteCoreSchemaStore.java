@@ -8,6 +8,7 @@ import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.collection.NitriteCollection;
 import org.dizitart.no2.filters.Filter;
 import org.finos.calm.config.StandaloneQualifier;
+import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.store.CoreSchemaStore;
 import org.finos.calm.store.util.TypeSafeNitriteDocument;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ public class NitriteCoreSchemaStore implements CoreSchemaStore {
     private static final String COLLECTION_NAME = "schemas";
     private static final String VERSION_FIELD = "version";
     private static final String SCHEMAS_FIELD = "schemas";
+    private static final int MAX_DEPTH = 100;
 
     private final NitriteCollection schemaCollection;
     private final Lock lock = new ReentrantLock();
@@ -76,6 +78,7 @@ public class NitriteCoreSchemaStore implements CoreSchemaStore {
 
     @Override
     public void createSchemaVersion(String version, Map<String, Object> schemas) {
+        requireDepthWithinLimit(schemas, 0);
         lock.lock();
         try {
             // Check if version already exists
@@ -93,6 +96,20 @@ public class NitriteCoreSchemaStore implements CoreSchemaStore {
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    // NitriteDB saves and reads the file with recursion. A value some hundred levels deep overflows the stack, and then
+    // the changes of all users are lost. A dot in a key adds no level here, unlike in NitriteDecoratorStore, because
+    // NitriteDB keeps the schemas as one plain map. See GHSA-wcp6-vj32-m769.
+    private static void requireDepthWithinLimit(Object value, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw SchemaVersionRefusedException.tooDeep(MAX_DEPTH);
+        }
+        if (value instanceof Map<?, ?> map) {
+            map.values().forEach(item -> requireDepthWithinLimit(item, depth + 1));
+        } else if (value instanceof List<?> list) {
+            list.forEach(item -> requireDepthWithinLimit(item, depth + 1));
         }
     }
 }
