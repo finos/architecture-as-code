@@ -30,7 +30,7 @@ export function DisplayLinks(props: { links?: Link[] | null }) {
     for (const link of props.links ?? []) {
         returnList.push(
             <li key={link.rel} className="ms-3 list-row">
-                <a href={documentHref(link.href)} rel={link.rel} target="_blank" className="underline">
+                <a href={documentHref(link.href)} rel="noopener noreferrer" target="_blank" className="underline">
                     {link.rel}
                 </a>
             </li>
