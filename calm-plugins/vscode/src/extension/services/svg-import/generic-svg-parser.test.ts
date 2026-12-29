@@ -447,3 +447,39 @@ describe('the points of a polyline (#4297)', () => {
         expect(twoShapes(`<polyline points="${points}"/>`)).toEqual([]);
     });
 });
+
+describe('a connector drawn as a path (#4359)', () => {
+    it.each([
+        'M 100 30 L 300 30',
+        'M100,30H300',
+        'M 100 30 C 160 30, 240 30, 300 30',
+        'm 100 30 h 100 v 40 h 100 v -40',
+        'M100 30 150 30 300 30',
+        'M100 30 S 200 90 300 30',
+        'M100 30 Q 200 90 250 30 T 300 30',
+        'M100 30 a100 50 0 01200 0',
+        'M100 30l1e2 0l100 0',
+        'M100 30 L 200 30 M 200 30 L 300 30',
+    ])('joins its first and last points: "%s"', (d) => {
+        expect(twoShapes(`<path d="${d}" fill="none"/>`)).toEqual(['A>B']);
+    });
+
+    it.each([
+        ['is closed', 'd="M 100 30 L 300 30 L 200 90 Z"'],
+        ['is filled', 'd="M 100 30 L 300 30" fill="black"'],
+        ['is filled by its style', 'd="M 100 30 L 300 30" style="stroke: red; fill: #000"'],
+        ['jumps to another line', 'd="M 100 30 L 150 30 M 250 30 L 300 30"'],
+        ['has no line', 'd="M 100 30"'],
+        ['has no start', 'd="L 100 30 L 300 30"'],
+        ['has a command that SVG does not have', 'd="M 100 30 X 300 30"'],
+        ['has too few numbers', 'd="M 100 30 L 300"'],
+        ['has no data', ''],
+    ])('gives no relationship when it %s', (_why, attributes) => {
+        expect(twoShapes(`<path ${attributes}/>`)).toEqual([]);
+    });
+
+    it('is read with no fill, in a group with a transform, and not in a marker', () => {
+        expect(twoShapes('<g transform="translate(0, 10)"><path style="fill: none" d="M100 20H300"/></g>')).toEqual(['A>B']);
+        expect(twoShapes('<defs><path d="M100 30H300"/></defs><marker><path d="M100 30H300"/></marker>')).toEqual([]);
+    });
+});

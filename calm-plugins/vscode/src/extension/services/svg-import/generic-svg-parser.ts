@@ -1,6 +1,6 @@
 import { parse as parseSvg, type ElementNode, type TextNode } from 'svg-parser';
 import type { ParsedSvgGraph, SvgNode, SvgEdge, ShapeHint, SvgNodeGeometry } from './types';
-import { endsOfLine, endsOfPolyline } from './connector-ends';
+import { endsOfLine, endsOfPath, endsOfPolyline, isFilled } from './connector-ends';
 
 type HastNode = ElementNode | TextNode;
 
@@ -164,7 +164,8 @@ function extractEdgesFromElement(
 
         const ends = tag === 'line' ? endsOfLine(props)
             : tag === 'polyline' ? endsOfPolyline(String(props.points ?? ''))
-                : null;
+                : tag === 'path' && !isFilled(props) ? endsOfPath(String(props.d ?? ''))
+                    : null;
         if (ends) {
             const source = findNearestNode(applyPoint(ends.start, elTransform), nodes);
             const target = findNearestNode(applyPoint(ends.end, elTransform), nodes);
