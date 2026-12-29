@@ -102,6 +102,23 @@ describe('interfaceIdExistsOnNode', () => {
         expect(result[0].path).toEqual(['/relationships/0/connects/destination']);
     });
 
+    it.each(['bob\'s-service', 'a\' || @[\'unique-id\'] == \'other'])('should check the node with the ID %s', (nodeId) => {
+        const context = {
+            document: {
+                data: {
+                    nodes: [
+                        { 'unique-id': nodeId, 'interfaces': [{ 'unique-id': 'intf1' }] },
+                        { 'unique-id': 'other', 'interfaces': [{ 'unique-id': 'intf2' }] }
+                    ]
+                }
+            },
+            path: ['/relationships/0/connects/destination']
+        };
+
+        expect(interfaceIdExistsOnNode({ node: nodeId, interfaces: ['intf1'] }, null, asContext(context))).toEqual([]);
+        expect(interfaceIdExistsOnNode({ node: nodeId, interfaces: ['intf2'] }, null, asContext(context))).toHaveLength(1);
+    });
+
     it('should return an empty array when a singular interface exists', () => {
         const input = { node: 'node1', interface: 'intf1' };
         const context = {
