@@ -18,6 +18,6 @@ public class DecoratorKeyRefusedException extends RuntimeException {
     }
 
     public static DecoratorKeyRefusedException emptyKeyPart() {
-        return new DecoratorKeyRefusedException("This Hub cannot store a decorator key that is empty, or that has an empty part before or between dots");
+        return new DecoratorKeyRefusedException("This Hub cannot store a decorator key that is empty, or that has an empty part before, between or after dots");
     }
 }

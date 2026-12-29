@@ -299,10 +299,14 @@ public class NitriteDecoratorStore implements DecoratorStore {
         return toNitriteDocument(DecoratorJson.parseObject(json));
     }
 
-    // Document.put refuses an _id that is not a long, an empty key and an empty part of a dotted key.
+    // Document.put refuses an _id that is not a long, an empty key and an empty part of a dotted key. It drops an empty
+    // last part, so "type." would replace the "type" that the write rules checked.
     private static Document toNitriteDocument(Map<?, ?> map) {
         Document doc = Document.createDocument();
         map.forEach((key, value) -> {
+            if (key.toString().endsWith(".")) {
+                throw DecoratorKeyRefusedException.emptyKeyPart();
+            }
             Object nitriteValue = toNitriteValue(value);
             try {
                 doc.put(key.toString(), nitriteValue);

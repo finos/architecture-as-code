@@ -93,7 +93,7 @@ class TestNitriteDecoratorStorePersistenceShould {
 
     @ParameterizedTest
     @ValueSource(strings = {"{\"\": 1}", "{\"data\": {\"\": 1}}", "{\"data\": {\".a\": 1}}", "{\"data\": {\"a..b\": 1}}",
-            "{\"data\": {\".\": 1}}"})
+            "{\"data\": {\".\": 1}}", "{\"data\": {\"a.\": 1}}", "{\"type\": \"note\", \"type.\": \"other\"}", "{\"type..\": \"other\"}"})
     void refuse_a_key_with_an_empty_part(String json) throws Exception {
         try (Nitrite db = open(dataDirectory.resolve("decorators.db"))) {
             DecoratorKeyRefusedException e = assertThrows(DecoratorKeyRefusedException.class,
