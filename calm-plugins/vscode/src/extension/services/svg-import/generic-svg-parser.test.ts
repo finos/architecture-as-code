@@ -649,7 +649,7 @@ describe('a table, whose cells have their own text', () => {
     });
 
     it('is as large as all its cells, where it has no border', () => {
-        const { nodes } = parseGenericSvg(`<svg><g>${polygon(0, 0, 160, 30)}${text(40, 20, 'Orders')}${polygon(0, 30, 80, 30)}${text(10, 50, 'id')}</g></svg>`);
+        const { nodes } = parseGenericSvg(`<svg><g>${polygon(0, 0, 160, 30)}${text(40, 20, 'Orders')}${polygon(0, 30, 80, 30)}${text(10, 50, 'id')}${polygon(80, 30, 80, 30)}</g></svg>`);
 
         expect(nodes.map((n) => [n.label, n.geometry.width, n.geometry.height])).toEqual([['Orders', 160, 60]]);
     });
@@ -663,5 +663,21 @@ describe('the label of a line inside a container, on a layer', () => {
             + '<path fill="none" d="M150 80H400"/><text x="230" y="70">reserves</text></g></svg>';
 
         expect(parseGenericSvg(svg).nodes.map((n) => n.label)).toEqual(['VPC', 'Orders', 'Stock']);
+    });
+});
+
+describe('shapes on a layer that touch but are not the cells of a table', () => {
+    const rect = (x: number, y: number, w: number, h: number, name = '') =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>${name && `<text x="${x + 10}" y="${y + h - 5}">${name}</text>`}`;
+
+    it.each([
+        ['boxes rest on a bar, with a space between them', rect(0, 0, 150, 60, 'Web') + rect(170, 0, 150, 60, 'Orders') + rect(0, 60, 320, 30, 'Bus'), ['Web', 'Orders', 'Bus']],
+        ['boxes rest on both sides of a bar', rect(0, 0, 120, 60, 'Web') + rect(200, 0, 120, 60, 'Orders') + rect(0, 60, 320, 30, 'Bus') + rect(100, 90, 120, 60, 'Stock'), ['Web', 'Orders', 'Bus', 'Stock']],
+        ['a block arrow joins two boxes', rect(0, 0, 120, 60, 'Web') + '<polygon stroke="black" points="120,15 150,15 150,5 180,30 150,55 150,45 120,45"/>' + rect(180, 0, 120, 60, 'Orders'), ['Web', 'Orders']],
+        ['an arrow as high as the boxes joins them', rect(0, 0, 120, 60, 'Web') + '<polygon stroke="black" points="120,0 180,30 120,60"/>' + rect(180, 0, 120, 60, 'Orders'), ['Web', 'Orders']],
+    ])('stay apart where %s', (_how, shapes, expected) => {
+        const names = parseGenericSvg(`<svg><g>${shapes}</g></svg>`).nodes.map((n) => n.label).filter(Boolean);
+
+        expect(names).toEqual(expected);
     });
 });

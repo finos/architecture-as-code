@@ -387,29 +387,45 @@ function textStart(element: ElementNode): { x: number; y: number } {
 }
 
 /** The gap between two cells of a table, or a cell and its border, as Graphviz leaves it, with room to spare */
-const TOUCH_GAP = 4;
+const CELL_GAP = 4;
 
-/** The edges of two shapes meet or cross. One inside the other, with space all round it, does not touch it. */
-function touch(a: SvgNodeGeometry, b: SvgNodeGeometry): boolean {
-    const near = a.x <= b.x + b.width + TOUCH_GAP && b.x <= a.x + a.width + TOUCH_GAP
-        && a.y <= b.y + b.height + TOUCH_GAP && b.y <= a.y + a.height + TOUCH_GAP;
-    const within = (inner: SvgNodeGeometry, outer: SvgNodeGeometry) => inner.x > outer.x + TOUCH_GAP && inner.y > outer.y + TOUCH_GAP
-        && inner.x + inner.width < outer.x + outer.width - TOUCH_GAP && inner.y + inner.height < outer.y + outer.height - TOUCH_GAP;
-    return near && !within(a, b) && !within(b, a);
+const holds = (outer: SvgNodeGeometry, inner: SvgNodeGeometry) => inner !== outer && inner.x > outer.x && inner.y > outer.y
+    && inner.x + inner.width < outer.x + outer.width && inner.y + inner.height < outer.y + outer.height;
+
+/** A `<rect>`, or a polygon or path with each point at a corner of its bounds */
+function isRectangle({ tag, props }: Shape): boolean {
+    if (tag === 'rect') return true;
+    if (!isOutlineShape(tag)) return false;
+    const points = tag === 'polygon' ? pointsOf(String(props.points ?? '')) : outlineOfPath(String(props.d ?? ''));
+    const { x, y, width, height } = boundsOf(points)!;
+    const at = (value: number, side: number, length: number) => Math.abs(value - side) < 0.01 || Math.abs(value - side - length) < 0.01;
+    return points.every((p) => at(p.x, x, width) && at(p.y, y, height));
 }
 
-/** The shapes that are joined to the first one, directly or through others */
-function joinedTo(first: Shape, shapes: Shape[]): Shape[] {
-    const joined = [first];
-    const rest = new Set(shapes.filter((shape) => shape !== first));
-    for (const { geo } of joined) {
-        for (const shape of rest) {
-            if (!touch(geo, shape.geo)) continue;
-            rest.delete(shape);
-            joined.push(shape);
+/**
+ * True when the shapes that hold no other fill the bounds of them all, with no hole wider than the gap
+ * between cells. It looks at one row at a time, between the edges of the shapes.
+ */
+function fillOneRectangle(shapes: Shape[]): boolean {
+    const all = shapes.map(({ geo }) => geo);
+    const { x, y, width, height } = boundsOf(all.flatMap((g) => [g, { x: g.x + g.width, y: g.y + g.height }]))!;
+    const spare = CELL_GAP / 2;
+    // Too little area to fill the bounds. This answers at once for a large layer, before each pair is compared.
+    if (all.reduce((area, g) => area + (g.width + CELL_GAP) * (g.height + CELL_GAP), 0) < width * height) return false;
+    const cells = all.filter((outer) => !all.some((inner) => holds(outer, inner)))
+        .map((c) => ({ left: c.x - spare, top: c.y - spare, right: c.x + c.width + spare, bottom: c.y + c.height + spare }))
+        .sort((a, b) => a.left - b.left);
+    const edges = [...new Set([y, y + height, ...cells.flatMap((c) => [c.top, c.bottom]).filter((e) => e > y && e < y + height)])].sort((a, b) => a - b);
+    return edges.slice(1).every((below, i) => {
+        const middle = (edges[i]! + below) / 2;
+        let reach = x;
+        for (const c of cells) {
+            if (c.top > middle || c.bottom < middle) continue;
+            if (c.left > reach) return false;
+            reach = Math.max(reach, c.right);
         }
-    }
-    return joined;
+        return reach >= x + width;
+    });
 }
 
 /** The text of each shape of a group: each text is of the smallest shape that it starts in. */
@@ -435,7 +451,7 @@ function textsOf(g: ElementNode, shapes: Shape[]): Map<Shape, string[]> {
 interface GroupReading {
     /** The shapes are apart, as on a layer, so each is a node. This has the text of each. */
     layer?: Map<ElementNode, string>;
-    /** The shapes with text all touch, as the cells of a table do: these are the cells of its node. */
+    /** The shapes are rectangles that fill one rectangle, as a table does: these are the cells of its node. */
     table?: Shape[];
 }
 
@@ -444,14 +460,11 @@ function readGroup(g: ElementNode): GroupReading {
     if (shapes.length < 2) return {};
     const texts = textsOf(g, shapes);
     if (texts.size < 2) return {};
-    const largest = shapes.reduce((a, b) => (b.geo.width * b.geo.height > a.geo.width * a.geo.height ? b : a));
-    const cells = joinedTo(largest, shapes);
-    if ([...texts.keys()].every((shape) => cells.includes(shape))) return { table: cells };
+    if (shapes.every(isRectangle) && fillOneRectangle(shapes)) return { table: shapes };
 
     // A shape that holds others keeps only its first text: the rest can be the labels of lines inside it
-    const holds = (outer: Shape) => shapes.some(({ geo }) => geo !== outer.geo && geo.x > outer.geo.x && geo.y > outer.geo.y
-        && geo.x + geo.width < outer.geo.x + outer.geo.width && geo.y + geo.height < outer.geo.y + outer.geo.height);
-    return { layer: new Map([...texts].map(([shape, all]) => [shape.element, all.length > 1 && holds(shape) ? all[0]! : all.join('\n')])) };
+    const holdsOne = ({ geo }: Shape) => shapes.some((inner) => holds(geo, inner.geo));
+    return { layer: new Map([...texts].map(([shape, all]) => [shape.element, all.length > 1 && holdsOne(shape) ? all[0]! : all.join('\n')])) };
 }
 
 /** Mermaid's name for the group that draws the line round a node */
