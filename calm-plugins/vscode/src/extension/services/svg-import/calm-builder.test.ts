@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildCalmJson } from './calm-builder';
+import { parseDrawioSvg } from './drawio-parser';
+import { parseGenericSvg } from './generic-svg-parser';
 import type { ParsedSvgGraph } from './types';
 import { CALM_META_SCHEMA_BASE_URL } from '../../../core/calm-schema-release';
 
@@ -277,5 +279,55 @@ describe('buildCalmJson', () => {
 
         expect(svcLayout.x).toBe(50);
         expect(svcLayout.y).toBe(50);
+    });
+});
+
+describe('a nested shape lands inside its container (#4298)', () => {
+    const layoutOf = (graph: ParsedSvgGraph) => Object.values(JSON.parse(buildCalmJson(graph).json).metadata._layout);
+    const at = (x: number, y: number) => expect.objectContaining({ x, y });
+    const cell = (id: string, style: string, parent: string, x: number, y: number, w: number, h: number) =>
+        `<mxCell id="${id}" value="${id}" style="${style}" vertex="1" parent="${parent}"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}"/></mxCell>`;
+    const drawio = (cells: string) =>
+        parseDrawioSvg(`<svg><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></svg>`);
+
+    it('from a plain SVG, at each depth', () => {
+        const graph = parseGenericSvg(`<svg>
+            <rect x="500" y="200" width="500" height="400"/>
+            <rect x="550" y="280" width="300" height="200"/>
+            <rect x="570" y="310" width="100" height="60"/>
+        </svg>`);
+
+        expect(layoutOf(graph)).toEqual([at(500, 200), at(50, 80), at(20, 30)]);
+    });
+
+    it('from a draw.io cell in a cell, at each depth', async () => {
+        const graph = await drawio(cell('K', 'swimlane;', '1', 500, 200, 500, 400)
+            + cell('M', 'swimlane;', 'K', 50, 80, 300, 200) + cell('n', 'rounded=0;', 'M', 20, 30, 100, 60));
+
+        expect(layoutOf(graph)).toEqual([at(500, 200), at(50, 80), at(20, 30)]);
+    });
+
+    it('from a draw.io group inside a container', async () => {
+        const graph = await drawio(cell('K', 'swimlane;', '1', 500, 200, 500, 400)
+            + cell('G', 'group;', 'K', 40, 60, 200, 200) + cell('n', 'rounded=0;', 'G', 10, 20, 100, 60));
+
+        expect(layoutOf(graph)).toEqual([at(500, 200), at(50, 80)]);
+    });
+
+    it('does not put a shape in a dashed boundary that it is not in', async () => {
+        // The boundary M is 10 across and down in K, and `n` is near the corner of the page
+        const graph = await drawio(cell('K', 'swimlane;', '1', 500, 200, 500, 400)
+            + cell('M', 'dashed=1;fillColor=none;', 'K', 10, 10, 250, 180) + cell('n', 'rounded=0;', '1', 30, 30, 100, 60));
+
+        const relationships = JSON.parse(buildCalmJson(graph).json).relationships;
+
+        expect(relationships).toHaveLength(1);
+    });
+
+    it('does not put two boundaries of one size in each other', async () => {
+        const graph = await drawio(cell('A', 'dashed=1;fillColor=none;', '1', 0, 0, 300, 200)
+            + cell('B', 'dashed=1;fillColor=none;', '1', 0, 0, 300, 200));
+
+        expect(JSON.parse(buildCalmJson(graph).json).relationships).toEqual([]);
     });
 });

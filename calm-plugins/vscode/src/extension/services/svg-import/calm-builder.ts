@@ -6,11 +6,19 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
     const warnings: string[] = [];
     const nodeIdMap = new Map<string, string>();
     const usedIds = new Set<string>();
-    const geometricParentIds = new Set(graph.nodes.filter(n => n.parentId).map(n => n.parentId!));
+    // The parser can name the parent. A dashed boundary also holds what is drawn in it.
+    const svgIds = new Set(graph.nodes.map(n => n.id));
+    const boundaries = graph.nodes.filter(n => isContainerNode(n));
+    const parentOf = new Map<string, string>();
+    for (const node of graph.nodes) {
+        const parent = node.parentId && svgIds.has(node.parentId) ? node.parentId : findSmallestContainer(node, boundaries)?.id;
+        if (parent) parentOf.set(node.id, parent);
+    }
+    const parentIds = new Set(parentOf.values());
 
     const nodes = graph.nodes.map((n, i) => {
         const { name, description } = splitLabel(n.label);
-        const isContainer = isContainerNode(n) || geometricParentIds.has(n.id);
+        const isContainer = isContainerNode(n) || parentIds.has(n.id);
         const nodeType = isContainer ? 'network' : mapShapeToNodeType(n.shapeHint, name);
         const calmId = generateCalmId(nodeType, name, i, usedIds);
         nodeIdMap.set(n.id, calmId);
@@ -62,35 +70,9 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
 
     // Containment → deployed-in relationships
     const containerChildren = new Map<string, string[]>();
-
-    // First: use explicit parentId references
-    for (const node of graph.nodes) {
-        if (node.parentId) {
-            const parentCalmId = nodeIdMap.get(node.parentId);
-            const childCalmId = nodeIdMap.get(node.id);
-            if (parentCalmId && childCalmId) {
-                if (!containerChildren.has(parentCalmId)) {
-                    containerChildren.set(parentCalmId, []);
-                }
-                containerChildren.get(parentCalmId)!.push(childCalmId);
-            }
-        }
-    }
-
-    // Second: geometry-based containment for nodes without explicit parents
-    const nodesWithParent = new Set(graph.nodes.filter(n => n.parentId).map(n => n.id));
-    const containerCandidates = graph.nodes.filter(n => isContainerNode(n));
-    for (const child of graph.nodes) {
-        if (nodesWithParent.has(child.id)) continue;
-        const bestContainer = findSmallestContainer(child, containerCandidates);
-        if (bestContainer) {
-            const parentCalmId = nodeIdMap.get(bestContainer.id)!;
-            const childCalmId = nodeIdMap.get(child.id)!;
-            if (!containerChildren.has(parentCalmId)) {
-                containerChildren.set(parentCalmId, []);
-            }
-            containerChildren.get(parentCalmId)!.push(childCalmId);
-        }
+    for (const [child, parent] of parentOf) {
+        const parentCalmId = nodeIdMap.get(parent)!;
+        containerChildren.set(parentCalmId, [...(containerChildren.get(parentCalmId) ?? []), nodeIdMap.get(child)!]);
     }
 
     for (const [container, children] of containerChildren) {
@@ -102,19 +84,6 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
         });
     }
 
-    // Build child → parent mapping for relative coordinate conversion
-    const childToParentSvgId = new Map<string, string>();
-    for (const node of graph.nodes) {
-        if (node.parentId && nodeIdMap.has(node.parentId)) {
-            childToParentSvgId.set(node.id, node.parentId);
-        }
-    }
-    for (const child of graph.nodes) {
-        if (childToParentSvgId.has(child.id)) continue;
-        const best = findSmallestContainer(child, containerCandidates);
-        if (best) childToParentSvgId.set(child.id, best.id);
-    }
-
     const geoMap = new Map(graph.nodes.map(n => [n.id, n.geometry]));
 
     // Build layout metadata from geometry (relative to parent for contained nodes)
@@ -124,13 +93,11 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
         if (calmId) {
             let x = n.geometry.x;
             let y = n.geometry.y;
-            const parentSvgId = childToParentSvgId.get(n.id);
-            if (parentSvgId) {
-                const parentGeo = geoMap.get(parentSvgId);
-                if (parentGeo) {
-                    x -= parentGeo.x;
-                    y -= parentGeo.y;
-                }
+            // The parsers give positions on the page. A member's is in its container.
+            const parentGeo = geoMap.get(parentOf.get(n.id) ?? '');
+            if (parentGeo) {
+                x -= parentGeo.x;
+                y -= parentGeo.y;
             }
             layout[calmId] = {
                 x: Math.round(x),
@@ -223,10 +190,12 @@ function isFullyInside(child: SvgNode, container: SvgNode): boolean {
 function findSmallestContainer(child: SvgNode, candidates: SvgNode[]): SvgNode | null {
     let best: SvgNode | null = null;
     let bestArea = Infinity;
+    const childArea = child.geometry.width * child.geometry.height;
     for (const candidate of candidates) {
         if (!isFullyInside(child, candidate)) continue;
         const area = candidate.geometry.width * candidate.geometry.height;
-        if (area < bestArea) {
+        // Only a larger boundary holds a shape, or two of one size would hold each other
+        if (area > childArea && area < bestArea) {
             bestArea = area;
             best = candidate;
         }

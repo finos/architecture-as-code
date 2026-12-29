@@ -56,7 +56,7 @@ describe('parseGenericSvg', () => {
         expect(result.nodes).toHaveLength(0);
     });
 
-    it('detects containment and converts child coordinates to parent-relative', () => {
+    it('detects containment, and keeps absolute coordinates', () => {
         const svg = `<svg xmlns="http://www.w3.org/2000/svg">
             <g id="outer"><rect x="10" y="10" width="400" height="300"/><text x="30" y="30">Container</text></g>
             <g id="inner"><rect x="50" y="50" width="100" height="60"/><text x="100" y="80">Child</text></g>
@@ -66,7 +66,7 @@ describe('parseGenericSvg', () => {
         const child = result.nodes.find(n => n.label === 'Child');
         const container = result.nodes.find(n => n.label === 'Container');
         expect(child?.parentId).toBe(container?.id);
-        expect(child?.geometry).toEqual({ x: 40, y: 40, width: 100, height: 60 });
+        expect(child?.geometry).toEqual({ x: 50, y: 50, width: 100, height: 60 });
     });
 
     it('handles tspan text elements', () => {

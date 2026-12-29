@@ -262,18 +262,6 @@ function detectContainment(nodes: SvgNode[]): void {
             }
         }
     }
-
-    const absoluteGeo = new Map(nodes.map(n => [n.id, { ...n.geometry }]));
-    for (const child of nodes) {
-        if (!child.parentId) continue;
-        const parentGeo = absoluteGeo.get(child.parentId);
-        if (!parentGeo) continue;
-        child.geometry = {
-            ...child.geometry,
-            x: child.geometry.x - parentGeo.x,
-            y: child.geometry.y - parentGeo.y,
-        };
-    }
 }
 
 function isFullyContained(inner: SvgNodeGeometry, outer: SvgNodeGeometry): boolean {
