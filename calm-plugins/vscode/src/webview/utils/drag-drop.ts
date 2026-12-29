@@ -39,14 +39,20 @@ function selfAndMembers(ids: Set<string>, nodes: Node[]): Set<string> {
     return new Set(nodes.filter(inside).map((n) => n.id));
 }
 
-export function planDrop(draggedIds: string[], point: XYPosition, nodes: Node[], flip: boolean): DropPlan {
+/**
+ * `from` is where a drag started. What was under the pointer there stays no change: a click that moves a
+ * little over an overlap must not edit the architecture.
+ */
+export function planDrop(draggedIds: string[], point: XYPosition, nodes: Node[], flip: boolean, from?: XYPosition): DropPlan {
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const dragged = new Set(draggedIds);
     const moving = nodes.filter((n) => dragged.has(n.id) && !(n.parentId && selfAndMembers(dragged, nodes).has(n.parentId)));
-    const target = dropTargetAt(point, nodes, selfAndMembers(dragged, nodes));
+    const excluded = selfAndMembers(dragged, nodes);
+    const target = dropTargetAt(point, nodes, excluded);
+    const stays = !!from && dropTargetAt(from, nodes, excluded)?.id === target?.id;
     const targetId = target && calmIdOf(target);
     const holders = targetId === undefined ? new Set<string>() : holdersOf(targetId, nodes);
-    const changing = moving.filter((n) => {
+    const changing = stays ? [] : moving.filter((n) => {
         const current = n.parentId ? byId.get(n.parentId) : undefined;
         return (current && calmIdOf(current)) !== targetId;
     });

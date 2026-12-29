@@ -151,3 +151,28 @@ describe('a drag', () => {
         expect(dropMarks(out, undefined, graph.nodes)).toEqual({ marks: { K: 'calm-drop-leave' } });
     });
 });
+
+describe('a drag that ends on the target that it started on', () => {
+    const graph = () => load([node('K'), node('a'), node('b')], [rel('r1', 'K', ['a'])]);
+    const changes = (g: ReturnType<typeof graph>, id: string, from: { x: number; y: number }, to: { x: number; y: number }) => {
+        const plan = planDrop([id], to, g.nodes, false, from);
+        return [...plan.joining, ...plan.leaving];
+    };
+
+    it.each([
+        ['a node that the dragged one covers', 'a', (g: ReturnType<typeof graph>) => on(g.nodes, 'b')],
+        ['the empty canvas, as by a member that sticks out of its container', 'a', () => nowhere],
+        ['a container that the dragged node lies across', 'b', (g: ReturnType<typeof graph>) => on(g.nodes, 'K')],
+    ])('changes no membership: %s', (_, id, at) => {
+        const g = graph();
+        const from = at(g);
+
+        expect(changes(g, id, from, { x: from.x + 1, y: from.y })).toEqual([]);
+    });
+
+    it('changes membership when the pointer moves to another target', () => {
+        const g = graph();
+
+        expect(changes(g, 'b', nowhere, on(g.nodes, 'K'))).toEqual(['b']);
+    });
+});

@@ -222,6 +222,8 @@ function CanvasApp() {
     const lastDrag = useRef<{ event: React.MouseEvent; dragged: Node[] } | null>(null);
     // Where the dragged nodes were, for a drop that is refused
     const dragStart = useRef(new Map<string, XYPosition>());
+    // Where the pointer was when the drag started, on the canvas
+    const dragFrom = useRef<XYPosition | undefined>(undefined);
     const dropRefusals = useRef(new Map<string, string | undefined>());
     // From key events only: while the canvas pans, ReactFlow sends the last mouse event again, with its old Shift state
     const shiftHeld = useRef(false);
@@ -996,7 +998,7 @@ function CanvasApp() {
         const first = nodes.find((n) => n.id === dragged[0]?.id);
         const point = pointer ? reactFlowInstance.screenToFlowPosition(pointer)
             : first ? getAbsolutePosition(first, nodes) : { x: 0, y: 0 };
-        const plan = planDrop([...moved.keys()], point, nodes, flip);
+        const plan = planDrop([...moved.keys()], point, nodes, flip, dragFrom.current);
         if (plan.cycle) return { nodes, plan, refusal: { kind: 'cycle', reason: 'a container cannot go into itself or into one of its members' } };
         if (plan.leaving.length === 0) return { nodes, plan };
         // Asked for each move of the pointer, so each answer is kept for the drag
@@ -1012,10 +1014,12 @@ function CanvasApp() {
         setDrop(dropMarks(plan, refusal, nodes));
     }, [evaluateDrop, store.readonlyMode]);
 
-    const startDrag = useCallback((dragged: Node[]) => {
+    const startDrag = useCallback((event: React.MouseEvent, dragged: Node[]) => {
+        const pointer = pointerOf(event);
+        dragFrom.current = pointer && reactFlowInstance.screenToFlowPosition(pointer);
         dragStart.current = new Map(dragged.map((n) => [n.id, { ...n.position }]));
         dropRefusals.current.clear();
-    }, []);
+    }, [reactFlowInstance]);
 
     const moveDrag = useCallback((event: React.MouseEvent, dragged: Node[]) => {
         lastDrag.current = { event, dragged };
@@ -1544,10 +1548,10 @@ function CanvasApp() {
                             onNodeClick={handleNodeClick} onNodeDoubleClick={handleNodeDoubleClick}
                             onEdgeClick={handleEdgeClick}
                             onPaneClick={handlePaneClick}
-                            onNodeDragStart={(_, __, dragged) => startDrag(dragged)}
+                            onNodeDragStart={(event, _, dragged) => startDrag(event, dragged)}
                             onNodeDrag={(event, _, dragged) => moveDrag(event, dragged)}
                             onNodeDragStop={(event, _, dragged) => stopDrag(event, dragged)}
-                            onSelectionDragStart={(_, dragged) => startDrag(dragged)}
+                            onSelectionDragStart={startDrag}
                             onSelectionDrag={moveDrag} onSelectionDragStop={stopDrag}
                             className={drop?.cursor ? `calm-drop-${drop.cursor}` : undefined}
                             onDragOver={handleDragOver} onDrop={handleDrop}
