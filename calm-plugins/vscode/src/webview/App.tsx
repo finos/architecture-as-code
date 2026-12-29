@@ -115,7 +115,7 @@ import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
 import { getAbsolutePosition, pointerOf } from './utils/containment';
-import { planDrop, applyDrop, fitIn, keptInside, type DropPlan } from './utils/drag-drop';
+import { planDrop, applyDrop, fitIn, keptInside, makeRoom, type DropPlan } from './utils/drag-drop';
 import { ContainerField } from './panels/ContainerField';
 import { dropMarks, type DropMarks, type DropRefusal } from './utils/drop-marks';
 import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME, CALM_CONTROLS_ONLY_MIME } from './canvas/node-drop';
@@ -1095,7 +1095,7 @@ function CanvasApp() {
                 return updated;
             });
             // A new container can be larger than the one that holds it
-            const drawn = field === 'container' ? fitIn(result, result.filter((n) => calmIdOf(n) === nodeId || n.id === nodeId).map((n) => n.id)) : result;
+            const drawn = field === 'container' ? makeRoom(nds, fitIn(result, result.filter((n) => calmIdOf(n) === nodeId || n.id === nodeId).map((n) => n.id))) : result;
             pendingNodesRef.current = drawn;
             return drawn;
         }));

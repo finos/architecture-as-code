@@ -84,6 +84,45 @@ export function fitIn(nodes: Node[], movedIds: string[]): Node[] {
     return nodes.map((n) => result.get(n.id)!);
 }
 
+/**
+ * A container that grows must not cover what is beside it. Where it would, everything beyond its old right
+ * edge moves right, or beyond its old bottom edge down, by as much as it grew. Those nodes move together,
+ * so they keep their arrangement.
+ */
+export function makeRoom(before: Node[], after: Node[]): Node[] {
+    const old = new Map(before.map((n) => [n.id, n]));
+    const result = new Map(after.map((n) => [n.id, { ...n }]));
+    const depthOf = (n: Node): number => (n.parentId ? depthOf(result.get(n.parentId)!) + 1 : 0);
+    const covers = (at: XYPosition, size: { width: number; height: number }, n: Node) =>
+        n.position.x < at.x + size.width && at.x < n.position.x + sizeOf(n).width
+        && n.position.y < at.y + size.height && at.y < n.position.y + sizeOf(n).height;
+    const pushedIn = new Set<string>();
+    // Inner containers first: what moves in one can make the next one grow
+    for (const container of [...result.values()].filter((n) => n.type === 'container').sort((a, b) => depthOf(b) - depthOf(a))) {
+        const all = [...result.values()];
+        if (pushedIn.has(container.id)) {
+            const members = all.filter((n) => n.parentId === container.id);
+            const width = Math.max(sizeOf(container).width, ...members.map((n) => n.position.x + sizeOf(n).width));
+            const height = Math.max(sizeOf(container).height, ...members.map((n) => n.position.y + sizeOf(n).height));
+            Object.assign(container, { width, height, style: { ...container.style, width, height } });
+        }
+        const was = old.get(container.id);
+        if (!was) continue;
+        const from = sizeOf(was), to = sizeOf(container);
+        const right = container.position.x + from.width, bottom = container.position.y + from.height;
+        const beside = all.filter((n) => n.parentId === container.parentId && n.id !== container.id);
+        const covered = beside.filter((n) => covers(container.position, to, n) && !covers(container.position, from, n));
+        const dx = covered.some((n) => n.position.x >= right) ? to.width - from.width : 0;
+        const dy = covered.some((n) => n.position.y >= bottom) ? to.height - from.height : 0;
+        if (!dx && !dy) continue;
+        for (const n of beside) {
+            n.position = { x: n.position.x + (n.position.x >= right ? dx : 0), y: n.position.y + (n.position.y >= bottom ? dy : 0) };
+        }
+        if (container.parentId) pushedIn.add(container.parentId);
+    }
+    return after.map((n) => result.get(n.id)!);
+}
+
 /** ReactFlow draws a member above its container by `zIndex`, which is its depth. */
 function withDepths(nodes: Node[]): Node[] {
     const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -116,16 +155,15 @@ export function applyDrop(plan: DropPlan, nodes: Node[], edges: Edge[]): { nodes
         if (next.nodes.some((n) => n.id === id && n.parentId)) next = unparentDrawing(next.nodes, next.edges, id);
     }
     const targetId = plan.target?.id;
-    for (const id of plan.joining) {
-        const node = next.nodes.find((n) => n.id === id);
-        const there = node && next.nodes.some((n) => n.parentId === targetId && calmIdOf(n) === calmIdOf(node));
-        if (node && !there) next = { ...next, nodes: makeContainment(targetId!, id, next.nodes, plan.type) };
-    }
+    // One drawing of each node that the target does not hold yet
+    const there = new Set(next.nodes.filter((n) => n.parentId === targetId).map(calmIdOf));
+    const joining = next.nodes.filter((n) => plan.joining.includes(n.id) && !there.has(calmIdOf(n)) && !!there.add(calmIdOf(n))).map((n) => n.id);
+    if (joining.length > 0) next = { ...next, nodes: makeContainment(targetId!, joining, next.nodes, plan.type) };
     const staying = new Set(plan.moving.map((n) => n.id).filter((id) => !plan.joining.includes(id) && !plan.leaving.includes(id)));
     next.nodes = next.nodes.map((n) => (staying.has(n.id) ? keptInside(n, next.nodes) : n));
     const changed = plan.joining.length > 0 || plan.leaving.length > 0;
     return {
-        nodes: withDepths(fitIn(next.nodes, plan.moving.map((n) => n.id))),
+        nodes: withDepths(makeRoom(nodes, fitIn(next.nodes, plan.moving.map((n) => n.id)))),
         edges: next.edges,
         reload: changed && hasSharedDrawings(nodes),
     };

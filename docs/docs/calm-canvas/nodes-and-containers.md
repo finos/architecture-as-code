@@ -41,6 +41,7 @@ Nodes, containers, a selection and new components all follow the same rule: the 
 - Drop onto a node or container to put the dragged items in it. A container can go into another, but not into its own members.
 - Drag a member out of its container to take it out.
 - A drag that starts and ends over the same node or container does not change what an item is in.
+- Items that you drop together keep their arrangement. A container grows to hold them. Items beside it move right or down, so that it does not cover them.
 
 While you drag, outlines show the target and the container that an item leaves, and the pointer shows the relationship that the drop makes:
 

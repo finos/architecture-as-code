@@ -176,3 +176,87 @@ describe('a drag that ends on the target that it started on', () => {
         expect(changes(g, 'b', nowhere, on(g.nodes, 'K'))).toEqual(['b']);
     });
 });
+
+describe('a drop of several nodes', () => {
+    /** Loads the nodes and puts each at the given place */
+    function placed(places: Record<string, [number, number]>, relationships: object[] = []) {
+        const g = load(Object.keys(places).map((id) => node(id)), relationships);
+        const nodes = g.nodes.map((n) => {
+            const at = places[(n.data as { calmId: string }).calmId];
+            return at && !n.parentId ? { ...n, position: { x: at[0], y: at[1] } } : n;
+        });
+        return { nodes, edges: g.edges };
+    }
+    /** Drags the nodes together, so that the first one is at the point */
+    function dragAll(graph: { nodes: Node[]; edges: Edge[] }, ids: string[], point: { x: number; y: number }) {
+        const first = byId(graph.nodes, ids[0]!).position;
+        const nodes = graph.nodes.map((n) => (ids.includes(n.id)
+            ? { ...n, position: { x: n.position.x + point.x - first.x, y: n.position.y + point.y - first.y } }
+            : n));
+        const plan = planDrop(ids, point, nodes, false);
+        return applyDrop(plan, nodes, graph.edges);
+    }
+    const at = (nodes: Node[], id: string) => Object.values(byId(nodes, id).position).map(Math.round);
+    const row = { top: [400, 0], a: [0, 200], b: [280, 200], c: [560, 200], d: [840, 200] } as Record<string, [number, number]>;
+
+    it('keeps their arrangement, and the container grows to hold them', () => {
+        const g = placed(row);
+
+        const out = dragAll(g, ['a', 'b', 'c', 'd'], on(g.nodes, 'top'));
+
+        const xs = ['a', 'b', 'c', 'd'].map((id) => byId(out.nodes, id).position.x);
+        expect(xs.map((x) => x - xs[0]!)).toEqual([0, 280, 560, 840]);
+        expect(new Set(['a', 'b', 'c', 'd'].map((id) => byId(out.nodes, id).position.y)).size).toBe(1);
+        for (const id of ['a', 'b', 'c', 'd']) expect(inside(out.nodes, id)).toBe(true);
+    });
+
+    it('moves what the container would cover right or down by as much as it grows, all together', () => {
+        const g = placed({ K: [0, 0], a: [0, 900], b: [600, 900], right: [450, 0], further: [900, 40], below: [0, 350], left: [-500, 0] },
+        );
+        const nodes = [...g.nodes];
+        const k = () => byId(out.nodes, 'K');
+
+        const out = dragAll({ nodes, edges: g.edges }, ['a', 'b'], on(nodes, 'K'));
+
+        const dx = k().width! - byId(nodes, 'K').width!;
+        expect(dx).toBeGreaterThan(0);
+        expect(at(out.nodes, 'right')).toEqual([450 + dx, 0]);
+        expect(at(out.nodes, 'further')).toEqual([900 + dx, 40]);
+        expect(at(out.nodes, 'left')).toEqual([-500, 0]);
+    });
+
+    it('moves nothing when nothing is in the way', () => {
+        const g = placed({ K: [0, 0], a: [0, 900], far: [2000, 0] });
+
+        const out = drop(g, ['a'], on(g.nodes, 'K'));
+
+        expect(at(out.nodes, 'far')).toEqual([2000, 0]);
+    });
+
+    it('makes room around each container that grows', () => {
+        const g = placed({ Outer: [0, 0], K: [0, 0], a: [0, 1500], beside: [0, 0], under: [0, 0] }, [rel('r1', 'Outer', ['K'])]);
+        const outer = byId(g.nodes, 'Outer');
+        // Just past the right and bottom edges of the outer container
+        byId(g.nodes, 'beside').position = { x: outer.width! + 10, y: 0 };
+        byId(g.nodes, 'under').position = { x: 0, y: outer.height! + 10 };
+
+        const out = drop(g, ['a'], on(g.nodes, 'K'));
+
+        const grown = byId(out.nodes, 'Outer');
+        const dx = grown.width! - outer.width!, dy = grown.height! - outer.height!;
+        expect(inside(out.nodes, 'K')).toBe(true);
+        expect(dx + dy).toBeGreaterThan(0);
+        expect(at(out.nodes, 'beside')).toEqual([outer.width! + 10 + dx, 0]);
+        expect(at(out.nodes, 'under')).toEqual([0, outer.height! + 10 + dy]);
+    });
+
+    it('records the chosen type on each drawing of a node in two containers', () => {
+        const g = load([node('One'), node('Two'), node('Three'), node('m'), node('x')],
+            [rel('r1', 'Two', ['x']), rel('r2', 'One', ['x']), rel('r3', 'Three', ['m'])]);
+        const moving = g.nodes.find((n) => n.parentId === 'One' && n.id.startsWith('x'))!;
+
+        const out = drop(g, [moving.id], on(g.nodes, 'Three'), true);
+
+        expect(containment(out.nodes, out.edges)).toEqual(['deployed-in Two[x]', 'deployed-in Three[m]', 'composed-of Three[x]']);
+    });
+});

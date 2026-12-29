@@ -22,8 +22,11 @@ export function joinTypeOf(parentId: string, nodes: Node[]): ContainmentType {
 export const otherContainmentType = (type: ContainmentType): ContainmentType =>
     type === 'deployed-in' ? 'composed-of' : 'deployed-in';
 
-/** `type` is the type of the new membership. It is `joinTypeOf` when not given. */
-export function makeContainment(parentId: string, childId: string, nodes: Node[], type?: ContainmentType): Node[] {
+/**
+ * Puts the nodes in the container. They move as one group, so that they keep their arrangement. `type` is the
+ * type of the new memberships. It is `joinTypeOf` when not given.
+ */
+export function makeContainment(parentId: string, childIds: string[], nodes: Node[], type?: ContainmentType): Node[] {
     let depth = 1;
     let currentId: string | undefined = parentId;
     while (currentId) {
@@ -36,52 +39,48 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
         }
     }
 
-    const container = nodes.find((n) => n.id === parentId);
-    const containerId = container ? calmIdOf(container) : parentId;
+    const container = nodes.find((n) => n.id === parentId)!;
+    const containerId = calmIdOf(container);
     // It is kept on the member, so that a later change to another member does not change this one.
     const joinType = type ?? joinTypeOf(parentId, nodes);
+    // The size that the container has after this edit: a plain node grows to the size of a new one, and keeps a larger size.
+    const size = container.type === 'container'
+        ? { width: container.width ?? NEW_CONTAINER_SIZE.width, height: container.height ?? NEW_CONTAINER_SIZE.height }
+        : { width: Math.max(container.width ?? 0, NEW_CONTAINER_SIZE.width), height: Math.max(container.height ?? 0, NEW_CONTAINER_SIZE.height) };
+
+    const parentPos = getAbsolutePosition(container, nodes);
+    const joining = new Map(nodes.filter((n) => childIds.includes(n.id)).map((n) => {
+        const at = getAbsolutePosition(n, nodes);
+        return [n.id, { x: at.x - parentPos.x, y: at.y - parentPos.y, width: n.width ?? PLAIN_NODE_SIZE.width, height: n.height ?? PLAIN_NODE_SIZE.height }];
+    }));
+    // The pointer chooses the target, so a node can be partly outside it. New members start inside: the group
+    // moves as far as that needs, and a group larger than the container starts at its corner.
+    const shift = (side: 'x' | 'y', length: 'width' | 'height') => {
+        const boxes = [...joining.values()];
+        const from = Math.min(...boxes.map((b) => b[side]));
+        const room = size[length] - (Math.max(...boxes.map((b) => b[side] + b[length])) - from);
+        return Math.max(0, Math.min(from, room)) - from;
+    };
+    const dx = shift('x', 'width'), dy = shift('y', 'height');
+    const joinedIds = new Set(nodes.filter((n) => joining.has(n.id)).map(calmIdOf));
 
     return nodes.map((node) => {
         if (node.id === parentId && node.type !== 'container') {
             // A plain node is small, so it grows to the size of a new container
-            const width = Math.max(node.width ?? 0, NEW_CONTAINER_SIZE.width);
-            const height = Math.max(node.height ?? 0, NEW_CONTAINER_SIZE.height);
             return {
                 ...node,
                 type: 'container',
-                width,
-                height,
-                style: { ...node.style, width, height },
+                ...size,
+                style: { ...node.style, ...size },
                 data: { ...node.data, containmentType: joinType },
             };
         }
-        if (node.id === childId) {
-            const parentNode = nodes.find((n) => n.id === parentId);
-            const parentPos = getAbsolutePosition(parentNode!, nodes);
-            const childAbsPos = getAbsolutePosition(node, nodes);
-            // The pointer chooses the target, so the corner of the node can be outside it. A new member starts inside.
-            // The size that the container has after this edit: a plain node grows to the size of a new one, and keeps a larger size.
-            const size = parentNode?.type === 'container'
-                ? { width: parentNode.width ?? NEW_CONTAINER_SIZE.width, height: parentNode.height ?? NEW_CONTAINER_SIZE.height }
-                : { width: Math.max(parentNode?.width ?? 0, NEW_CONTAINER_SIZE.width), height: Math.max(parentNode?.height ?? 0, NEW_CONTAINER_SIZE.height) };
-            const room = {
-                x: Math.max(0, size.width - (node.width ?? PLAIN_NODE_SIZE.width)),
-                y: Math.max(0, size.height - (node.height ?? PLAIN_NODE_SIZE.height)),
-            };
-            const relativePos = {
-                x: Math.min(room.x, Math.max(0, childAbsPos.x - parentPos.x)),
-                y: Math.min(room.y, Math.max(0, childAbsPos.y - parentPos.y)),
-            };
-            const data = node.data as { membershipChoice?: Record<string, ContainmentType> } | undefined;
-            return {
-                ...node,
-                parentId,
-                zIndex: depth,
-                position: relativePos,
-                data: { ...node.data, membershipChoice: { ...data?.membershipChoice, [containerId]: joinType } },
-            };
-        }
-        return node;
+        // Each drawing of a node records the choice: the save reads it from any one of them
+        if (!joinedIds.has(calmIdOf(node))) return node;
+        const data = node.data as { membershipChoice?: Record<string, ContainmentType> } | undefined;
+        const chosen = { ...node, data: { ...node.data, membershipChoice: { ...data?.membershipChoice, [containerId]: joinType } } };
+        const box = joining.get(node.id);
+        return box ? { ...chosen, parentId, zIndex: depth, position: { x: box.x + dx, y: box.y + dy } } : chosen;
     });
 }
 

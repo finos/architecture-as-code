@@ -68,7 +68,7 @@ describe('dropTargetAt', () => {
 
 describe('makeContainment', () => {
     it('turns a plain node into a container that is large enough, and puts the node in it', () => {
-        const out = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 130, 110)]);
+        const out = makeContainment('b', ['a'], [plain('b', 100, 100), plain('a', 130, 110)]);
         const [parent, child] = [out[0]!, out[1]!];
 
         expect(parent).toMatchObject({ type: 'container', width: 400, height: 300, style: { width: 400, height: 300 }, data: { containmentType: 'deployed-in' } });
@@ -76,9 +76,9 @@ describe('makeContainment', () => {
     });
 
     it('puts a node inside the container when its corner was outside', () => {
-        const [, left] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 40, 30)]);
-        const [, right] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 900, 700)]);
-        const [, inner] = makeContainment('C', 'a', [container('C', 0, 0, { width: 300, height: 200 }), plain('a', 290, 190)]);
+        const [, left] = makeContainment('b', ['a'], [plain('b', 100, 100), plain('a', 40, 30)]);
+        const [, right] = makeContainment('b', ['a'], [plain('b', 100, 100), plain('a', 900, 700)]);
+        const [, inner] = makeContainment('C', ['a'], [container('C', 0, 0, { width: 300, height: 200 }), plain('a', 290, 190)]);
 
         expect(left).toMatchObject({ position: { x: 0, y: 0 } });
         expect(right).toMatchObject({ position: { x: 300, y: 260 } });
@@ -87,8 +87,8 @@ describe('makeContainment', () => {
 
     it('uses the size of a plain node that is larger than a new container, when it keeps the node inside', () => {
         const big = plain('b', 0, 0, { width: 700, height: 500 });
-        const [, child] = makeContainment('b', 'a', [big, plain('a', 500, 400)]);
-        const [, far] = makeContainment('b', 'a', [big, plain('a', 900, 900)]);
+        const [, child] = makeContainment('b', ['a'], [big, plain('a', 500, 400)]);
+        const [, far] = makeContainment('b', ['a'], [big, plain('a', 900, 900)]);
 
         expect(child).toMatchObject({ position: { x: 500, y: 400 } });
         expect(far).toMatchObject({ position: { x: 600, y: 460 } });
@@ -97,7 +97,7 @@ describe('makeContainment', () => {
     it('keeps the size of a container that is larger', () => {
         const big = plain('b', 0, 0, { width: 700, height: 500 });
 
-        expect(makeContainment('b', 'a', [big, plain('a', 5, 5)])[0]).toMatchObject({ width: 700, height: 500 });
+        expect(makeContainment('b', ['a'], [big, plain('a', 5, 5)])[0]).toMatchObject({ width: 700, height: 500 });
     });
 });
 
@@ -123,7 +123,7 @@ describe('the type of a new membership', () => {
     });
 
     it('is the one given, also for a plain node that becomes a container', () => {
-        const [parent, child] = makeContainment('b', 'a', [plain('b', 100, 100), plain('a', 130, 110)], 'composed-of');
+        const [parent, child] = makeContainment('b', ['a'], [plain('b', 100, 100), plain('a', 130, 110)], 'composed-of');
 
         expect(parent!.data).toMatchObject({ containmentType: 'composed-of' });
         expect(child!.data).toMatchObject({ membershipChoice: { b: 'composed-of' } });
