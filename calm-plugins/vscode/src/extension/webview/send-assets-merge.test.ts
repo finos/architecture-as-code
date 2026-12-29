@@ -15,7 +15,7 @@ interface PatternEntry {
     schema: unknown;
 }
 
-interface BuildingBlockDef {
+interface StandardNodeDef {
     id: string;
     name: string;
     behaviour: string;
@@ -25,12 +25,12 @@ interface BuildingBlockDef {
     sha?: string;
 }
 
-function mergeBlocks(
-    localBlocks: BuildingBlockDef[],
-    hubBlocks: BuildingBlockDef[],
-    hubStandards: BuildingBlockDef[]
-): BuildingBlockDef[] {
-    return [...localBlocks, ...hubBlocks, ...hubStandards];
+function mergeNodes(
+    localNodes: StandardNodeDef[],
+    hubNodes: StandardNodeDef[],
+    hubStandards: StandardNodeDef[]
+): StandardNodeDef[] {
+    return [...localNodes, ...hubNodes, ...hubStandards];
 }
 
 function mergePatterns(
@@ -105,19 +105,19 @@ describe('sendAssets merge logic', () => {
         });
     });
 
-    describe('mergeBlocks', () => {
-        it('combines local blocks, Hub blocks, and Hub standards', () => {
-            const local: BuildingBlockDef[] = [
+    describe('mergeNodes', () => {
+        it('combines local nodes, Hub nodes, and Hub standards', () => {
+            const local: StandardNodeDef[] = [
                 { id: 'local-svc', name: 'Local Service', behaviour: 'create-node', controls: {} },
             ];
-            const hubBlocks: BuildingBlockDef[] = [
+            const hubNodes: StandardNodeDef[] = [
                 { id: 'hub-svc', name: 'Hub Service', behaviour: 'create-node', controls: {}, namespace: 'finos', sha: 'abc' },
             ];
-            const hubStandards: BuildingBlockDef[] = [
+            const hubStandards: StandardNodeDef[] = [
                 { id: 'hub-std', name: 'Hub Standard', behaviour: 'apply-controls-on-drop', controls: {}, namespace: 'finos', sha: 'def' },
             ];
 
-            const result = mergeBlocks(local, hubBlocks, hubStandards);
+            const result = mergeNodes(local, hubNodes, hubStandards);
 
             expect(result).toHaveLength(3);
             expect(result.map((b) => b.id)).toEqual(['local-svc', 'hub-svc', 'hub-std']);
