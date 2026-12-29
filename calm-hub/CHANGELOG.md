@@ -5,6 +5,13 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.4](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.3...calm-hub-v0.13.4) (2026-12-29)
+
+### 🐛 Bug Fixes
+
+* apply the profile chosen at startup in native images ([#4330](https://github.com/finos/architecture-as-code/issues/4330)) ([aef977a](https://github.com/finos/architecture-as-code/commit/aef977ac8bebd507a15d7678292b9bdfe526d4bf))
+* let anyone who can write to a namespace read it ([#4320](https://github.com/finos/architecture-as-code/issues/4320)) ([770f93c](https://github.com/finos/architecture-as-code/commit/770f93cc2585c9182f5cad30251c333eb314e037))
+* return decorators and documents from native images ([#4333](https://github.com/finos/architecture-as-code/issues/4333)) ([2180c48](https://github.com/finos/architecture-as-code/commit/2180c487ea4827fe589acad4da63cf105af3305a))
 ## [0.13.3](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.2...calm-hub-v0.13.3) (2026-12-28)
 
 ### ⚠ Before you upgrade
