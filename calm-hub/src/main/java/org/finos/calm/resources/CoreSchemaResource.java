@@ -7,6 +7,8 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponses;
 import org.finos.calm.domain.ValueWrapper;
 import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.security.CalmHubScopes;
@@ -85,8 +87,13 @@ public class CoreSchemaResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Create Schema Version",
-            description = "Create a new schema version with associated schemas. In standalone (NitriteDB) mode, a value more than 100 levels deep returns 400"
+            description = "Create a new schema version with associated schemas"
     )
+    @APIResponses({
+            @APIResponse(responseCode = "201", description = "Schema version created"),
+            @APIResponse(responseCode = "400", description = "The version or the schemas are missing. In standalone mode (NitriteDB), also when a schema is nested too deeply. The limit is 100 levels"),
+            @APIResponse(responseCode = "409", description = "The schema version already exists")
+    })
     @PermissionsAllowed(CalmHubScopes.GLOBAL_ADMIN)
     public Response createSchemaVersion(SchemaVersionRequest request) throws URISyntaxException {
         if (request == null || request.getVersion() == null || request.getVersion().trim().isEmpty()) {
