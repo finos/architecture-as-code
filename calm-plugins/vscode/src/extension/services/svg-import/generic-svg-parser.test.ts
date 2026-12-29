@@ -628,3 +628,40 @@ describe('a connector with no stroke, drawn to be easier to click', () => {
         expect(edges).toHaveLength(1);
     });
 });
+
+describe('a table, whose cells have their own text', () => {
+    const polygon = (x: number, y: number, w: number, h: number) =>
+        `<polygon fill="none" stroke="black" points="${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h} ${x},${y}"/>`;
+    const rect = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="black"/>`;
+    const text = (x: number, y: number, value: string) => `<text x="${x}" y="${y}">${value}</text>`;
+
+    // Graphviz leaves 2 between the cells of a table, and draws a border around them
+    it.each([['polygons, as Graphviz draws', polygon], ['rectangles', rect]])('is one node, drawn as %s', (_as, cell) => {
+        const table = (x: number, name: string) => `<g>${cell(x + 2, 2, 164, 30)}${text(x + 40, 20, name)}`
+            + `${cell(x + 2, 34, 80, 30)}${text(x + 10, 54, 'id')}${cell(x + 2, 66, 80, 30)}${text(x + 10, 86, 'name')}`
+            + `${cell(x + 84, 34, 82, 62)}${text(x + 90, 54, 'key')}${cell(x, 0, 168, 98)}</g>`;
+
+        const { nodes, edges } = parseGenericSvg(`<svg>${table(0, 'Orders')}${table(300, 'Customers')}`
+            + '<path fill="none" stroke="black" d="M168 80H300"/></svg>');
+
+        expect(nodes.map((n) => [n.label, n.geometry.width, n.geometry.height])).toEqual([['Orders', 168, 98], ['Customers', 168, 98]]);
+        expect(edges).toHaveLength(1);
+    });
+
+    it('is as large as all its cells, where it has no border', () => {
+        const { nodes } = parseGenericSvg(`<svg><g>${polygon(0, 0, 160, 30)}${text(40, 20, 'Orders')}${polygon(0, 30, 80, 30)}${text(10, 50, 'id')}</g></svg>`);
+
+        expect(nodes.map((n) => [n.label, n.geometry.width, n.geometry.height])).toEqual([['Orders', 160, 60]]);
+    });
+});
+
+describe('the label of a line inside a container, on a layer', () => {
+    it('does not go to the container', () => {
+        const svg = '<svg><g><rect width="600" height="300"/><text x="20" y="20">VPC</text>'
+            + '<rect x="30" y="50" width="120" height="60"/><text x="60" y="80">Orders</text>'
+            + '<rect x="400" y="50" width="120" height="60"/><text x="430" y="80">Stock</text>'
+            + '<path fill="none" d="M150 80H400"/><text x="230" y="70">reserves</text></g></svg>';
+
+        expect(parseGenericSvg(svg).nodes.map((n) => n.label)).toEqual(['VPC', 'Orders', 'Stock']);
+    });
+});

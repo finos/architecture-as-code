@@ -69,7 +69,7 @@ function extractNodesFromElement(
     nodes: SvgNode[],
     accTransform: Transform2D = IDENTITY_TRANSFORM,
     decoratesNode = false,
-    layer?: Map<ElementNode, string>
+    group: GroupReading = {}
 ): void {
     const children = element.children;
 
@@ -80,12 +80,13 @@ function extractNodesFromElement(
         if (child.tagName === 'g' && !(decoratesNode && isOutline(child))) {
             const groupTransform = parseTransform(String(child.properties.transform ?? ''));
             const childTransform = composeTransforms(accTransform, groupTransform);
-            const names = layerNames(child);
-            const node = names || (decoratesNode && isIcon(child)) ? null : tryExtractNodeFromGroup(child, nodes.length, childTransform);
+            const reading = readGroup(child);
+            const node = reading.layer || (decoratesNode && isIcon(child)) ? null
+                : tryExtractNodeFromGroup(child, nodes.length, childTransform, reading.table);
             if (node) {
                 nodes.push(node);
             }
-            extractNodesFromElement(child, nodes, childTransform, !!node || decoratesNode, names);
+            extractNodesFromElement(child, nodes, childTransform, !!node || decoratesNode, reading);
         }
     }
 
@@ -94,6 +95,8 @@ function extractNodesFromElement(
         if (child.type !== 'element') continue;
         const tag = child.tagName;
 
+        // A cell of a table is part of its node
+        if (group.table?.some((cell) => cell.element === child)) continue;
         const outline = tag === 'path' || tag === 'polygon';
         if (tag === 'rect' || tag === 'ellipse' || tag === 'circle' || (outline && !decoratesNode)) {
             const geo = getShapeGeometry(tag, child.properties);
@@ -105,7 +108,7 @@ function extractNodesFromElement(
             if (overlapsExisting(geo, capturedBounds)) continue;
 
             // On a layer, a text names only the shape that it starts in
-            const label = layer ? layer.get(child) : findNearbyTextInElement(element, geo, { tx: accTransform.tx, ty: accTransform.ty });
+            const label = group.layer ? group.layer.get(child) : findNearbyTextInElement(element, geo, { tx: accTransform.tx, ty: accTransform.ty });
             const id = String(child.properties.id ?? `node-${nodes.length}`);
             nodes.push({
                 id,
@@ -122,7 +125,8 @@ function extractNodesFromElement(
 function tryExtractNodeFromGroup(
     g: ElementNode,
     index: number,
-    accTransform: Transform2D
+    accTransform: Transform2D,
+    table?: Shape[]
 ): SvgNode | null {
     let shapeGeo: SvgNodeGeometry | null = null;
     let shapeHint: ShapeHint = 'unknown';
@@ -138,6 +142,8 @@ function tryExtractNodeFromGroup(
         return null;
     }
 
+    // A table is as large as all its cells
+    if (table) shapeGeo = boundsOf(table.flatMap(({ geo }) => [geo, { x: geo.x + geo.width, y: geo.y + geo.height }]))!;
     applyTransformToGeometry(shapeGeo, accTransform, IDENTITY_TRANSFORM);
 
     const id = String(g.properties.id ?? `node-${index}`);
@@ -354,6 +360,13 @@ function classifyTag(tag: string, props: Record<string, string | number>): Shape
     }
 }
 
+interface Shape {
+    element: ElementNode;
+    tag: string;
+    props: Record<string, string | number>;
+    geo: SvgNodeGeometry;
+}
+
 const isOutlineShape = (tag: string) => tag === 'path' || tag === 'polygon';
 
 /** A group of paths and polygons with no text, which decorates the node that it is in */
@@ -373,30 +386,72 @@ function textStart(element: ElementNode): { x: number; y: number } {
     return applyPoint({ x: at('x') ?? 0, y: at('y') ?? 0 }, parseTransform(String(element.properties?.transform ?? '')));
 }
 
-/**
- * A group with more than one shape that has its own text is a layer, not a node: each of its shapes is a
- * node. This gives the text of each, which is that of the smallest shape that the text starts in.
- */
-function layerNames(g: ElementNode): Map<ElementNode, string> | undefined {
-    const shapes = shapesOf(g);
-    if (shapes.length < 2) return undefined;
-    const names = new Map<ElementNode, string>();
+/** The gap between two cells of a table, or a cell and its border, as Graphviz leaves it, with room to spare */
+const TOUCH_GAP = 4;
+
+/** The edges of two shapes meet or cross. One inside the other, with space all round it, does not touch it. */
+function touch(a: SvgNodeGeometry, b: SvgNodeGeometry): boolean {
+    const near = a.x <= b.x + b.width + TOUCH_GAP && b.x <= a.x + a.width + TOUCH_GAP
+        && a.y <= b.y + b.height + TOUCH_GAP && b.y <= a.y + a.height + TOUCH_GAP;
+    const within = (inner: SvgNodeGeometry, outer: SvgNodeGeometry) => inner.x > outer.x + TOUCH_GAP && inner.y > outer.y + TOUCH_GAP
+        && inner.x + inner.width < outer.x + outer.width - TOUCH_GAP && inner.y + inner.height < outer.y + outer.height - TOUCH_GAP;
+    return near && !within(a, b) && !within(b, a);
+}
+
+/** The shapes that are joined to the first one, directly or through others */
+function joinedTo(first: Shape, shapes: Shape[]): Shape[] {
+    const joined = [first];
+    const rest = new Set(shapes.filter((shape) => shape !== first));
+    for (const { geo } of joined) {
+        for (const shape of rest) {
+            if (!touch(geo, shape.geo)) continue;
+            rest.delete(shape);
+            joined.push(shape);
+        }
+    }
+    return joined;
+}
+
+/** The text of each shape of a group: each text is of the smallest shape that it starts in. */
+function textsOf(g: ElementNode, shapes: Shape[]): Map<Shape, string[]> {
+    const texts = new Map<Shape, string[]>();
     for (const child of g.children) {
         if (typeof child === 'string' || child.type !== 'element' || (child.tagName !== 'text' && child.tagName !== 'foreignObject')) continue;
         const text = labelText(child);
         if (!text) continue;
         const { x, y } = textStart(child);
-        let smallest: (typeof shapes)[number] | undefined;
+        let smallest: Shape | undefined;
         for (const shape of shapes) {
             const { geo } = shape;
             const inside = x >= geo.x && x <= geo.x + geo.width && y >= geo.y && y <= geo.y + geo.height;
             if (inside && (!smallest || geo.width * geo.height < smallest.geo.width * smallest.geo.height)) smallest = shape;
         }
-        if (!smallest) continue;
-        const before = names.get(smallest.element);
-        names.set(smallest.element, before ? `${before}\n${text}` : text);
+        if (smallest) texts.set(smallest, [...(texts.get(smallest) ?? []), text]);
     }
-    return names.size > 1 ? names : undefined;
+    return texts;
+}
+
+/** What a group is when more than one of its shapes has its own text. With neither, it is read as one node. */
+interface GroupReading {
+    /** The shapes are apart, as on a layer, so each is a node. This has the text of each. */
+    layer?: Map<ElementNode, string>;
+    /** The shapes with text all touch, as the cells of a table do: these are the cells of its node. */
+    table?: Shape[];
+}
+
+function readGroup(g: ElementNode): GroupReading {
+    const shapes = shapesOf(g);
+    if (shapes.length < 2) return {};
+    const texts = textsOf(g, shapes);
+    if (texts.size < 2) return {};
+    const largest = shapes.reduce((a, b) => (b.geo.width * b.geo.height > a.geo.width * a.geo.height ? b : a));
+    const cells = joinedTo(largest, shapes);
+    if ([...texts.keys()].every((shape) => cells.includes(shape))) return { table: cells };
+
+    // A shape that holds others keeps only its first text: the rest can be the labels of lines inside it
+    const holds = (outer: Shape) => shapes.some(({ geo }) => geo !== outer.geo && geo.x > outer.geo.x && geo.y > outer.geo.y
+        && geo.x + geo.width < outer.geo.x + outer.geo.width && geo.y + geo.height < outer.geo.y + outer.geo.height);
+    return { layer: new Map([...texts].map(([shape, all]) => [shape.element, all.length > 1 && holds(shape) ? all[0]! : all.join('\n')])) };
 }
 
 /** Mermaid's name for the group that draws the line round a node */
@@ -405,7 +460,7 @@ function isOutline(element: ElementNode): boolean {
 }
 
 /** The shapes that a group draws itself, each as its own transform places it. Those of a node inside it are not. */
-function shapesOf(g: ElementNode): { element: ElementNode; tag: string; props: Record<string, string | number>; geo: SvgNodeGeometry }[] {
+function shapesOf(g: ElementNode): Shape[] {
     return g.children.flatMap((child) => {
         if (typeof child === 'string' || child.type !== 'element') return [];
         const props = child.properties ?? {};
