@@ -227,7 +227,7 @@ The `calm validate` command uses standard JSON Schema validation to enforce Stan
 
 ```bash
 # Validates architecture against core CALM schema and any referenced Standards
-calm validate architecture.json
+calm validate -a architecture.json
 ```
 
 A [Pattern](patterns.md) applies a Standard with `$ref`. When you validate an architecture against that Pattern, the validator:
@@ -276,7 +276,8 @@ This Pattern, `company-pattern.json`, applies the Standard to each node:
       "items": { "$ref": "https://example.com/standards/company-node-standard.json" }
     },
     "relationships": {
-      "type": "array"
+      "type": "array",
+      "items": { "$ref": "https://calm.finos.org/release/1.4/meta/core.json#/defs/relationship" }
     }
   }
 }
