@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.13.4](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.3...calm-hub-v0.13.4) (2026-12-29)
 
+### ⚠ Before you upgrade
+
+* Native images now read the settings file of the profile that you set in `QUARKUS_PROFILE`. Before, they ignored it. If you run a native image with one of these profiles, check it before you upgrade. If you want sign-in, also remove `CALM_AUTH_ENABLED=false`. See [Upgrade and Rollback Notes](https://github.com/finos/architecture-as-code/blob/main/docs/docs/calm-hub/developer-guide.md#upgrade-and-rollback-notes).
+  * `no-auth` on its own now gives every caller full access. It used to refuse every request.
+  * `secure` now needs a certificate and a key, and turns off plain HTTP. CALM Hub does not start without them.
+  * `oidc` now needs `CALM_OIDC_ISSUER_URL` and `CALM_OIDC_CLIENT_ID`. CALM Hub does not start without them.
+
 ### 🐛 Bug Fixes
 
 * apply the profile chosen at startup in native images ([#4330](https://github.com/finos/architecture-as-code/issues/4330)) ([aef977a](https://github.com/finos/architecture-as-code/commit/aef977ac8bebd507a15d7678292b9bdfe526d4bf))
