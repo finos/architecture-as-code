@@ -5,6 +5,12 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.7] - 2026-12-29
+
+### Changed
+
+* Manual release
+
 ## [0.13.6](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.5...calm-hub-v0.13.6) (2026-12-29)
 
 ### 🐛 Bug Fixes
