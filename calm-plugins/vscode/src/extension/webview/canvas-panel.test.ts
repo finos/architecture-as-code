@@ -19,7 +19,6 @@ describe('CanvasPanel current integration', () => {
         };
         Reflect.apply(Reflect.get(CanvasPanel.prototype, 'sendAssets'), harness, []);
         expect(postMessage).toHaveBeenCalledWith({ type: 'standardNodesLoaded', nodes });
-        expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'buildingBlocksLoaded' }));
     });
 
     it('exports flows through the production pattern save handler', async () => {

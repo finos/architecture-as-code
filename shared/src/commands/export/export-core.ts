@@ -155,7 +155,7 @@ export function extractJsonReferences(node: unknown, refs: string[] = []): strin
     return refs;
 }
 
-/** Same-named `.md` companion doc for a building-block/architecture CALM JSON file, if one exists. */
+/** Same-named `.md` companion doc for a CALM JSON file, if one exists. */
 function companionMarkdownFor(jsonFilePath: string): string | undefined {
     const companion = jsonFilePath.replace(/\.json$/i, '.md');
     return fs.existsSync(companion) ? companion : undefined;
@@ -171,7 +171,7 @@ export interface DiscoveryResult {
 /**
  * Starting from `index.md`, recursively discovers every local
  * file reachable through Markdown links/front matter, CALM JSON string references
- * (e.g. `details.building-block`), guarding against circular references.
+ * (e.g. `details.detailed-architecture`), guarding against circular references.
  *
  * Security: Rejects absolute references and paths escaping the project root
  * to prevent arbitrary file disclosure when exporting untrusted OKF files.
@@ -361,8 +361,8 @@ function assertNoReservedManifestEntry(entryNames: Map<string, string>): void {
 }
 
 /**
- * Bundles a CALM architecture and all of its discoverable OKF documentation,
- * building blocks, and other local assets into a single zip archive. Files are stored
+ * Bundles a CALM architecture and all of its discoverable OKF documentation
+ * and other local assets into a single zip archive. Files are stored
  * relative to their common base directory. No absolute paths from the machine running
  * the export are recorded, and a
  * `manifest.json` recording each file's sha256 hash is added to the archive.
