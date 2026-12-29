@@ -187,6 +187,26 @@ reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semanti
 
 
 [[IgnoredVulns]]
+id = "GHSA-5vw7-xqq4-x9hg"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in re-writing an archive that was read. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.1.4."
+
+[[IgnoredVulns]]
+id = "GHSA-2h56-6pjq-xv8m"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.1.6."
+
+[[IgnoredVulns]]
+id = "GHSA-9pfw-68pj-348w"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.1.3."
+
+[[IgnoredVulns]]
+id = "GHSA-hjrx-998g-jwmr"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.1.1."
+
+[[IgnoredVulns]]
 id = "GHSA-9239-v992-p74f"
 ignoreUntil = 2027-03-31
 reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
