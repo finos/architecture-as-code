@@ -5,11 +5,12 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.13.5] - 2026-12-29
+## [0.13.5](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.4...calm-hub-v0.13.5) (2026-12-29)
 
-### Changed
+### 🐛 Bug Fixes
 
-* Manual release
+* **calm-hub:** refuse a decorator key that ends in a dot, which could bypass the reserved type check ([c9cc047](https://github.com/finos/architecture-as-code/commit/c9cc04703e46d296abe574ceb0d9fbbd51a541d7))
+* **calm-hub:** limit the depth of dotted keys, so that a deep value cannot stop NitriteDB saving later changes ([6ef74a3](https://github.com/finos/architecture-as-code/commit/6ef74a3d944949942b914a2c3ab673fbcc4d1d94))
 
 ## [0.13.4](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.3...calm-hub-v0.13.4) (2026-12-29)
 
