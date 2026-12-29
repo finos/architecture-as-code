@@ -66,10 +66,10 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
 - `src/webview/stores/canvas-document.ts` holds the text of the document and the undo steps.
   Replace the document with `changeDocument`, so that it is one undo step.
 - What the canvas writes must pass the schema. A containment relationship needs a
-  member, so `metadata._layout` records a new container that has none. `metadata` can be an object
+  member, so `metadata._layout` records a container that has none. `metadata` can be an object
   or a list: read and write tool keys with `src/webview/transforms/metadata-key.ts`. A container
-  that an edit empties is an ordinary node again, with no record. Add each new
-  canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
+  that an edit empties stays a container: only the **Container** checkbox makes it a plain node.
+  Add each new canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
 - `acceptEdit` (`src/webview/stores/schema-guard.ts`) refuses a canvas write that
   would make a valid document fail the schema. Call it for each new write path.
   It never blocks a document that already fails, or a VS Code save.
@@ -144,6 +144,13 @@ field. If a change needs special cases, look again at the cause.
   ID that leaves for another reason.
 - Ask before a delete removes what the canvas does not show, such as flow steps. Refuse to delete what
   a decision names.
+
+**Drag and drop**
+
+- A canvas drag and a palette drop use one rule (`planDrop` in `src/webview/utils/drag-drop.ts`). The
+  outlines show the plan, and the drop applies it. Do not add a second rule for one kind of drag.
+- A drop changes a membership only as the outlines show. A node that a drop puts in a container is
+  wholly inside it, and the containers that hold it grow.
 
 **Focus and timing**
 

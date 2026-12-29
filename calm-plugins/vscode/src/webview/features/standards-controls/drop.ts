@@ -96,7 +96,7 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
                 metadata: { 'source-standard-node': standardNode.id },
             },
     };
-    context.setNodes((nodes) => [...nodes, newNode]);
+    context.addNode(newNode);
     if (isHubSourced) {
         context.postMessage({
             type: 'resolveDefinitionId',
@@ -105,7 +105,6 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
             ...(identity ?? {}),
         });
     }
-    setTimeout(() => context.emitChange(true), 0);
     setTimeout(() => context.enrichNodeControls(context.getCurrentNodes()), 0);
     return true;
 }
