@@ -16,15 +16,8 @@ import java.util.Optional;
  * JSON structure signals (nodes[], relationships[], moments[]) and parent
  * directory naming conventions (architectures/, patterns/, etc.).
  *
- * <p>{@code standard-nodes/} is deliberately aliased to {@link RegistryResourceType#STANDARD}
- * rather than kept as its own type. "Building Block" was introduced as a new CALM Hub
- * resource type without going through the CALM concept design process; Office Hours
- * (2026-09-10, #3052) agreed it should be modelled as a {@code Standard} instead. Keeping
- * the directory case here (rather than deleting it) means repos already using the VSCode
- * plugin's standard-nodes-directory convention for CALM/architecture JSON files keep
- * working — only the domain concept goes away, not the file layout. This alias covers
- * the schema-contract half of the original ask only; a distributable catalogue of
- * concrete, reusable node definitions is tracked separately in #3102.</p>
+ * <p>{@code standard-nodes/} is an alias for {@link RegistryResourceType#STANDARD}, so that
+ * repositories that use the VS Code plugin's folder layout keep working.</p>
  */
 @LookupIfProperty(name = "calm.database.mode", stringValue = "github")
 @ApplicationScoped
