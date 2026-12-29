@@ -22,7 +22,7 @@ export function parseGenericSvg(svgContent: string): ParsedSvgGraph {
     makeIdsUnique(nodes);
     // Before the lines, which need to know what is inside what
     detectContainment(nodes);
-    extractEdgesFromElement(svg, nodes, edges, svgTransform);
+    extractEdgesFromElement(svg, nodes, new Map(nodes.map((n) => [n.id, n])), edges, svgTransform);
 
     return { nodes, edges, sourceFormat: 'generic' };
 }
@@ -149,6 +149,7 @@ function applyPoint(point: { x: number; y: number }, t: Transform2D): { x: numbe
 function extractEdgesFromElement(
     element: ElementNode,
     nodes: SvgNode[],
+    byId: Map<string, SvgNode>,
     edges: SvgEdge[],
     accTransform: Transform2D = IDENTITY_TRANSFORM
 ): void {
@@ -164,13 +165,13 @@ function extractEdgesFromElement(
                 : tag === 'path' && !paints(paintOf(props, 'fill') ?? 'none') ? endsOfPath(String(props.d ?? ''))
                     : null;
         if (ends) {
-            const source = findNearestNode(applyPoint(ends.start, elTransform), nodes);
-            const target = findNearestNode(applyPoint(ends.end, elTransform), nodes);
+            const source = findNearestNode(applyPoint(ends.start, elTransform), nodes, byId);
+            const target = findNearestNode(applyPoint(ends.end, elTransform), nodes, byId);
             if (source && target && source !== target) {
                 edges.push({ id: String(props.id ?? `edge-${edges.length}`), sourceId: source.id, targetId: target.id });
             }
         } else if (tag === 'g') {
-            extractEdgesFromElement(child, nodes, edges, elTransform);
+            extractEdgesFromElement(child, nodes, byId, edges, elTransform);
         }
     }
 }
@@ -179,11 +180,13 @@ function extractEdgesFromElement(
  * The shape that a line end joins: the closest one within reach, and of two as close, the smaller. A shape
  * that holds another one within reach gives way to it.
  */
-function findNearestNode(point: { x: number; y: number }, nodes: SvgNode[]): SvgNode | null {
-    const near = nodes
-        .map((node) => ({ node, distance: distanceToNodeBorder(point, node.geometry), area: node.geometry.width * node.geometry.height }))
-        .filter((c) => c.distance < EDGE_PROXIMITY_THRESHOLD);
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+function findNearestNode(point: { x: number; y: number }, nodes: SvgNode[], byId: Map<string, SvgNode>): SvgNode | null {
+    // One pass, with nothing made for a shape out of reach: this runs for each end of each line
+    const near: { node: SvgNode; distance: number; area: number }[] = [];
+    for (const node of nodes) {
+        const distance = distanceToNodeBorder(point, node.geometry);
+        if (distance < EDGE_PROXIMITY_THRESHOLD) near.push({ node, distance, area: node.geometry.width * node.geometry.height });
+    }
     const holders = new Set<string>();
     for (const { node } of near) {
         for (let id = node.parentId; id && !holders.has(id); id = byId.get(id)?.parentId) holders.add(id);
