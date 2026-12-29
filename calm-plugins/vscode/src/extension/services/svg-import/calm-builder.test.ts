@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildCalmJson } from './calm-builder';
+import { parseDrawioSvg } from './drawio-parser';
+import { parseGenericSvg } from './generic-svg-parser';
 import type { ParsedSvgGraph } from './types';
 import { CALM_META_SCHEMA_BASE_URL } from '../../../core/calm-schema-release';
 
@@ -277,5 +279,102 @@ describe('buildCalmJson', () => {
 
         expect(svcLayout.x).toBe(50);
         expect(svcLayout.y).toBe(50);
+    });
+});
+
+describe('a nested shape lands inside its container (#4298)', () => {
+    const layoutOf = (graph: ParsedSvgGraph) => Object.values(JSON.parse(buildCalmJson(graph).json).metadata._layout);
+    const at = (x: number, y: number) => expect.objectContaining({ x, y });
+    const cell = (id: string, style: string, parent: string, x: number, y: number, w: number, h: number) =>
+        `<mxCell id="${id}" value="${id}" style="${style}" vertex="1" parent="${parent}"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}"/></mxCell>`;
+    const drawio = (cells: string) =>
+        parseDrawioSvg(`<svg><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></svg>`);
+
+    it('from a plain SVG, at each depth', () => {
+        const graph = parseGenericSvg(`<svg>
+            <rect x="500" y="200" width="500" height="400"/>
+            <rect x="550" y="280" width="300" height="200"/>
+            <rect x="570" y="310" width="100" height="60"/>
+        </svg>`);
+
+        expect(layoutOf(graph)).toEqual([at(500, 200), at(50, 80), at(20, 30)]);
+    });
+
+    it('from a draw.io cell in a cell, at each depth', async () => {
+        const graph = await drawio(cell('K', 'swimlane;', '1', 500, 200, 500, 400)
+            + cell('M', 'swimlane;', 'K', 50, 80, 300, 200) + cell('n', 'rounded=0;', 'M', 20, 30, 100, 60));
+
+        expect(layoutOf(graph)).toEqual([at(500, 200), at(50, 80), at(20, 30)]);
+    });
+
+    it('from a draw.io group inside a container', async () => {
+        const graph = await drawio(cell('K', 'swimlane;', '1', 500, 200, 500, 400)
+            + cell('G', 'group;', 'K', 40, 60, 200, 200) + cell('n', 'rounded=0;', 'G', 10, 20, 100, 60));
+
+        expect(layoutOf(graph)).toEqual([at(500, 200), at(50, 80)]);
+    });
+
+    it('does not put a shape in a dashed boundary that it is not in', async () => {
+        // The boundary M is 10 across and down in K, and `n` is near the corner of the page
+        const graph = await drawio(cell('K', 'swimlane;', '1', 500, 200, 500, 400)
+            + cell('M', 'dashed=1;fillColor=none;', 'K', 10, 10, 250, 180) + cell('n', 'rounded=0;', '1', 30, 30, 100, 60));
+
+        const relationships = JSON.parse(buildCalmJson(graph).json).relationships;
+
+        expect(relationships).toHaveLength(1);
+    });
+
+    it('does not put two boundaries of one size in each other', async () => {
+        const graph = await drawio(cell('A', 'dashed=1;fillColor=none;', '1', 0, 0, 300, 200)
+            + cell('B', 'dashed=1;fillColor=none;', '1', 0, 0, 300, 200));
+
+        expect(JSON.parse(buildCalmJson(graph).json).relationships).toEqual([]);
+    });
+});
+
+describe('input that cannot be drawn', () => {
+    it.each(['x="abc"', 'width="abc"', 'width="1e999"'])('leaves out a shape with %s, and says so', (attribute) => {
+        const rect = `<rect x="0" y="0" width="100" height="60"/>`.replace(new RegExp(`${attribute.split('=')[0]}="\\d+"`), attribute);
+        const result = buildCalmJson(parseGenericSvg(`<svg>${rect}<rect x="300" y="0" width="100" height="60"/></svg>`));
+
+        expect(result.nodeCount).toBe(1);
+        expect(result.warnings).toEqual([expect.stringContaining('is not a number')]);
+        expect(result.json).not.toContain('null');
+    });
+
+    it('does not put a boundary and the shape that holds it in each other', async () => {
+        const graph = await parseDrawioSvg('<svg><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+            + '<mxCell id="p" value="p" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="50" y="50" width="200" height="150"/></mxCell>'
+            + '<mxCell id="c" value="c" style="dashed=1;fillColor=none;" vertex="1" parent="p"><mxGeometry x="-10" y="-10" width="300" height="250"/></mxCell>'
+            + '</root></mxGraphModel></svg>');
+
+        expect(JSON.parse(buildCalmJson(graph).json).relationships).toHaveLength(1);
+    });
+});
+
+describe('the size of a node', () => {
+    const shape = (id: string, x: number, width: number, height: number) =>
+        ({ id, label: id, shapeHint: 'unknown' as const, geometry: { x, y: 0, width, height }, styleProps: {} });
+
+    it('is not so small that the canvas hides its name', () => {
+        const result = buildCalmJson({ nodes: [shape('a', 0, 152, 43), shape('b', 300, 30, 200)], edges: [] });
+        const sizes = Object.values<{ w: number; h: number }>(JSON.parse(result.json).metadata._layout).map(({ w, h }) => [w, h]);
+
+        expect(sizes).toEqual([[152, 60], [60, 200]]);
+    });
+});
+
+describe('a container of a member that grows to show its name', () => {
+    it('grows to hold it, and so does each container above', () => {
+        const box = (id: string, x: number, y: number, width: number, height: number, dashed = false) =>
+            ({ id, label: id, shapeHint: dashed ? 'network' as const : 'unknown' as const, geometry: { x, y, width, height }, styleProps: dashed ? { dashed: '1' } : {} });
+        const result = buildCalmJson({ nodes: [box('outer', 0, 0, 320, 220, true), box('inner', 10, 10, 300, 200, true), box('a', 260, 160, 40, 40)], edges: [] });
+        const sizes = Object.values<{ x: number; y: number; w: number; h: number }>(JSON.parse(result.json).metadata._layout);
+        const [outer, inner, a] = sizes;
+
+        expect(a!.x + a!.w).toBeLessThanOrEqual(inner!.w);
+        expect(a!.y + a!.h).toBeLessThanOrEqual(inner!.h);
+        expect(inner!.x + inner!.w).toBeLessThanOrEqual(outer!.w);
+        expect(inner!.y + inner!.h).toBeLessThanOrEqual(outer!.h);
     });
 });

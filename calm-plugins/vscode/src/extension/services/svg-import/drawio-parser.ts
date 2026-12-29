@@ -1,3 +1,4 @@
+import { makeIdsUnique } from './node-ids';
 import { parseStringPromise } from 'xml2js';
 import { inflateRaw } from 'zlib';
 import { promisify } from 'util';
@@ -35,18 +36,11 @@ export async function parseDrawioSvg(svgContent: string): Promise<ParsedSvgGraph
         }
     }
 
-    // Collect group IDs (these are container-only elements, not real nodes)
-    const groupIds = new Set<string>();
     // Decorative parent IDs: groups with connectable=0 (legend boxes, decoration subtrees)
     const decorativeParentIds = new Set<string>();
     for (const info of allCells) {
         const style = info.cellAttrs.style ?? '';
-        if (parseStyleString(style)['group'] === '1') {
-            groupIds.add(info.id);
-            if (info.cellAttrs.connectable === '0') {
-                decorativeParentIds.add(info.id);
-            }
-        }
+        if (parseStyleString(style)['group'] === '1' && info.cellAttrs.connectable === '0') decorativeParentIds.add(info.id);
     }
 
     // Second pass: extract nodes and edges
@@ -57,7 +51,7 @@ export async function parseDrawioSvg(svgContent: string): Promise<ParsedSvgGraph
         if (decorativeParentIds.has(parent)) continue;
 
         if (info.cellAttrs.vertex === '1') {
-            const node = parseVertex(info, vertexIds);
+            const node = parseVertex(info);
             if (node) nodes.push(node);
         } else if (info.cellAttrs.edge === '1') {
             const edge = parseEdge(info, vertexIds);
@@ -65,59 +59,50 @@ export async function parseDrawioSvg(svgContent: string): Promise<ParsedSvgGraph
         }
     }
 
-    // Convert group children from relative to absolute coords, then re-parent
-    const groupGeoMap = new Map<string, { x: number; y: number; parent: string }>();
-    for (const info of allCells) {
-        if (groupIds.has(info.id)) {
-            const geo = extractGeometry(info.cell);
-            groupGeoMap.set(info.id, {
-                x: geo?.x ?? 0,
-                y: geo?.y ?? 0,
-                parent: info.cellAttrs.parent ?? '',
-            });
-        }
-    }
-
-    function resolveGroupOffset(groupId: string): { x: number; y: number } {
-        let totalX = 0, totalY = 0;
-        let current = groupId;
-        const visited = new Set<string>();
-        while (current && groupGeoMap.has(current) && !visited.has(current)) {
-            visited.add(current);
-            const g = groupGeoMap.get(current)!;
-            totalX += g.x;
-            totalY += g.y;
-            current = g.parent;
-        }
-        return { x: totalX, y: totalY };
-    }
-
-    const nodeIds = new Set(nodes.map(n => n.id));
-
-    // Clear parentId references to vertices that were skipped by parseVertex
-    for (const node of nodes) {
-        if (node.parentId && !nodeIds.has(node.parentId) && !groupIds.has(node.parentId)) {
-            node.parentId = undefined;
-        }
-    }
-
-    for (const node of nodes) {
-        if (!node.parentId || !groupIds.has(node.parentId)) continue;
-
-        const offset = resolveGroupOffset(node.parentId);
-        node.geometry.x += offset.x;
-        node.geometry.y += offset.y;
-
-        let ancestor = groupGeoMap.get(node.parentId)?.parent ?? '';
-        while (ancestor && groupIds.has(ancestor)) {
-            ancestor = groupGeoMap.get(ancestor)?.parent ?? '';
-        }
-        node.parentId = (ancestor && ancestor !== '0' && ancestor !== '1' && nodeIds.has(ancestor))
-            ? ancestor
-            : undefined;
-    }
+    placeOnPage(nodes, allCells);
+    makeIdsUnique(nodes);
 
     return { nodes, edges, sourceFormat: 'drawio' };
+}
+
+/**
+ * draw.io gives the position of a cell in its parent. Makes each position one on the page, and the parent
+ * of each node the nearest cell above it that is a node: a group, or a cell that is skipped, is not one.
+ */
+function placeOnPage(nodes: SvgNode[], cells: CellInfo[]): void {
+    const byId = new Map(cells.map((c) => [c.id, c]));
+    const origins = new Map<string, { x: number; y: number }>([['', { x: 0, y: 0 }]]);
+    /** Where the cell `id` is on the page. A loop of parents ends the walk. */
+    const originOf = (id: string) => {
+        const above: CellInfo[] = [];
+        const seen = new Set<string>();
+        let current = id;
+        while (!origins.has(current) && byId.has(current) && !seen.has(current)) {
+            seen.add(current);
+            above.push(byId.get(current)!);
+            current = byId.get(current)!.cellAttrs.parent ?? '';
+        }
+        let origin = origins.get(current) ?? origins.get('')!;
+        for (const cell of above.reverse()) {
+            const own = extractGeometry(cell.cell);
+            origin = { x: origin.x + (own?.x ?? 0), y: origin.y + (own?.y ?? 0) };
+            origins.set(cell.id, origin);
+        }
+        return origin;
+    };
+
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    for (const node of nodes) {
+        let parent = byId.get(node.id)?.cellAttrs.parent ?? '';
+        const origin = originOf(parent);
+        node.geometry = { ...node.geometry, x: node.geometry.x + origin.x, y: node.geometry.y + origin.y };
+        const seen = new Set([node.id]);
+        while (parent && !nodeIds.has(parent) && !seen.has(parent)) {
+            seen.add(parent);
+            parent = byId.get(parent)?.cellAttrs.parent ?? '';
+        }
+        node.parentId = nodeIds.has(parent) && parent !== node.id ? parent : undefined;
+    }
 }
 
 function collectAllCells(root: Record<string, unknown>): CellInfo[] {
@@ -280,7 +265,7 @@ async function tryDecompress(content: string): Promise<string | null> {
     }
 }
 
-function parseVertex(info: CellInfo, vertexIds: Set<string>): SvgNode | null {
+function parseVertex(info: CellInfo): SvgNode | null {
     const { id, label: rawLabel, cellAttrs, cell } = info;
     const label = stripHtml(rawLabel);
     const style = cellAttrs.style ?? '';
@@ -302,12 +287,7 @@ function parseVertex(info: CellInfo, vertexIds: Set<string>): SvgNode | null {
     // Skip small unlabeled cells (legend swatches, decoration)
     if (!label && geometry.width <= 40 && geometry.height <= 40) return null;
 
-    const parent = cellAttrs.parent ?? '1';
-    const parentId = (parent !== '0' && parent !== '1' && vertexIds.has(parent))
-        ? parent
-        : undefined;
-
-    return { id, label, shapeHint, geometry, parentId, styleProps };
+    return { id, label, shapeHint, geometry, styleProps };
 }
 
 function parseEdge(info: CellInfo, vertexIds: Set<string>): SvgEdge | null {
