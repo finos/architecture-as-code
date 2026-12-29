@@ -745,9 +745,8 @@ from; it fails if there is none.
 - A version write (`POST .../architectures/{id}/versions/{version}`) takes
   `{name, description, architectureJson: "<document as a JSON string>"}`, not the CALM document
   itself. Patterns and flows take `patternJson` and `flowJson`. See `init-nitrite.sh`
-- A Standard is a JSON document: a JSON Schema that extends CALM. GitHub mode serves Markdown files
-  as Standards (`GitHubStandardStore.preferMarkdownSibling`, `ResourceRegistry.detectMarkdownType`).
-  That is a bug, #3321: do not extend it or style Markdown as a Standard
+- A Standard is a JSON document: a JSON Schema that extends CALM. Do not serve or
+  style Markdown as a Standard
 - The `sdlc-control-requirement` Standard stays in the `finos.sdlc-common-controls` namespace with
   its controls. `finos.calm` holds only the standards that calm-schema releases
 

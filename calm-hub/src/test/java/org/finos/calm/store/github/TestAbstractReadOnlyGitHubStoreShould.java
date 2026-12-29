@@ -188,28 +188,4 @@ class TestAbstractReadOnlyGitHubStoreShould {
 
         assertThat(content.isPresent(), is(false));
     }
-
-    @Test
-    void read_a_local_override_path_when_the_requested_version_is_the_current_head() throws Exception {
-        Path mdSibling = Path.of("patterns/my-pattern.md");
-        when(cloneManager.headSha(NAMESPACE)).thenReturn("abc1234");
-        when(fileReader.readContained(NAMESPACE, mdSibling)).thenReturn("# Markdown sibling");
-
-        Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "abc1234", mdSibling);
-
-        assertThat(content, equalTo(Optional.of("# Markdown sibling")));
-    }
-
-    @Test
-    void still_target_the_entry_path_for_an_api_fetch_even_with_a_local_override() throws Exception {
-        Path mdSibling = Path.of("patterns/my-pattern.md");
-        when(cloneManager.headSha(NAMESPACE)).thenReturn("1111111");
-        when(cloneManager.getRepoForNamespace(NAMESPACE)).thenReturn("org/repo");
-        when(versionService.getFileAtVersion("org/repo", "patterns/my-pattern.json", "2222222"))
-                .thenReturn("{\"content\":\"old\"}");
-
-        Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "2222222", mdSibling);
-
-        assertThat(content, equalTo(Optional.of("{\"content\":\"old\"}")));
-    }
 }

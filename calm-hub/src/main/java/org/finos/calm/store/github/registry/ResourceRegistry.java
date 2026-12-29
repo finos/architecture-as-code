@@ -21,8 +21,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -128,20 +126,7 @@ public class ResourceRegistry {
         // rebuild even though the repo content hasn't changed. Sorting by path makes
         // that choice at least stable.
         entries.sort(Comparator.comparing(e -> e.filePath().toString()));
-        return withoutShadowedMarkdownStandards(entries);
-    }
-
-    // A standard's .md sibling is a rendering of the same standard, served through the JSON
-    // entry (GitHubStandardStore prefers the sibling on read). Indexing both would list one
-    // standard twice under the same id.
-    private List<RegistryEntry> withoutShadowedMarkdownStandards(List<RegistryEntry> entries) {
-        Set<Path> shadowed = entries.stream()
-                .filter(e -> e.type() == RegistryResourceType.STANDARD && e.filePath().toString().endsWith(".json"))
-                .map(e -> StandardFiles.markdownSibling(e.filePath()))
-                .collect(Collectors.toSet());
-        return entries.stream()
-                .filter(e -> !(e.type() == RegistryResourceType.STANDARD && shadowed.contains(e.filePath())))
-                .collect(Collectors.toCollection(ArrayList::new));
+        return entries;
     }
 
     private RegistryEntry parseFile(Path root, Path filePath) {
@@ -172,8 +157,7 @@ public class ResourceRegistry {
     }
 
     private RegistryEntry parseMarkdownFile(Path filePath, Path relativePath) throws IOException {
-        RegistryResourceType type = detectMarkdownType(relativePath);
-        if (type == null) {
+        if (!isAdr(relativePath)) {
             return null;
         }
         String fileName = filePath.getFileName().toString().replace(".md", "");
@@ -182,19 +166,16 @@ public class ResourceRegistry {
         }
         String name = fileName.replace("-", " ");
         Instant lastModified = Files.getLastModifiedTime(filePath).toInstant();
-        return new RegistryEntry(fileName, relativePath, type, name, lastModified);
+        return new RegistryEntry(fileName, relativePath, RegistryResourceType.ADR, name, lastModified);
     }
 
-    private RegistryResourceType detectMarkdownType(Path relativePath) {
+    private boolean isAdr(Path relativePath) {
         for (int i = 0; i < relativePath.getNameCount() - 1; i++) {
-            String segment = relativePath.getName(i).toString().toLowerCase();
-            switch (segment) {
-                case "standards", "standard-nodes": return RegistryResourceType.STANDARD;
-                case "adrs": return RegistryResourceType.ADR;
-                default: break;
+            if ("adrs".equalsIgnoreCase(relativePath.getName(i).toString())) {
+                return true;
             }
         }
-        return null;
+        return false;
     }
 
     private String extractUniqueId(String content, Path relativePath) {
