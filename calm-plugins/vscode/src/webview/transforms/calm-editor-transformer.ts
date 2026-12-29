@@ -1,8 +1,12 @@
+import { fileValue } from './value-text';
+import { idPart } from './fallback-ids';
+import { idsIn } from '../../core/ids';
 import type { Node, Edge } from 'reactflow';
 import type { CalmFlow } from '../../core/types';
-import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
 import { joinEdgeMetadata } from './edge-metadata';
+import { metadataValue, withMetadataKey } from './metadata-key';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
+import type { ConnectsEnd } from './relationship-type';
 import { parseCALMData } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
 import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
@@ -65,13 +69,13 @@ export function buildLayoutMap(nodes: Node[]): LayoutMap {
     return layout;
 }
 
-export function applyLayoutFromMetadata(nodes: Node[], metadata: Record<string, unknown> | undefined): Node[] {
-    if (!metadata) return nodes;
-    const layoutData = metadata._layout as LayoutMap | undefined;
+export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[] {
+    const layoutData = metadataValue(metadata, '_layout') as LayoutMap | undefined;
     if (!layoutData) return nodes;
     return nodes.map((n) => {
         const entry = layoutData[n.id];
-        if (!entry) return n;
+        // The entry comes from the file, so it can hold anything
+        if (!Number.isFinite(entry?.x) || !Number.isFinite(entry?.y)) return n;
         const shouldApplySize = typeof entry.w === 'number' && typeof entry.h === 'number';
         return {
             ...n,
@@ -90,12 +94,7 @@ export function flowToCalm(
     const calmNodes: Array<Record<string, unknown>> = [];
     const calmRelationships: Array<Record<string, unknown>> = [];
     const originalNodes = new Map((lastParsedArch?.nodes ?? []).map((n) => [n['unique-id'] as string, n]));
-    // A `unique-id` in the file wins over a fallback ID that has the same text
-    const originalRels = new Map<string, Record<string, unknown>>();
-    for (const [i, rel] of (lastParsedArch?.relationships ?? []).entries()) {
-        const id = (rel['unique-id'] as string) ?? fallbackRelationshipId(i);
-        if (rel['unique-id'] != null || !originalRels.has(id)) originalRels.set(id, rel);
-    }
+    const originalRels = new Map((lastParsedArch?.relationships ?? []).map((r) => [r['unique-id'] as string, r]));
 
     // A node drawn in several containers has one flow node per container, all with the same calmId
     const calmIdByDrawing = new Map(nodes.map((n) => [n.id, calmIdOf(n)]));
@@ -119,7 +118,7 @@ export function flowToCalm(
     }
 
     // Build nodes in the order of the file. The canvas puts containers first, which can differ.
-    const fileOrder = new Map((lastParsedArch?.nodes ?? []).map((n, i) => [(n['unique-id'] as string) ?? fallbackNodeId(i), i] as const));
+    const fileOrder = new Map((lastParsedArch?.nodes ?? []).map((n, i) => [n['unique-id'] as string, i] as const));
     const orderOf = (n: Node) => fileOrder.get(toCalmId(n.id)) ?? Number.MAX_SAFE_INTEGER;
     const writtenIds = new Set<string>();
     for (const n of [...nodes].sort((a, b) => orderOf(a) - orderOf(b))) {
@@ -136,9 +135,9 @@ export function flowToCalm(
         }
         calmNodes.push(applyCanvasFields(originalNodes.get(id), {
             'unique-id': id,
-            'node-type': data.calmType ?? n.type ?? 'system',
-            name: data.label ?? '',
-            description: data.description ?? '',
+            'node-type': fileValue(data, 'calmType') ?? n.type ?? 'system',
+            name: fileValue(data, 'label') ?? '',
+            description: fileValue(data, 'description') ?? '',
             'definition-id': data['definition-id'] || undefined,
             interfaces: data.interfaces || undefined,
             controls,
@@ -183,6 +182,7 @@ export function flowToCalm(
         ...(lastParsedArch?.relationships ?? []).map((r) => r['unique-id']),
         ...edges.map((e) => (e.data as Record<string, unknown> | undefined)?.calmRelId ?? e.id),
         ...calmNodes.map((n) => n['unique-id']),
+        ...idsIn(lastParsedArch),
     ]);
     for (const [containerId, members] of membersOf) {
         const added = members.filter((c) => !written.get(containerId)?.has(c));
@@ -226,7 +226,7 @@ export function flowToCalm(
                 emptied['relationship-type'] = { [variant]: { ...body, nodes: children } };
                 continue;
             }
-            const base = `containment-${containerId}`;
+            const base = `containment-${idPart(containerId)}`;
             let id = takenIds.has(base) ? `${base}-${variant}` : base;
             for (let n = 2; takenIds.has(id); n++) id = `${base}-${variant}-${n}`;
             const rel = {
@@ -264,45 +264,30 @@ export function flowToCalm(
             continue;
         }
 
-        const direction = (data.direction as string) ?? 'source-to-target';
-        const original = originalRels.get(relId);
+        const original = originalRels.get(relId) ?? originalRels.get(data.splitFrom as string);
         const metadata = buildEdgeMetadata(data, original, edge);
 
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
-            'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original),
+            'relationship-type': buildRelationshipType(variant, toCalmId(edge.source), toCalmId(edge.target), original, data),
             protocol: data.protocol,
-            description: data.description || undefined,
+            description: fileValue(data, 'description') || undefined,
             controls: data.controls || undefined,
             metadata,
         }));
-
-        // Bidirectional: emit a second relationship in the reverse direction
-        if (direction === 'bidirectional' && variant === 'connects') {
-            const reverseId = (data.calmReverseRelId as string) ?? `${relId}-reverse`;
-            const reverseOriginal = originalRels.get(reverseId);
-            calmRelationships.push(applyCanvasFields(reverseOriginal, {
-                'unique-id': reverseId,
-                'relationship-type': buildRelationshipType(variant, toCalmId(edge.target), toCalmId(edge.source), reverseOriginal),
-                protocol: data.protocol,
-                description: data.description || undefined,
-                controls: data.controls || undefined,
-                metadata: buildEdgeMetadata(data, reverseOriginal ?? original, edge),
-            }));
-        }
     }
 
     // Emit grouped interacts relationships
     for (const [relId, group] of interactsGroups) {
         const data = group.data;
-        const original = originalRels.get(relId);
+        const original = originalRels.get(relId) ?? originalRels.get(data.splitFrom as string);
         calmRelationships.push(applyCanvasFields(original, {
             'unique-id': relId,
             'relationship-type': {
                 interacts: { ...originalVariant(original, 'interacts'), actor: group.actor, nodes: group.targets },
             },
             protocol: data.protocol,
-            description: data.description || undefined,
+            description: fileValue(data, 'description') || undefined,
             controls: data.controls || undefined,
             metadata: buildEdgeMetadata(data, original, group.edge),
         }));
@@ -338,9 +323,7 @@ export function flowToCalm(
 
     // Persist layout, in file order
     const layout = buildLayoutMap([...nodes].sort((a, b) => orderOf(a) - orderOf(b)));
-    const rawMetadata = lastParsedArch?.metadata as Record<string, unknown> | undefined;
-    const existingMetadata = (rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata)) ? rawMetadata : {};
-    arch.metadata = { ...existingMetadata, _layout: layout };
+    arch.metadata = withMetadataKey(lastParsedArch?.metadata, '_layout', layout);
 
     return arch;
 }
@@ -354,7 +337,7 @@ export function relayoutByPath(arch: CalmArchitecture, nodes: Node[]): LayoutMap
     const byPath = new Map(nodes.map((n) => [pathOf(n, current), n]));
     const reloaded = parseCALMData(arch).nodes;
     const reloadedById = new Map(reloaded.map((n) => [n.id, n]));
-    const fileOrder = new Map((arch.nodes ?? []).map((n, i) => [(n['unique-id'] as string) ?? fallbackNodeId(i), i] as const));
+    const fileOrder = new Map((arch.nodes ?? []).map((n, i) => [n['unique-id'] as string, i] as const));
     return buildLayoutMap(reloaded
         .sort((a, b) => (fileOrder.get(calmIdOf(a)) ?? 0) - (fileOrder.get(calmIdOf(b)) ?? 0))
         .flatMap((n) => {
@@ -394,8 +377,8 @@ function buildEdgeMetadata(
         routing: data.routing as string | undefined,
         direction: data.direction as string | undefined,
         sourceHandle: edge?.sourceHandle ?? undefined,
-        targetHandle: edge?.targetHandle === data._autoTargetHandle ? undefined : edge?.targetHandle ?? undefined,
-        edgeMetadata: data.edgeMetadata as Record<string, unknown> | undefined,
+        targetHandle: edge?.targetHandle ?? undefined,
+        edgeMetadata: data.edgeMetadata as Record<string, unknown> | unknown[] | undefined,
     }, original?.metadata);
 }
 
@@ -404,21 +387,27 @@ function buildRelationshipType(
     source: string,
     target: string,
     original: Record<string, unknown> | undefined,
+    data: Record<string, unknown>,
 ): Record<string, unknown> {
     const inner = originalVariant(original, variant);
-    return {
-        [variant]: {
-            ...inner,
-            source: endpoint(inner?.source, source),
-            destination: endpoint(inner?.destination, target),
-        },
-    };
+    const ends = { source: endpoint(inner?.source, source), destination: endpoint(inner?.destination, target) };
+    // The canvas edits the interfaces of a `connects` only
+    if (variant === 'connects') {
+        setInterfaces(ends.source, data.sourceEnd as ConnectsEnd | undefined);
+        setInterfaces(ends.destination, data.destinationEnd as ConnectsEnd | undefined);
+    }
+    return { [variant]: { ...inner, ...ends } };
 }
 
 // Interfaces belong to the node, so a reconnected end loses them
 function endpoint(original: unknown, node: string): Record<string, unknown> {
     const end = original as Record<string, unknown> | undefined;
     return end?.node === node ? { ...end } : { node };
+}
+
+function setInterfaces(end: Record<string, unknown>, chosen: ConnectsEnd | undefined): void {
+    if (chosen?.node === end.node && chosen?.interfaces !== undefined) end.interfaces = chosen.interfaces;
+    else delete end.interfaces;
 }
 
 /** Mirrors parseCALMData: a relationship it does not draw has no edge or container to write it back from. */

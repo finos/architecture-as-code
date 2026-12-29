@@ -4,15 +4,45 @@ The [CALM documentation](https://calm.finos.org/) is presented using [Docusaurus
 
 ## Running locally
 
-From within the project folder (which contains this developer guide), run these commands to give you a locally-running Docusaurus server:
+Use the Node version in `.nvmrc`. From the repository root, install the dependencies and build the packages that the docs use:
+
 ```bash
-npm install
-npm run serve -- --build
+npm ci
+npm run build --workspace @finos/calm-models
+npm run build --workspace @finos/calm-diagram
+npm run build --workspace @finos/calm-docusaurus-plugin
+npm run build --workspace @finos/calm-widgets
+npm run build --workspace @finos/calm-shared
 ```
+
+Then build the site and serve it:
+
+```bash
+npm run build:docs
+npm run serve --workspace docs
+```
+
+The build also makes the CALM Canvas demos. Use `npm run build`, not `npm run serve -- --build`, which makes no demos. For a development server, run `npm start --workspace docs`.
+
 For options such as changing the ports, see the [Docusaurus docs](https://docusaurus.io/docs/cli).
 
-Whilst the server is running, if you run `npm run build` then it'll pick up any changes you've made to the source Markdown files.  You can then simply refresh the browser to view.
+While the server runs, run `npm run build:docs` again to include changes to the source files, then refresh the browser.
 
+## CALM Canvas screenshots and demos
+
+The screenshots are not in git. To make them, build the extension and run it in VS Code, which the first run downloads. Do this before you build the site. Without them, the pages show the alt text.
+
+```bash
+npm run build --workspace calm-vscode-plugin
+npm run screenshots --workspace docs
+```
+
+To check that each demo still plays, after a site build:
+
+```bash
+npm exec --workspace docs -- playwright install chromium
+npm run check:canvas-demo --workspace docs
+```
 
 ## Committing changes
 

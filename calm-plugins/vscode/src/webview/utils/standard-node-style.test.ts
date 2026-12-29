@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { getNodeStyleOverride, withNodeStyle } from './standard-node-style';
+
+const old = { background: '#111111', text: '#ffffff' };
+
+describe('getNodeStyleOverride', () => {
+    it('reads _style and the older key, and prefers _style', () => {
+        expect(getNodeStyleOverride({ metadata: { 'standard-node-style': old } })).toEqual(old);
+        expect(getNodeStyleOverride({ metadata: [{ a: 1 }, { _style: old }] })).toEqual(old);
+        expect(getNodeStyleOverride({ metadata: { 'standard-node-style': old, _style: { text: '#000000' } } }))
+            .toEqual({ background: '#111111', text: '#000000' });
+    });
+});
+
+describe('withNodeStyle', () => {
+    it('moves the override to _style', () => {
+        expect(withNodeStyle({ a: 1, 'standard-node-style': old }, { background: '#222222' }))
+            .toEqual({ a: 1, _style: { background: '#222222' } });
+    });
+
+    it('keeps list metadata a list, and adds no element', () => {
+        expect(withNodeStyle([{ a: 1 }, { 'standard-node-style': old }], old)).toEqual([{ a: 1, _style: old }, {}]);
+    });
+
+    it('removes both keys, and empty metadata with them', () => {
+        expect(withNodeStyle({ a: 1, _style: old, 'standard-node-style': old }, undefined)).toEqual({ a: 1 });
+        expect(withNodeStyle({ 'standard-node-style': old }, undefined)).toBeUndefined();
+        expect(withNodeStyle(undefined, undefined)).toBeUndefined();
+    });
+});

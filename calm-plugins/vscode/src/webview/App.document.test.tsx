@@ -11,6 +11,7 @@ type FlowProps = {
     onNodesDelete: (nodes: Node[]) => void;
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
+    onEdgeClick: (event: unknown, edge: Edge) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -46,7 +47,7 @@ let root: Root;
 const saves = () => posted.filter((m) => m.type === 'canvasChanged');
 const settle = () => act(() => vi.runAllTimers());
 const field = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const nameField = () => field<HTMLInputElement>('input[type="text"]:not([placeholder])');
+const nameField = () => field<HTMLInputElement>('input[type="text"]:not([placeholder]):not([aria-label])');
 const fileChanges = (json: string) => act(() => {
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'modelUpdated', json, source: 'text-editor' } }));
 });
@@ -119,7 +120,7 @@ describe('App: the document and the canvas', () => {
         expect(saves()).toHaveLength(0);
     });
 
-    it('reports the picked relationship of two that share a line', () => {
+    it('selects each relationship of an A→B and B→A pair on its own line', () => {
         const connects = (id: string, from: string, to: string) => ({
             'unique-id': id, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } },
         });
@@ -132,8 +133,7 @@ describe('App: the document and the canvas', () => {
         act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'selectElement', element: { kind: 'relationships', id: 'back' } } })); });
         settle();
 
-        expect(posted.filter((m) => m.type === 'revealElement').pop()?.element).toEqual({ kind: 'relationships', id: 'back' });
-        expect(flow.edges.map((e) => [!!e.selected, e.className])).toEqual([[false, 'calm-highlight']]);
+        expect(flow.edges.map((e) => [e.id, !!e.selected])).toEqual([['there', false], ['back', true]]);
     });
 
     const connects = (id: string | undefined, from: string, to: string) => ({
@@ -164,38 +164,6 @@ describe('App: the document and the canvas', () => {
         act(() => row('C').click());
 
         expect(flow.nodes.filter((n) => n.selected).map((n) => n.data.label)).toEqual(['C']);
-    });
-
-    it('selects the picked relationship after a delete, when relationships have no unique-id', () => {
-        fileChanges(JSON.stringify({
-            nodes: ['a', 'b', 'c', 'd'].map(system),
-            relationships: [connects('gone', 'a', 'b'), connects(undefined, 'b', 'c'), connects(undefined, 'c', 'd')],
-        }));
-        settle();
-
-        act(() => flow.onEdgesChange([{ id: 'gone', type: 'remove' }]));
-        settle();
-        act(() => row('edge-1').click());
-
-        expect(flow.edges.filter((e) => e.selected).map((e) => [e.source, e.target])).toEqual([['c', 'd']]);
-    });
-
-    it.each(['node', 'relationship'])('keeps metadata that is not an object after a %s delete renumbers', (deleted) => {
-        const metadata = [{ owner: 'team' }];
-        fileChanges(JSON.stringify({
-            metadata,
-            nodes: [system('a'), { 'node-type': 'system', name: 'B' }, { 'node-type': 'system', name: 'C' }],
-            relationships: [connects('gone', 'a', 'b'), connects(undefined, 'b', 'c')],
-        }));
-        settle();
-
-        if (deleted === 'node') deleteFirst();
-        else {
-            act(() => flow.onEdgesChange([{ id: 'gone', type: 'remove' }]));
-            settle();
-        }
-
-        expect(JSON.parse(saves().pop()!.json!).metadata).toEqual(metadata);
     });
 
     it('updates the highlight of a flow when the file changes what it joins', () => {
@@ -269,6 +237,8 @@ describe('App: the document and the canvas', () => {
         settle();
 
         act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Root')!.click());
+        // The host answers the drill-up, which the canvas asks for after its writes
+        settle();
         fileChanges(text);
         settle();
 
@@ -286,5 +256,162 @@ describe('App: the document and the canvas', () => {
         settle();
 
         expect(saves().map((m) => m.json)).toEqual([text.replace('"name": "A"', '"name": "B"')]);
+    });
+});
+
+describe('App: an interacts relationship with more than one target', () => {
+    const system = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+
+    it.each([0, 1])('saves a line style chosen on line %i, and draws it on every line', (line) => {
+        fileChanges(JSON.stringify({
+            nodes: ['a', 'b', 'c'].map(system),
+            relationships: [{ 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b', 'c'] } } }],
+        }));
+        settle();
+        act(() => flow.onEdgeClick({}, flow.edges[line]!));
+        const select = Array.from(document.querySelectorAll('select')).find((s) => s.querySelector('option[value="dashed"]'))!;
+
+        act(() => {
+            select.value = 'dashed';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).relationships[0].metadata).toEqual({ _style: { 'line-style': 'dashed' } });
+        expect(flow.edges.map((e) => e.data.lineStyle)).toEqual(['dashed', 'dashed']);
+    });
+});
+
+describe('App: custom metadata typed quickly', () => {
+    const type = (value: string, text: string) => {
+        const input = Array.from(document.querySelectorAll('input')).find((i) => i.value === value)!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    };
+    const node = (id: string, metadata: object) => ({ 'unique-id': id, 'node-type': 'system', name: id, metadata });
+    const open = () => {
+        fileChanges(JSON.stringify({ nodes: [node('a', { one: '1', two: '2' }), node('b', { one: '3' })] }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+    };
+    const saved = () => JSON.parse(saves().pop()!.json!).nodes.map((n: { metadata: unknown }) => n.metadata);
+
+    it('keeps both fields', () => {
+        open();
+
+        type('1', 'first');
+        act(() => vi.advanceTimersByTime(50));
+        type('2', 'second');
+        // Step by step, so that the canvas draws again between the timers, as in a browser
+        for (let ms = 0; ms < 400; ms += 10) act(() => vi.advanceTimersByTime(10));
+        settle();
+
+        expect(saved()).toEqual([{ one: 'first', two: 'second' }, { one: '3' }]);
+    });
+
+    it('saves to the element it was typed in', () => {
+        open();
+
+        type('1', 'first');
+        act(() => flow.onNodeClick({}, flow.nodes[1]));
+        settle();
+
+        expect(saved()).toEqual([{ one: 'first', two: '2' }, { one: '3' }]);
+    });
+
+    it('stays on the element that the user chose, when the panel closes with an edit', async () => {
+        open();
+
+        type('1', 'first');
+        await act(async () => { flow.onNodeClick({}, flow.nodes[1]); });
+        settle();
+
+        expect(nameField().value).toBe('b');
+    });
+});
+
+describe('App: an edit of a line that the panel closes with', () => {
+    it('saves it, and leaves the panel closed', async () => {
+        const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id });
+        const line = { 'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } }, metadata: { owner: 'team' } };
+        fileChanges(JSON.stringify({ nodes: [node('a'), node('b')], relationships: [line] }));
+        settle();
+        act(() => flow.onEdgeClick({}, flow.edges[0]!));
+        const input = Array.from(document.querySelectorAll('input')).find((i) => i.value === 'team')!;
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'new');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+
+        await act(async () => { flow.onNodeClick({}, flow.nodes[0]!); });
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).relationships[0].metadata).toEqual({ owner: 'new' });
+        expect(nameField().value).toBe('a');
+    });
+});
+
+describe('App: custom metadata of a node', () => {
+    const remove = () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === '×' && b.previousElementSibling)!;
+
+    it.each([
+        ['object', { owner: 'team' }, undefined],
+        ['list', [{ owner: 'team' }, { tier: '1' }], [{}, { tier: '1' }]],
+    ])('deletes a field from %s metadata, and keeps its form', (_form, metadata, expected) => {
+        fileChanges(JSON.stringify({ nodes: [{ 'unique-id': 'a', 'node-type': 'system', name: 'A', metadata }] }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+
+        act(() => remove().click());
+        settle();
+
+        expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual(expected);
+    });
+});
+
+describe('App: an edit that a timer makes', () => {
+    const node = { 'unique-id': 'a', 'node-type': 'system', name: 'A', description: 'old', metadata: { one: '1', two: '2' } };
+    const open = () => {
+        fileChanges(JSON.stringify({
+            nodes: [node, { ...node, 'unique-id': 'b' }],
+            relationships: [{ 'unique-id': 'r', description: 'calls', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } } }],
+        }));
+        settle();
+        act(() => flow.onNodeClick({}, flow.nodes[0]));
+    };
+    const field = (value: string) => Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).find((f) => f.value === value)!;
+    const type = (input: HTMLInputElement | HTMLTextAreaElement, text: string) => act(() => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    it.each([['node metadata value', '1'], ['relationship description', 'calls']])('saves the %s, with no edit after it', (_name, value) => {
+        open();
+        if (value === 'calls') act(() => flow.onEdgeClick({}, flow.edges[0]!));
+
+        // The second edit is the one that the canvas does not apply at once
+        type(field(value), 'first');
+        settle();
+        type(field('first'), 'new');
+        // All in one step: the canvas does not get to draw between the timers, as in a browser
+        settle();
+
+        expect(saves().pop()?.json).toContain('"new"');
+    });
+
+    it('keeps the focus in the value after a rename of the first field', () => {
+        open();
+        const value = field('1');
+        const key = field('one') as HTMLInputElement;
+
+        act(() => key.focus());
+        type(key, 'renamed');
+        act(() => value.focus());
+        settle();
+
+        expect(document.activeElement).toBe(value);
+        expect(JSON.parse(saves().pop()!.json!).nodes[0].metadata).toEqual({ renamed: '1', two: '2' });
     });
 });

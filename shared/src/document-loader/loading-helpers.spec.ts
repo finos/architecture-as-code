@@ -110,6 +110,15 @@ describe('loading helpers', () => {
     });
 
     describe('loadPatternFromDocumentIfPresent', () => {
+        it('does not load a $schema that is a network path', async () => {
+            const arch = { '$schema': '//host/share/pattern.json' };
+
+            await expect(loadPatternFromDocumentIfPresent(arch, '/path/arch.json', mockDocLoader, mockSchemaDirectory, mockLogger)).rejects.toThrow('network path');
+
+            expect(mockSchemaDirectory.getSchema).not.toHaveBeenCalled();
+            expect(mockDocLoader.loadMissingDocument).not.toHaveBeenCalled();
+        });
+
         it('should return undefined if architecture is missing', async () => {
             const result = await loadPatternFromDocumentIfPresent(undefined, 'arch.json', mockDocLoader, mockSchemaDirectory, mockLogger);
             expect(result).toBeUndefined();

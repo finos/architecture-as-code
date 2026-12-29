@@ -27,7 +27,7 @@ export function MembershipField({ node, nodes, readonly, onChange }: MembershipF
                 value={value}
                 disabled={readonly}
                 onChange={(e) => onChange({ [calmIdOf(container)]: e.target.value as ContainmentType })}
-                style={{ width: '100%', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px' }}
+                style={{ width: '100%', boxSizing: 'border-box', padding: '5px 8px', fontSize: '12px', color: 'var(--calm-fg)', background: 'var(--calm-bg-input)', border: '1px solid var(--calm-border-input)', borderRadius: '3px' }}
             >
                 <option value="deployed-in">Deployed in it</option>
                 <option value="composed-of">Part of it (composed-of)</option>

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { ImportService } from './import-service';
+import { ImportCancelledError, ImportService } from './import-service';
 
 describe('ImportService bundle integrity', () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-vscode-import-'));
@@ -83,5 +83,54 @@ describe('ImportService bundle integrity', () => {
 
         await expect(createService().importBundle({ zipPath })).rejects.toThrow('integrity check failed');
         expect(fs.existsSync(path.join(parent, 'bundle'))).toBe(false);
+    });
+
+    describe('when the folder already exists', () => {
+        const existing = path.join(parent, 'bundle');
+
+        function createExisting(): void {
+            fs.mkdirSync(existing, { recursive: true });
+            fs.writeFileSync(path.join(existing, 'index.md'), 'mine');
+        }
+
+        function expectUnchanged(): void {
+            expect(fs.readdirSync(existing)).toEqual(['index.md']);
+            expect(fs.readFileSync(path.join(existing, 'index.md'), 'utf8')).toBe('mine');
+        }
+
+        it('imports into a new folder with the name that the user enters', async () => {
+            writeArchive('# Index');
+            createExisting();
+            const input = vi.spyOn(vscode.window, 'showInputBox').mockResolvedValue('bundle-2');
+
+            const service = createService();
+
+            const result = await service.importBundle({ zipPath });
+
+            expect(result.extractedPath).toBe(path.join(parent, 'bundle-2'));
+            expect(service['openImportedArchitecture']).toHaveBeenCalledWith(path.join(parent, 'bundle-2'), expect.anything());
+            expect(fs.readFileSync(path.join(parent, 'bundle-2', 'index.md'), 'utf8')).toBe('# Index');
+            expectUnchanged();
+            const validate = input.mock.calls[0]![0]!.validateInput!;
+            expect(await validate('bundle')).toContain('already exists');
+            expect(await validate('../bundle')).toContain('valid destination directory');
+            expect(await validate('bundle-3')).toBeUndefined();
+        });
+
+        it.each([
+            ['the user cancels', undefined, ImportCancelledError],
+            ['the new name exists too', 'bundle', 'already exists'],
+        ])('changes and opens nothing when %s', async (_case, name, error) => {
+            writeArchive('# Index');
+            createExisting();
+            vi.spyOn(vscode.window, 'showInputBox').mockResolvedValue(name);
+            const service = createService();
+
+            await expect(service.importBundle({ zipPath })).rejects.toThrow(error);
+
+            expectUnchanged();
+            expect(fs.readdirSync(parent)).toEqual(['bundle']);
+            expect(service['openImportedArchitecture']).not.toHaveBeenCalled();
+        });
     });
 });

@@ -1,7 +1,8 @@
 import path from 'path';
 import { mkdir, copyFile, readFile, writeFile } from 'fs/promises';
-import { existsSync } from 'fs';
+import { existsSync, lstatSync } from 'fs';
 import { JSONPath } from 'jsonpath-plus';
+import { isNetworkPath, refuseNetworkPath } from '@finos/calm-shared';
 import { isNarrativeDocumentType, type CalmDocumentType, type NarrativeDocumentType } from '@finos/calm-models/types';
 import { validateNarrativeDocumentLocation, validateNarrativeNamespace } from './narrative-document';
 import { isNarrativeWorkspaceManifestEntry } from './document-kind';
@@ -21,6 +22,7 @@ export const REFERENCE_PROPERTIES = ['$ref', '$schema', 'requirement-url', 'conf
  * absolute path, which is returned unchanged for backwards compatibility.
  */
 export function resolveFilePath(bundlePath: string, entryPath: string): string {
+    refuseNetworkPath(entryPath);
     return path.isAbsolute(entryPath) ? entryPath : path.join(bundlePath, entryPath);
 }
 
@@ -150,6 +152,17 @@ export async function loadManifest(bundlePath: string): Promise<WorkspaceManifes
     }
 }
 
+/** A cloned repository can hold a link to any file or directory on the machine. */
+export function refuseLinks(targetDir: string, filePath: string): void {
+    let current = targetDir;
+    for (const segment of path.relative(targetDir, filePath).split(path.sep)) {
+        current = path.join(current, segment);
+        if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
+            throw new Error(`A workspace cannot use a symbolic link here: ${current}`);
+        }
+    }
+}
+
 /**
  * Persist the bundle manifest to disk, overwriting any existing file.
  * @param bundlePath Absolute path to the bundle directory
@@ -157,6 +170,7 @@ export async function loadManifest(bundlePath: string): Promise<WorkspaceManifes
  */
 export async function saveManifest(bundlePath: string, manifest: WorkspaceManifest): Promise<void> {
     const manifestPath = path.join(bundlePath, MANIFEST_FILENAME);
+    refuseLinks(bundlePath, manifestPath);
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
 }
 
@@ -362,6 +376,7 @@ export async function addFileToBundle(
 
         const destName = opts.destName ?? path.basename(srcPath);
         destPath = path.join(filesDir, destName);
+        refuseLinks(bundlePath, destPath);
         await copyFile(srcPath, destPath);
         // Forward slashes: the manifest travels with the bundle.
         rel = path.relative(bundlePath, destPath).split(path.sep).join('/');
@@ -370,6 +385,9 @@ export async function addFileToBundle(
         // directory so the manifest is portable across machines/checkouts.
         destPath = path.resolve(srcPath);
         rel = path.relative(bundlePath, destPath).split(path.sep).join('/');
+        if (isNetworkPath(rel)) {
+            throw new Error(`'${srcPath}' is on a different network share. Use --copy to add it.`);
+        }
     }
 
     if (isNarrativeAddFileToBundleOptions(opts)) {

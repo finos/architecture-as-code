@@ -119,7 +119,7 @@ export function isControlRef(ref: string): boolean {
 }
 
 /** Short stable digest of the raw identity, so `/` and `-` cannot collide. */
-function identityHash(parts: string[]): string {
+export function identityHash(parts: string[]): string {
     let hash = 0x811c9dc5;
     for (const part of parts) {
         for (let i = 0; i < part.length; i += 1) {

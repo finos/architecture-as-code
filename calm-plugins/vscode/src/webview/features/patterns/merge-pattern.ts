@@ -1,11 +1,17 @@
+import { metadataValue, withMetadataKey } from '../../transforms/metadata-key';
+
 type Doc = Record<string, unknown>;
 type Items = Array<Record<string, unknown>>;
 
 /** The document with the patterns it applied, plus `patternId`. */
 export function withPattern(doc: Doc, patternId: string): Doc {
-    const metadata = (doc.metadata ?? {}) as Doc;
-    const applied = (metadata.patterns as string[] | undefined) ?? [];
-    return { ...doc, metadata: { ...metadata, patterns: applied.includes(patternId) ? applied : [...applied, patternId] } };
+    const value = metadataValue(doc.metadata, 'patterns');
+    const recorded: unknown = value === undefined ? [] : value;
+    // Another form is the user's own data, and the pattern is then not recorded
+    if (!Array.isArray(recorded) || !recorded.every((id) => typeof id === 'string')) return doc;
+    const applied = recorded as string[];
+    const patterns = applied.includes(patternId) ? applied : [...applied, patternId];
+    return { ...doc, metadata: withMetadataKey(doc.metadata, 'patterns', patterns) };
 }
 
 /**

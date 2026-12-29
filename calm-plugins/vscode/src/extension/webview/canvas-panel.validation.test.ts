@@ -62,3 +62,27 @@ describe('CanvasPanel validation', () => {
         await vi.waitFor(() => expect(harness.diagnostics.setCanvasDocument).toHaveBeenCalledWith(harness.currentDocument));
     });
 });
+
+describe('CanvasPanel dispose', () => {
+    it('releases a closed panel when the diagnostics then report a change', () => {
+        const released = vi.fn();
+        const { harness } = panel(undefined);
+        delete harness.postMessage;
+        const noop = { dispose: () => {} };
+        Object.assign(harness, {
+            // As VS Code does for a panel that is closed
+            panel: { dispose: () => {}, get webview(): never { throw new Error('Webview is disposed'); } },
+            syncCoordinator: noop,
+            selectionSync: noop,
+            disposables: [],
+            disposeCallbacks: [released],
+        });
+        // The clear of a document with no editor tab calls the listener of the panel
+        harness.diagnostics.setCanvasDocument = () => Reflect.apply(Reflect.get(CanvasPanel.prototype, 'sendProblems'), harness, []);
+
+        harness.dispose = CanvasPanel.prototype.dispose;
+        harness.dispose();
+
+        expect(released).toHaveBeenCalled();
+    });
+});

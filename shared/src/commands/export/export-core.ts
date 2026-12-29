@@ -6,6 +6,7 @@ import path from 'path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import type { Logger } from '../../logger.js';
+import { isGitRepositoryPath } from '../import/import-core.js';
 
 export interface ArchiveWriter {
     on(event: 'error', listener: (error: Error) => void): unknown;
@@ -180,6 +181,15 @@ export function discoverDependencies(entryPath: string, logger?: Logger): Discov
             logger?.warn(`Skipping file outside project root: "${current}"`);
             continue;
         }
+        // The real path too: a symbolic link can name a file in `.git`.
+        const entryName = toZipEntryName(path.dirname(path.resolve(entryPath)), current);
+        if (isGitRepositoryPath(entryName) || isGitRepositoryPath(toZipEntryName(projectRoot, realCurrent))) {
+            logger?.warn(
+                `Skipping Git repository data: "${current}"` +
+                (item?.referencedFrom ? ` from "${item.referencedFrom}".` : '.')
+            );
+            continue;
+        }
 
         visited.add(current);
         const dir = path.dirname(current);
@@ -248,7 +258,9 @@ function directoryDiscovery(directory: string, outputPath: string, logger: Logge
     function visit(dir: string): void {
         for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
             const filePath = path.join(dir, item.name);
-            if (item.isSymbolicLink()) {
+            if (isGitRepositoryPath(item.isDirectory() ? `${item.name}/` : item.name)) {
+                logger.warn(`Skipping Git repository data: "${filePath}"`);
+            } else if (item.isSymbolicLink()) {
                 logger.warn(`Skipping symbolic link: "${filePath}"`);
             } else if (item.isDirectory()) {
                 visit(filePath);

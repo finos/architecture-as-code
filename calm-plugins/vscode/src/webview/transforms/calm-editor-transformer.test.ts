@@ -484,7 +484,7 @@ describe('flowToCalm - round trip', () => {
         const workerDb = edges.find((e) => e.id === 'worker-db')!;
         workerDb.data = { ...workerDb.data, lineStyle: 'dotted' };
 
-        expect(relationship(flowToCalm(nodes, edges), 'worker-db').metadata).toEqual({ 'line-style': 'dotted' });
+        expect(relationship(flowToCalm(nodes, edges), 'worker-db').metadata).toEqual({ _style: { 'line-style': 'dotted' } });
     });
 
     it('keeps array metadata an array when the line style changes', () => {
@@ -493,7 +493,7 @@ describe('flowToCalm - round trip', () => {
 
         const result = flowToCalm(nodes, edges);
 
-        expect(relationship(result, 'user-api').metadata).toEqual([{ channel: 'web' }, { 'line-style': 'dotted' }]);
+        expect(relationship(result, 'user-api').metadata).toEqual([{ channel: 'web', _style: { 'line-style': 'dotted' } }]);
         expect(openCanvas(result).edges.find((e) => e.data.calmRelId === 'user-api')!.data.lineStyle).toBe('dotted');
     });
 
@@ -596,27 +596,7 @@ describe('flowToCalm - round trip', () => {
         expect(relationship(result, 'api-db')).toBeUndefined();
     });
 
-    it('keeps the fields of the reverse relationship of a bidirectional edge', () => {
-        const arch = fullArchitecture();
-        const { 'unique-id': _id, 'relationship-type': _type, authentication: _auth, ...editedFields } = arch.relationships![0];
-        arch.relationships!.push({
-            'unique-id': 'db-api',
-            authentication: 'mTLS',
-            'relationship-type': {
-                connects: { source: { node: 'db', interfaces: ['db-sql'] }, destination: { node: 'api' } },
-            },
-            ...editedFields,
-        });
-        const { nodes, edges } = openCanvas(arch);
-        expect(edges.find((e) => e.id === 'api-db')!.data.calmReverseRelId).toBe('db-api');
-
-        const reverse = relationship(flowToCalm(nodes, edges), 'db-api');
-
-        expect(reverse.authentication).toBe('mTLS');
-        expect(reverse['relationship-type'].connects.source).toEqual({ node: 'db', interfaces: ['db-sql'] });
-    });
-
-    it('keeps the metadata of each relationship of a bidirectional edge', () => {
+    it('keeps both relationships of an A→B and B→A pair that are the same', () => {
         const arch = fullArchitecture();
         arch.relationships!.push({
             'unique-id': 'db-worker',
@@ -624,14 +604,13 @@ describe('flowToCalm - round trip', () => {
         });
         const original = JSON.parse(JSON.stringify(arch));
         const { nodes, edges } = openCanvas(arch);
-        expect(edges.find((e) => e.id === 'worker-db')!.data.calmReverseRelId).toBe('db-worker');
 
         const result = flowToCalm(nodes, edges, original.controls);
 
         expect(JSON.stringify(withoutLayout(result), null, 2)).toBe(JSON.stringify(original, null, 2));
     });
 
-    it('keeps the data of each relationship of an A→B and B→A pair that differ', () => {
+    it('keeps the data of each relationship of a pair that differ', () => {
         const arch = fullArchitecture();
         arch.relationships!.push({
             'unique-id': 'db-api',
@@ -648,33 +627,20 @@ describe('flowToCalm - round trip', () => {
         expect(JSON.stringify(withoutLayout(result), null, 2)).toBe(JSON.stringify(original, null, 2));
     });
 
-    it('keeps array metadata an array in a new reverse relationship', () => {
+    it('writes an edit of one relationship of a pair to that one only', () => {
         const arch = fullArchitecture();
-        relationship(arch, 'worker-api').metadata = [{ owner: 'team' }];
-        const { nodes, edges } = openCanvas(arch);
-        const workerApi = edges.find((e) => e.id === 'worker-api')!;
-        workerApi.data = { ...workerApi.data, direction: 'bidirectional' };
-
-        expect(relationship(flowToCalm(nodes, edges), 'worker-api-reverse').metadata).toEqual([{ owner: 'team' }]);
-    });
-
-    it('writes an edit of a bidirectional edge to both relationships', () => {
-        const arch = fullArchitecture();
-        const { 'unique-id': _id, 'relationship-type': _type, authentication: _auth, ...editedFields } = arch.relationships![0];
         arch.relationships!.push({
-            'unique-id': 'db-api',
-            'relationship-type': { connects: { source: { node: 'db' }, destination: { node: 'api' } } },
-            ...editedFields,
+            'unique-id': 'db-worker',
+            'relationship-type': { connects: { source: { node: 'db' }, destination: { node: 'worker' } } },
         });
         const { nodes, edges } = openCanvas(arch);
-        const controls = { audit: { description: 'Edited', requirements: [{ 'requirement-url': 'https://example.com/audit' }] } };
-        const apiDb = edges.find((e) => e.id === 'api-db')!;
-        apiDb.data = { ...apiDb.data, controls };
+        const line = edges.find((e) => e.id === 'db-worker')!;
+        line.data = { ...line.data, description: 'Edited' };
 
         const result = flowToCalm(nodes, edges);
 
-        expect(relationship(result, 'api-db').controls).toEqual(controls);
-        expect(relationship(result, 'db-api').controls).toEqual(controls);
+        expect(relationship(result, 'db-worker').description).toBe('Edited');
+        expect(relationship(result, 'worker-db').description).toEqual(relationship(arch, 'worker-db').description);
     });
 
     it('keeps the containment fields when a child moves out', () => {
@@ -960,12 +926,6 @@ describe('flowToCalm - nodes with several parents', () => {
         expect((out.metadata as { _layout: Record<string, object> })._layout.box).toMatchObject({ container: 'composed-of' });
     });
 
-    it('keeps the place in the file of a node with no unique-id', () => {
-        const nameless = { 'node-type': 'system', name: 'x', description: '' };
-        const { out } = roundTrip({ nodes: [nameless, node('c')], relationships: [deployedIn('r1', 'c', ['node-0'])] });
-        expect(out.nodes!.map((n) => n['unique-id'])).toEqual(['node-0', 'c']);
-    });
-
     it('carries positions over for a reload in the order of the file', () => {
         const arch: CalmArchitecture = { nodes: [node('b'), node('a')], relationships: [] };
         const layout = relayoutByPath(arch, parseCALMData({ nodes: [node('a'), node('b')], relationships: [] }).nodes);
@@ -980,5 +940,15 @@ describe('flowToCalm - nodes with several parents', () => {
             ['r2', { container: 'cluster-b', nodes: ['ns'] }],
             ['r3', { container: 'ns', nodes: ['svc'] }],
         ]);
+    });
+});
+
+describe('applyLayoutFromMetadata: an entry without two coordinates', () => {
+    const drawn = [{ id: 'a', position: { x: 1, y: 2 }, data: {} }] as Node[];
+
+    it.each([null, { x: 5 }, { y: 5 }, { x: '5', y: 5 }])('leaves the node where it is for %j', (entry) => {
+        for (const metadata of [{ _layout: { a: entry } }, [{ _layout: { a: entry } }]]) {
+            expect(applyLayoutFromMetadata(drawn, metadata)).toEqual(drawn);
+        }
     });
 });

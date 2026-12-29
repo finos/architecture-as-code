@@ -154,9 +154,12 @@ public class CalmHubPermissionChecker {
             logger.debug("User [{}] AUTHORIZED for [{}] in namespace [{}] via GLOBAL admin grant", username, action, namespace);
             return true;
         }
-        return action == UserAction.READ
-                ? allAncestorsHaveGrant(ancestors, grants, action)
-                : anyAncestorHasGrant(ancestors, grants, action);
+        if (action != UserAction.READ) {
+            return anyAncestorHasGrant(ancestors, grants, action);
+        }
+        // Whoever can write can also read.
+        return allAncestorsHaveGrant(ancestors, grants, action)
+                || anyAncestorHasGrant(ancestors, grants, UserAction.WRITE);
     }
 
     private boolean isGlobalAdminFromGrants(String username, List<UserAccess> grants) {

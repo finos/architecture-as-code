@@ -1,8 +1,9 @@
 import React from 'react';
-import { Handle, Position, NodeResizer, type NodeProps } from 'reactflow';
+import { NodeResizer, type NodeProps } from 'reactflow';
 import { isStandardNode, getNodeStyleOverride } from '../../utils/standard-node-style';
 import { onSurface, theme, blockBorder, readableTextOn } from '../theme-colors';
 import { ValidationBadge } from './ValidationBadge';
+import { NodeHandles } from './NodeHandles';
 
 export function ServiceNode({ id, data, selected }: NodeProps) {
     const isBlock = isStandardNode(data as Record<string, unknown>);
@@ -11,10 +12,7 @@ export function ServiceNode({ id, data, selected }: NodeProps) {
 
     return (
         <>
-            <Handle type="target" position={Position.Top} />
-            <Handle type="source" position={Position.Bottom} />
-            <Handle type="target" position={Position.Left} id="left-target" />
-            <Handle type="source" position={Position.Right} id="right-source" />
+            <NodeHandles />
 
             <NodeResizer isVisible={selected} minWidth={40} minHeight={40} lineStyle={{ borderColor: theme.focus }} />
             <div style={{

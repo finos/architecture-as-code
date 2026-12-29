@@ -71,6 +71,7 @@ export async function parseDocumentLoaderConfig(
     // URL — to the local working copy, overriding CalmHub.
     const workspaceBundle = options.workspaceBundlePath ?? findWorkspaceBundle(logger);
     if (workspaceBundle) {
+        logger.info('Using workspace bundle for document resolution: ' + workspaceBundle);
         docLoaderOpts.workspaceBundlePath = workspaceBundle;
         // Fall back to the bundle as the base path so relative references still resolve.
         docLoaderOpts.basePath = docLoaderOpts.basePath ?? workspaceBundle;
@@ -97,15 +98,12 @@ function loadOnFirstUse(config: cliConfig.DirectUrlAuthConfig, verbose: boolean)
     };
 }
 
-function findWorkspaceBundle(logger: Logger): string | undefined {
+/** For commands that can work without a workspace, so a workspace that is refused is not an error. */
+export function findWorkspaceBundle(logger: Logger): string | undefined {
     try {
-        const workspaceBundle = findWorkspaceManifestPath(process.cwd());
-        if (workspaceBundle) {
-            logger.info('Using workspace bundle for document resolution: ' + workspaceBundle);
-            return workspaceBundle;
-        }
+        return findWorkspaceManifestPath(process.cwd()) ?? undefined;
     } catch (err) {
-        logger.debug('Error while checking for workspace bundle: ' + (err instanceof Error ? err.message : String(err)));
+        logger.warn('Ignoring the workspace: ' + (err instanceof Error ? err.message : String(err)));
+        return undefined;
     }
-    return undefined;
 }

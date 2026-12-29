@@ -6,7 +6,7 @@ import type { ModelItem } from './model-tree';
 const node = (id: string, extra: Partial<Node> = {}): Node => ({ id, position: { x: 0, y: 0 }, data: {}, ...extra });
 const nodes = [node('zone'), node('web'), node('web@2', { data: { calmId: 'web' }, selected: true }), node('db')];
 const edges: Edge[] = [
-    { id: 'there', source: 'web', target: 'db', data: { calmRelId: 'there', calmReverseRelId: 'back' }, selected: true },
+    { id: 'there', source: 'web', target: 'db', data: { calmRelId: 'there' }, selected: true },
     { id: 'uses#web', source: 'db', target: 'web', data: { calmRelId: 'uses' } },
     { id: 'uses#zone', source: 'db', target: 'zone', data: { calmRelId: 'uses' } },
 ];
@@ -14,18 +14,13 @@ const item = (id: string, extra: Partial<ModelItem> = {}): ModelItem => ({ id, l
 
 describe('selectedModelKeys', () => {
     it('gives the CALM ids of the selected drawings and lines', () => {
-        expect(selectedModelKeys(nodes, edges)).toEqual(['nodes:web', 'relationships:there', 'relationships:back']);
+        expect(selectedModelKeys(nodes, edges)).toEqual(['nodes:web', 'relationships:there']);
     });
 });
 
 describe('resolveModelTarget', () => {
     it('takes the selected drawing of a node', () => {
         expect(resolveModelTarget('nodes', item('web'), nodes, edges)).toMatchObject({ kind: 'node', node: { id: 'web@2' } });
-    });
-
-    it('highlights a line that two relationships share, so that Delete cannot remove both', () => {
-        expect(resolveModelTarget('relationships', item('back'), nodes, edges))
-            .toEqual({ kind: 'highlight', nodeIds: ['web', 'db'], edgeIds: ['there'] });
     });
 
     it('takes the line of one relationship', () => {

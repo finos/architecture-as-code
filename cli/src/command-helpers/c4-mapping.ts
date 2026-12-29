@@ -1,6 +1,6 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
-import { CalmHubClient, type CalmHubOptions, type DocumentLoader } from '@finos/calm-shared';
+import { CalmHubClient, refuseNetworkPath, type CalmHubOptions, type DocumentLoader } from '@finos/calm-shared';
 import { resolveC4Mapping, type ResolvedC4Mapping } from '@finos/calm-models/c4';
 
 export interface C4MappingSources {
@@ -42,6 +42,7 @@ export async function loadDocifyC4Mapping(sources: C4MappingSources, documentLoa
     }
     if (sources.workspaceMapping && sources.workspaceRoot) {
         const root = sources.workspaceRoot;
+        refuseNetworkPath(sources.workspaceMapping);
         return { mapping: await resolve(await load(sources.workspaceMapping, root), root), from: `${sources.workspaceMapping} (workspace setting)` };
     }
 

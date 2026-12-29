@@ -539,6 +539,7 @@ Options:
   -t, --type <type>         Force the document type instead of auto-detecting it. (choices: "architecture", "pattern")
   -o, --output <file>       Path location at which to write the diff output. If omitted, prints to stdout.
   --exit-code               Exit with a non-zero status code when changes are detected. Useful in CI to gate version bumps.
+  --include-layout          With --exit-code, also count layout and style changes.
   -v, --verbose             Enable verbose logging. (default: false)
   -h, --help                display help for command
 ```
@@ -567,7 +568,7 @@ The same command compares two patterns — pass the pattern files instead:
 % calm diff -a ./v1.pattern.json -b ./v2.pattern.json --format summary
 ```
 
-The `--exit-code` flag makes the command exit non-zero when any change (including items skipped for a missing `unique-id`) is detected, so it can gate version bumps in CI:
+The `--exit-code` flag makes the command exit non-zero when any change (including items skipped for a missing `unique-id`) is detected, so it can gate version bumps in CI. Layout and style changes are reported apart from model changes, and count only with `--include-layout`:
 
 ```shell
 % calm diff -a ./baseline.arch.json -b ./updated.arch.json --exit-code
@@ -888,6 +889,8 @@ The `calm workspace` commands give you a local development environment for worki
 - `workspace-manifest.json` — an index of every tracked document, keyed by document ID, with each entry recording its file path, document type, and (optionally) its CalmHub namespace.
 - `files/` — documents copied into the bundle (when `--copy` is used). Referenced documents are stored at their original location.
 
+The bundle directory cannot be a symbolic link, and `bundles/` cannot be one either.
+
 **Document ID** — the key used to identify a document within a workspace. Resolved in order: `--id` flag → `title` field in the JSON → user prompt.
 
 ### Commands
@@ -923,7 +926,7 @@ calm workspace add <file> [--id <id>] [--type <type>] [--namespace <namespace>] 
 | `--id <id>` | Explicit manifest registration id. Overrides automatic resolution. |
 | `--type <type>` | Document type. If omitted, it comes from a conformant CalmHub `$id`, or else an interactive dropdown is shown. One of: `pattern`, `architecture`, `interface`, `flow`, `control`, `schema`, `timeline`, `adr`, `knowledge`, `sad`. |
 | `--namespace <namespace>` | CalmHub namespace to record in the manifest. It is required for narrative Markdown and otherwise derived from the document `$id` when omitted. |
-| `--copy` | Copy the file into the bundle's `files/` directory instead of referencing it in place. |
+| `--copy` | Copy the file into the bundle's `files/` directory instead of referencing it in place. On Windows, a file on another network share needs this option. |
 | `--calm-hub-document-id <id>` and `--ver <version>` | Recover an existing narrative document. Both options are required together. |
 | `--calm-hub-url <url>` | Optional CalmHub URL used only for narrative recovery. It otherwise uses the configured URL. |
 
@@ -1224,6 +1227,8 @@ calm workspace clean [--all]
 | Option | Description |
 |--------|-------------|
 | `--all` | Clean all workspaces and reset `workspace.json`. |
+
+The command does not follow symbolic links, so it cannot change files outside the workspace.
 
 ```shell
 # Clean the active workspace

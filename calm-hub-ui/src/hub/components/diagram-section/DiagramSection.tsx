@@ -671,7 +671,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                 <div className="join" role="group" aria-label="Layout source">
                     <button
                         type="button"
-                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource === 'document' || (defaultLayoutState.layoutSource === 'auto' && defaultLayoutState.documentLayout) ? 'btn-active' : ''}`}
+                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource === 'document' ? 'btn-active' : ''}`}
                         onClick={() => defaultLayoutState.setLayoutSource('document')}
                         title="Use layout from document"
                     >
@@ -679,7 +679,7 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                     </button>
                     <button
                         type="button"
-                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource === 'server' || (defaultLayoutState.layoutSource === 'auto' && !defaultLayoutState.documentLayout) ? 'btn-active' : ''}`}
+                        className={`join-item btn btn-xs ${defaultLayoutState.layoutSource !== 'document' ? 'btn-active' : ''}`}
                         onClick={() => defaultLayoutState.setLayoutSource('server')}
                         title="Use saved layout from server"
                     >
@@ -883,6 +883,24 @@ export function DiagramSection({ data, onItemSelect, hasDetailsPanel, breadcrumb
                         </div>
                         {showLayoutActions && (
                             <div className="divide-y divide-base-200 border-b border-base-200">
+                                {defaultLayoutState.hasBothSources && (['document', 'server'] as const).map((source) => {
+                                    const active = (defaultLayoutState.layoutSource === 'document') === (source === 'document');
+                                    return (
+                                        <button
+                                            key={source}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => {
+                                                setShowViewMenu(false);
+                                                defaultLayoutState.setLayoutSource(source);
+                                            }}
+                                            className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-base-200 active:bg-base-200 text-base-content"
+                                        >
+                                            <span className="flex-1 min-w-0 truncate">{source === 'document' ? 'Document layout' : 'Saved layout'}</span>
+                                            {active && <IoCheckmarkOutline size={18} className="text-[var(--color-interaction)] shrink-0" />}
+                                        </button>
+                                    );
+                                })}
                                 {canSaveLayout && (
                                     <button
                                         type="button"

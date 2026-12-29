@@ -15,6 +15,7 @@
  * or browser dependencies — pure TypeScript.
  */
 
+import { duplicateIds } from './ids';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { CalmArchitecture, CalmRelationship } from './types.js';
@@ -148,8 +149,8 @@ export function validateCalmArchitecture(arch: CalmArchitecture, options: Schema
 	issues.push(...fromSchema);
 
 	// 2. Semantic validation (only if basic structure is valid enough to traverse)
-	// relationships is optional in the schema, so a document with no key still gets these checks
-	if (Array.isArray(arch.nodes) && (arch.relationships === undefined || Array.isArray(arch.relationships))) {
+	// nodes and relationships are optional in the schema, so a document without them still gets these checks
+	if ([arch.nodes, arch.relationships].every((list) => list === undefined || Array.isArray(list))) {
 		const reported = fromSchema.filter((i) => i.severity === 'error').map((i) => i.path);
 		// A semantic rule can find what the schema already reports.
 		issues.push(...runSemanticRules(arch).filter((i) => !(i.path && reported.includes(i.path))));
@@ -176,39 +177,20 @@ function runSemanticRules(arch: CalmArchitecture): ValidationIssue[] {
 	const nodePath = (node: (typeof archNodes)[number]) => `/nodes/${arch.nodes!.indexOf(node)}`;
 	const relationshipPath = (rel: CalmRelationship) => `/relationships/${arch.relationships!.indexOf(rel)}`;
 
-	// Duplicate node unique-ids
-	const seenNodeIds = new Set<string>();
-	for (const node of archNodes) {
-		if (!node['unique-id']) continue;
-		if (seenNodeIds.has(node['unique-id'])) {
-			issues.push({
-				severity: 'error',
-				message: `Duplicate node unique-id: "${node['unique-id']}"`,
-				nodeId: node['unique-id'],
-				path: `${nodePath(node)}/unique-id`,
-				relatedPath: `${nodePath(archNodes.find((n) => n['unique-id'] === node['unique-id'])!)}/unique-id`,
-			});
-		} else {
-			seenNodeIds.add(node['unique-id']);
-			nodeIds.add(node['unique-id']);
-		}
-	}
+	for (const node of archNodes) if (node['unique-id']) nodeIds.add(node['unique-id']);
+	const seenRelIds = new Set(archRelationships.map((r) => r['unique-id']).filter(Boolean));
 
-	// Duplicate relationship unique-ids
-	const seenRelIds = new Set<string>();
-	for (const rel of archRelationships) {
-		if (!rel['unique-id']) continue;
-		if (seenRelIds.has(rel['unique-id'])) {
-			issues.push({
-				severity: 'error',
-				message: `Duplicate relationship unique-id: "${rel['unique-id']}"`,
-				relationshipId: rel['unique-id'],
-				path: `${relationshipPath(rel)}/unique-id`,
-				relatedPath: `${relationshipPath(archRelationships.find((r) => r['unique-id'] === rel['unique-id'])!)}/unique-id`,
-			});
-		} else {
-			seenRelIds.add(rel['unique-id']);
-		}
+	const at = (path: (string | number)[]) => `/${path.join('/')}/unique-id`;
+	for (const { item, first } of duplicateIds(arch).filter(({ item }) => item.kind !== 'flow')) {
+		const id = String(item.id);
+		issues.push({
+			severity: 'error',
+			message: `Duplicate ${item.kind} unique-id: "${id}"`,
+			...(item.kind === 'node' ? { nodeId: id } : {}),
+			...(item.kind === 'relationship' ? { relationshipId: id } : {}),
+			path: at(item.path),
+			relatedPath: at(first.path),
+		});
 	}
 
 	// Per-relationship rules

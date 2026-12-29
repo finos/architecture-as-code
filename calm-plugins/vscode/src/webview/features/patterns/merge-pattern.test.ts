@@ -50,4 +50,14 @@ describe('withPattern', () => {
         expect(withPattern(doc, 'two')).toEqual({ metadata: { patterns: ['one', 'two'] } });
         expect(patterns).toEqual(['one']);
     });
+
+    it.each([
+        ['object', (patterns: unknown) => ({ owner: 'a', patterns })],
+        ['list', (patterns: unknown) => [{ owner: 'a' }, { patterns }]],
+    ])('leaves a `patterns` value of the user in %s metadata', (_form, metadata) => {
+        for (const value of ['web', { team: 'payments' }, [1, 2], null]) {
+            const doc = { metadata: metadata(value) };
+            expect(withPattern(doc, 'api')).toEqual({ metadata: metadata(value) });
+        }
+    });
 });

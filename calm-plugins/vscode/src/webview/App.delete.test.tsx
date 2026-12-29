@@ -19,6 +19,7 @@ type FlowProps = {
     onNodeDrag: (event: unknown, node: Node) => void;
     className?: string;
     onConnect: (connection: { source: string; target: string }) => void;
+    onEdgeUpdate: (edge: Edge, connection: Record<string, unknown>) => void;
 };
 let flow: FlowProps;
 vi.mock('reactflow', async () => {
@@ -183,6 +184,7 @@ describe('App: edits on a canvas with copies', () => {
                 const dialog = document.querySelector('[aria-label="Clear architecture"]');
                 const confirm = [...dialog!.querySelectorAll('button')].find((button) => button.textContent === 'Clear')!;
                 act(() => confirm.click());
+                act(() => vi.runAllTimers());
                 expect(lastSave()).toEqual({});
                 expect(flow.nodes).toHaveLength(0);
 
@@ -384,7 +386,7 @@ describe('App: edits on a canvas with copies', () => {
         act(() => vi.runAllTimers());
         expect(flow.nodes.some((n) => n.id === copy.id)).toBe(false);
 
-        const input = [...document.querySelectorAll('input')].find((i) => i.value === 'ns')!;
+        const input = [...document.querySelectorAll<HTMLInputElement>('input:not([aria-label])')].find((i) => i.value === 'ns')!;
         act(() => {
             input.value = 'renamed';
             input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
@@ -398,7 +400,7 @@ describe('App: edits on a canvas with copies', () => {
         open(sharedNamespace);
         const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
         act(() => flow.onNodeClick({}, copy));
-        const input = [...document.querySelectorAll('input')].find((i) => i.value === 'svc')!;
+        const input = [...document.querySelectorAll<HTMLInputElement>('input:not([aria-label])')].find((i) => i.value === 'svc')!;
         act(() => {
             input.value = 'renamed';
             input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
@@ -833,7 +835,7 @@ describe('App: an edit that would fail the schema', () => {
         act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noRelationships] } }));
     };
 
-    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null }));
+    afterEach(() => useCanvasStore.setState({ schemaOptions: { localSchemas: [] }, rejectedEdit: null, layoutNotSaved: false }));
 
     it('is not written, is removed from the canvas, and says why', () => {
         openWithLocalSchema({ $schema, nodes: [node('a'), node('b')], relationships: [] });
@@ -842,6 +844,22 @@ describe('App: an edit that would fail the schema', () => {
         expect(saves()).toHaveLength(0);
         expect(flow.edges).toHaveLength(0);
         expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+
+    it('is written without the layout when only the layout breaks the schema, and says so', () => {
+        const noLayout = { $id: $schema, type: 'object', properties: { metadata: { not: { required: ['_layout'] } } } };
+        open({ $schema, nodes: [node('a'), node('b')], relationships: [] });
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [noLayout] } }));
+        connect();
+
+        expect(saves()).toHaveLength(1);
+        expect(saves()[0].relationships).toHaveLength(1);
+        expect(saves()[0].metadata?._layout).toBeUndefined();
+        act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
+        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => vi.runAllTimers());
+        expect(saves()).toHaveLength(1);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Layout not saved');
     });
 
     // The host has not answered the request for the schemas of the document
@@ -938,5 +956,210 @@ describe('App: an edit that would fail the schema', () => {
 
         expect(saves()).toHaveLength(1);
         expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    // The canvas draws the document with `_layout`, which the file does not have and this schema rejects
+    it('refuses a pattern that the file cannot record, although the drawing already fails the schema', () => {
+        const ownerOnly = { $id: $schema, type: 'object', properties: { metadata: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { owner: {} } } } } };
+        open({ $schema, nodes: [node('a')], relationships: [], metadata: [{ owner: 'team' }] });
+        act(() => useCanvasStore.setState({ schemaOptions: { ref: $schema, localSchemas: [ownerOnly] } }));
+
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern({ nodes: [node('from-pattern')], relationships: [] }, 'p1'));
+        act(() => vi.runAllTimers());
+
+        expect(saves()).toHaveLength(0);
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain('Change not made');
+    });
+});
+
+describe('App: list metadata in a document that names a pattern', () => {
+    const $schema = 'https://example.com/pattern.json';
+    const file = (metadata: unknown) => ({ $schema, nodes: [node('a'), node('b')], relationships: [], metadata });
+    const move = () => {
+        act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
+        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => vi.runAllTimers());
+    };
+    const notice = () => document.querySelector('[role="alert"]')?.textContent ?? '';
+
+    afterEach(() => useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false }));
+
+    it('gets no layout when a node moves, and says so', () => {
+        open(file([{ owner: 'team' }]));
+        move();
+
+        expect(saves()).toHaveLength(0);
+        expect(notice()).toContain('Layout not saved');
+    });
+
+    it('gets the model edit without a layout when a node is deleted', () => {
+        open(file([{ owner: 'team' }]));
+        deleteDrawings(['a']);
+
+        expect(saves().at(-1).nodes).toEqual([node('b')]);
+        expect(saves().at(-1).metadata).toEqual([{ owner: 'team' }]);
+        expect(notice()).toContain('Layout not saved');
+    });
+
+    it.each([
+        ['a list', [{ owner: 'team' }], [{ owner: 'team', patterns: ['p1'] }], false],
+        ['an empty list', [], [{ patterns: ['p1'] }], true],
+    ])('records an applied pattern without a layout in %s', (_form, metadata, written, told) => {
+        open(file(metadata));
+        act(() => openPatternPicker.emit('apply'));
+        act(() => applyPattern({ nodes: [node('from-pattern')], relationships: [] }, 'p1'));
+        act(() => vi.runAllTimers());
+
+        expect(saves()[0].nodes).toHaveLength(3);
+        for (const saved of saves()) expect(saved.metadata).toEqual(written);
+        // A list with items gets no layout from a pattern, so there is nothing to tell
+        if (told) expect(notice()).toContain('Layout not saved');
+    });
+
+    it('updates a layout that the file has', () => {
+        open(file([{ _layout: { a: { x: 0, y: 0 }, b: { x: 200, y: 0 } } }]));
+        move();
+
+        expect(saves().at(-1).metadata[0]._layout.a).toEqual({ x: 400, y: 400 });
+    });
+});
+
+describe('App: a save right after an edit', () => {
+    // Each App that this file mounted listens for messages, so each message can come more than once
+    const sent = () => [...new Set(posted.map((m) => m.type))];
+    const save = () => {
+        posted.length = 0;
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'saveRequested', requestId: 7 } })); });
+        // Far less than the delay of any edit
+        act(() => vi.advanceTimersByTime(1));
+    };
+    const positionOf = (json: string) => JSON.parse(json).metadata._layout.a;
+
+    it.each([
+        ['a move by the keyboard', { type: 'position', position: { x: 400, y: 400 }, dragging: false }, { x: 400, y: 400 }],
+        ['a resize', { type: 'dimensions', resizing: true, updateStyle: true, dimensions: { width: 90, height: 90 } }, { w: 90, h: 90 }],
+    ])('writes %s before it asks for the save', (_edit, change, expected) => {
+        open({ nodes: [node('a'), node('b')], relationships: [], metadata: { _layout: { a: { x: 0, y: 0 }, b: { x: 200, y: 0 } } } });
+        act(() => flow.onNodesChange([{ id: 'a', ...change } as any]));
+        save();
+
+        expect(sent()).toEqual(['canvasChanged', 'saveDocument']);
+        expect(positionOf(posted[0]!.json!)).toMatchObject(expected);
+    });
+
+    it('asks for the save at once when no edit waits', () => {
+        open({ nodes: [node('a')], relationships: [] });
+        save();
+
+        expect(sent()).toEqual(['saveDocument']);
+    });
+});
+
+describe('App: edits of older styles and shared lines', () => {
+    const run = () => act(() => vi.runAllTimers());
+
+    it.each(['targetHandle', 'sourceHandle'])('saves a new %s of any line of an interacts relationship, and keeps the targets', (end) => {
+        const interacts = { 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b', 'c'] } } };
+        const handle = end === 'targetHandle' ? 'left' : 'right';
+        const key = end === 'targetHandle' ? 'target-handle' : 'source-handle';
+        for (const line of [0, 1]) {
+            open({ nodes: [node('a'), node('b'), node('c')], relationships: [interacts] });
+            const edge = flow.edges[line]!;
+            const { source, target, sourceHandle = null, targetHandle = null } = edge;
+            act(() => flow.onEdgeUpdate(edge, { source, target, sourceHandle, targetHandle, [end]: handle }));
+            run();
+
+            const saved = saves().at(-1).relationships[0];
+            expect(saved.metadata._style).toEqual({ [key]: handle });
+            expect(saved['relationship-type'].interacts.nodes).toEqual(['b', 'c']);
+            act(() => root.unmount());
+        }
+    });
+
+    // `a` is above `b`
+    const stacked = (relationships: unknown[]) => ({
+        nodes: [node('a'), node('b')], relationships, metadata: { _layout: { a: { x: 0, y: 0 }, b: { x: 0, y: 300 } } },
+    });
+    const joins = (metadata?: unknown) => ({
+        'unique-id': 'r', 'relationship-type': { connects: { source: { node: 'a' }, destination: { node: 'b' } } },
+        ...(metadata ? { metadata } : {}),
+    });
+    const draw = (source: string, sourceHandle: string, target: string, targetHandle: string) => {
+        act(() => flow.onConnect({ source, sourceHandle, target, targetHandle } as never));
+        run();
+    };
+
+    it('saves no connection points for a new line between those that it would get with none', () => {
+        open(stacked([]));
+        draw('a', 'bottom', 'b', 'top');
+
+        expect(saves().at(-1).relationships[0]).not.toHaveProperty('metadata');
+        expect(flow.edges[0]).toMatchObject({ sourceHandle: 'bottom', targetHandle: 'top' });
+    });
+
+    it('saves both connection points of a new line between others, in the direction it was drawn', () => {
+        open(stacked([]));
+        draw('b', 'top', 'a', 'left');
+
+        const [saved] = saves().at(-1).relationships;
+        expect(saved['relationship-type'].connects).toEqual({ source: { node: 'b' }, destination: { node: 'a' } });
+        expect(saved.metadata._style).toEqual({ 'source-handle': 'top', 'target-handle': 'left' });
+    });
+
+    it('does not add a second line between the points of one on the canvas', () => {
+        open(stacked([joins()]));
+        draw('a', 'bottom', 'b', 'top');
+
+        expect(flow.edges).toHaveLength(1);
+        expect(saves()).toHaveLength(0);
+    });
+
+    it('saves both connection points when one end of a line moves, and none when it moves back', () => {
+        open(stacked([joins()]));
+        const move = (targetHandle: string) => {
+            const edge = flow.edges[0]!;
+            const { source, target, sourceHandle } = edge;
+            act(() => flow.onEdgeUpdate(edge, { source, target, sourceHandle, targetHandle }));
+            run();
+        };
+        move('left');
+        expect(saves().at(-1).relationships[0].metadata._style).toEqual({ 'source-handle': 'bottom', 'target-handle': 'left' });
+        move('top');
+        expect(saves().at(-1).relationships[0]).not.toHaveProperty('metadata');
+    });
+
+    it.each([
+        ['saves the point where an interacts line is dropped on another node, when it would not get it', 'top', { 'target-handle': 'top' }],
+        ['saves no point for an interacts line dropped where it would go anyway', 'left', undefined],
+    ])('%s', (_name, targetHandle, style) => {
+        const interacts = { 'unique-id': 'i', 'relationship-type': { interacts: { actor: 'a', nodes: ['b'] } } };
+        // `b` is below the actor, and `c` is to its right
+        open({
+            nodes: [node('a'), node('b'), node('c')], relationships: [interacts],
+            metadata: { _layout: { a: { x: 0, y: 0 }, b: { x: 0, y: 300 }, c: { x: 600, y: 0 } } },
+        });
+        const edge = flow.edges[0]!;
+        expect(edge.targetHandle).toBe('top');
+        const { source, sourceHandle } = edge;
+        act(() => flow.onEdgeUpdate(edge, { source, sourceHandle, target: 'c', targetHandle }));
+        run();
+
+        const saved = saves().at(-1).relationships[0];
+        expect(saved['relationship-type'].interacts.nodes).toEqual(['c']);
+        expect(saved.metadata?._style).toEqual(style);
+        expect(flow.edges[0]).toMatchObject({ target: 'c', targetHandle });
+    });
+
+    it('moves the older node colours to _style on a metadata edit', () => {
+        open({ nodes: [{ ...node('a'), metadata: { owner: 'x', 'standard-node-style': { background: '#111111' } } }], relationships: [] });
+        act(() => flow.onNodeClick({}, flow.nodes[0]!));
+        const add = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === '+ Add Field')!;
+        act(() => add.click());
+        run();
+
+        const { metadata } = saves().at(-1).nodes[0];
+        expect(metadata).toMatchObject({ owner: 'x', _style: { background: '#111111' } });
+        expect(metadata).not.toHaveProperty('standard-node-style');
     });
 });

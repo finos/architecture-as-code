@@ -114,3 +114,11 @@ describe('toAdrAppRoute', () => {
         expect(toAdrAppRoute('https://example.com/adr')).toBe('https://example.com/adr');
     });
 });
+
+describe('AdrsPanel URL schemes', () => {
+    it.each(['javascript:alert(1)', 'data:text/html,x'])('gives %s no href', (adr) => {
+        render(<AdrsPanel adrs={[adr]} />);
+
+        expect(screen.getByTitle(adr).closest('a')).not.toHaveAttribute('href');
+    });
+});

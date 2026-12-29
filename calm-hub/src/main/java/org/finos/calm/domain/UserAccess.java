@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
@@ -15,6 +16,7 @@ import static org.finos.calm.resources.ResourceValidationConstants.*;
 /**
  * Represents a CalmHub user access grant, scoped to either a namespace or a domain.
  */
+@RegisterForReflection
 public class UserAccess {
 
     public enum Permission {

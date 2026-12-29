@@ -20,6 +20,35 @@ function toSchema(value: unknown): unknown {
     return { const: value };
 }
 
+// How CALM tools draw an element (#3194), with the older names. A pattern gives these no meaning.
+const NODE_STYLE_KEYS = ['_style', 'standard-node-style'];
+const OLD_RELATIONSHIP_STYLE_KEYS = ['line-style', 'routing', 'source-handle', 'target-handle'];
+const RELATIONSHIP_STYLE_KEYS = ['_style', ...OLD_RELATIONSHIP_STYLE_KEYS];
+
+/** In a list, the older relationship keys are style only in an item of their own, as the canvas reads them. */
+function isStyleKey(key: string, keys: string[], item: object, inList: boolean): boolean {
+    if (!keys.includes(key)) return false;
+    if (!inList || !OLD_RELATIONSHIP_STYLE_KEYS.includes(key)) return true;
+    return Object.keys(item).every((k) => k === 'direction' || OLD_RELATIONSHIP_STYLE_KEYS.includes(k));
+}
+
+/** `entry` without the style keys in its metadata. A list keeps its items, as a pattern matches them by position. */
+function withoutStyle(entry: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+    const { metadata, ...rest } = entry;
+    if (metadata === undefined) return entry;
+    let found = false;
+    const items = [metadata].flat().map((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        const kept = Object.entries(item).filter(([k]) => !isStyleKey(k, keys, item, Array.isArray(metadata)));
+        found ||= kept.length < Object.keys(item).length;
+        return Object.fromEntries(kept);
+    });
+    // Metadata with no style stays as it is, also when empty
+    if (!found) return entry;
+    if (items.every((item) => JSON.stringify(item) === '{}')) return rest;
+    return { ...rest, metadata: Array.isArray(metadata) ? items : items[0] };
+}
+
 function itemSchema(entry: Record<string, unknown>, ref: string): Record<string, unknown> {
     const props: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(entry)) {
@@ -29,14 +58,30 @@ function itemSchema(entry: Record<string, unknown>, ref: string): Record<string,
     return { $ref: ref, type: 'object', properties: props };
 }
 
+/** The most bytes that common file systems take in a file name. */
+const MAX_FILE_NAME_BYTES = 255;
+
+/** The start of `slug` that fits in `bytes`. A letter keeps its marks. */
+function cutToBytes(slug: string, bytes: number): string {
+    let start = '';
+    for (const [character] of slug.matchAll(/\P{M}\p{M}*/gu)) {
+        if (new TextEncoder().encode(start + character).length > bytes) break;
+        start += character;
+    }
+    return start.replace(/-$/, '');
+}
+
 /** The pattern file name and JSON for an architecture document exported under `name`. */
 export function buildArchitecturePattern(
     doc: Record<string, unknown>,
     name: string
 ): { fileName: string; json: string } {
     const title = name.trim();
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const fileName = `${slug}.pattern.json`;
+    // Words of letters and digits of any script, so nothing that means something in a path. A mark stays
+    // only with the letter before it.
+    const words = (title.normalize('NFC').toLowerCase().match(/(?:[\p{L}\p{N}]\p{M}*)+/gu) ?? []).join('-');
+    const suffix = '.pattern.json';
+    const fileName = `${cutToBytes(words, MAX_FILE_NAME_BYTES - suffix.length) || 'untitled'}${suffix}`;
 
     const nodes = (doc.nodes ?? []) as Record<string, unknown>[];
     const rels = (doc.relationships ?? []) as Record<string, unknown>[];
@@ -52,14 +97,14 @@ export function buildArchitecturePattern(
                 type: 'array',
                 minItems: nodes.length,
                 prefixItems: nodes.map((n) =>
-                    itemSchema(n, `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
+                    itemSchema(withoutStyle(n, NODE_STYLE_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
                 ),
             },
             relationships: {
                 type: 'array',
                 minItems: rels.length,
                 prefixItems: rels.map((r) =>
-                    itemSchema(r, `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/relationship`)
+                    itemSchema(withoutStyle(r, RELATIONSHIP_STYLE_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/relationship`)
                 ),
             },
             ...(flows.length > 0 ? {

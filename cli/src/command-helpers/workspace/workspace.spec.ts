@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { cleanWorkspaceBundle, cleanAllWorkspaces, ensureWorkspaceBundle, getActiveWorkspace, listWorkspaces } from './workspace';
-import { MANIFEST_FILENAME } from './bundle';
-import { mkdir, writeFile, rm, readdir, readFile } from 'fs/promises';
+import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
+import { cleanWorkspaceBundle, cleanAllWorkspaces, ensureWorkspaceBundle, getActiveWorkspace, listWorkspaces, setActiveWorkspace } from './workspace';
+import { addFileToBundle, MANIFEST_FILENAME, saveManifest } from './bundle';
+import { findWorkspaceManifestPath } from '../../workspace-resolver';
+import { mkdir, mkdtemp, writeFile, rm, readdir, readFile, symlink } from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import { existsSync } from 'fs';
 
@@ -163,6 +165,136 @@ describe('workspace', () => {
 
             const workspaceJson = JSON.parse(await readFile(workspaceJsonPath, 'utf8'));
             expect(workspaceJson).toEqual({});
+        });
+    });
+
+    describe('in a repository that points outside itself', () => {
+        let root: string;
+        let repo: string;
+        let outside: string;
+
+        beforeEach(async () => {
+            root = await mkdtemp(path.join(os.tmpdir(), 'calm-clean-'));
+            repo = path.join(root, 'repo');
+            outside = path.join(root, 'outside');
+            await mkdir(path.join(repo, '.calm-workspace', 'bundles', 'demo', 'files'), { recursive: true });
+            await mkdir(path.join(outside, 'files'), { recursive: true });
+            await writeFile(path.join(outside, 'files', 'keep.txt'), 'keep');
+            await writeFile(path.join(outside, 'keep.json'), 'keep');
+        });
+
+        afterEach(async () => {
+            expect(await readFile(path.join(outside, 'files', 'keep.txt'), 'utf8')).toBe('keep');
+            expect(await readFile(path.join(outside, 'keep.json'), 'utf8')).toBe('keep');
+            expect((await readdir(outside)).sort()).toEqual(['files', 'keep.json']);
+            await rm(root, { recursive: true, force: true });
+        });
+
+        const link = async (target: string, ...at: string[]) => {
+            const linkPath = path.join(repo, '.calm-workspace', ...at);
+            await rm(linkPath, { recursive: true, force: true });
+            await symlink(target, linkPath);
+        };
+
+        it.each(['../../../outside', '..', '.', ''])('refuses the workspace name "%s"', async (name) => {
+            await expect(cleanWorkspaceBundle(repo, name)).rejects.toThrow('Invalid workspace name');
+            await expect(ensureWorkspaceBundle(repo, name)).rejects.toThrow('Invalid workspace name');
+
+            await writeFile(path.join(repo, '.calm-workspace', 'workspace.json'), JSON.stringify({ name }));
+            expect(() => findWorkspaceManifestPath(repo)).toThrow('Invalid workspace name');
+        });
+
+        it('keeps a workspace name with a folder in it', async () => {
+            await ensureWorkspaceBundle(repo, 'team/payments');
+
+            await cleanWorkspaceBundle(repo, 'team/payments');
+
+            expect(await readFile(path.join(repo, '.calm-workspace', 'bundles', 'team', 'payments', MANIFEST_FILENAME), 'utf8')).toBe('{}');
+        });
+
+        it('does not clean a linked bundles directory', async () => {
+            await link(root, 'bundles');
+
+            await expect(cleanAllWorkspaces(repo)).rejects.toThrow('symbolic link');
+            await expect(cleanWorkspaceBundle(repo, 'outside')).rejects.toThrow('symbolic link');
+        });
+
+        it('does not clean a linked bundle', async () => {
+            await link(outside, 'bundles', 'demo');
+
+            await expect(cleanWorkspaceBundle(repo, 'demo')).rejects.toThrow('symbolic link');
+        });
+
+        it.each([
+            { linked: 'bundle', at: ['bundles', 'demo'], name: 'demo' },
+            { linked: 'bundles directory', at: ['bundles'], name: 'outside' },
+        ])('does not use a linked $linked, because other commands write there', async ({ at, name }) => {
+            await writeFile(path.join(repo, '.calm-workspace', 'workspace.json'), JSON.stringify({ name }));
+            await link(at.length === 1 ? root : outside, ...at);
+
+            expect(() => findWorkspaceManifestPath(repo)).toThrow('symbolic link');
+            await expect(ensureWorkspaceBundle(repo, name)).rejects.toThrow('symbolic link');
+        });
+
+        it('does not clean a linked .calm-workspace directory', async () => {
+            await mkdir(path.join(root, 'elsewhere', 'bundles', 'demo', 'files'), { recursive: true });
+            await link(path.join(root, 'elsewhere'));
+
+            await expect(cleanWorkspaceBundle(repo, 'demo')).rejects.toThrow('symbolic link');
+            await expect(cleanAllWorkspaces(repo)).rejects.toThrow('symbolic link');
+            expect(existsSync(path.join(root, 'elsewhere', 'bundles', 'demo', 'files'))).toBe(true);
+        });
+
+        it('deletes nothing when the file it resets is a link', async () => {
+            await link(path.join(outside, 'keep.json'), 'bundles', 'demo', MANIFEST_FILENAME);
+            await link(path.join(outside, 'keep.json'), 'workspace.json');
+
+            await expect(cleanWorkspaceBundle(repo, 'demo')).rejects.toThrow('symbolic link');
+            await expect(cleanAllWorkspaces(repo)).rejects.toThrow('symbolic link');
+            expect(existsSync(path.join(repo, '.calm-workspace', 'bundles', 'demo', 'files'))).toBe(true);
+        });
+
+        it('does not write its own files through a link', async () => {
+            await link(path.join(outside, 'keep.json'), 'bundles', 'demo', MANIFEST_FILENAME);
+            await link(path.join(outside, 'keep.json'), 'workspace.json');
+
+            await expect(setActiveWorkspace(repo, 'demo')).rejects.toThrow('symbolic link');
+            await expect(saveManifest(path.join(repo, '.calm-workspace', 'bundles', 'demo'), {})).rejects.toThrow('symbolic link');
+        });
+
+        it('does not copy a document over what a link points to', async () => {
+            const source = path.join(root, 'source.json');
+            await writeFile(source, '{}');
+            const bundle = path.join(repo, '.calm-workspace', 'bundles', 'demo');
+            await link(path.join(outside, 'keep.json'), 'bundles', 'demo', 'files', 'source.json');
+
+            await expect(addFileToBundle(bundle, source, { id: 'source', copy: true })).rejects.toThrow('symbolic link');
+        });
+
+        it('switches the workspace when the workspace directory is a link', async () => {
+            const project = path.join(root, 'project');
+            await mkdir(project);
+            await symlink(path.join(repo, '.calm-workspace'), path.join(project, '.calm-workspace'));
+
+            await setActiveWorkspace(project, 'demo');
+
+            expect(await getActiveWorkspace(repo)).toBe('demo');
+        });
+
+        it('removes a linked files directory, but not what it points to', async () => {
+            await link(path.join(outside, 'files'), 'bundles', 'demo', 'files');
+
+            await cleanWorkspaceBundle(repo, 'demo');
+
+            expect(existsSync(path.join(repo, '.calm-workspace', 'bundles', 'demo', 'files'))).toBe(false);
+        });
+
+        it('removes a linked bundle with --all, but not what it points to', async () => {
+            await link(outside, 'bundles', 'demo');
+
+            await cleanAllWorkspaces(repo);
+
+            expect(await listWorkspaces(repo)).toEqual([]);
         });
     });
 });

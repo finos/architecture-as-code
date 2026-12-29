@@ -36,13 +36,11 @@ org.ecosystem.system
 
 Access grants are evaluated across the full ancestor chain, not just the directly-targeted namespace.
 
-### Reading: AND across the ancestor chain
+### Reading
 
-To **read** a namespace, a user must have a sufficient grant at the requested namespace **and every ancestor namespace**.
+You can read a namespace if you can write to it, or if you have a grant on it and on each of its parent namespaces. Any grant (`read`, `write` or `admin`) counts.
 
-If any level in the chain is missing a grant for the user, access is denied — even if the target namespace itself has a grant.
-
-**Example**
+**Example:** a `read` grant on a namespace alone is not enough to read it.
 
 | Namespace | `*` (public) grant | `bob` grant |
 | :--- | :--- | :--- |
@@ -53,15 +51,15 @@ If any level in the chain is missing a grant for the user, access is denied — 
 
 - **Anyone** can read `org` and `org.ab` (public grant at both levels).
 - **Only `bob`** can read `org.ab.cd` (no public grant at that level; `bob` has an explicit grant).
-- **Only `bob`** can read `org.ab.cd.de` — even though it has a public grant, the AND check fails at `org.ab.cd` for everyone else.
+- **Only `bob`** can read `org.ab.cd.de` — even though it has a public grant, nobody else has a grant on `org.ab.cd`.
 
-This rule makes it possible to have a publicly visible parent namespace with restricted child namespaces. Removing a public grant from a namespace automatically restricts access to all its descendants, without needing to change those descendants.
+This rule lets a public parent namespace have restricted child namespaces. Removing a public grant from a namespace also restricts its child namespaces for users who only have `read` access. It does not restrict users who can write to them.
 
-### Writing and Administering: OR across the ancestor chain
+### Writing and administering
 
 To **write** or **admin** a namespace, a user must have a sufficient grant at the requested namespace **or any ancestor namespace**.
 
-A grant at `org` is sufficient to write anything under `org.ecosystem`, `org.ecosystem.system`, and so on. This lets you delegate broad access with a single grant rather than one per sub-namespace.
+A `write` or `admin` grant at `org` is sufficient to write anything under `org.ecosystem`, `org.ecosystem.system`, and so on. It is also sufficient to read them. This lets you delegate broad access with a single grant rather than one per sub-namespace.
 
 ### Creating Namespaces
 
@@ -78,11 +76,13 @@ GET /api/calm/me/namespace     # the name, for example users.mark-scott, and whe
 PUT /api/calm/me/namespace     # creates it
 ```
 
-The name is `users.<user name>`, with each `.`, `@` and `_` changed to `-`. The owner gets `admin`, and there is no `*` read grant, so other users cannot see the namespace until the owner grants access. If another user already holds the same name, the request returns 409. The general create endpoint rejects names under `users`.
+The name is `users.<user name>`, with each `.`, `@` and `_` changed to `-`. The owner gets `admin`, and there is no `*` read grant, so by default only the owner and a global admin can see the namespace. The owner can grant access to other users. If another user already holds the same name, the request returns 409. The general create endpoint rejects names under `users`.
 
 A new personal namespace also gets `my-architecture`, a starter architecture with you, the CALM CLI, CALM Hub UI and the CALM Hub API, and flows for how you use them. The operator can turn this off with `calm.namespaces.personal.starter-architecture=false`.
 
 The feature stays off when auth is off, when Hub is read-only and in GitHub mode.
+
+We don't recommend granting `write` or `admin` on the personal namespace root, or on any parent of it if the root is dotted. Those grants give read and write access to every personal namespace.
 
 ---
 
@@ -110,9 +110,9 @@ permission: read
 namespace: org.ab
 ```
 
-`*` grants are evaluated by the same AND/OR rules as named user grants. You manage them through the same API or admin UI — `*` is just a username value that matches everyone.
+`*` grants are evaluated by the same rules as named user grants. You manage them through the same API or admin UI — `*` is just a username value that matches everyone.
 
-When a namespace is created, CALM Hub automatically inserts a `* read` grant so the namespace is publicly readable by default. To restrict a namespace, delete that `* read` grant. The same applies to domains.
+When a namespace is created, CALM Hub automatically inserts a `* read` grant so the namespace is publicly readable by default. To restrict who can read a namespace, delete that `* read` grant. The same applies to domains.
 
 :::warning
 `*` can be granted `write`, but **not `admin`** — attempts to create a wildcard admin grant on any namespace or domain are rejected with `400 Bad Request`. This prevents accidental elevation of all users to administrators.
@@ -131,7 +131,7 @@ permission: write
 namespace: org.ab
 ```
 
-Group grants follow the same rules as user grants: the AND rule for reading, the OR rule for writing and administering, flat domain access, and `GLOBAL` admin. A user's own grants, `*` grants and group grants all count together. For example, a user grant at `org` and a group grant at `org.ab` together let a member read `org.ab`.
+Group grants follow the same rules as user grants for reading, writing and administering, for domains, and for `GLOBAL` admin. A user's own grants, `*` grants and group grants all count together. For example, a user grant at `org` and a group grant at `org.ab` together let a member read `org.ab`.
 
 - `*` is not a valid group name.
 - Only direct membership counts. CALM Hub does not resolve nested groups.
@@ -237,9 +237,9 @@ Consider three users on a hub with the following grants:
 | User | Can read? | Can write? | Can admin? |
 | :--- | :--- | :--- | :--- |
 | Anyone (unauthenticated) | No (`org.ab.cd` has no `*` read grant) | No | No |
-| `mark` | No (no grant at `org.ab.cd` for mark or `*` — AND fails at that level) | Yes (write grant at `org.ab` is an ancestor — OR passes) | No |
-| `carol` | Yes (admin at `org.ab.cd` implies read; `*` read at ancestors passes the AND check) | Yes | Yes |
-| `bob` | Yes (`*` at ancestors + own read at `org.ab.cd`) | No | No |
+| `mark` | Yes (`mark` can write, so can also read) | Yes (write grant at `org.ab` is an ancestor — OR passes) | No |
+| `carol` | Yes (`carol` can write, so can also read) | Yes | Yes |
+| `bob` | Yes (`*` grants on the parent namespaces and `bob`'s own grant on `org.ab.cd`) | No | No |
 
 ---
 
@@ -318,13 +318,13 @@ Content-Type: application/json
 
 ## Restricting a Namespace
 
-To make a namespace private:
+To remove public access to a namespace:
 
 1. Find the `* read` grant for the namespace using `GET /api/calm/namespaces/org.ab/user-access`.
 2. Delete it with `DELETE /api/calm/namespaces/org.ab/user-access/{id}`.
 
-Once removed, only users with explicit grants — or a write/admin grant on an ancestor — can access that namespace.
+Once removed, the namespace can be read only by users who can write to it, and users who have a grant on it and on each of its parent namespaces. To stop a writer from reading it, remove their `write` or `admin` grant on the namespace and on each of its parents.
 
 :::note
-Removing the `*` grant at a parent namespace cascades access restriction down the tree automatically, because child namespaces still require the AND check to pass at every ancestor.
+Removing the `*` grant from a parent namespace also restricts its child namespaces, because users without write access need a grant at every level.
 :::

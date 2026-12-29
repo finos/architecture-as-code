@@ -102,6 +102,10 @@ export class CanvasPanel {
     /** Canvas changes waiting to be written, applied one at a time (#3972). */
     private pendingCanvasEdits: Array<{ document: vscode.TextDocument; base: string; json: string }> = [];
     private applyingCanvasEdits = false;
+    private canvasWrite: Promise<void> = Promise.resolve();
+    /** The document of each save that the canvas has not answered, as the canvas can show another one by then. */
+    private readonly saveRequests = new Map<number, vscode.Uri>();
+    private lastSaveRequest = 0;
     private textChangeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Resolves once the initial local asset scan completes. */
     private scanReadyPromise: Promise<void> = Promise.resolve();
@@ -250,7 +254,7 @@ export class CanvasPanel {
                 this.disposables
             );
             this.panel.webview.onDidReceiveMessage(
-                (msg: WebviewToExtMessage) => this.handleMessage(msg),
+                (msg: WebviewToExtMessage) => this.report(this.handleMessage(msg)),
                 null,
                 this.disposables
             );
@@ -292,9 +296,11 @@ export class CanvasPanel {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
-        this.diagnostics?.setCanvasDocument(undefined);
-        this.panel?.dispose();
+        const panel = this.panel;
+        // First: the diagnostics report the change to this panel, and a closed panel rejects messages
         this.panel = undefined;
+        this.diagnostics?.setCanvasDocument(undefined);
+        panel?.dispose();
         this.fileWatcher?.dispose();
         this.syncCoordinator.dispose();
         this.selectionSync.dispose();
@@ -303,6 +309,39 @@ export class CanvasPanel {
         for (const d of this.disposables) d.dispose();
         this.disposables = [];
         for (const cb of this.disposeCallbacks) cb();
+    }
+
+    /** VS Code saves the active tab, which is the canvas and not the file. */
+    requestSave(): void {
+        const uri = this.currentDocument?.uri;
+        if (!uri || this.currentReadonly) return;
+        const requestId = ++this.lastSaveRequest;
+        this.saveRequests.set(requestId, uri);
+        this.postMessage({ type: 'saveRequested', requestId });
+    }
+
+    /** Runs `action` once the canvas edits that arrived before it are in the document. */
+    private async afterCanvasWrite(action: () => unknown): Promise<void> {
+        await this.canvasWrite;
+        await action();
+    }
+
+    private exportBundle(): Thenable<unknown> | undefined {
+        if (this.currentDocument) {
+            return vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
+        } else {
+            void vscode.window.showWarningMessage('Open a CALM architecture before exporting a bundle.');
+        }
+    }
+
+    private async saveDocument(requestId: number): Promise<void> {
+        const uri = this.saveRequests.get(requestId);
+        if (!uri) return;
+        this.saveRequests.delete(requestId);
+        await this.canvasWrite;
+        // The file tab can be closed and opened again, which gives a new document object
+        const document = await vscode.workspace.openTextDocument(uri);
+        await document.save();
     }
 
     private postMessage(message: ExtToWebviewMessage): void {
@@ -351,7 +390,15 @@ export class CanvasPanel {
         return (this.hubAssetService?.getAllStandardNodes(selectedNamespaces(this.hubAssetService)) ?? []) as StandardControls[];
     }
 
-    private handleMessage(message: WebviewToExtMessage): void {
+    /** Tells the user when an action of the canvas fails, so that it does not fail with no sign. */
+    private report(action: unknown): void {
+        void Promise.resolve(action).catch((err) => {
+            this.log?.appendLine(`[CanvasPanel] ${describeError(err)}`);
+            void vscode.window.showErrorMessage(`CALM Canvas: ${describeError(err)}`);
+        });
+    }
+
+    private handleMessage(message: WebviewToExtMessage): unknown {
         switch (message.type) {
             case 'ready':
                 this.webviewReady = true;
@@ -382,112 +429,86 @@ export class CanvasPanel {
                 this.handleCanvasChanged(message.json, message.base);
                 break;
             case 'exportDiagram':
-                void this.exportService.exportDiagram(
+                return this.exportService.exportDiagram(
                     message.format,
                     message.data,
                     this.currentDocument?.uri
                 );
-                break;
             case 'drillInto':
-                void this.handleDrillInto(
+                return this.afterCanvasWrite(() => this.handleDrillInto(
                     message.label,
                     message.path,
                     message.calmType
-                );
-                break;
+                ));
             case 'drillUp':
-                void this.handleDrillUp(
+                return this.afterCanvasWrite(() => this.handleDrillUp(
                     message.index,
                     message.filePath,
                     message.readonly
-                );
-                break;
+                ));
             case 'requestGenerateSpec':
-                void this.handleGenerateSpec();
-                break;
+                return this.handleGenerateSpec();
             case 'saveStandardNode':
-                void this.handleSaveStandardNode(
+                return this.handleSaveStandardNode(
                     message.filename,
                     message.content
                 );
-                break;
             case 'savePattern':
-                void this.handleSavePattern(
+                return this.handleSavePattern(
                     message.filename,
                     message.content
                 );
-                break;
             case 'requestExportPattern':
-                void this.handleExportPattern(message.doc);
-                break;
+                return this.handleExportPattern(message.doc);
             case 'requestImportSvg':
-                void this.handleImportSvg();
-                break;
+                return this.afterCanvasWrite(() => this.handleImportSvg());
             case 'requestExportBundle':
-                if (this.currentDocument) {
-                    void vscode.commands.executeCommand(
-                        'calm.exportBundle',
-                        this.currentDocument.uri
-                    );
-                } else {
-                    void vscode.window.showWarningMessage(
-                        'Open a CALM architecture before exporting a bundle.'
-                    );
-                }
-                break;
+                return this.afterCanvasWrite(() => this.exportBundle());
             case 'requestImportBundle':
-                void vscode.commands.executeCommand('calm.importBundle');
-                break;
+                return vscode.commands.executeCommand('calm.importBundle');
             case 'requestControlBrowse':
-                void this.handleControlBrowse(message.requestId);
-                break;
+                return this.handleControlBrowse(message.requestId);
             case 'requestControlsForDomain':
-                void this.handleControlsForDomain(
+                return this.handleControlsForDomain(
                     message.requestId,
                     message.domain
                 );
-                break;
             case 'requestControlVersions':
-                void this.handleControlVersions(
+                return this.handleControlVersions(
                     message.requestId,
                     message.domain,
                     message.controlName,
                     message
                 );
-                break;
             case 'revealElement':
                 this.selectionSync.reveal(message.element);
                 break;
+            case 'saveDocument':
+                return this.saveDocument(message.requestId);
             case 'showProblems':
-                void vscode.commands.executeCommand('workbench.action.problems.focus');
-                break;
+                return vscode.commands.executeCommand('workbench.action.problems.focus');
             case 'requestSchemas':
-                void this.handleSchemas(message.requestId, message.patternRef);
-                break;
+                return this.handleSchemas(message.requestId, message.patternRef);
             case 'requestControlResolve':
-                void this.handleControlResolve(
+                return this.handleControlResolve(
                     message.requestId,
                     message.ref,
                     message
                 );
-                break;
             case 'saveControl':
-                void this.handleSaveControl(
+                return this.handleSaveControl(
                     message.requestId,
                     message.filename,
                     message.content
                 );
-                break;
             case 'openControlInHub':
-                void this.handleOpenControlInHub(message.ref, message);
-                break;
+                return this.handleOpenControlInHub(message.ref, message);
             case 'resolveDefinitionId':
-                void this.handleResolveDefinitionId(message.nodeId, message.curie, {
+                return this.handleResolveDefinitionId(message.nodeId, message.curie, {
                     hubId: message.hubId,
                     path: message.path,
                     variant: message.variant,
                 });
-                break;
         }
     }
 
@@ -1239,7 +1260,7 @@ export class CanvasPanel {
             this.pendingCanvasEdits.push({ document, base, json });
         }
         if (!this.applyingCanvasEdits) {
-            void this.applyPendingCanvasEdits();
+            this.canvasWrite = this.applyPendingCanvasEdits();
         }
     }
 

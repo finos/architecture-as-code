@@ -5,8 +5,7 @@ import { mkdirp } from 'mkdirp';
 import { readFileSync, writeFileSync } from 'fs';
 import { Command } from 'commander';
 import { buildSchemaDirectory } from '../cli';
-import { parseDocumentLoaderConfig } from '../document-loader-config';
-import { findWorkspaceManifestPath } from '../workspace-resolver';
+import { findWorkspaceBundle, parseDocumentLoaderConfig } from '../document-loader-config';
 import { parseWithPointers } from '@stoplight/json';
 
 export interface ValidateOptions {
@@ -28,7 +27,7 @@ export async function runValidate(options: ValidateOptions) {
     try {
         const { getUrlToLocalFileMap } = await import('./template');
         const urlToLocalMap = getUrlToLocalFileMap(options.urlToLocalFileMapping);
-        const workspaceBundle = findWorkspaceManifestPath(process.cwd());
+        const workspaceBundle = findWorkspaceBundle(logger);
         const workspace = workspaceBundle ? new WorkspaceDocumentLoader(workspaceBundle, options.verbose) : undefined;
         const architecturePath = options.architecturePath ? resolveLocalPath(options.architecturePath, workspace) : undefined;
         const patternPath = options.patternPath ? resolveLocalPath(options.patternPath, workspace) : undefined;

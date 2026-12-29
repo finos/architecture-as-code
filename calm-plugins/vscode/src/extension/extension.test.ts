@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import manifest from '../../package.json';
 
 const revealed: string[] = [];
 
@@ -263,5 +264,10 @@ describe('CALM documents with other file names (#3678)', () => {
             expect(item.show.mock.calls.length > 0).toBe(times > 0);
             expect(connect).not.toHaveBeenCalled();
         });
+    });
+
+    // A project that sets the Hub URL could get the token of the user's own Hub.
+    it('takes the Hub URL from the user settings only', () => {
+        expect(manifest.contributes.configuration.properties['calm.hub.url']).toMatchObject({ scope: 'application' });
     });
 });

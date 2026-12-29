@@ -67,8 +67,9 @@ describe('ExportService', () => {
         expect(new AdmZip(output).readAsText('index.md')).not.toBe('# Other');
     });
 
-    it('defaults the export path outside the input folder and strips compound suffixes', async () => {
-        const architecture = path.join(project, 'architecture.calm.json');
+    // Import refuses an archive name that starts with a dot.
+    it.each(['architecture', '.architecture'])('defaults the export path outside the input folder and strips compound suffixes: %s', async name => {
+        const architecture = path.join(project, `${name}.calm.json`);
         await fs.writeFile(architecture, '{}');
         let defaultUri: vscode.Uri | undefined;
         vscode.window.showSaveDialog = async options => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { Node } from 'reactflow';
+import type { Edge, Node } from 'reactflow';
 import { parseCALMData } from './calm-parser';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
 import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './canvas-edits';
@@ -248,5 +248,17 @@ describe('originalsOf', () => {
     it('gives each CALM node once, by the drawing that keeps its id', () => {
         const { nodes } = load(sharedNamespace());
         expect(originalsOf(nodes).map((n) => n.id).sort()).toEqual(['client', 'cluster-a', 'cluster-b', 'ns', 'svc']);
+    });
+});
+
+describe('deleteDrawings keeps the order of the lines', () => {
+    it('for a line that moves to another drawing (#4309)', () => {
+        const at = (id: string, calmId: string): Node => ({ id, position: { x: 0, y: 0 }, data: { calmId } });
+        const line = (id: string, target: string): Edge => ({ id, source: 'actor', target, data: { calmRelId: 'r' } });
+        const nodes = [at('actor', 'actor'), at('b', 'b'), at('b2', 'b'), at('c', 'c')];
+
+        const edit = deleteDrawings(nodes, [line('to-b', 'b2'), line('to-c', 'c')], [nodes[2]!]);
+
+        expect(edit.edges.map((e) => [e.id, e.target])).toEqual([['to-b', 'b'], ['to-c', 'c']]);
     });
 });

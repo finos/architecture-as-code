@@ -5,6 +5,33 @@ All notable changes to the CALM Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3](https://github.com/finos/architecture-as-code/compare/calm-server-v0.13.2...calm-server-v0.13.3) (2026-12-29)
+
+### 🐛 Bug Fixes
+
+* refuse a network path as a reference in a document ([2143e44](https://github.com/finos/architecture-as-code/commit/2143e446d9251f0041c3233827d11656f6446441))
+
+## [0.13.2](https://github.com/finos/architecture-as-code/compare/calm-server-v0.13.1...calm-server-v0.13.2) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* refuse requests for unknown host names ([f6707f2](https://github.com/finos/architecture-as-code/commit/f6707f275b71884f84975b055494d59683481b5e))
+* stop docify sites from publishing local files ([6e81b3e](https://github.com/finos/architecture-as-code/commit/6e81b3eca08258897e3df5ba5860206d52f269ca))
+
+### 📚 Documentation
+
+* describe the host name check ([f6707f2](https://github.com/finos/architecture-as-code/commit/f6707f275b71884f84975b055494d59683481b5e))
+
+## [0.13.1](https://github.com/finos/architecture-as-code/compare/calm-server-v0.13.0...calm-server-v0.13.1) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* keep Mermaid diagram text on one line ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* render docify website pages as plain Markdown ([ab2f1f5](https://github.com/finos/architecture-as-code/commit/ab2f1f587f206dca0ce47fb7d6456bb2aa849fe8))
+* restrict item ids and ADR link schemes in docify ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* stop docify copying files from outside the website ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* stop validation requests at a time limit ([d2ba11e](https://github.com/finos/architecture-as-code/commit/d2ba11e9d13a9a8482a0f60720aae24f08c688fd))
+
 ## [0.13.0](https://github.com/finos/architecture-as-code/compare/calm-server-v0.12.0...calm-server-v0.13.0) (2026-12-22)
 
 ### 🚀 Features

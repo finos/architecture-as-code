@@ -13,7 +13,7 @@ interface NodePaletteProps {
 
 export function NodePalette({ renderFeatureContent }: NodePaletteProps) {
     const [searchQuery, setSearchQuery] = useState('');
-    const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ containers: true });
+    const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
     const packs = useMemo(() => {
         const allPacks = getAllPacks().filter((p: PackDefinition) => p.id !== 'internal');
@@ -48,7 +48,9 @@ export function NodePalette({ renderFeatureContent }: NodePaletteProps) {
         [packs, lowerQuery] // eslint-disable-line
     );
 
-    const toggleSection = (key: string) => setCollapsed((c) => ({ ...c, [key]: !c[key] }));
+    // A section is closed until a click opens it
+    const isCollapsed = (key: string) => collapsed[key] ?? true;
+    const toggleSection = (key: string) => setCollapsed((c) => ({ ...c, [key]: !(c[key] ?? true) }));
 
     const showContainers = !isSearching || 'container'.includes(lowerQuery);
 
@@ -69,7 +71,7 @@ export function NodePalette({ renderFeatureContent }: NodePaletteProps) {
 
             {/* Containers */}
             {showContainers && (
-                <Section title="CONTAINERS" collapsed={!isSearching && collapsed.containers} onToggle={() => toggleSection('containers')}>
+                <Section title="CONTAINERS" collapsed={!isSearching && isCollapsed('containers')} onToggle={() => toggleSection('containers')}>
                     <PaletteItem
                         icon="⬚"
                         label="Container"
@@ -92,7 +94,7 @@ export function NodePalette({ renderFeatureContent }: NodePaletteProps) {
                 <Section
                     key={pack.id}
                     title={`${pack.label.toUpperCase()} (${pack.nodes.length})`}
-                    collapsed={!isSearching && (collapsed[`pack:${pack.id}`] ?? true)}
+                    collapsed={!isSearching && isCollapsed(`pack:${pack.id}`)}
                     onToggle={() => toggleSection(`pack:${pack.id}`)}
                     borderColor={pack.color.border}
                 >

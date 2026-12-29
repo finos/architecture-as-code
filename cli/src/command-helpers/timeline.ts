@@ -1,7 +1,7 @@
 import path from 'path';
 import { mkdirp } from 'mkdirp';
 import { readFileSync, writeFileSync } from 'fs';
-import { initLogger } from '@finos/calm-shared';
+import { initLogger, refuseNetworkPath } from '@finos/calm-shared';
 import { CALM_META_SCHEMA_BASE_URL } from './calm-schema-release';
 
 export const CALM_TIMELINE_SCHEMA = `${CALM_META_SCHEMA_BASE_URL}/calm-timeline.json`;
@@ -83,6 +83,7 @@ export function buildImpliedTimeline(architecturePaths: string[], outputPath?: s
             .relative(refBaseDir, path.resolve(archPath))
             .split(path.sep)
             .join('/');
+        refuseNetworkPath(relativeRef);
 
         return {
             'unique-id': uniqueId,

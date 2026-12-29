@@ -1,8 +1,11 @@
 package org.finos.calm.mcp.tools;
 
 import io.quarkiverse.mcp.server.ToolResponse;
+import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.enterprise.inject.Instance;
 import org.finos.calm.domain.exception.NamespaceAlreadyExistsException;
 import org.finos.calm.domain.namespaces.NamespaceInfo;
+import org.finos.calm.security.UserAccessValidator;
 import org.finos.calm.services.PersonalNamespaceService;
 import org.finos.calm.store.NamespaceStore;
 import org.junit.jupiter.api.Test;
@@ -15,13 +18,18 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.security.Principal;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,12 +44,32 @@ class TestNamespaceToolsShould {
     @Mock
     PersonalNamespaceService personalNamespaceService;
 
+    @Mock
+    Instance<UserAccessValidator> userAccessValidatorInstance;
+
+    @Mock
+    SecurityIdentity identity;
+
+    @Mock
+    Principal principal;
+
     @InjectMocks
     NamespaceTools namespaceTools;
 
     @BeforeEach
     void setup() {
         namespaceTools.mcpEnabled = true;
+        namespaceTools.authEnabled = false;
+    }
+
+    private void readableNamespaces(Optional<Set<String>> readable) {
+        UserAccessValidator validator = mock(UserAccessValidator.class);
+        namespaceTools.authEnabled = true;
+        when(userAccessValidatorInstance.isResolvable()).thenReturn(true);
+        when(userAccessValidatorInstance.get()).thenReturn(validator);
+        when(identity.getPrincipal()).thenReturn(principal);
+        when(principal.getName()).thenReturn("bob");
+        when(validator.getReadableNamespaces("bob")).thenReturn(readable);
     }
 
     private static String text(ToolResponse r) {
@@ -62,6 +90,55 @@ class TestNamespaceToolsShould {
 
         assertThat(result, containsString("finos"));
         assertThat(result, containsString("workshop"));
+    }
+
+    @Test
+    void list_only_the_namespaces_the_caller_can_read() {
+        readableNamespaces(Optional.of(Set.of("finos")));
+        when(namespaceStore.getNamespaces())
+                .thenReturn(List.of(
+                        new NamespaceInfo("finos", "FINOS namespace"),
+                        new NamespaceInfo("acme.private", "Private namespace")
+                ));
+
+        String result = text(namespaceTools.listNamespaces());
+
+        assertThat(result, containsString("finos"));
+        assertThat(result, not(containsString("acme.private")));
+        assertThat(result, not(containsString("Private namespace")));
+    }
+
+    @Test
+    void list_no_namespaces_to_a_caller_who_can_read_none() {
+        readableNamespaces(Optional.of(Set.of()));
+        when(namespaceStore.getNamespaces())
+                .thenReturn(List.of(new NamespaceInfo("acme.private", "Private namespace")));
+
+        String result = text(namespaceTools.listNamespaces());
+
+        assertThat(result, containsString("No namespaces found"));
+    }
+
+    @Test
+    void list_every_namespace_when_auth_is_disabled() {
+        when(namespaceStore.getNamespaces())
+                .thenReturn(List.of(new NamespaceInfo("acme.private", "Private namespace")));
+
+        String result = text(namespaceTools.listNamespaces());
+
+        assertThat(result, containsString("acme.private"));
+        verifyNoInteractions(userAccessValidatorInstance);
+    }
+
+    @Test
+    void list_every_namespace_when_the_caller_can_read_all() {
+        readableNamespaces(Optional.empty());
+        when(namespaceStore.getNamespaces())
+                .thenReturn(List.of(new NamespaceInfo("acme.private", "Private namespace")));
+
+        String result = text(namespaceTools.listNamespaces());
+
+        assertThat(result, containsString("acme.private"));
     }
 
     @Test

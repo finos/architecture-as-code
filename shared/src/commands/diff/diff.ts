@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { mkdirp } from 'mkdirp';
 import type { ArchitectureResolver, TimelineInput } from '@finos/calm-models/diff';
+import { refuseNetworkPath } from '../../document-loader/request-guards.js';
 import { initLogger } from '../../logger.js';
 import {
     diffDocuments,
@@ -21,6 +22,8 @@ export interface DiffRunOptions {
     verbose?: boolean;
     /** Override automatic architecture/pattern detection. */
     documentType?: DiffDocumentType;
+    /** Make layout and style changes count in `hasChanges`. */
+    includeLayout?: boolean;
 }
 
 function readDocument(filePath: string): Record<string, unknown> {
@@ -36,6 +39,7 @@ export async function runDiff(docAPath: string, docBPath: string, options: DiffR
         format: options.format,
         verbose: options.verbose,
         documentType: options.documentType,
+        includeLayout: options.includeLayout,
         labels: [docAPath, docBPath],
     });
     if (options.outputPath) {
@@ -54,6 +58,7 @@ export async function runDiff(docAPath: string, docBPath: string, options: DiffR
  */
 export function createFileSystemArchitectureResolver(baseDir: string): ArchitectureResolver {
     return async (reference: string) => {
+        refuseNetworkPath(reference);
         const resolved = path.isAbsolute(reference) ? reference : path.resolve(baseDir, reference);
         const raw = await fs.promises.readFile(resolved, 'utf-8');
         return JSON.parse(raw) as Record<string, unknown>;

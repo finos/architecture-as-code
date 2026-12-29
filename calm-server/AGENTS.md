@@ -20,10 +20,14 @@ calm-server/
 │   ├── document-loader-config.ts   # Document loader options (no reads of referenced local files)
 │   ├── server/
 │   │   ├── server.ts               # Express server startup
+│   │   ├── validation-pool.ts      # Runs validation in worker threads, with a time limit
+│   │   ├── validation-worker.ts    # The worker side of the pool
+│   │   ├── request-validator.ts    # Checks and validates a /calm/validate body (runs in a worker)
 │   │   └── routes/
 │   │       ├── routes.ts           # Router setup
 │   │       ├── health-route.ts     # Health check endpoint
-│   │       └── validation-route.ts # Architecture validation endpoints (/calm/validate, with optional pattern in the body)
+│   │       └── validation-route.ts # /calm/validate endpoint: rate limit, then the pool
+│   ├── index.spec.ts               # Builds the bundle and starts it: time limit, start-up errors
 │   └── *.spec.ts                   # Unit tests
 ├── dist/                           # (generated) build output
 │   ├── index.js                    # Compiled executable
@@ -88,9 +92,14 @@ Options:
   -c, --calm-hub-url <url>        URL to CALMHub instance
   --rate-limit-window <ms>        Rate limit window in milliseconds (default: 900000 = 15 minutes)
   --rate-limit-max <requests>     Max requests per IP within the rate limit window (default: 100)
+  --validation-timeout <ms>       Time limit for one validation request in milliseconds (default: 10000)
   --allowed-remote-hosts <hosts>  Commma-separated trusted remote hosts allowed for $ref resolution
                                   in user-supplied patterns (default: calm.finos.org).
                                   Also configurable via CALM_ALLOWED_REMOTE_HOSTS.
+  --allowed-host-headers <names>  Comma-separated host names, without a scheme, a port or a wildcard,
+                                  that clients use to reach this server, for example through a proxy.
+                                  Case does not matter. The server always accepts localhost and IP
+                                  addresses.
   -h, --help                      display help for command
 ```
 
@@ -99,7 +108,9 @@ Options:
 - **Default Host**: The server binds to `127.0.0.1` (localhost) by default
 - **No Authentication**: The server has **NO authentication or authorization controls**
 - **Network Exposure Warning**: If you bind to a non-localhost host (e.g., `0.0.0.0`, `::`, public IP), a warning will be logged. Only do this in trusted network environments
+- **Host header (DNS rebinding)**: `server.ts` refuses a request with a `403` unless its `Host` is `localhost`, an IP address or a name in `--allowed-host-headers`. Keep this check before the body parser and all routes. It is on when the server is bound to a loopback address or when the option is set. Do not confuse the option with `--allowed-remote-hosts`, which limits `$ref` downloads
 - **User-Supplied Pattern `$ref`s** (pattern supplied to `/calm/validate`): `$ref`s in the supplied pattern are restricted to local fragment references (e.g. `#/defs/node`) and absolute `https(s)` URLs. Absolute filesystem paths (`/etc/...`, `C:\...`), relative paths, and `file://` URLs are rejected with a `400` to prevent arbitrary local-file reads. Remote hosts are governed by the `--allowed-remote-hosts` allowlist (`--allowed-remote-hosts` / `CALM_ALLOWED_REMOTE_HOSTS`, default `calm.finos.org`), mirroring the CLI's construct in `shared`'s `DirectUrlDocumentLoader`
+- **Time limit**: a request can hold a regular expression or another check that takes hours, and it would block the event loop. Do all work on the content of a request in `RequestValidator`, which runs in a worker thread, not in the route. `ValidationPool` stops the worker at `--validation-timeout` or at its heap limit. Send only strings to the worker: Node cannot copy every parsed body, and that error can stop the server. `dist/index.js` is also the worker file: `src/index.ts` checks `isMainThread`
 - **Other references in a request** (`config-url`, `requirement-url`, `detailed-architecture`, `required-pattern`, a pattern's `$schema`, a `$ref` in the architecture, which Spectral resolves through the same loader): the server builds its document loader with `readReferencedFiles: false` (`src/document-loader-config.ts`), so the file system loader reads only the schema directories at start-up and never a local file that a request references
 - **Architecture `$schema` (no pattern supplied)**: when no pattern is provided, the `$schema` field is resolved through the document loader to locate the schema, so it must be an absolute `http(s)` URL. Local filesystem paths (absolute or relative) and `file://` URLs are rejected with a `400` to prevent arbitrary local-file reads. When a pattern **is** supplied, `$schema` is only matched against the pattern's `$id` and is not resolved
 

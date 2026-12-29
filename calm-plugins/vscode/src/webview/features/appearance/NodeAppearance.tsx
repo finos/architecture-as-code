@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { NodeStyleOverride } from '../../utils/standard-node-style';
 import { THEME_BG_FALLBACK, THEME_TEXT_FALLBACK, cssColorToHex } from '../../canvas/theme-colors';
 import type { NodeColours } from '../../canvas/node-colours';
@@ -31,7 +31,7 @@ function useResolvedHex(cssColor: string, fallback: string): string {
 }
 
 interface NodeAppearanceProps {
-    /** Current overrides from the node's `metadata['standard-node-style']` (undefined = defaults). */
+    /** Current overrides from the node's `metadata._style` (undefined = defaults). */
     style: NodeStyleOverride | undefined;
     /** Persist new overrides, or `undefined` to reset the node to its default look. */
     onUpdate: (style: NodeStyleOverride | undefined) => void;
@@ -41,10 +41,8 @@ interface NodeAppearanceProps {
 }
 
 /**
- * Per-node appearance editor: background + text colour with a reset. Local state drives the
- * inputs for a responsive feel while upstream persistence is debounced to avoid a file write on
- * every colour-picker tick. The parent remounts this per node (via `key`), so local state always
- * reflects the selected node.
+ * Per-node appearance editor: background + text colour with a reset. The parent remounts this per
+ * node (via `key`), so local state always reflects the selected node.
  */
 export function NodeAppearance({
     style,
@@ -63,16 +61,12 @@ export function NodeAppearance({
     }
     const defaultBg = useResolvedHex(defaults.background, THEME_BG_FALLBACK);
     const defaultText = useResolvedHex(defaults.text, THEME_TEXT_FALLBACK);
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const push = (nextBg: string, nextText: string) => {
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-            const cleaned: NodeStyleOverride = {};
-            if (nextBg) cleaned.background = nextBg;
-            if (nextText) cleaned.text = nextText;
-            onUpdate(Object.keys(cleaned).length ? cleaned : undefined);
-        }, 150);
+        const cleaned: NodeStyleOverride = {};
+        if (nextBg) cleaned.background = nextBg;
+        if (nextText) cleaned.text = nextText;
+        onUpdate(Object.keys(cleaned).length ? cleaned : undefined);
     };
 
     const onBg = (v: string) => {
@@ -84,7 +78,6 @@ export function NodeAppearance({
         push(bg, v);
     };
     const reset = () => {
-        if (timer.current) clearTimeout(timer.current);
         setBg('');
         setText('');
         onUpdate(undefined);

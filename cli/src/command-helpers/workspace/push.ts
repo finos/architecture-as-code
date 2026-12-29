@@ -89,6 +89,9 @@ export async function pushWorkspaceToHub(
         return;
     }
 
+    // Refuse a network path now, not after some documents are on CalmHub.
+    for (const [, entry] of entries) resolveFilePath(bundlePath, entry.path);
+
     const conflicts: string[] = [];
     const mappingFailures: string[] = [];
     const narrativeFailures: string[] = [];

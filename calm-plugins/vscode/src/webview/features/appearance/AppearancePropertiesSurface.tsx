@@ -11,18 +11,10 @@ export function AppearancePropertiesSurface({ runtime }: { runtime: CanvasFeatur
 
     return (
         <NodeAppearance
-            key={`${node.id}-appearance`}
+            key={`${runtime.selectedKey ?? node.id}-appearance`}
             style={getNodeStyleOverride(data)}
             defaults={defaultNodeColours(node.type)}
-            onUpdate={(style) => {
-                const metadata = { ...((data.metadata as Record<string, unknown>) ?? {}) };
-                if (style) {
-                    metadata['standard-node-style'] = style;
-                } else {
-                    delete metadata['standard-node-style'];
-                }
-                runtime.updateNode(node.id, 'metadata', metadata);
-            }}
+            onUpdate={(style) => runtime.updateNode(node.id, 'appearance', style)}
             readonly={runtime.readonlyMode}
         />
     );

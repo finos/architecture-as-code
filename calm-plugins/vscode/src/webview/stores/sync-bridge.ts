@@ -4,6 +4,7 @@ import type { ControlBrowseGroup } from '../../extension/services/control-asset-
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 import type { LocalSchema } from '../../core/local-schema';
 import { postMessage } from '../vscode-api';
+import { commitField } from '../utils/commit-field';
 
 // --- Correlated request/response result shapes (mirror the discriminated
 // unions in messages.ts, minus the transport `type`/`requestId` fields). ---
@@ -121,6 +122,10 @@ export function setControlsChangedCallback(cb: ControlsChangedCallback): void {
     controlsChangedCallback = cb;
 }
 
+let saveRequestedCallback: ((requestId: number) => void) | undefined;
+export function setSaveRequestedCallback(cb: (requestId: number) => void): void {
+    saveRequestedCallback = cb;
+}
 let selectElementCallback: ((element: ModelElement) => void) | undefined;
 export function setSelectElementCallback(cb: (element: ModelElement) => void): void {
     selectElementCallback = cb;
@@ -162,6 +167,11 @@ export function initBridge(): void {
                 case 'canvasProblems':
                     useCanvasStore.getState().setProblems(msg.problems);
                     break;
+                case 'saveRequested': {
+                    commitField(document.activeElement as HTMLElement | null);
+                    saveRequestedCallback?.(msg.requestId);
+                    break;
+                }
                 case 'selectElement':
                     selectElementCallback?.(msg.element);
                     break;
@@ -210,6 +220,10 @@ export function requestSchemas(patternRef?: string, onReply?: (schemas: HostSche
 
 export function showProblems(): void {
     postMessage({ type: 'showProblems' });
+}
+
+export function notifySaveDocument(requestId: number): void {
+    postMessage({ type: 'saveDocument', requestId });
 }
 
 /** `base` is the text that `json` was made from. The host does not write over any other text. */

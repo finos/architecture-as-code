@@ -24,7 +24,7 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
 
         const style = extractNodeStyle(n.styleProps);
         if (style) {
-            node.metadata = { 'standard-node-style': style };
+            node.metadata = { _style: style };
         }
 
         return node;
@@ -32,6 +32,12 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
 
     const relationships: Array<Record<string, unknown>> = [];
     let relIndex = 0;
+    // A node can have an ID of this form, from its label
+    const nextRelationshipId = () => {
+        let id = `rel-${++relIndex}`;
+        while (usedIds.has(id)) id = `rel-${++relIndex}`;
+        return id;
+    };
 
     // Edges → connects relationships
     for (const edge of graph.edges) {
@@ -42,7 +48,7 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
             continue;
         }
         const rel: Record<string, unknown> = {
-            'unique-id': `rel-${++relIndex}`,
+            'unique-id': nextRelationshipId(),
             'relationship-type': {
                 connects: {
                     source: { node: source },
@@ -89,7 +95,7 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
 
     for (const [container, children] of containerChildren) {
         relationships.push({
-            'unique-id': `rel-${++relIndex}`,
+            'unique-id': nextRelationshipId(),
             'relationship-type': {
                 'deployed-in': { container, nodes: children },
             },

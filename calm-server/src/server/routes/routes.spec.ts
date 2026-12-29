@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { ServerRoutes } from './routes';
 import { ValidationRouter } from './validation-route';
 import { HealthRouter } from './health-route';
-import { SchemaDirectory } from '@finos/calm-shared';
 
 vi.mock('express', () => ({
     Router: vi.fn()
@@ -19,14 +18,8 @@ vi.mock('./health-route', () => {
         HealthRouter: vi.fn()
     };
 });
-
-vi.mock('@finos/calm-shared', () => {
-    return {
-        SchemaDirectory: vi.fn()
-    };
-});
 describe('ServerRoutes', () => {
-    const schemaDirectory = {} as SchemaDirectory;
+    const validator = { validate: vi.fn() };
     let serverRoutes: ServerRoutes;
     let mainRouter: Router;
     let validateRouter: Router;
@@ -42,7 +35,7 @@ describe('ServerRoutes', () => {
             .mockImplementationOnce(() => mainRouter)
             .mockImplementationOnce(() => validateRouter)
             .mockImplementationOnce(() => healthRouter);
-        serverRoutes = new ServerRoutes(schemaDirectory);
+        serverRoutes = new ServerRoutes(validator);
         void serverRoutes;
     });
 
@@ -52,7 +45,7 @@ describe('ServerRoutes', () => {
 
     it('should set up validate route', () => {
         expect(mainRouter.use).toHaveBeenCalledWith('/calm/validate', validateRouter);
-        expect(ValidationRouter).toHaveBeenCalledWith(validateRouter, schemaDirectory, false, 900000, 100);
+        expect(ValidationRouter).toHaveBeenCalledWith(validateRouter, validator, false, 900000, 100);
     });
 
     it('should set up health route', () => {

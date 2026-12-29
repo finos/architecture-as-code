@@ -79,9 +79,8 @@ const SUPPORTED_TYPES: Partial<Record<string, LayoutResourceType>> = {
  * fetch, no key) for anything else — dropped files and any other calmType
  * are out of scope for server-side layouts.
  *
- * When `architectureData` includes `metadata._layout`, it is offered as a
- * layout source alongside the server-side saved layout, with a user-selectable
- * toggle when both are available.
+ * A layout saved on the server wins over `metadata._layout` in `architectureData`.
+ * When both exist, the viewer can switch to the document layout.
  *
  * `storage` is where the viewer's drags and folds are kept, the same as `ArchitectureGraph`'s `layoutStorage`.
  * Defaults to `localStorage`.
@@ -109,11 +108,13 @@ export function useDefaultLayout(
     // Extract layout from architecture document metadata._layout if present.
     const documentLayout = useMemo<StoredNodePosition[] | null>(() => {
         if (!isSupportedType || !architectureData) return null;
-        const metadata = architectureData.metadata;
-        if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
-        const layoutData = (metadata as Record<string, unknown>)._layout;
+        // `metadata` is an object or an array of objects
+        const layoutData = [architectureData.metadata].flat()
+            .map((item) => (item as Record<string, unknown> | null | undefined)?._layout)
+            .find((layout) => layout !== undefined);
         if (!layoutData || typeof layoutData !== 'object' || Array.isArray(layoutData)) return null;
-        return layoutMapToStoredPositions(layoutData as LayoutMap);
+        const positions = layoutMapToStoredPositions(layoutData as LayoutMap);
+        return positions.length > 0 ? positions : null;
     }, [isSupportedType, architectureData]);
 
     const needsResolution = isSupportedType && isSlug(id);
@@ -259,10 +260,9 @@ export function useDefaultLayout(
     // Resolve which layout to expose as `defaultLayout` based on user selection.
     const effectiveDefaultLayout = useMemo<StoredNodePosition[] | null | undefined>(() => {
         if (layoutSource === 'document' && documentLayout) return documentLayout;
-        if (layoutSource === 'server') return serverLayout ?? null;
-        // 'auto': prefer document if it exists, else server
-        if (documentLayout) return documentLayout;
-        return serverLayout;
+        // A layout saved in the Hub wins. While it loads, do not draw the document layout first.
+        if (serverLayout === undefined) return undefined;
+        return serverLayout ?? documentLayout;
     }, [layoutSource, documentLayout, serverLayout]);
 
     // Memoised so consumers that key a useCallback/useMemo off the whole result

@@ -1,4 +1,5 @@
 import React from 'react';
+import { SyncedInput } from './SyncedField';
 
 interface ProtocolFieldProps {
     value: string;
@@ -9,12 +10,6 @@ interface ProtocolFieldProps {
     readonly: boolean;
     onChange: (value: string) => void;
     style: React.CSSProperties;
-}
-
-/** A stored protocol as text. The file can hold any JSON value, and `String()` throws for some objects. */
-export function protocolText(value: unknown): string {
-    if (value === undefined || value === null) return '';
-    return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 /** An existing value is always shown, also one that the release does not allow or define. */
@@ -39,7 +34,7 @@ export function ProtocolField({ value, values, release, relationshipType, readon
     }
 
     if (values.length === 0) {
-        return <input type="text" key={value} defaultValue={value} onBlur={(e) => { if (e.target.value !== value) onChange(e.target.value); }} style={style} />;
+        return <SyncedInput type="text" value={value} onBlur={(e) => { if (e.target.value !== value) onChange(e.target.value); }} style={style} />;
     }
 
     const allowed = !value || values.includes(value);

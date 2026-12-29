@@ -1,3 +1,4 @@
+import type { IdProblems } from '../../core/ids';
 import type { CanvasProblems } from '../../extension/types/messages';
 import { protocolValues } from '../../core/calm-schemas';
 import type { LocalSchema } from '../../core/local-schema';
@@ -20,7 +21,10 @@ export interface CanvasState {
     selectedEdgeId: string | null;
     /** Null until the extension has checked the shown document. */
     problems: CanvasProblems | null;
+    /** True for a read-only drill-down, or a document with ID problems. */
     readonlyMode: boolean;
+    drillReadonly: boolean;
+    idProblems: IdProblems | null;
     layoutDirection: 'DOWN' | 'RIGHT';
     drillStack: DrillEntry[];
     panelWidth: number;
@@ -39,6 +43,8 @@ export interface CanvasState {
     schemaOptions: { ref?: unknown; patternSchema?: string; localSchemas: LocalSchema[] };
     /** Why the last canvas edit was not written. */
     rejectedEdit: string[] | null;
+    /** The schema did not allow `_layout`, so the last edit was written without it. */
+    layoutNotSaved: boolean;
     /** The text of the shown document. */
     documentText: string;
 
@@ -49,6 +55,7 @@ export interface CanvasState {
     selectEdge: (id: string | null) => void;
     setProblems: (problems: CanvasProblems | null) => void;
     setReadonlyMode: (readonly: boolean) => void;
+    setIdProblems: (problems: IdProblems | null) => void;
     setLayoutDirection: (dir: 'DOWN' | 'RIGHT') => void;
     pushDrill: (entry: DrillEntry) => void;
     popDrill: (toIndex: number) => void;
@@ -67,6 +74,8 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     selectedEdgeId: null,
     problems: null,
     readonlyMode: false,
+    drillReadonly: false,
+    idProblems: null,
     layoutDirection: 'DOWN',
     drillStack: [],
     panelWidth: 280,
@@ -81,6 +90,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     protocols: { release: CALM_SCHEMA_RELEASE, values: protocolValues(CALM_SCHEMA_RELEASE) },
     schemaOptions: { localSchemas: [] },
     rejectedEdit: null,
+    layoutNotSaved: false,
     documentText: '',
 
     setNodes: (nodes) => set({ nodes }),
@@ -88,13 +98,14 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     selectNode: (id) => set({ selectedNodeId: id, selectedEdgeId: null }),
     selectEdge: (id) => set({ selectedEdgeId: id, selectedNodeId: null }),
     setProblems: (problems) => set({ problems }),
-    setReadonlyMode: (readonly) => set({ readonlyMode: readonly }),
+    setReadonlyMode: (readonly) => set((s) => ({ drillReadonly: readonly, readonlyMode: readonly || !!s.idProblems })),
+    setIdProblems: (idProblems) => set((s) => ({ idProblems, readonlyMode: s.drillReadonly || !!idProblems })),
     setLayoutDirection: (dir) => set({ layoutDirection: dir }),
     pushDrill: (entry) =>
         set((s) => ({ drillStack: [...s.drillStack, entry] })),
     popDrill: (toIndex) =>
         set((s) => ({ drillStack: s.drillStack.slice(0, toIndex) })),
-    resetDrill: () => set({ drillStack: [], readonlyMode: false }),
+    resetDrill: () => set({ drillStack: [], drillReadonly: false, idProblems: null, readonlyMode: false }),
     setPanelWidth: (width) => set({ panelWidth: width }),
     setExpandControlKey: (key) => set({ expandControlKey: key }),
     setHubLoading: (loading) => set({ hubLoading: loading }),
@@ -102,3 +113,6 @@ export const useCanvasStore = create<CanvasState>((set) => ({
     setResolvedRequirement: (url, parsed) =>
         set((s) => ({ resolvedRequirements: { ...s.resolvedRequirements, [url]: parsed } })),
 }));
+
+/** Tells the user why an edit was not made. */
+export const refuseEdit = (reason: string) => useCanvasStore.setState({ rejectedEdit: [reason] });

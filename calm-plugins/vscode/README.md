@@ -97,13 +97,15 @@ Creates a ZIP containing:
 - Referenced standard nodes and patterns
 - A manifest with SHA-256 checksums for integrity
 
-The extension exports the selected document's directory. If the directory has an `index.md`, the bundle contains that index and the files it references. If not, the extension adds a generated OKF `index.md` to the ZIP only (the source directory is not changed) and bundles all regular files in the directory. The open document is saved before export; save any other edited files first. The ZIP must be saved outside the source directory, so the save dialog suggests the parent folder.
+The extension exports the selected document's directory. If the directory has an `index.md`, the bundle contains that index and the files it references. If not, the extension adds a generated OKF `index.md` to the ZIP only (the source directory is not changed) and bundles all regular files in the directory. An export never contains a Git repository (`.git`, or a file with the name `HEAD`). The open document is saved before export; save any other edited files first. The ZIP must be saved outside the source directory, so the save dialog suggests the parent folder.
 
 **Import CALM Bundle:**
 - **Command Palette**: Run **CALM: Import CALM Bundle**
 - **CALM Canvas**: Click the **Import Bundle** button in the toolbar
 
-The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher.
+The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher. The extension refuses a bundle that contains a Git repository, because Git can run commands from its configuration. If an earlier version of the extension made the bundle, export it again.
+
+The import always makes a new folder, with the name of the ZIP file without `.zip`. If that folder already exists, the extension asks for another name and does not change the folder.
 
 Both features run inside the extension. You do not need to install the CALM CLI.
 

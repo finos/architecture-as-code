@@ -4,6 +4,10 @@ import { TemplateEngine } from '../template-engine.js';
 import { AbstractOutputStrategy } from './abstract-output-strategy.js';
 import { TemplatePreprocessor } from '../template-preprocessor.js';
 
+// The id goes into template source and YAML, where these characters change the meaning.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_ID = /[\x00-\x1f\x7f\u2028\u2029"'`\\{}[\]<>]/;
+
 export class RepeatedStrategy extends AbstractOutputStrategy {
     constructor(engine: TemplateEngine) {
         super(engine);
@@ -88,7 +92,7 @@ export class RepeatedStrategy extends AbstractOutputStrategy {
             let activeTemplate = compiledTemplate;
             if (rawTemplate && idType) {
                 const variablePattern = new RegExp(`\\{\\{${idType}\\}\\}`, 'g');
-                const replacedTemplate = rawTemplate.replace(variablePattern, itemId);
+                const replacedTemplate = rawTemplate.replace(variablePattern, () => itemId);
                 const preprocessed = TemplatePreprocessor.preprocessTemplate(replacedTemplate);
                 activeTemplate = this.engine.compileTemplate(preprocessed);
             }
@@ -105,13 +109,17 @@ export class RepeatedStrategy extends AbstractOutputStrategy {
 
     private getItemId(instance: unknown, idKey: string): string {
         const record = instance as Record<string, unknown>;
-        return record[idKey] as string || record.id as string || 'unknown';
+        const id = String(record[idKey] || record.id || 'unknown');
+        if (UNSAFE_ID.test(id)) {
+            throw new Error(`Cannot generate a page for the id ${JSON.stringify(id)}. An id must not contain quotes, backslashes, brackets, braces, angle brackets or control characters.`);
+        }
+        return id;
     }
 
     private substituteOutputPath(output: string, instance: Record<string, unknown>, itemId: string): string {
         return output
-            .replace(/\{\{id\}\}/g, instance.id as string || itemId)
-            .replace(/\{\{unique-id\}\}/g, itemId);
+            .replace(/\{\{id\}\}/g, () => instance.id as string || itemId)
+            .replace(/\{\{unique-id\}\}/g, () => itemId);
     }
 }
 

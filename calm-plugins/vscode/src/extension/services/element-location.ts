@@ -1,5 +1,5 @@
 import { parseTree, type Node } from 'jsonc-parser';
-import { fallbackFlowId, fallbackNodeId, fallbackRelationshipId } from '../../webview/transforms/fallback-ids';
+import { fallbackFlowId, fallbackIds, fallbackNodeId, fallbackRelationshipId } from '../../webview/transforms/fallback-ids';
 import type { ModelElement, ModelKind } from '../types/messages';
 import type { Span } from './issue-locator';
 
@@ -23,11 +23,14 @@ function elements(text: string): (ModelElement & Span)[] {
         const list = member(root, kind);
         if (list?.type !== 'array') return [];
         // Number only the objects, as the Model pane does
-        return (list.children ?? []).filter((item) => item.type === 'object').map((item, index) => {
-            const id = member(item, 'unique-id')?.value;
+        const items = (list.children ?? []).filter((item) => item.type === 'object');
+        const ids = items.map((item) => member(item, 'unique-id')?.value);
+        const fallbacks = fallbackIds(ids.map((id) => ({ 'unique-id': id })), FALLBACK_IDS[kind]);
+        return items.map((item, index) => {
+            const id = ids[index];
             return {
                 kind,
-                id: typeof id === 'string' && id ? id : FALLBACK_IDS[kind](index),
+                id: typeof id === 'string' && id ? id : fallbacks[index]!,
                 offset: item.offset,
                 length: item.length,
             };

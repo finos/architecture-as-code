@@ -19,6 +19,8 @@ Use [`calm hub`](hub.md) to push or pull one document at a time. Use a workspace
 - `workspace-manifest.json` — the list of tracked documents. Each entry has the file path, document type and CALM Hub namespace. Entries for narrative documents also have their CALM Hub identity.
 - `files/` — copies of documents that you added with `--copy`. By default, the workspace refers to each document at its location in the repository.
 
+The bundle directory cannot be a symbolic link, and `bundles/` cannot be one either.
+
 **Manifest ID** — the name of a document in the workspace. Other workspace commands use it, for example `calm workspace rm <id>`.
 
 **Document `$id`** — the CALM Hub address of a JSON document, which includes its version. The workspace uses it to know where to push the document:
@@ -190,7 +192,7 @@ calm workspace add <file> [--id <id>] [--type <type>] [--namespace <namespace>] 
 - **`--id <id>`**: The manifest ID. The default is the `title` of the document (the `name` of a flow), or the front matter `title` for Markdown. If the document has neither, the command asks for an ID.
 - **`--type <type>`**: The document type: `pattern`, `architecture`, `interface`, `flow`, `control`, `schema`, `timeline`, `adr`, `knowledge` or `sad`. If you do not supply it, the type comes from the `$id`, or the command asks for it.
 - **`--namespace <namespace>`**: The CALM Hub namespace. Necessary for narrative documents. For JSON documents, the default comes from the `$id`.
-- **`--copy`**: Copy the file into the bundle `files/` directory. By default, the workspace refers to the file at its location.
+- **`--copy`**: Copy the file into the bundle `files/` directory. By default, the workspace refers to the file at its location. On Windows, a file on another network share needs this option.
 - **`--calm-hub-document-id <id>`** and **`--ver <version>`**: Add a narrative document that is already in CALM Hub. Use them together. See [Recovering a Narrative Document](#recovering-a-narrative-document).
 - **`--calm-hub-url <url>`**: The CALM Hub URL for narrative document recovery.
 
@@ -374,6 +376,8 @@ calm workspace clean [--all]
 ```
 
 - **`--all`**: Clean all workspaces and reset `workspace.json`.
+
+The command does not follow symbolic links, so it cannot change files outside the workspace.
 
 :::warning
 `clean` removes all documents from the workspace, not only the copied files. To track the documents again, add them again.

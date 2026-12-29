@@ -346,6 +346,10 @@ export class HubClient {
 
     private async authenticatedFetch(path: string): Promise<Response> {
         const url = `${this.baseUrl}${path}`;
+        // A document can supply the path, and must not send the token to another host or application.
+        if (!new URL(url).href.startsWith(new URL(`${this.baseUrl}/`).href)) {
+            throw new Error(`'${path}' is not on the CALM Hub`);
+        }
         const res = await fetch(url, {
             headers: { ...this.authHeaders, Accept: 'application/json' },
         });

@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
     mkdirpSync: vi.fn(),
     writeFileSync: vi.fn(),
     parseDocumentLoaderConfig: vi.fn(),
-    findWorkspaceManifestPath: vi.fn<() => string | null>(() => null),
+    findWorkspaceBundle: vi.fn<() => string | undefined>(),
     buildDocumentLoader: vi.fn(function () { return {
         loadMissingDocument: mocks.loadMissingDocument
     }; }),
@@ -56,10 +56,7 @@ vi.mock('fs', async () => ({
 
 vi.mock('../document-loader-config', () => ({
     parseDocumentLoaderConfig: mocks.parseDocumentLoaderConfig,
-}));
-
-vi.mock('../workspace-resolver', () => ({
-    findWorkspaceManifestPath: mocks.findWorkspaceManifestPath,
+    findWorkspaceBundle: mocks.findWorkspaceBundle,
 }));
 
 vi.mock('../cli', async () => ({
@@ -79,7 +76,6 @@ describe('runValidate', () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         process.exit = mocks.processExit as any;
 
-        mocks.findWorkspaceManifestPath.mockReturnValue(null);
         mocks.parseDocumentLoaderConfig.mockResolvedValue({});
         // Inline mock for loadMissingDocument
         mocks.loadMissingDocument.mockImplementation(function (filePath: string, _: string) {
@@ -175,7 +171,7 @@ describe('runValidate', () => {
                     'my-pattern': { path: trackedPatternPath, type: 'pattern' }
                 })
             );
-            mocks.findWorkspaceManifestPath.mockReturnValue(bundleDir);
+            mocks.findWorkspaceBundle.mockReturnValue(bundleDir);
 
             const options: ValidateOptions = {
                 architecturePath: 'my-arch',

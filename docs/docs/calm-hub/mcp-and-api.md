@@ -197,11 +197,12 @@ The decorator endpoints (`/api/calm/namespaces/{namespace}/decorators`) and the 
 | Rule | When | Status |
 |:-----|:-----|:-------|
 | Size | The decorator JSON is larger than 1 MiB (1,048,576 bytes of UTF-8). The schema check makes all errors before Hub keeps the first 20, so this limit bounds its cost | `413` |
+| Depth | NitriteDB only: a value is more than 100 levels deep. Each part of a dotted key is a level. NitriteDB cannot read back a file with a very deep value | `400` |
 | Field types | `$schema`, `unique-id` or `type` is not a string, or `target`, `target-type` or `applies-to` is not an array of strings. Hub reads these fields, so it checks them also when there is no `$schema`. REST gives one fixed message that does not echo the body. MCP names the field | `400` |
 | Reserved type | The old or new decorator `type` is reserved, and the caller is not one of its writers. Applies to create and update | `403` |
 | Schema check | The decorator `$schema` is one that Hub knows, and the decorator does not match it. The body lists the first 20 errors, each with its `location` (a JSON Pointer). If there are more, `moreErrors` gives how many. MCP gives the same list and "and n more" | `400` |
 | Hub-owned fields | The decorator has a top-level `creationDateTime`, `createdBy`, `updateDateTime`, `updatedBy`, `supersededDateTime`, `supersedes` or `supersededBy`. Hub sets these fields and keeps them beside the decorator | `400` |
-| Keys the store cannot keep | MongoDB: a key has a NUL character. NitriteDB: a key named `_id` has a value that is not a whole number, or a key is empty or has an empty part before or between dots (`.a`, `a..b`). The message tells which rule applies | `400` |
+| Keys the store cannot keep | MongoDB: a key has a NUL character. NitriteDB: a key named `_id` has a value that is not a whole number, or a key is empty or has an empty part before, between or after dots (`.a`, `a..b`, `a.`). The message tells which rule applies | `400` |
 
 Hub knows the calm-schema decorator Standards that it bundles (`deployment`, `kubernetes`, `control-evaluation`) and the base decorator definition (`https://calm.finos.org/release/<version>/meta/decorators.json#/defs/decorator`). Hub accepts a decorator with any other `$schema` without a check. At startup, Hub checks that each `$ref` to `calm.finos.org` in a bundled schema resolves, also a nested one. A schema with a `$ref` that does not resolve stays unknown, and Hub logs a warning.
 
@@ -288,15 +289,22 @@ Endpoints are protected by **per-namespace permissions**. Access is granted via 
 |:-----------|:------|:---------------|
 | `read` | namespace | Read artefacts in a namespace |
 | `write` | namespace | Read + write artefacts (implies `read`) |
-| `admin` | namespace | Read + write + manage access grants (implies `write`) |
+| `admin` | namespace | Read + write + manage access grants (implies `read` and `write`) |
 | `domain_read` | control domain | Read controls in a domain |
 | `domain_write` | control domain | Write controls in a domain |
 | `domain_admin` | control domain | Manage the access grants of a domain |
 | `global_admin` | all namespaces | Bypasses all namespace permission checks (`admin` on the reserved `GLOBAL` namespace) |
 
-Namespace permissions follow a hierarchical model using `.` as a separator (`org`, `org.team`, `org.team.project`). `read` is AND-ed across the ancestor chain (every level must have a matching grant); `write` and `admin` cascade from any ancestor via OR. See [`calm-hub/PERMISSIONS.md`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/PERMISSIONS.md) and the [entitlements guide](../working-with-calm/calm-hub-entitlements.md) for the full model.
+Namespace permissions follow a hierarchical model using `.` as a separator (`org`, `org.team`, `org.team.project`). You can read a namespace if you can write to it, or if you have a grant on it and on each of its parent namespaces. A `write` or `admin` grant also applies to all child namespaces. See [`calm-hub/PERMISSIONS.md`](https://github.com/finos/architecture-as-code/blob/main/calm-hub/PERMISSIONS.md) and the [entitlements guide](../working-with-calm/calm-hub-entitlements.md) for the full model.
 
-When running without the `secure` Quarkus profile, authentication is disabled and all endpoints are accessible without a token.
+Authentication is on by default, but the default profile has no way to sign a caller in. Thus it rejects protected API requests with `401`. To sign callers in, use the `secure`, `oidc` or `proxy-auth` Quarkus profile. The `no-auth` and `standalone` profiles turn authentication off, and each caller then has full access without a token. Use them only for local testing. The read-only images also use `standalone`, but they reject writes. Use those images only for data that can be public.
+
+With the `secure` and `oidc` profiles, CALM Hub checks the certificate of the identity provider. If Java does not trust it, for example because a private CA signed it, configure a truststore. Without one, every request that needs a token fails. See [Secure profile](https://github.com/finos/architecture-as-code/blob/main/calm-hub/README.md#secure-profile).
+
+When authentication is off, CALM Hub refuses a request with `403` unless its `Host` header is `localhost`, an IP address, the host of `calm.hub.base-url` or a name in `calm.hub.allowed-hosts`. This stops a web page that uses DNS rebinding to reach a CALM Hub on your machine or network. Two Quarkus settings change this:
+
+- When CALM Hub listens only on localhost (`quarkus.http.host`, the default in dev mode), Quarkus first returns `400` for every name except `localhost`, `127.0.0.1` and `[::1]`. To accept others, also list them in `quarkus.http.host-validation.allowed-hosts`, together with `localhost`.
+- When CALM Hub takes the host name from forwarded headers (`quarkus.http.proxy.enable-forwarded-host` or `quarkus.http.proxy.allow-forwarded`), it checks that name. Also set `quarkus.http.proxy.trusted-proxies`. Without it, any caller can choose the name.
 
 ---
 
@@ -338,16 +346,17 @@ CALM Hub uses the **HTTP Streamable** MCP transport (Quarkiverse `quarkus-mcp-se
 
 | Tool provider | Example tools |
 |:--------------|:-------------|
-| `ArchitectureTools` | `list_architectures`, `get_architecture` |
-| `PatternTools` | `list_patterns`, `get_pattern` |
-| `ControlTools` | `list_controls`, `get_control` |
-| `DomainTools` | `list_domains`, `create_domain` |
-| `InterfaceTools` | `list_interfaces`, `get_interface` |
-| `NamespaceTools` | `list_namespaces`, `create_namespace` |
-| `SearchTools` | `search_architectures` |
-| `StandardTools` | `list_standards` |
-| `TimelineTools` | `get_timeline` |
-| `AdrTools` | `list_adrs`, `get_adr` |
+| `ArchitectureTools` | `listArchitectures`, `getArchitecture` |
+| `PatternTools` | `listPatterns`, `getPattern` |
+| `ControlTools` | `listControls`, `getControl` |
+| `DomainTools` | `listDomains`, `createDomain` |
+| `InterfaceTools` | `listInterfaces`, `getInterface` |
+| `NamespaceTools` | `listNamespaces`, `createNamespace` |
+| `SearchTools` | `searchHub` |
+| `StandardTools` | `listStandards` |
+| `TimelineTools` | `getTimeline` |
+| `AdrTools` | `listAdrs`, `getAdr` |
+| `DecoratorTools` | `listDecorators`, `getDecorator` |
 | `ConventionTools` | `listConventions`, `getConvention`, `getNamespaceDefaultConvention` |
 
 The tools in `ArchitectureTools`, `PatternTools`, `TimelineTools`, `StandardTools`, `InterfaceTools` and `ControlTools` take string `id` arguments in every storage mode. In GitHub mode, `id` is the filename stem and the optional `path` and `variant` arguments identify one file when several share that stem: an omitted argument prefers the file with no value for it, while an empty string means "none". Listings show the tags of each resource, so pass them back on a read.
@@ -400,7 +409,7 @@ CALM Hub makes one tool for each command of an enabled [extension](index.md#exte
 ### Example Tool Call
 
 ```bash
-# List all namespaces via MCP
+# List the namespaces that you can read via MCP
 curl -s -X POST http://localhost:8080/mcp \
   -H 'Content-Type: application/json' \
   -d '{
@@ -408,7 +417,7 @@ curl -s -X POST http://localhost:8080/mcp \
     "id": 2,
     "method": "tools/call",
     "params": {
-      "name": "list_namespaces",
+      "name": "listNamespaces",
       "arguments": {}
     }
   }'

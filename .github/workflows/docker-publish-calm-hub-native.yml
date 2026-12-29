@@ -154,14 +154,29 @@ jobs:
                     calm-hub:smoke
                   bash calm-hub/smoke-test.sh http://localhost:8080 readwrite
 
+            # A native binary ignores the file of a profile chosen at startup, unless the file is in
+            # quarkus.native.resources.includes. Nothing answers at the issuer: Hub starts without it.
+            - name: Smoke test the oidc profile
+              run: |
+                  docker run -d --name calmhub-oidc --network smoke-net \
+                    -p 8081:8080 \
+                    -e QUARKUS_MONGODB_CONNECTION_STRING=mongodb://mongo:27017 \
+                    -e QUARKUS_PROFILE=oidc \
+                    -e CALM_OIDC_ISSUER_URL=http://issuer.invalid \
+                    -e CALM_OIDC_CLIENT_ID=calm-hub \
+                    calm-hub:smoke
+                  bash calm-hub/smoke-test.sh http://localhost:8081 oidc
+
             - name: Dump container logs on failure
               if: failure()
-              run: docker logs calmhub 2>/dev/null || true
+              run: |
+                  docker logs calmhub 2>/dev/null || true
+                  docker logs calmhub-oidc 2>/dev/null || true
 
             - name: Cleanup smoke test containers
               if: always()
               run: |
-                  docker rm -f calmhub mongo 2>/dev/null || true
+                  docker rm -f calmhub calmhub-oidc mongo 2>/dev/null || true
                   docker network rm smoke-net 2>/dev/null || true
 
             # Produce labels without tags (only the merge job applies tags)

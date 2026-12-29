@@ -426,8 +426,7 @@ public class ExtensionProxyService {
     }
 
     /**
-     * The same rules as {@code @PermissionsAllowed}, through {@link CalmHubPermissionChecker}: READ
-     * needs every ancestor namespace, WRITE any one. Every scope needs a signed-in caller, also when
+     * The same rules as {@code @PermissionsAllowed}, through {@link CalmHubPermissionChecker}. Every scope needs a signed-in caller, also when
      * {@code calm.auth.allow-public-read} is on.
      */
     private boolean isAuthorised(SecurityIdentity identity, String scope, String namespace, String domain) {
