@@ -4,6 +4,8 @@ import { typeOfMembers } from '../transforms/containment-membership';
 import { calmIdOf } from '../transforms/node-instances';
 
 export const NEW_CONTAINER_SIZE = { width: 400, height: 300 };
+/** The height that the name of a container takes at its top. A member is not put over it. */
+export const TITLE_HEIGHT = 30;
 const PLAIN_NODE_SIZE = { width: 100, height: 40 };
 /** A node of these types is never made a container by a drop. */
 const CANNOT_CONTAIN = new Set(['actor']);
@@ -54,14 +56,14 @@ export function makeContainment(parentId: string, childIds: string[], nodes: Nod
         return [n.id, { x: at.x - parentPos.x, y: at.y - parentPos.y, width: n.width ?? PLAIN_NODE_SIZE.width, height: n.height ?? PLAIN_NODE_SIZE.height }];
     }));
     // The pointer chooses the target, so a node can be partly outside it. New members start inside: the group
-    // moves as far as that needs, and a group larger than the container starts at its corner.
-    const shift = (side: 'x' | 'y', length: 'width' | 'height') => {
+    // moves as far as that needs, and a group larger than the container starts at its corner, below its name.
+    const shift = (side: 'x' | 'y', length: 'width' | 'height', least: number) => {
         const boxes = [...joining.values()];
         const from = Math.min(...boxes.map((b) => b[side]));
         const room = size[length] - (Math.max(...boxes.map((b) => b[side] + b[length])) - from);
-        return Math.max(0, Math.min(from, room)) - from;
+        return Math.max(least, Math.min(from, room)) - from;
     };
-    const dx = shift('x', 'width'), dy = shift('y', 'height');
+    const dx = shift('x', 'width', 0), dy = shift('y', 'height', TITLE_HEIGHT);
     const joinedIds = new Set(nodes.filter((n) => joining.has(n.id)).map(calmIdOf));
 
     return nodes.map((node) => {

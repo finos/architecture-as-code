@@ -2,7 +2,7 @@ import type { Edge, Node, XYPosition } from 'reactflow';
 import type { ContainmentType } from '../transforms/calm-editor-transformer';
 import { unparentDrawing } from '../transforms/canvas-edits';
 import { calmIdOf, hasSharedDrawings } from '../transforms/node-instances';
-import { dropTargetAt, joinTypeOf, makeContainment, otherContainmentType } from './containment';
+import { dropTargetAt, joinTypeOf, makeContainment, otherContainmentType, TITLE_HEIGHT } from './containment';
 
 /** What a drop does. The outline and the drop both use it, so a drop does what the outline shows. */
 export interface DropPlan {
@@ -75,7 +75,7 @@ export function fitIn(nodes: Node[], movedIds: string[]): Node[] {
     for (const id of movedIds) {
         for (let child = result.get(id); child?.parentId; child = result.get(child.parentId)) {
             const parent = result.get(child.parentId)!;
-            child.position = { x: Math.max(0, child.position.x), y: Math.max(0, child.position.y) };
+            child.position = { x: Math.max(0, child.position.x), y: Math.max(TITLE_HEIGHT, child.position.y) };
             const width = Math.max(sizeOf(parent).width, child.position.x + sizeOf(child).width);
             const height = Math.max(sizeOf(parent).height, child.position.y + sizeOf(child).height);
             if (width !== parent.width || height !== parent.height) Object.assign(parent, { width, height, style: { ...parent.style, width, height } });
@@ -142,7 +142,7 @@ export function keptInside(node: Node, nodes: Node[]): Node {
         ...node,
         position: {
             x: within(node.position.x, sizeOf(parent).width - sizeOf(node).width),
-            y: within(node.position.y, sizeOf(parent).height - sizeOf(node).height),
+            y: Math.max(TITLE_HEIGHT, within(node.position.y, sizeOf(parent).height - sizeOf(node).height)),
         },
     };
 }

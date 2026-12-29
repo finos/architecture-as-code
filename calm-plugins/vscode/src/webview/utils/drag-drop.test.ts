@@ -260,3 +260,29 @@ describe('a drop of several nodes', () => {
         expect(containment(out.nodes, out.edges)).toEqual(['deployed-in Two[x]', 'deployed-in Three[m]', 'composed-of Three[x]']);
     });
 });
+
+describe('the title bar of a container', () => {
+    const top = (nodes: Node[], id: string) => byId(nodes, id).position.y;
+    /** Where the pointer is near the top left corner of a node */
+    const corner = (nodes: Node[], id: string) => ({ x: byId(nodes, id).position.x + 3, y: byId(nodes, id).position.y + 3 });
+
+    it.each(['a plain node', 'a container'])('is not covered by a node that is dropped on %s', (target) => {
+        const g = target === 'a container'
+            ? load([node('K'), node('m'), node('a')], [rel('r1', 'K', ['m'])])
+            : load([node('K'), node('a')]);
+
+        const out = drop(g, ['a'], corner(g.nodes, 'K'));
+
+        expect(byId(out.nodes, 'a').parentId).toBe('K');
+        expect(top(out.nodes, 'a')).toBe(30);
+    });
+
+    it('is not covered by a member that is dragged up in its container', () => {
+        const g = load([node('K'), node('a')], [rel('r1', 'K', ['a'])]);
+        const k = getAbsolutePosition(byId(g.nodes, 'K'), g.nodes);
+
+        const out = drop(g, ['a'], { x: k.x + 40, y: k.y + 2 });
+
+        expect(top(out.nodes, 'a')).toBe(30);
+    });
+});

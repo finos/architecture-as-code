@@ -72,7 +72,7 @@ describe('makeContainment', () => {
         const [parent, child] = [out[0]!, out[1]!];
 
         expect(parent).toMatchObject({ type: 'container', width: 400, height: 300, style: { width: 400, height: 300 }, data: { containmentType: 'deployed-in' } });
-        expect(child).toMatchObject({ parentId: 'b', position: { x: 30, y: 10 } });
+        expect(child).toMatchObject({ parentId: 'b', position: { x: 30, y: 30 } });
     });
 
     it('puts a node inside the container when its corner was outside', () => {
@@ -80,7 +80,7 @@ describe('makeContainment', () => {
         const [, right] = makeContainment('b', ['a'], [plain('b', 100, 100), plain('a', 900, 700)]);
         const [, inner] = makeContainment('C', ['a'], [container('C', 0, 0, { width: 300, height: 200 }), plain('a', 290, 190)]);
 
-        expect(left).toMatchObject({ position: { x: 0, y: 0 } });
+        expect(left).toMatchObject({ position: { x: 0, y: 30 } });
         expect(right).toMatchObject({ position: { x: 300, y: 260 } });
         expect(inner).toMatchObject({ position: { x: 200, y: 160 } });
     });
