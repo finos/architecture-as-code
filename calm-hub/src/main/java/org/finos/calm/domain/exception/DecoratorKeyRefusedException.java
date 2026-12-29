@@ -1,12 +1,16 @@
 package org.finos.calm.domain.exception;
 
 /**
- * The store of this Hub cannot keep a key of the decorator. Each message is fixed text, so a response may show it.
+ * The store of this Hub cannot keep a key or the depth of the decorator. Each message is fixed text, so a response may show it.
  */
 public class DecoratorKeyRefusedException extends RuntimeException {
 
     private DecoratorKeyRefusedException(String message) {
         super(message);
+    }
+
+    public static DecoratorKeyRefusedException tooDeep(int maxDepth) {
+        return new DecoratorKeyRefusedException("This Hub cannot store a decorator with a value more than " + maxDepth + " levels deep. Each part of a dotted key is a level");
     }
 
     public static DecoratorKeyRefusedException nulCharacter() {
