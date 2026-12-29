@@ -3,6 +3,7 @@ package org.finos.calm.resources;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
+import io.restassured.RestAssured;
 import org.finos.calm.domain.adr.Adr;
 import org.finos.calm.domain.adr.AdrMeta;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
@@ -14,12 +15,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.WriteStamps;
@@ -391,6 +394,46 @@ public class TestAdrResourceShould {
                 .build();
 
         verify(mockAdrStore, times(1)).updateAdrStatus(expectedAdrMeta, Status.proposed);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Sec-Fetch-Site, cross-site",
+            "Sec-Fetch-Site, same-site",
+            "Origin, https://evil.example",
+            "Origin, http://evillocalhost:PORT",
+            "Origin, http://localhost:1",
+            "Origin, null"
+    })
+    void refuse_a_status_change_from_a_web_page_on_another_site(String header, String value) {
+        given()
+                .header(header, value.replace("PORT", String.valueOf(RestAssured.port)))
+                .when()
+                .post("/api/calm/namespaces/finos/adrs/12/status/accepted")
+                .then()
+                .statusCode(403)
+                .body("error", containsString("another site"));
+
+        verifyNoInteractions(mockAdrStore);
+    }
+
+    @Test
+    void change_the_status_for_hubs_own_pages_and_for_other_clients() throws Exception {
+        when(mockAdrStore.updateAdrStatus(any(AdrMeta.class), any(Status.class))).thenReturn(SIMPLE_ADR_META);
+
+        for (Map<String, String> headers : List.of(
+                // A proxy can change the host name that Hub sees.
+                Map.of("Sec-Fetch-Site", "same-origin", "Origin", "https://hub.example"),
+                Map.of("Sec-Fetch-Site", "none"),
+                Map.of("Origin", "http://localhost:" + RestAssured.port),
+                Map.<String, String>of())) {
+            given()
+                    .headers(headers)
+                    .when()
+                    .post("/api/calm/namespaces/finos/adrs/12/status/accepted")
+                    .then()
+                    .statusCode(201);
+        }
     }
 
     private void verifyExpectedGetAdrRevision(String namespace) throws NamespaceNotFoundException, AdrNotFoundException, AdrRevisionNotFoundException, AdrParseException {
