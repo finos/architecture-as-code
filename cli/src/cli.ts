@@ -345,6 +345,44 @@ Validation requires:
             await docifier.docify();
         });
 
+    program
+        .command('export')
+        .description('Bundle a CALM architecture with its OKF documentation, building blocks, and other local dependencies into a portable zip archive.')
+        .addHelpText('after', `
+
+Provide --input with a project directory or an explicit index.md file.
+If the directory has an index.md, the exporter follows the references in it.
+If not, it adds a generated OKF index.md to the zip only, and bundles all regular
+files in the directory. The input directory is not changed.
+File input follows the references in that index.md.
+Both modes add a manifest.json recording each file's sha256 hash.`)
+        .requiredOption('-i, --input <path>', 'Path to a project directory or index.md file.')
+        .requiredOption(OUTPUT_OPTION, 'Path location at which to output the zip archive.', 'export.zip')
+        .option(VERBOSE_OPTION, 'Enable verbose logging.', false)
+        .action(async (options) => {
+            const { runExportCommand } = await import('./command-helpers/export');
+            await runExportCommand({
+                entryPath: options.input,
+                outputPath: options.output,
+                verbose: !!options.verbose,
+            });
+        });
+
+    program
+        .command('import')
+        .description('Extract an export zip archive into a directory that preserves the archive name and tree structure.')
+        .requiredOption('-i, --input <file>', 'Path to the zip archive to import.')
+        .option('-o, --output <dir>', 'Parent directory for the imported archive folder. Defaults to the archive directory.')
+        .option(VERBOSE_OPTION, 'Enable verbose logging.', false)
+        .action(async (options) => {
+            const { runImportCommand } = await import('./command-helpers/import');
+            await runImportCommand({
+                inputPath: options.input,
+                outputDir: options.output,
+                verbose: !!options.verbose,
+            });
+        });
+
     const providerOption = new Option(AI_PROVIDER_OPTION, 'AI provider to initialize')
         .choices(AI_PROVIDER_CHOICES);
 
