@@ -8,6 +8,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.finos.calm.domain.ValueWrapper;
+import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.store.CoreSchemaStore;
 import org.owasp.html.PolicyFactory;
@@ -84,7 +85,7 @@ public class CoreSchemaResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Create Schema Version",
-            description = "Create a new schema version with associated schemas"
+            description = "Create a new schema version with associated schemas. In standalone (NitriteDB) mode, a value more than 100 levels deep returns 400"
     )
     @PermissionsAllowed(CalmHubScopes.GLOBAL_ADMIN)
     public Response createSchemaVersion(SchemaVersionRequest request) throws URISyntaxException {
@@ -109,7 +110,13 @@ public class CoreSchemaResource {
                     .build();
         }
 
-        coreSchemaStore.createSchemaVersion(version, request.getSchemas());
+        try {
+            coreSchemaStore.createSchemaVersion(version, request.getSchemas());
+        } catch (SchemaVersionRefusedException e) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\":\"" + e.getMessage() + "\"}")
+                    .build();
+        }
         return Response.created(new URI("/calm/schemas/" + version + "/meta")).build();
     }
 

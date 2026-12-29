@@ -724,6 +724,8 @@ from; it fails if there is none.
 - `versions.txt` and each `files.txt` under `src/main/resources/META-INF/calm-schemas/` are
   hand-authored. When the root `package.json` adds a release, add it to them;
   `TestClasspathCoreSchemaResourcesShould` fails until you do
+- In standalone mode, `POST /calm/schemas` refuses a value more than 100 levels deep with `400`
+  (`NitriteCoreSchemaStore`), because NitriteDB saves the file with recursion
 
 ### Local-Dev Nitrite Seeding
 - `nitrite/init-nitrite.sh` is the standard script for seeding a local Nitrite
