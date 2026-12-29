@@ -569,3 +569,62 @@ describe('a shape drawn as a path or a polygon (#4360)', () => {
         expect(shapes(`<path d="M0 0${'l1 0'.repeat(200_000)}l0 100Z"/>`)).toHaveLength(1);
     });
 });
+
+describe('several named shapes in one group, as on a layer', () => {
+    const rect = (x: number, label: string) => `<rect x="${x}" y="0" width="120" height="60"/><text x="${x + 10}" y="30">${label}</text>`;
+    // Larger than each box, so that it is not taken for the decoration of one
+    const cylinder = '<path d="M600 10 a60,10 0,0,0 120,0 a60,10 0,0,0 -120,0 l0,80 a60,10 0,0,0 120,0 l0,-80"/>'
+        + '<text x="630" y="60">Stock</text>';
+    const names = (svg: string) => parseGenericSvg(svg).nodes.map((n) => [n.label, Math.round(n.geometry.x)]);
+
+    it('gives each shape the name that starts in it', () => {
+        const { nodes, edges } = parseGenericSvg(`<svg><g id="layer1">${rect(0, 'Web')}${rect(300, 'Orders')}${cylinder}`
+            + '<path fill="none" d="M120 30H300"/><path fill="none" d="M420 30H600"/></g></svg>');
+
+        expect(nodes.map((n) => [n.label, Math.round(n.geometry.x)])).toEqual([['Web', 0], ['Orders', 300], ['Stock', 600]]);
+        expect(edges).toHaveLength(2);
+    });
+
+    it('names the smallest shape that a text starts in, where the text has its place on a `tspan`', () => {
+        const svg = '<svg><g><rect x="0" y="0" width="500" height="300"/><text><tspan x="10" y="20">Zone</tspan></text>'
+            + '<rect x="50" y="50" width="120" height="60"/><text><tspan x="60" y="80">API</tspan></text>'
+            + '<rect x="50" y="150" width="120" height="60"/></g></svg>';
+
+        expect(names(svg)).toEqual([['Zone', 0], ['API', 50], ['', 50]]);
+    });
+
+    it('leaves a group with one named shape as one node', () => {
+        expect(names(`<svg><g>${rect(0, 'Web')}<rect x="80" y="5" width="30" height="30"/></g></svg>`)[0]).toEqual(['Web', 0]);
+    });
+});
+
+describe('an icon in its own group inside a node', () => {
+    const node = (name: string, x: number) => `<g transform="translate(${x},0)"><rect width="120" height="60"/><text>${name}</text>`
+        + '<g><g><path d="M5 5H37V37H5Z"/></g></g></g>';
+
+    it('is not a node', () => {
+        const { nodes, edges } = parseGenericSvg(`<svg>${node('Orders', 0)}${node('Stock', 300)}<line x1="120" y1="30" x2="300" y2="30"/></svg>`);
+
+        expect(nodes.map((n) => n.label)).toEqual(['Orders', 'Stock']);
+        expect(edges).toMatchObject([{ sourceId: nodes[0]!.id, targetId: nodes[1]!.id }]);
+    });
+
+    it('but a named path there is', () => {
+        const svg = '<svg><g><rect width="300" height="200"/><text>Zone</text><g><path d="M20 20H140V80H20Z"/><text>DB</text></g></g></svg>';
+
+        expect(parseGenericSvg(svg).nodes.map((n) => n.label)).toEqual(['Zone', 'DB']);
+    });
+});
+
+describe('a connector with no stroke, drawn to be easier to click', () => {
+    it.each([
+        ['<path fill="none" stroke="transparent" d="M120 30H300"/>'],
+        ['<line stroke="none" x1="120" y1="30" x2="300" y2="30"/>'],
+        ['<polyline fill="none" style="stroke: transparent" points="120,30 300,30"/>'],
+    ])('is not a relationship: %s', (hidden) => {
+        const shape = (id: string, x: number) => `<g id="${id}"><rect x="${x}" width="120" height="60"/></g>`;
+        const { edges } = parseGenericSvg(`<svg>${shape('a', 0)}${shape('b', 300)}${hidden}<path fill="none" stroke="#000" d="M120 30H300"/></svg>`);
+
+        expect(edges).toHaveLength(1);
+    });
+});

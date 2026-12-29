@@ -121,6 +121,25 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
         }
     }
 
+    // A member can reach past its container, such as one made large enough to show its name. The container
+    // grows to hold it, and so does each one above.
+    const holderOf = new Map([...parentOf].map(([member, holder]) => [nodeIdMap.get(member)!, nodeIdMap.get(holder)!]));
+    for (const member of holderOf.keys()) {
+        const seen = new Set<string>();
+        for (let id = member; !seen.has(id);) {
+            seen.add(id);
+            const holderId = holderOf.get(id);
+            const box = layout[id];
+            const holder = holderId === undefined ? undefined : layout[holderId];
+            if (holderId === undefined || !box || !holder) break;
+            const w = Math.max(holder.w, box.x + box.w);
+            const h = Math.max(holder.h, box.y + box.h);
+            if (w === holder.w && h === holder.h) break;
+            Object.assign(holder, { w, h });
+            id = holderId;
+        }
+    }
+
     const calmDoc = {
         $schema: `${CALM_META_SCHEMA_BASE_URL}/calm.json`,
         nodes,

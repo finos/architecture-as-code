@@ -68,7 +68,8 @@ function extractNodesFromElement(
     element: ElementNode,
     nodes: SvgNode[],
     accTransform: Transform2D = IDENTITY_TRANSFORM,
-    decoratesNode = false
+    decoratesNode = false,
+    layer?: Map<ElementNode, string>
 ): void {
     const children = element.children;
 
@@ -79,11 +80,12 @@ function extractNodesFromElement(
         if (child.tagName === 'g' && !(decoratesNode && isOutline(child))) {
             const groupTransform = parseTransform(String(child.properties.transform ?? ''));
             const childTransform = composeTransforms(accTransform, groupTransform);
-            const node = tryExtractNodeFromGroup(child, nodes.length, childTransform);
+            const names = layerNames(child);
+            const node = names || (decoratesNode && isIcon(child)) ? null : tryExtractNodeFromGroup(child, nodes.length, childTransform);
             if (node) {
                 nodes.push(node);
             }
-            extractNodesFromElement(child, nodes, childTransform, !!node);
+            extractNodesFromElement(child, nodes, childTransform, !!node || decoratesNode, names);
         }
     }
 
@@ -102,7 +104,8 @@ function extractNodesFromElement(
 
             if (overlapsExisting(geo, capturedBounds)) continue;
 
-            const label = findNearbyTextInElement(element, geo, { tx: accTransform.tx, ty: accTransform.ty });
+            // On a layer, a text names only the shape that it starts in
+            const label = layer ? layer.get(child) : findNearbyTextInElement(element, geo, { tx: accTransform.tx, ty: accTransform.ty });
             const id = String(child.properties.id ?? `node-${nodes.length}`);
             nodes.push({
                 id,
@@ -159,7 +162,9 @@ function extractEdgesFromElement(
         const props = child.properties;
         const elTransform = composeTransforms(accTransform, parseTransform(String(props.transform ?? '')));
 
-        const ends = tag === 'line' ? endsOfLine(props)
+        // With no stroke it is not seen: some tools lay one under a connector, to make it easier to click
+        const ends = hasNoLine(props) ? null
+            : tag === 'line' ? endsOfLine(props)
             : tag === 'polyline' ? endsOfPolyline(String(props.points ?? ''))
                 // A filled path is a shape, such as an arrowhead. With no `fill` it is taken as a line.
                 : tag === 'path' && !paints(paintOf(props, 'fill') ?? 'none') ? endsOfPath(String(props.d ?? ''))
@@ -349,13 +354,58 @@ function classifyTag(tag: string, props: Record<string, string | number>): Shape
     }
 }
 
+const isOutlineShape = (tag: string) => tag === 'path' || tag === 'polygon';
+
+/** A group of paths and polygons with no text, which decorates the node that it is in */
+function isIcon(g: ElementNode): boolean {
+    return !labelOf(g) && shapesOf(g).every(({ tag }) => isOutlineShape(tag));
+}
+
+/** Where a text starts. Some tools give it on the first `tspan`. */
+function textStart(element: ElementNode): { x: number; y: number } {
+    const at = (side: 'x' | 'y'): number | undefined => {
+        for (let node: ElementNode | undefined = element; node; node = node.children.find((c): c is ElementNode => typeof c !== 'string' && c.type === 'element')) {
+            const value = parseFloat(String(node.properties?.[side] ?? ''));
+            if (Number.isFinite(value)) return value;
+        }
+        return undefined;
+    };
+    return applyPoint({ x: at('x') ?? 0, y: at('y') ?? 0 }, parseTransform(String(element.properties?.transform ?? '')));
+}
+
+/**
+ * A group with more than one shape that has its own text is a layer, not a node: each of its shapes is a
+ * node. This gives the text of each, which is that of the smallest shape that the text starts in.
+ */
+function layerNames(g: ElementNode): Map<ElementNode, string> | undefined {
+    const shapes = shapesOf(g);
+    if (shapes.length < 2) return undefined;
+    const names = new Map<ElementNode, string>();
+    for (const child of g.children) {
+        if (typeof child === 'string' || child.type !== 'element' || (child.tagName !== 'text' && child.tagName !== 'foreignObject')) continue;
+        const text = labelText(child);
+        if (!text) continue;
+        const { x, y } = textStart(child);
+        let smallest: (typeof shapes)[number] | undefined;
+        for (const shape of shapes) {
+            const { geo } = shape;
+            const inside = x >= geo.x && x <= geo.x + geo.width && y >= geo.y && y <= geo.y + geo.height;
+            if (inside && (!smallest || geo.width * geo.height < smallest.geo.width * smallest.geo.height)) smallest = shape;
+        }
+        if (!smallest) continue;
+        const before = names.get(smallest.element);
+        names.set(smallest.element, before ? `${before}\n${text}` : text);
+    }
+    return names.size > 1 ? names : undefined;
+}
+
 /** Mermaid's name for the group that draws the line round a node */
 function isOutline(element: ElementNode): boolean {
     return element.tagName === 'g' && String(element.properties?.class ?? '').split(/\s+/).includes('label-container');
 }
 
 /** The shapes that a group draws itself, each as its own transform places it. Those of a node inside it are not. */
-function shapesOf(g: ElementNode): { tag: string; props: Record<string, string | number>; geo: SvgNodeGeometry }[] {
+function shapesOf(g: ElementNode): { element: ElementNode; tag: string; props: Record<string, string | number>; geo: SvgNodeGeometry }[] {
     return g.children.flatMap((child) => {
         if (typeof child === 'string' || child.type !== 'element') return [];
         const props = child.properties ?? {};
@@ -369,7 +419,7 @@ function shapesOf(g: ElementNode): { tag: string; props: Record<string, string |
         const geo = getShapeGeometry(child.tagName!, props);
         if (!geo || geo.width < MIN_SHAPE_SIZE || geo.height < MIN_SHAPE_SIZE) return [];
         applyTransformToGeometry(geo, IDENTITY_TRANSFORM, own);
-        return [{ tag: child.tagName!, props, geo }];
+        return [{ element: child, tag: child.tagName!, props, geo }];
     });
 }
 

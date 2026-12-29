@@ -363,3 +363,18 @@ describe('the size of a node', () => {
         expect(sizes).toEqual([[152, 60], [60, 200]]);
     });
 });
+
+describe('a container of a member that grows to show its name', () => {
+    it('grows to hold it, and so does each container above', () => {
+        const box = (id: string, x: number, y: number, width: number, height: number, dashed = false) =>
+            ({ id, label: id, shapeHint: dashed ? 'network' as const : 'unknown' as const, geometry: { x, y, width, height }, styleProps: dashed ? { dashed: '1' } : {} });
+        const result = buildCalmJson({ nodes: [box('outer', 0, 0, 320, 220, true), box('inner', 10, 10, 300, 200, true), box('a', 260, 160, 40, 40)], edges: [] });
+        const sizes = Object.values<{ x: number; y: number; w: number; h: number }>(JSON.parse(result.json).metadata._layout);
+        const [outer, inner, a] = sizes;
+
+        expect(a!.x + a!.w).toBeLessThanOrEqual(inner!.w);
+        expect(a!.y + a!.h).toBeLessThanOrEqual(inner!.h);
+        expect(inner!.x + inner!.w).toBeLessThanOrEqual(outer!.w);
+        expect(inner!.y + inner!.h).toBeLessThanOrEqual(outer!.h);
+    });
+});
