@@ -3,7 +3,7 @@ import type { ContainmentType } from '../transforms/calm-editor-transformer';
 import { typeOfMembers } from '../transforms/containment-membership';
 import { calmIdOf } from '../transforms/node-instances';
 
-const NEW_CONTAINER_SIZE = { width: 400, height: 300 };
+export const NEW_CONTAINER_SIZE = { width: 400, height: 300 };
 const PLAIN_NODE_SIZE = { width: 100, height: 40 };
 /** A node of these types is never made a container by a drop. */
 const CANNOT_CONTAIN = new Set(['actor']);

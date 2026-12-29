@@ -75,7 +75,7 @@ import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
 import { updateInstances, pathOf, calmIdOf, withDescendants } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
-import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
+import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf, asContainer } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
 import { Sidebar } from './panels/Sidebar';
 import { ModelPane } from './panels/ModelPane';
@@ -115,7 +115,8 @@ import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
 import { getAbsolutePosition, pointerOf } from './utils/containment';
-import { planDrop, applyDrop, type DropPlan } from './utils/drag-drop';
+import { planDrop, applyDrop, fitIn, keptInside, type DropPlan } from './utils/drag-drop';
+import { ContainerField } from './panels/ContainerField';
 import { dropMarks, type DropMarks, type DropRefusal } from './utils/drop-marks';
 import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME, CALM_CONTROLS_ONLY_MIME } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
@@ -140,7 +141,6 @@ function getInitialCalmJson(): string | undefined {
 const DELETE_KEYS = ['Backspace', 'Delete'];
 /** The flow nodes and lines that a delete is for */
 type Picked = { nodes: Set<string>; edges: Set<string> };
-/** The canvas keys do nothing while a dialog is open: they would change what is behind it. */
 /** What the change from `text` to `after` removes from the file, and why a decision refuses it. */
 function removal(text: string, after: string, verb: 'deleted' | 'removed'): { gone: Set<string>; refusal?: string } {
     const gone = idsThatLeave(text, after);
@@ -156,6 +156,7 @@ function removal(text: string, after: string, verb: 'deleted' | 'removed'): { go
     return { gone };
 }
 
+/** The canvas keys do nothing while a dialog is open: they would change what is behind it. */
 const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
 function CanvasApp() {
@@ -714,7 +715,13 @@ function CanvasApp() {
         }
         const kept = keptOnDelete.current;
         keptOnDelete.current = null;
-        onNodesChangeBase(kept ? changes.filter((c) => c.type !== 'remove' || !kept.has(c.id)) : changes);
+        const live = kept ? changes.filter((c) => c.type !== 'remove' || !kept.has(c.id)) : changes;
+        onNodesChangeBase(live.map((c) => {
+            // The arrow keys move a node with no drop, so a member stays in its container
+            const node = c.type === 'position' && c.position && !c.dragging ? nodesRef.current.find((n) => n.id === c.id) : undefined;
+            if (!node || c.type !== 'position') return c;
+            return { ...c, position: keptInside({ ...node, position: c.position! }, nodesRef.current).position };
+        }));
 
         let structural = false;
         let positionOnly = true;
@@ -1034,6 +1041,12 @@ function CanvasApp() {
         lastDrag.current = null;
         setDrop(null);
         if (store.readonlyMode) return;
+        // ReactFlow also reports a click as a drag. A click changes nothing.
+        const unmoved = dragged.every((n) => {
+            const from = dragStart.current.get(n.id);
+            return from && from.x === n.position.x && from.y === n.position.y;
+        });
+        if (unmoved) return;
         const { nodes, plan, refusal } = evaluateDrop(event, dragged, shiftHeld.current);
         if (refusal) {
             refuseEdit(refusal.reason);
@@ -1071,17 +1084,19 @@ function CanvasApp() {
                     case 'containerRole': data.containerRole = value; break;
                     case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
                 }
-                const updated = { ...n, data };
+                const updated = field === 'container' ? asContainer(n, value as boolean) : { ...n, data };
                 if (field === 'node-type') updated.type = resolveFlowNodeType(value as string);
                 // A delayed edit can be for an element that is no longer chosen
                 if (n.id === nodeId) setSelectedNode((current) => (current?.id === nodeId ? updated : current));
                 return updated;
             });
-            pendingNodesRef.current = result;
-            return result;
+            // A new container can be larger than the one that holds it
+            const drawn = field === 'container' ? fitIn(result, result.filter((n) => calmIdOf(n) === nodeId || n.id === nodeId).map((n) => n.id)) : result;
+            pendingNodesRef.current = drawn;
+            return drawn;
         }));
         // These choices can change the drawing. Other fields can be typed, so their write waits.
-        const immediate = field === 'membership' || field === 'containerRole' || field === 'node-type';
+        const immediate = field === 'membership' || field === 'containerRole' || field === 'node-type' || field === 'container';
         setTimeout(() => emitChange(immediate), 0);
     }, [setNodes, emitChange]);
 
@@ -1625,6 +1640,12 @@ function CanvasApp() {
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
                                         readonly={store.readonlyMode}
                                         idRename={idRename}
+                                    />
+                                    <ContainerField
+                                        node={liveSelectedNode}
+                                        nodes={nodes}
+                                        readonly={store.readonlyMode}
+                                        onChange={(container) => onNodeUpdate(liveSelectedNode.id, 'container', container)}
                                     />
                                     <CanvasFeatureSlot
                                         slot="properties"

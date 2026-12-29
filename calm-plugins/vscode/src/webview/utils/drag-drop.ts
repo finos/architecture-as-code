@@ -57,14 +57,14 @@ export function planDrop(draggedIds: string[], point: XYPosition, nodes: Node[],
         type: joinType && (flip ? otherContainmentType(joinType) : joinType),
         joining: target ? changing.map((n) => n.id) : [],
         leaving: changing.filter((n) => n.parentId).map((n) => n.id),
-        cycle: moving.some((n) => holders.has(calmIdOf(n))),
+        cycle: changing.some((n) => holders.has(calmIdOf(n))),
     };
 }
 
 const sizeOf = (n: Node) => ({ width: n.width ?? 100, height: n.height ?? 40 });
 
 /** A moved node is wholly inside its container, and each container grows to hold what is in it. */
-function fitIn(nodes: Node[], movedIds: string[]): Node[] {
+export function fitIn(nodes: Node[], movedIds: string[]): Node[] {
     const result = new Map(nodes.map((n) => [n.id, { ...n }]));
     for (const id of movedIds) {
         for (let child = result.get(id); child?.parentId; child = result.get(child.parentId)) {
@@ -89,11 +89,17 @@ function withDepths(nodes: Node[]): Node[] {
 }
 
 /** A member that stays in its container cannot be left partly outside it. */
-function keptInside(node: Node, nodes: Node[]): Node {
+export function keptInside(node: Node, nodes: Node[]): Node {
     const parent = nodes.find((n) => n.id === node.parentId);
     if (!parent) return node;
-    const room = { x: sizeOf(parent).width - sizeOf(node).width, y: sizeOf(parent).height - sizeOf(node).height };
-    return { ...node, position: { x: Math.min(node.position.x, Math.max(0, room.x)), y: Math.min(node.position.y, Math.max(0, room.y)) } };
+    const within = (at: number, room: number) => Math.max(0, Math.min(at, room));
+    return {
+        ...node,
+        position: {
+            x: within(node.position.x, sizeOf(parent).width - sizeOf(node).width),
+            y: within(node.position.y, sizeOf(parent).height - sizeOf(node).height),
+        },
+    };
 }
 
 /** `reload` is true when the canvas must be rebuilt from the saved file. */

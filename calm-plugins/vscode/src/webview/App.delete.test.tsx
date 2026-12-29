@@ -1211,6 +1211,80 @@ describe('App: a drag out of a container', () => {
     });
 });
 
+describe('App: a click', () => {
+    it.each([['one node', ['x']], ['a selection', ['a', 'b']]])('on %s changes no membership', (_what, ids) => {
+        open({
+            nodes: [node('K'), node('a'), node('L'), node('b'), node('x')],
+            relationships: [deployedIn('r1', 'K', ['a']), deployedIn('r2', 'L', ['b'])],
+        });
+        const dragged = ids.map((id) => flow.nodes.find((n) => n.id === id)!);
+        // The pointer is over another container than that of a dragged node
+        const { x, y } = flow.nodes.find((n) => n.id === 'L')!.position;
+
+        act(() => flow.onNodeDragStart({}, dragged[0]!, dragged));
+        act(() => flow.onNodeDragStop({ clientX: x + 5, clientY: y + 5 }, dragged[0]!, dragged));
+        act(() => vi.runAllTimers());
+
+        expect(saves()).toHaveLength(0);
+    });
+});
+
+describe('App: a move with no drop, as by the arrow keys', () => {
+    it('keeps a member in its container', () => {
+        open({ nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] });
+
+        act(() => flow.onNodesChange([{ type: 'position', id: 'a', position: { x: -500, y: 5000 }, dragging: false }]));
+        act(() => vi.runAllTimers());
+
+        const [k, a] = ['K', 'a'].map((id) => flow.nodes.find((n) => n.id === id)!);
+        expect(a!.position).toEqual({ x: 0, y: k!.height! - a!.height! });
+    });
+});
+
+describe('App: the Container checkbox', () => {
+    const box = () => [...document.querySelectorAll('label')].find((l) => l.textContent === 'Container')!.querySelector('input')!;
+    const select = (id: string) => act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === id)!));
+    const toggle = () => { act(() => box().click()); act(() => vi.runAllTimers()); };
+
+    it('makes a plain node an empty container, and a plain node again', () => {
+        open({ nodes: [node('a')], relationships: [] });
+        select('a');
+
+        toggle();
+        expect(box().checked).toBe(true);
+        expect(flow.nodes[0]).toMatchObject({ type: 'container', width: 400 });
+        expect(lastSave().metadata._layout.a).toMatchObject({ container: 'deployed-in', w: 400 });
+
+        toggle();
+        expect(flow.nodes[0]!.type).not.toBe('container');
+        expect(lastSave().metadata._layout.a).not.toHaveProperty('container');
+        expect(lastSave().metadata._layout.a).not.toHaveProperty('w');
+    });
+
+    it('grows the container that holds a node that becomes one', () => {
+        open({ nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] });
+        select('a');
+
+        toggle();
+
+        const [k, a] = ['K', 'a'].map((id) => flow.nodes.find((n) => n.id === id)!);
+        expect(k!.width!).toBeGreaterThanOrEqual(a!.position.x + 400);
+        expect(k!.height!).toBeGreaterThanOrEqual(a!.position.y + 300);
+    });
+
+    it.each([
+        ['a container with members', 'K', 'Remove its members first'],
+        ['an actor', 'who', 'An actor cannot be a container'],
+    ])('is disabled for %s', (_what, id, reason) => {
+        open({ nodes: [node('K'), node('a'), { ...node('who'), 'node-type': 'actor' }], relationships: [deployedIn('r1', 'K', ['a'])] });
+
+        select(id);
+
+        expect(box().disabled).toBe(true);
+        expect(box().closest('label')!.title).toBe(reason);
+    });
+});
+
 describe('App: a drop from the palette', () => {
     const arch = { nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] };
     const dropOnK = (data: Record<string, string>, extra: object = {}) => {

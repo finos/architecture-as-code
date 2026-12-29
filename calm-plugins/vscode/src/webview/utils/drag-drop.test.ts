@@ -120,6 +120,15 @@ describe('a drag', () => {
         expect(dropMarks(plan, { kind: 'cycle', reason: '' }, graph.nodes)).toEqual({ marks: { [plan.target!.id]: 'calm-drop-refused-cycle' }, cursor: 'refused' });
     });
 
+    it('does not refuse a move that changes no membership, when the file already has a loop', () => {
+        const graph = load([node('K'), node('M')], [rel('r1', 'K', ['M']), rel('r2', 'M', ['K'])]);
+        const member = graph.nodes.find((n) => n.parentId)!;
+
+        const plan = planDrop([member.id], on(graph.nodes, member.parentId!), graph.nodes, false);
+
+        expect([plan.cycle, plan.joining, plan.leaving]).toEqual([false, [], []]);
+    });
+
     it('leaves only the container that the drawing was in', () => {
         const graph = load([node('A'), node('B'), node('n')], [rel('r1', 'A', ['n']), rel('r2', 'B', ['n'])]);
         const inB = graph.nodes.find((n) => n.data.calmId === 'n' && n.parentId === 'B')!;

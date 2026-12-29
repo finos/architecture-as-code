@@ -34,9 +34,14 @@ A container is a node that holds other nodes.
 
 <CanvasDemo name="containers" title="Demo: make a container" />
 
-To make a container, drop a node onto another node. The **Container** component makes an empty one. An actor cannot be a container.
+To make a container, drop a node onto another node. The **Container** component makes an empty one, and so does the **Container** checkbox in the node properties. An actor cannot be a container.
 
-While you drag, an outline shows the target, and the pointer shows the relationship that the drop makes:
+Nodes, containers, a selection and new components all follow the same rule: the node under the pointer is the target.
+
+- Drop onto a node or container to put the dragged items in it. A container can go into another, but not into its own members.
+- Drag a member out of its container to take it out.
+
+While you drag, outlines show the target and the container that an item leaves, and the pointer shows the relationship that the drop makes:
 
 | Relationship | Meaning |
 | --- | --- |
@@ -46,5 +51,7 @@ While you drag, an outline shows the target, and the pointer shows the relations
 The canvas uses the type that the other members of the container have. Hold `Shift` to get the other type.
 
 To change the type later, select the node and use the **In …** list. To take a node out, select **Remove from Container**, or press `Ctrl+Shift+U` (`Cmd+Shift+U`).
+
+A container stays a container when its last member leaves. To make it a plain node, clear the **Container** checkbox.
 
 An empty container has no relationship in the file. The canvas records it in the layout until it gets a member.
