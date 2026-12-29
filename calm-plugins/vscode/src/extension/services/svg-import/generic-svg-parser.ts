@@ -82,7 +82,7 @@ function extractNodesFromElement(
             const childTransform = composeTransforms(accTransform, groupTransform);
             const reading = readGroup(child);
             const node = reading.layer || (decoratesNode && isIcon(child)) ? null
-                : tryExtractNodeFromGroup(child, nodes.length, childTransform, reading.table);
+                : tryExtractNodeFromGroup(child, nodes.length, childTransform, reading.parts);
             if (node) {
                 nodes.push(node);
             }
@@ -95,8 +95,7 @@ function extractNodesFromElement(
         if (child.type !== 'element') continue;
         const tag = child.tagName;
 
-        // A cell of a table is part of its node
-        if (group.table?.some((cell) => cell.element === child)) continue;
+        if (group.parts?.some((part) => part.element === child)) continue;
         const outline = tag === 'path' || tag === 'polygon';
         if (tag === 'rect' || tag === 'ellipse' || tag === 'circle' || (outline && !decoratesNode)) {
             const geo = getShapeGeometry(tag, child.properties);
@@ -126,7 +125,7 @@ function tryExtractNodeFromGroup(
     g: ElementNode,
     index: number,
     accTransform: Transform2D,
-    table?: Shape[]
+    parts?: Shape[]
 ): SvgNode | null {
     let shapeGeo: SvgNodeGeometry | null = null;
     let shapeHint: ShapeHint = 'unknown';
@@ -142,8 +141,8 @@ function tryExtractNodeFromGroup(
         return null;
     }
 
-    // A table is as large as all its cells
-    if (table) shapeGeo = boundsOf(table.flatMap(({ geo }) => [geo, { x: geo.x + geo.width, y: geo.y + geo.height }]))!;
+    // A node with several parts is as large as all of them
+    if (parts) shapeGeo = boundsOf(parts.flatMap(({ geo }) => [geo, { x: geo.x + geo.width, y: geo.y + geo.height }]))!;
     applyTransformToGeometry(shapeGeo, accTransform, IDENTITY_TRANSFORM);
 
     const id = String(g.properties.id ?? `node-${index}`);
@@ -386,47 +385,10 @@ function textStart(element: ElementNode): { x: number; y: number } {
     return applyPoint({ x: at('x') ?? 0, y: at('y') ?? 0 }, parseTransform(String(element.properties?.transform ?? '')));
 }
 
-/** The gap between two cells of a table, or a cell and its border, as Graphviz leaves it, with room to spare */
-const CELL_GAP = 4;
-
 const holds = (outer: SvgNodeGeometry, inner: SvgNodeGeometry) => inner !== outer && inner.x > outer.x && inner.y > outer.y
     && inner.x + inner.width < outer.x + outer.width && inner.y + inner.height < outer.y + outer.height;
 
-/** A `<rect>`, or a polygon or path with each point at a corner of its bounds */
-function isRectangle({ tag, props }: Shape): boolean {
-    if (tag === 'rect') return true;
-    if (!isOutlineShape(tag)) return false;
-    const points = tag === 'polygon' ? pointsOf(String(props.points ?? '')) : outlineOfPath(String(props.d ?? ''));
-    const { x, y, width, height } = boundsOf(points)!;
-    const at = (value: number, side: number, length: number) => Math.abs(value - side) < 0.01 || Math.abs(value - side - length) < 0.01;
-    return points.every((p) => at(p.x, x, width) && at(p.y, y, height));
-}
-
-/**
- * True when the shapes that hold no other fill the bounds of them all, with no hole wider than the gap
- * between cells. It looks at one row at a time, between the edges of the shapes.
- */
-function fillOneRectangle(shapes: Shape[]): boolean {
-    const all = shapes.map(({ geo }) => geo);
-    const { x, y, width, height } = boundsOf(all.flatMap((g) => [g, { x: g.x + g.width, y: g.y + g.height }]))!;
-    const spare = CELL_GAP / 2;
-    // Too little area to fill the bounds. This answers at once for a large layer, before each pair is compared.
-    if (all.reduce((area, g) => area + (g.width + CELL_GAP) * (g.height + CELL_GAP), 0) < width * height) return false;
-    const cells = all.filter((outer) => !all.some((inner) => holds(outer, inner)))
-        .map((c) => ({ left: c.x - spare, top: c.y - spare, right: c.x + c.width + spare, bottom: c.y + c.height + spare }))
-        .sort((a, b) => a.left - b.left);
-    const edges = [...new Set([y, y + height, ...cells.flatMap((c) => [c.top, c.bottom]).filter((e) => e > y && e < y + height)])].sort((a, b) => a - b);
-    return edges.slice(1).every((below, i) => {
-        const middle = (edges[i]! + below) / 2;
-        let reach = x;
-        for (const c of cells) {
-            if (c.top > middle || c.bottom < middle) continue;
-            if (c.left > reach) return false;
-            reach = Math.max(reach, c.right);
-        }
-        return reach >= x + width;
-    });
-}
+const hasClass = (element: ElementNode, name: string) => String(element.properties?.class ?? '').split(/\s+/).includes(name);
 
 /** The text of each shape of a group: each text is of the smallest shape that it starts in. */
 function textsOf(g: ElementNode, shapes: Shape[]): Map<Shape, string[]> {
@@ -447,20 +409,21 @@ function textsOf(g: ElementNode, shapes: Shape[]): Map<Shape, string[]> {
     return texts;
 }
 
-/** What a group is when more than one of its shapes has its own text. With neither, it is read as one node. */
+/** What a group with more than one shape is. With neither, it is read as one node with decoration. */
 interface GroupReading {
     /** The shapes are apart, as on a layer, so each is a node. This has the text of each. */
     layer?: Map<ElementNode, string>;
-    /** The shapes are rectangles that fill one rectangle, as a table does: these are the cells of its node. */
-    table?: Shape[];
+    /** The shapes are parts of the group's node, such as the cells of a table. */
+    parts?: Shape[];
 }
 
 function readGroup(g: ElementNode): GroupReading {
     const shapes = shapesOf(g);
     if (shapes.length < 2) return {};
+    // Graphviz and Mermaid mark each group that is a node
+    if (hasClass(g, 'node')) return { parts: shapes };
     const texts = textsOf(g, shapes);
     if (texts.size < 2) return {};
-    if (shapes.every(isRectangle) && fillOneRectangle(shapes)) return { table: shapes };
 
     // A shape that holds others keeps only its first text: the rest can be the labels of lines inside it
     const holdsOne = ({ geo }: Shape) => shapes.some((inner) => holds(geo, inner.geo));
@@ -469,7 +432,7 @@ function readGroup(g: ElementNode): GroupReading {
 
 /** Mermaid's name for the group that draws the line round a node */
 function isOutline(element: ElementNode): boolean {
-    return element.tagName === 'g' && String(element.properties?.class ?? '').split(/\s+/).includes('label-container');
+    return element.tagName === 'g' && hasClass(element, 'label-container');
 }
 
 /** The shapes that a group draws itself, each as its own transform places it. Those of a node inside it are not. */

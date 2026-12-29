@@ -629,27 +629,34 @@ describe('a connector with no stroke, drawn to be easier to click', () => {
     });
 });
 
-describe('a table, whose cells have their own text', () => {
+describe('a group that its tool marks as a node', () => {
     const polygon = (x: number, y: number, w: number, h: number) =>
         `<polygon fill="none" stroke="black" points="${x},${y} ${x + w},${y} ${x + w},${y + h} ${x},${y + h} ${x},${y}"/>`;
     const rect = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="black"/>`;
     const text = (x: number, y: number, value: string) => `<text x="${x}" y="${y}">${value}</text>`;
+    const rounded = '<path fill="none" stroke="black" d="M12,68C6,68 0,62 0,56C0,56 0,12 0,12C0,6 6,0 12,0C12,0 154,0 154,0C160,0 166,6 166,12'
+        + 'C166,12 166,56 166,56C166,62 160,68 154,68C154,68 12,68 12,68"/>';
 
-    // Graphviz leaves 2 between the cells of a table, and draws a border around them
-    it.each([['polygons, as Graphviz draws', polygon], ['rectangles', rect]])('is one node, drawn as %s', (_as, cell) => {
-        const table = (x: number, name: string) => `<g>${cell(x + 2, 2, 164, 30)}${text(x + 40, 20, name)}`
-            + `${cell(x + 2, 34, 80, 30)}${text(x + 10, 54, 'id')}${cell(x + 2, 66, 80, 30)}${text(x + 10, 86, 'name')}`
-            + `${cell(x + 84, 34, 82, 62)}${text(x + 90, 54, 'key')}${cell(x, 0, 168, 98)}</g>`;
+    // Tables as Graphviz draws them: the border has more space inside it than there is between two cells
+    const plain = (cell: typeof polygon) => cell(3, 3, 160, 30) + text(40, 22, 'Orders') + cell(3, 35, 78, 30) + text(12, 55, 'id')
+        + cell(83, 35, 80, 30) + text(90, 55, 'int') + cell(0, 0, 166, 68);
+    it.each([
+        ['polygons', plain(polygon)],
+        ['rectangles', plain(rect)],
+        ['a column too narrow to be a node', polygon(3, 3, 160, 30) + text(40, 22, 'Orders') + polygon(3, 35, 14, 30) + text(6, 55, '1')
+            + polygon(19, 35, 144, 30) + text(30, 55, 'id') + polygon(0, 0, 166, 68)],
+        ['round corners', polygon(3, 3, 160, 30) + text(40, 22, 'Orders') + polygon(3, 35, 160, 30) + text(12, 55, 'id') + rounded],
+    ])('is one node, as a table with %s is', (_with, cells) => {
+        const table = (x: number) => `<g class="node" transform="translate(${x},0)">${cells}</g>`;
 
-        const { nodes, edges } = parseGenericSvg(`<svg>${table(0, 'Orders')}${table(300, 'Customers')}`
-            + '<path fill="none" stroke="black" d="M168 80H300"/></svg>');
+        const { nodes, edges } = parseGenericSvg(`<svg><g class="graph">${table(0)}${table(300)}<path fill="none" stroke="black" d="M166 50H300"/></g></svg>`);
 
-        expect(nodes.map((n) => [n.label, n.geometry.width, n.geometry.height])).toEqual([['Orders', 168, 98], ['Customers', 168, 98]]);
+        expect(nodes.map((n) => [n.label, n.geometry.width, n.geometry.height])).toEqual([['Orders', 166, 68], ['Orders', 166, 68]]);
         expect(edges).toHaveLength(1);
     });
 
-    it('is as large as all its cells, where it has no border', () => {
-        const { nodes } = parseGenericSvg(`<svg><g>${polygon(0, 0, 160, 30)}${text(40, 20, 'Orders')}${polygon(0, 30, 80, 30)}${text(10, 50, 'id')}${polygon(80, 30, 80, 30)}</g></svg>`);
+    it('is as large as all its shapes together', () => {
+        const { nodes } = parseGenericSvg(`<svg><g class="node">${polygon(0, 0, 160, 30)}${text(40, 20, 'Orders')}${polygon(0, 30, 80, 30)}${text(10, 50, 'id')}</g></svg>`);
 
         expect(nodes.map((n) => [n.label, n.geometry.width, n.geometry.height])).toEqual([['Orders', 160, 60]]);
     });
@@ -674,6 +681,7 @@ describe('shapes on a layer that touch but are not the cells of a table', () => 
         ['boxes rest on a bar, with a space between them', rect(0, 0, 150, 60, 'Web') + rect(170, 0, 150, 60, 'Orders') + rect(0, 60, 320, 30, 'Bus'), ['Web', 'Orders', 'Bus']],
         ['boxes rest on both sides of a bar', rect(0, 0, 120, 60, 'Web') + rect(200, 0, 120, 60, 'Orders') + rect(0, 60, 320, 30, 'Bus') + rect(100, 90, 120, 60, 'Stock'), ['Web', 'Orders', 'Bus', 'Stock']],
         ['a block arrow joins two boxes', rect(0, 0, 120, 60, 'Web') + '<polygon stroke="black" points="120,15 150,15 150,5 180,30 150,55 150,45 120,45"/>' + rect(180, 0, 120, 60, 'Orders'), ['Web', 'Orders']],
+        ['boxes rest flush on a bar', rect(0, 0, 160, 60, 'Web') + rect(160, 0, 160, 60, 'Orders') + rect(0, 60, 320, 30, 'Bus'), ['Web', 'Orders', 'Bus']],
         ['an arrow as high as the boxes joins them', rect(0, 0, 120, 60, 'Web') + '<polygon stroke="black" points="120,0 180,30 120,60"/>' + rect(180, 0, 120, 60, 'Orders'), ['Web', 'Orders']],
     ])('stay apart where %s', (_how, shapes, expected) => {
         const names = parseGenericSvg(`<svg><g>${shapes}</g></svg>`).nodes.map((n) => n.label).filter(Boolean);
