@@ -2,7 +2,7 @@ import { parse as parseSvg, type ElementNode, type TextNode } from 'svg-parser';
 import type { ParsedSvgGraph, SvgNode, SvgEdge, ShapeHint, SvgNodeGeometry } from './types';
 import { closeHtmlTags, labelText } from './label-text';
 import { makeIdsUnique } from './node-ids';
-import { endsOfLine, endsOfPath, endsOfPolyline, isFilled } from './connector-ends';
+import { endsOfLine, endsOfPath, endsOfPolyline, outlineOfPath, paintOf, paints, pointsOf, type Point } from './path-data';
 
 type HastNode = ElementNode | TextNode;
 
@@ -67,21 +67,23 @@ function applyTransformToGeometry(geo: SvgNodeGeometry, accTransform: Transform2
 function extractNodesFromElement(
     element: ElementNode,
     nodes: SvgNode[],
-    accTransform: Transform2D = IDENTITY_TRANSFORM
+    accTransform: Transform2D = IDENTITY_TRANSFORM,
+    decoratesNode = false
 ): void {
     const children = element.children;
 
     for (const child of children) {
         if (child.type !== 'element') continue;
 
-        if (child.tagName === 'g') {
+        // The outline of a node is part of it, and not a node
+        if (child.tagName === 'g' && !(decoratesNode && isOutline(child))) {
             const groupTransform = parseTransform(String(child.properties.transform ?? ''));
             const childTransform = composeTransforms(accTransform, groupTransform);
             const node = tryExtractNodeFromGroup(child, nodes.length, childTransform);
             if (node) {
                 nodes.push(node);
             }
-            extractNodesFromElement(child, nodes, childTransform);
+            extractNodesFromElement(child, nodes, childTransform, !!node);
         }
     }
 
@@ -90,7 +92,8 @@ function extractNodesFromElement(
         if (child.type !== 'element') continue;
         const tag = child.tagName;
 
-        if (tag === 'rect' || tag === 'ellipse' || tag === 'circle') {
+        const outline = tag === 'path' || tag === 'polygon';
+        if (tag === 'rect' || tag === 'ellipse' || tag === 'circle' || (outline && !decoratesNode)) {
             const geo = getShapeGeometry(tag, child.properties);
             if (!geo || geo.width < MIN_SHAPE_SIZE || geo.height < MIN_SHAPE_SIZE) continue;
 
@@ -120,25 +123,19 @@ function tryExtractNodeFromGroup(
 ): SvgNode | null {
     let shapeGeo: SvgNodeGeometry | null = null;
     let shapeHint: ShapeHint = 'unknown';
-    let shapeTransform: Transform2D = IDENTITY_TRANSFORM;
-
-    for (const child of g.children) {
-        if (child.type !== 'element') continue;
-        const tag = child.tagName;
-
-        if ((tag === 'rect' || tag === 'ellipse' || tag === 'circle') && !shapeGeo) {
-            shapeGeo = getShapeGeometry(tag, child.properties);
-            shapeHint = classifyTag(tag, child.properties);
-            shapeTransform = parseTransform(String(child.properties.transform ?? ''));
+    // The largest shape is the node, and the others decorate it
+    for (const { tag, props, geo } of shapesOf(g)) {
+        if (!shapeGeo || geo.width * geo.height > shapeGeo.width * shapeGeo.height) {
+            shapeGeo = geo;
+            shapeHint = classifyTag(tag, props);
         }
-
     }
 
     if (!shapeGeo || shapeGeo.width < MIN_SHAPE_SIZE || shapeGeo.height < MIN_SHAPE_SIZE) {
         return null;
     }
 
-    applyTransformToGeometry(shapeGeo, accTransform, shapeTransform);
+    applyTransformToGeometry(shapeGeo, accTransform, IDENTITY_TRANSFORM);
 
     const id = String(g.properties.id ?? `node-${index}`);
     const label = labelOf(g);
@@ -163,7 +160,8 @@ function extractEdgesFromElement(
 
         const ends = tag === 'line' ? endsOfLine(props)
             : tag === 'polyline' ? endsOfPolyline(String(props.points ?? ''))
-                : tag === 'path' && !isFilled(props) ? endsOfPath(String(props.d ?? ''))
+                // A filled path is a shape, such as an arrowhead. With no `fill` it is taken as a line.
+                : tag === 'path' && !paints(paintOf(props, 'fill') ?? 'none') ? endsOfPath(String(props.d ?? ''))
                     : null;
         if (ends) {
             const source = findNearestNode(applyPoint(ends.start, elTransform), nodes);
@@ -306,9 +304,32 @@ function getShapeGeometry(tag: string, props: Record<string, string | number>): 
             if (r === 0) return null;
             return { x: cx - r, y: cy - r, width: r * 2, height: r * 2 };
         }
+        case 'polygon':
+            return hasNoLine(props) ? null : boundsOf(pointsOf(String(props.points ?? '')));
+        case 'path':
+            return hasNoLine(props) ? null : boundsOf(outlineOfPath(String(props.d ?? '')));
         default:
             return null;
     }
+}
+
+/**
+ * A path or polygon that says it has no line round it is a backdrop or a fill, such as the page that
+ * Graphviz draws behind a graph.
+ */
+function hasNoLine(props: Record<string, string | number>): boolean {
+    return !paints(paintOf(props, 'stroke'));
+}
+
+function boundsOf(points: Point[]): SvgNodeGeometry | null {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const { x, y } of points) {
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+    }
+    return points.length ? { x: left, y: top, width: right - left, height: bottom - top } : null;
 }
 
 function classifyTag(tag: string, props: Record<string, string | number>): ShapeHint {
@@ -325,12 +346,27 @@ function classifyTag(tag: string, props: Record<string, string | number>): Shape
     }
 }
 
-/** True when the group draws a shape of its own, and not only one that it holds. */
-function drawsShape(g: ElementNode): boolean {
-    return g.children.some((child) => {
-        if (child.type !== 'element') return false;
-        const geo = getShapeGeometry(child.tagName!, child.properties!);
-        return !!geo && geo.width >= MIN_SHAPE_SIZE && geo.height >= MIN_SHAPE_SIZE;
+/** Mermaid's name for the group that draws the line round a node */
+function isOutline(element: ElementNode): boolean {
+    return element.tagName === 'g' && String(element.properties?.class ?? '').split(/\s+/).includes('label-container');
+}
+
+/** The shapes that a group draws itself, each as its own transform places it. Those of a node inside it are not. */
+function shapesOf(g: ElementNode): { tag: string; props: Record<string, string | number>; geo: SvgNodeGeometry }[] {
+    return g.children.flatMap((child) => {
+        if (typeof child === 'string' || child.type !== 'element') return [];
+        const props = child.properties ?? {};
+        const own = parseTransform(String(props.transform ?? ''));
+        if (isOutline(child)) {
+            return shapesOf(child).map((shape) => {
+                applyTransformToGeometry(shape.geo, own, IDENTITY_TRANSFORM);
+                return shape;
+            });
+        }
+        const geo = getShapeGeometry(child.tagName!, props);
+        if (!geo || geo.width < MIN_SHAPE_SIZE || geo.height < MIN_SHAPE_SIZE) return [];
+        applyTransformToGeometry(geo, IDENTITY_TRANSFORM, own);
+        return [{ tag: child.tagName!, props, geo }];
     });
 }
 
@@ -339,7 +375,7 @@ function labelOf(g: ElementNode): string {
     for (const child of g.children) {
         if (typeof child === 'string' || child.type !== 'element') continue;
         const text = child.tagName === 'text' || child.tagName === 'foreignObject' ? labelText(child)
-            : child.tagName === 'g' && !drawsShape(child) ? labelOf(child)
+            : child.tagName === 'g' && shapesOf(child).length === 0 ? labelOf(child)
                 : '';
         if (text) return text;
     }

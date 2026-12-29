@@ -527,3 +527,45 @@ describe('the label of a shape', () => {
         expect(nodes.map((n) => [n.id, n.label])).toEqual([['K', ''], ['a', 'Inner']]);
     });
 });
+
+describe('a shape drawn as a path or a polygon (#4360)', () => {
+    const shapes = (body: string) => parseGenericSvg(`<svg>${body}</svg>`).nodes.map((n) => {
+        const { x, y, width, height } = n.geometry;
+        return [n.label, ...[x, y, width, height].map(Math.round)];
+    });
+    const group = (body: string) => `<g id="n">${body}<g class="label"><text>N</text></g></g>`;
+
+    it.each([
+        ['a polygon', '<polygon points="50,0 100,40 50,80 0,40"/>', [0, 0, 100, 80]],
+        ['a polygon with a transform', '<polygon points="0,0 100,0 100,80 0,80" transform="translate(10, 20)"/>', [10, 20, 100, 80]],
+        ['a path that is closed', '<path d="M0 0H100V80H0Z"/>', [0, 0, 100, 80]],
+        ['a path that ends where it starts', '<path d="M0 0 h100 v80 h-100 v-80"/>', [0, 0, 100, 80]],
+        ['a cylinder, with its curved ends', '<path d="M0,13 a72,13 0,0,0 144,0 a72,13 0,0,0 -144,0 l0,58 a72,13 0,0,0 144,0 l0,-58"/>', [0, 0, 144, 84]],
+        ['two paths in a group, as Mermaid draws rounded ends', '<g class="basic label-container"><path d="M0 0H100V80H0Z" stroke="none" fill="#fff"/><path d="M0 0H100V80H0Z" stroke="#333" fill="none"/></g>', [0, 0, 100, 80]],
+    ])('is read from %s', (_what, body, [x, y, width, height]) => {
+        expect(shapes(group(body))).toEqual([['N', x, y, width, height]]);
+        expect(shapes(body)).toHaveLength(1);
+    });
+
+    it.each([
+        ['an open path', '<path d="M0 0H100V80"/>'],
+        ['a small arrowhead', '<polygon points="0,0 10,5 0,10"/>'],
+        ['a backdrop with no line round it, as Graphviz draws', '<g><polygon fill="white" stroke="none" points="0,0 500,0 500,400 0,400"/></g>'],
+        ['a backdrop that says so in its style', '<g><polygon style="fill: white; stroke: none" points="0,0 500,0 500,400 0,400"/></g>'],
+        ['a path in a marker', '<marker><path d="M0 0H100V80H0Z"/></marker>'],
+        ['a path that cannot be read', '<path d="M0 0H100V80Q"/>'],
+    ])('is not read from %s', (_what, body) => {
+        expect(shapes(body)).toEqual([]);
+    });
+
+    it('is not a node of its own when it decorates a shape, and the largest one of a group is its shape', () => {
+        const icon = '<path d="M5 5H35V35H5Z"/>';
+
+        expect(shapes(group(`<rect x="0" y="0" width="100" height="80"/>${icon}`))).toEqual([['N', 0, 0, 100, 80]]);
+        expect(shapes(group(`${icon}<polygon points="0,0 100,0 100,80 0,80"/>`))).toEqual([['N', 0, 0, 100, 80]]);
+    });
+
+    it('reads a large path without a stack fault', () => {
+        expect(shapes(`<path d="M0 0${'l1 0'.repeat(200_000)}l0 100Z"/>`)).toHaveLength(1);
+    });
+});

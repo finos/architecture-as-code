@@ -15,7 +15,7 @@ You can turn a draw.io or other SVG diagram into an architecture.
 
 The import estimates node types from shapes and labels. Check the result.
 
-In an SVG with no draw.io data, a rectangle, circle or ellipse becomes a node. A `<line>`, a `<polyline>` or an open `<path>` with no fill becomes a relationship between the shapes at its ends.
+In an SVG with no draw.io data, a rectangle, circle, ellipse, polygon or closed path becomes a node. A `<line>`, a `<polyline>` or an open `<path>` with no fill becomes a relationship between the shapes at its ends. Shapes under 20 pixels, such as arrowheads, are ignored.
 
 ## Export an SVG
 
