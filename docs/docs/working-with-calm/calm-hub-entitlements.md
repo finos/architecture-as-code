@@ -92,7 +92,7 @@ Control domains use a **flat** permission model — there is no ancestor chain. 
 
 | Permission | What it allows |
 | :--- | :--- |
-| `read` | Read content in the domain |
+| `read` | See the domain in the domain list, and read its content |
 | `write` | Read and write content in the domain |
 | `admin` | Read, write, and manage entitlements for the domain |
 

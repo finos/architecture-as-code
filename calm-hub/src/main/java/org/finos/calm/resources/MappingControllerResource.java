@@ -704,11 +704,15 @@ public class MappingControllerResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "List all domains",
-            description = "Returns all domains available in CALM Hub"
+            description = "Returns the domains in CALM Hub that the caller can read"
     )
     @Authenticated
     public Response getDomains() {
-        return Response.ok(new ValueWrapper<>(service.getDomains())).build();
+        Optional<Set<String>> readable = ReadableScope.resolve(
+                authEnabled, userAccessValidatorInstance, identity, UserAccessValidator::getReadableDomains);
+        return Response.ok(new ValueWrapper<>(service.getDomains().stream()
+                .filter(domain -> readable.isEmpty() || readable.get().contains(domain))
+                .toList())).build();
     }
 
     @POST
