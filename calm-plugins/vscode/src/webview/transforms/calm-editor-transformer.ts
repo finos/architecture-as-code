@@ -1,3 +1,4 @@
+import { DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
 import { fileValue } from './value-text';
 import { idPart } from './fallback-ids';
 import { idsIn } from '../../core/ids';
@@ -100,15 +101,15 @@ function placeNewMembers(nodes: Node[], isPlaced: (node: Node) => boolean): Node
         const added = members.filter((n) => !isPlaced(n));
         if (added.length === 0 || (placed.length === 0 && !isPlaced(container))) continue;
         const top = placed.length
-            ? Math.max(...placed.map((n) => n.position.y + (n.height ?? 0))) + 40
+            ? Math.max(...placed.map((n) => n.position.y + (n.height ?? DEFAULT_DETAIL_NODE_VISUAL.height))) + 40
             : GROUP_PADDING + 30;
         let right = GROUP_PADDING - 40;
         for (const node of added) {
             node.position = { x: right + 40, y: top };
-            right = node.position.x + (node.width ?? 0);
+            right = node.position.x + (node.width ?? DEFAULT_DETAIL_NODE_VISUAL.width);
         }
         const width = Math.max(container.width ?? 0, right + GROUP_PADDING);
-        const height = Math.max(container.height ?? 0, top + Math.max(...added.map((n) => n.height ?? 0)) + GROUP_PADDING);
+        const height = Math.max(container.height ?? 0, top + Math.max(...added.map((n) => n.height ?? DEFAULT_DETAIL_NODE_VISUAL.height)) + GROUP_PADDING);
         Object.assign(container, { width, height, style: { ...container.style, width, height } });
     }
     return result;

@@ -158,9 +158,10 @@ function CanvasApp() {
     const fitWanted = useRef(false);
     const goingUp = useRef(false);
     useEffect(() => {
-        if (!fitWanted.current) return;
+        // ReactFlow has the new nodes: its effects run before this one. A node has no width until it is
+        // measured, and the measurement renders this again.
+        if (!fitWanted.current || reactFlowInstance.getNodes().some((node) => !node.width)) return;
         fitWanted.current = false;
-        // ReactFlow has the new nodes: its effects run before this one
         reactFlowInstance.fitView();
     });
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);

@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const fitView = vi.fn();
+/** What ReactFlow holds. A node has no width until it is measured. */
+let drawn: { id: string; width?: number }[] = [];
 vi.mock('reactflow', async () => {
     const actual = await vi.importActual<typeof import('reactflow')>('reactflow');
     return {
@@ -13,7 +15,7 @@ vi.mock('reactflow', async () => {
         Background: () => null,
         Controls: () => null,
         MiniMap: () => null,
-        useReactFlow: () => ({ getNodes: () => [], getEdges: () => [], screenToFlowPosition: (p: unknown) => p, fitView }),
+        useReactFlow: () => ({ getNodes: () => drawn, getEdges: () => [], screenToFlowPosition: (p: unknown) => p, fitView }),
     };
 });
 vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
@@ -46,6 +48,7 @@ const press = (text: string) => act(() => {
 
 let root: Root;
 beforeEach(() => {
+    drawn = [];
     vi.useFakeTimers();
     (window as unknown as { __INITIAL_CALM_JSON__?: string }).__INITIAL_CALM_JSON__ = arch('a', 'b');
     const el = document.createElement('div');
@@ -92,6 +95,17 @@ describe('App: the view fits the diagram (#4348)', () => {
 
     it('after an SVG import', () => {
         fromHost({ type: 'modelUpdated', json: arch('a', 'b', 'c'), source: 'import' });
+
+        expect(fitView).toHaveBeenCalledOnce();
+    });
+
+    it('once each node is measured', () => {
+        drawn = [{ id: 'a', width: 200 }, { id: 'c' }];
+        fromHost({ type: 'modelUpdated', json: arch('a', 'c'), source: 'import' });
+        expect(fitView).not.toHaveBeenCalled();
+
+        drawn = [{ id: 'a', width: 200 }, { id: 'c', width: 640 }];
+        fromHost({ type: 'modelUpdated', json: arch('a', 'c', 'd'), source: 'file' });
 
         expect(fitView).toHaveBeenCalledOnce();
     });

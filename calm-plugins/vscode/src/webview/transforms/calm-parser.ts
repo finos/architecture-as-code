@@ -6,7 +6,7 @@ import { MarkerType } from 'reactflow';
 import dagre from '@dagrejs/dagre';
 import type { CalmArchitecture } from './calm-editor-transformer';
 import type { CalmFlow } from '../../core/types';
-import { getDetailNodeVisual, DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
+import { DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
 import { fallbackIds, fallbackNodeId, fallbackRelationshipId, interactsLineId } from './fallback-ids';
 import { splitEdgeMetadata } from './edge-metadata';
 import { metadataValue } from './metadata-key';
@@ -204,7 +204,6 @@ export function parseCALMData(
 
         let containerWidth = CONTAINER_BASE_WIDTH;
         let containerHeight = CONTAINER_BASE_HEIGHT;
-        const visual = getDetailNodeVisual(optionalText(n['node-type']) ?? 'system');
         if (isContainer) {
             const desc = descendantCount.get(id) ?? 0;
             containerWidth = CONTAINER_BASE_WIDTH + Math.ceil(Math.sqrt(desc)) * CONTAINER_CHILD_WIDTH_INCREMENT;
@@ -231,16 +230,14 @@ export function parseCALMData(
                 ...(otherParentsOf.has(id) ? { otherParents: otherParentsOf.get(id) } : {}),
             },
             ...(parent ? { parentId: parent, extent: 'parent' as const, zIndex: depth } : {}),
+            // Only a container has a size. ReactFlow measures a node with none, and takes one with a size as measured.
             ...(isContainer
                 ? {
                       width: containerWidth,
                       height: containerHeight,
                       style: { width: containerWidth, height: containerHeight },
                   }
-                : {
-                      width: visual.width,
-                      height: visual.height,
-                  }),
+                : {}),
         };
     }
 

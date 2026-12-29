@@ -56,7 +56,7 @@ describe('handleDrop() - Node Creation from Palette', () => {
     });
 
     describe('createPaletteNodeFromDrop', () => {
-        it('creates node at 200x80 for non-container type', () => {
+        it('creates a non-container node with no size, to be measured', () => {
             const node = createPaletteNodeFromDrop({
                 nodeType: 'service',
                 nodeLabel: 'API Gateway',
@@ -67,8 +67,8 @@ describe('handleDrop() - Node Creation from Palette', () => {
             expect(node.id).toBe('node-1');
             expect(node.type).toBe('service'); // Core type direct
             expect(node.position).toEqual({ x: 100, y: 200 });
-            expect(node.width).toBe(200);
-            expect(node.height).toBe(80);
+            expect(node.width).toBeUndefined();
+            expect(node.height).toBeUndefined();
             expect(node.data?.label).toBe('API Gateway');
         });
 

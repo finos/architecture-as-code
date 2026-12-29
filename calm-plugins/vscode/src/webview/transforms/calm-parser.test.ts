@@ -8,6 +8,10 @@ function arch(nodes: unknown[], relationships: unknown[] = []): CalmArchitecture
     return { nodes, relationships } as CalmArchitecture;
 }
 
+/** The size of a node in the layout. Only a container has one of its own. */
+const wide = (node: { width?: number | null }) => node.width ?? 200;
+const tall = (node: { height?: number | null }) => node.height ?? 80;
+
 describe('parseCALMData', () => {
     it('returns empty for null input', () => {
         const result = parseCALMData(null as unknown as CalmArchitecture);
@@ -322,11 +326,11 @@ describe('parseCALMData: a container with no saved size holds its members apart 
             const parent = byId.get(node.parentId!)!;
             expect(node.position.x).toBeGreaterThanOrEqual(0);
             expect(node.position.y).toBeGreaterThanOrEqual(0);
-            expect(node.position.x + node.width!).toBeLessThanOrEqual(parent.width!);
-            expect(node.position.y + node.height!).toBeLessThanOrEqual(parent.height!);
+            expect(node.position.x + wide(node)).toBeLessThanOrEqual(parent.width!);
+            expect(node.position.y + tall(node)).toBeLessThanOrEqual(parent.height!);
             for (const other of nodes.filter((n) => n.parentId === node.parentId && n.id > node.id)) {
-                const apart = node.position.x + node.width! <= other.position.x || other.position.x + other.width! <= node.position.x
-                    || node.position.y + node.height! <= other.position.y || other.position.y + other.height! <= node.position.y;
+                const apart = node.position.x + wide(node) <= other.position.x || other.position.x + wide(other) <= node.position.x
+                    || node.position.y + tall(node) <= other.position.y || other.position.y + tall(other) <= node.position.y;
                 expect(apart, `${node.id} covers ${other.id}`).toBe(true);
             }
         }
@@ -352,8 +356,8 @@ describe('parseCALMData: a container with no saved size holds its members apart 
 
         for (const a of top) {
             for (const b of top.filter((n) => n.id > a.id)) {
-                const apart = a.position.x + a.width! <= b.position.x || b.position.x + b.width! <= a.position.x
-                    || a.position.y + a.height! <= b.position.y || b.position.y + b.height! <= a.position.y;
+                const apart = a.position.x + wide(a) <= b.position.x || b.position.x + wide(b) <= a.position.x
+                    || a.position.y + tall(a) <= b.position.y || b.position.y + tall(b) <= a.position.y;
                 expect(apart, `${a.id} covers ${b.id}`).toBe(true);
             }
         }
@@ -385,12 +389,12 @@ describe('applyLayoutFromMetadata: a member with no saved position (#4302)', () 
         const box = nodes.find((n) => n.id === 'box')!;
         const members = nodes.filter((n) => n.parentId === 'box');
         for (const a of members) {
-            expect(a.position.x + a.width!).toBeLessThanOrEqual(box.width!);
-            expect(a.position.y + a.height!).toBeLessThanOrEqual(box.height!);
+            expect(a.position.x + wide(a)).toBeLessThanOrEqual(box.width!);
+            expect(a.position.y + tall(a)).toBeLessThanOrEqual(box.height!);
             expect(box.style).toMatchObject({ width: box.width, height: box.height });
             for (const b of members.filter((n) => n.id > a.id)) {
-                const apart = a.position.x + a.width! <= b.position.x || b.position.x + b.width! <= a.position.x
-                    || a.position.y + a.height! <= b.position.y || b.position.y + b.height! <= a.position.y;
+                const apart = a.position.x + wide(a) <= b.position.x || b.position.x + wide(b) <= a.position.x
+                    || a.position.y + tall(a) <= b.position.y || b.position.y + tall(b) <= a.position.y;
                 expect(apart, `${a.id} covers ${b.id}`).toBe(true);
             }
         }
