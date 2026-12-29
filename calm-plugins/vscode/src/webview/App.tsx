@@ -154,6 +154,16 @@ function CanvasApp() {
     );
     const reactFlowInstance = useReactFlow();
     const { deleteElements } = reactFlowInstance;
+    // The view fits a new arrangement of the whole diagram, not an edit
+    const fitWanted = useRef(false);
+    const goingUp = useRef(false);
+    useEffect(() => {
+        // ReactFlow has the new nodes: its effects run before this one. A node has no width until it is
+        // measured, and the measurement renders this again.
+        if (!fitWanted.current || reactFlowInstance.getNodes().some((node) => !node.width)) return;
+        fitWanted.current = false;
+        reactFlowInstance.fitView();
+    });
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);
     const [edges, setEdges, onEdgesChangeBase] = useEdgesState([]);
     const [initialized, setInitialized] = useState(() => !!getInitialCalmJson());
@@ -530,6 +540,8 @@ function CanvasApp() {
                 // The host has written the file. The import is one step for undo.
                 doc.addUndoStep();
             }
+            if (goingUp.current || source === 'import') fitWanted.current = true;
+            goingUp.current = false;
             hostLoads.current++;
             // A warning is of the file that this one replaces
             setDeleteWarning(null);
@@ -551,6 +563,7 @@ function CanvasApp() {
             store.pushDrill({ label, filePath: _filePath, readonly });
             store.setReadonlyMode(readonly ?? false);
             setNodes([]); setEdges([]);
+            fitWanted.current = true;
             loadArchitecture(json);
         });
         setDefinitionResolvedCallback((nodeId, controls) => {
@@ -1067,7 +1080,9 @@ function CanvasApp() {
         afterSchemas,
         postMessage: (message: unknown) => postMessage(message as any),
         changeDocument: (json: string) => {
-            if (doc.changeDocument(json, { check: true })) loadArchitecture(json);
+            if (!doc.changeDocument(json, { check: true })) return;
+            fitWanted.current = true;
+            loadArchitecture(json);
         },
         documentText: () => doc.text ?? '',
         editedDocument: (architecture: unknown) => {
@@ -1123,6 +1138,7 @@ function CanvasApp() {
             // The new drawing is written from the document that it is read from
             setLastParsedArch(arch);
             const { nodes: laid, edges: parsedEdges, copiesLimited } = parseCALMData(arch, direction);
+            fitWanted.current = true;
             setNodes((current) => keepSelectedNodes(laid, current));
             setEdges((current) => keepSelectedEdges(parsedEdges, current));
             useCanvasStore.setState({ copiesLimited });
@@ -1166,6 +1182,7 @@ function CanvasApp() {
             store.setReadonlyMode(readonly);
             // Clear echo suppression so the returning model update gets through
             doc.expectFile();
+            goingUp.current = true;
             notifyDrillUp(index, target?.filePath, readonly);
         });
     }, [doc, pendingWrite, store, setNodes, setEdges]);

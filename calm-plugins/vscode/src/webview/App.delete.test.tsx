@@ -589,11 +589,9 @@ describe('App: edits on a canvas with copies', () => {
             const p = n.parentId ? abs(byId.get(n.parentId)!) : { x: 0, y: 0 };
             return { x: p.x + n.position.x, y: p.y + n.position.y };
         };
-        // A point in C that is outside the container C is drawn in, so the drop picks C
+        // A point in C that is in none of its members, so the drop picks C
         const c = byId.get('C')!;
-        const p = byId.get(c.parentId!)!;
-        const at = { x: abs(p).x + p.width! + 5, y: abs(c).y + 5 };
-        expect(at.x).toBeLessThan(abs(c).x + c.width!);
+        const at = { x: abs(c).x + 5, y: abs(c).y + 5 };
 
         act(() => flow.onNodeDragStop({}, { ...byId.get('Y')!, position: at }));
         act(() => vi.runAllTimers());

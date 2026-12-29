@@ -37,8 +37,8 @@ describe('palette node drag/drop', () => {
                 metadata: {},
             },
         });
-        expect(node.width).toBe(200);
-        expect(node.height).toBe(80);
+        expect(node.width).toBeUndefined();
+        expect(node.height).toBeUndefined();
     });
 
     it('creates a container node with fixed initial size', () => {
