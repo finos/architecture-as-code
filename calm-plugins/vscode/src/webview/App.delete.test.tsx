@@ -1233,6 +1233,8 @@ describe('App: a move with no drop, as by the arrow keys', () => {
     it('keeps a member in its container', () => {
         open({ nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] });
 
+        // As ReactFlow measures a node
+        act(() => flow.onNodesChange([{ type: 'dimensions', id: 'a', dimensions: { width: 200, height: 80 } }]));
         act(() => flow.onNodesChange([{ type: 'position', id: 'a', position: { x: -500, y: 5000 }, dragging: false }]));
         act(() => vi.runAllTimers());
 

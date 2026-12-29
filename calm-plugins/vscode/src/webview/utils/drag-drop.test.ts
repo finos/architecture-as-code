@@ -13,7 +13,9 @@ const rel = (id: string, container: string, nodes: string[], type = 'deployed-in
 function load(nodes: object[], relationships: object[] = []) {
     const arch = { nodes, relationships } as unknown as CalmArchitecture;
     setLastParsedArch(arch);
-    return parseCALMData(arch);
+    const drawn = parseCALMData(arch);
+    // As ReactFlow measures the nodes that have no size of their own
+    return { ...drawn, nodes: drawn.nodes.map((n): Node => ({ width: 200, height: 80, ...n })) };
 }
 const byId = (nodes: Node[], id: string) => nodes.find((n) => n.id === id)!;
 /** A point near the bottom right corner of a drawing, which its members do not cover */
