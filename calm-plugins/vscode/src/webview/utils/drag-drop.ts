@@ -105,6 +105,7 @@ export function makeRoom(before: Node[], after: Node[]): Node[] {
             const width = Math.max(sizeOf(container).width, ...members.map((n) => n.position.x + sizeOf(n).width));
             const height = Math.max(sizeOf(container).height, ...members.map((n) => n.position.y + sizeOf(n).height));
             Object.assign(container, { width, height, style: { ...container.style, width, height } });
+            if (container.parentId) pushedIn.add(container.parentId);
         }
         const was = old.get(container.id);
         if (!was) continue;

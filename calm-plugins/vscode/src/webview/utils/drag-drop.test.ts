@@ -250,6 +250,19 @@ describe('a drop of several nodes', () => {
         expect(at(out.nodes, 'under')).toEqual([0, outer.height! + 10 + dy]);
     });
 
+    it('grows each container above one that grows to hold what was moved', () => {
+        const g = placed(
+            { Cloud: [0, 0], VPC: [0, 0], Orders: [0, 0], Billing: [0, 0], Ledger: [0, 0], x: [-900, 0] },
+            [rel('r1', 'Cloud', ['VPC']), rel('r2', 'VPC', ['Orders', 'Billing', 'Ledger'])],
+        );
+        const orders = getAbsolutePosition(byId(g.nodes, 'Orders'), g.nodes);
+
+        const out = drop(g, ['x'], { x: orders.x + 100, y: orders.y + 40 });
+
+        expect(byId(out.nodes, 'x').parentId).toBe('Orders');
+        for (const id of ['VPC', 'Orders', 'Billing', 'Ledger']) expect(inside(out.nodes, id)).toBe(true);
+    });
+
     it('records the chosen type on each drawing of a node in two containers', () => {
         const g = load([node('One'), node('Two'), node('Three'), node('m'), node('x')],
             [rel('r1', 'Two', ['x']), rel('r2', 'One', ['x']), rel('r3', 'Three', ['m'])]);
