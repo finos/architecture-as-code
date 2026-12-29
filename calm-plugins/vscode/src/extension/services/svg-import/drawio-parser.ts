@@ -1,3 +1,4 @@
+import { makeIdsUnique } from './node-ids';
 import { parseStringPromise } from 'xml2js';
 import { inflateRaw } from 'zlib';
 import { promisify } from 'util';
@@ -59,6 +60,7 @@ export async function parseDrawioSvg(svgContent: string): Promise<ParsedSvgGraph
     }
 
     placeOnPage(nodes, allCells);
+    makeIdsUnique(nodes);
 
     return { nodes, edges, sourceFormat: 'drawio' };
 }

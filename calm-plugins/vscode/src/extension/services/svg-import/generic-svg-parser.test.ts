@@ -483,3 +483,47 @@ describe('a connector drawn as a path (#4359)', () => {
         expect(twoShapes('<defs><path d="M100 30H300"/></defs><marker><path d="M100 30H300"/></marker>')).toEqual([]);
     });
 });
+
+describe('two shapes with one id', () => {
+    it.each([
+        ['the file gives it twice', 'x', 'x'],
+        ['the file gives one that the parser makes up', 'node-0', undefined],
+    ])('stay two shapes when %s', (_how, first, second) => {
+        const shape = (id: string | undefined, x: number) => `<g${id ? ` id="${id}"` : ''}><rect x="${x}" y="0" width="100" height="60"/></g>`;
+        const order = second === undefined ? shape(second, 300) + shape(first, 0) : shape(first, 0) + shape(second, 300);
+        const { nodes, edges } = parseGenericSvg(`<svg>${order}<line x1="100" y1="30" x2="300" y2="30"/></svg>`);
+
+        expect(new Set(nodes.map((n) => n.id)).size).toBe(2);
+        expect(edges).toHaveLength(1);
+    });
+});
+
+describe('the label of a shape', () => {
+    const labelled = (label: string) => parseGenericSvg(`<svg><g class="node" id="n"><rect x="0" y="0" width="150" height="60"/>${label}</g></svg>`);
+    const html = (body: string) => `<g class="label"><rect></rect><foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><span><p>${body}</p></span></div></foreignObject></g>`;
+
+    it.each([
+        ['HTML, as Mermaid writes it', html('Web <b>shop</b>'), 'Web shop'],
+        ['HTML with a line break', html('Order API<br>handles orders'), 'Order API\nhandles orders'],
+        ['HTML with a closed line break', html('Order API<br />handles orders'), 'Order API\nhandles orders'],
+        ['text in nested groups', '<g class="label"><g><rect class="background" x="-5" y="-5" width="90" height="23"/><text><tspan><tspan>Payments</tspan><tspan> &amp;</tspan><tspan> Billing</tspan></tspan></text></g></g>', 'Payments & Billing'],
+        ['entities', '<text>a &lt; b &gt; c &quot;d&quot; &#35; &#x41; &amp;lt;</text>', 'a < b > c "d" # A &lt;'],
+        ['a number that is no character', '<text>a &#99999999; b &#0; c</text>', 'a b c'],
+        ['tags, which are not kept', html('<img src="x" onerror="alert(1)"><script>s</script>Name'), 'Name'],
+    ])('is read from %s', (_from, label, expected) => {
+        expect(labelled(label).nodes.map((n) => n.label)).toEqual([expected]);
+    });
+
+    it('makes no node of the backdrop of an edge label', () => {
+        const edgeLabel = '<g class="edgeLabel"><g class="label"><g><rect class="background" x="-23" y="-3" width="46" height="23"/><text>HTTPS</text></g></g></g>';
+
+        expect(parseGenericSvg(`<svg>${edgeLabel}</svg>`).nodes).toEqual([]);
+    });
+
+    it('is not taken from a shape that is inside the group', () => {
+        const { nodes } = parseGenericSvg('<svg><g id="K"><rect x="0" y="0" width="400" height="300"/>'
+            + '<g id="a"><rect x="20" y="20" width="100" height="60"/><text>Inner</text></g></g></svg>');
+
+        expect(nodes.map((n) => [n.id, n.label])).toEqual([['K', ''], ['a', 'Inner']]);
+    });
+});

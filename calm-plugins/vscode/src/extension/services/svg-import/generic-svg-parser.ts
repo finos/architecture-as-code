@@ -1,5 +1,7 @@
 import { parse as parseSvg, type ElementNode, type TextNode } from 'svg-parser';
 import type { ParsedSvgGraph, SvgNode, SvgEdge, ShapeHint, SvgNodeGeometry } from './types';
+import { closeHtmlTags, labelText } from './label-text';
+import { makeIdsUnique } from './node-ids';
 import { endsOfLine, endsOfPath, endsOfPolyline, isFilled } from './connector-ends';
 
 type HastNode = ElementNode | TextNode;
@@ -8,7 +10,7 @@ const MIN_SHAPE_SIZE = 20;
 const EDGE_PROXIMITY_THRESHOLD = 15;
 
 export function parseGenericSvg(svgContent: string): ParsedSvgGraph {
-    const root = parseSvg(svgContent);
+    const root = parseSvg(closeHtmlTags(svgContent));
     const svg = findElement(root.children, 'svg');
     if (!svg) return { nodes: [], edges: [], sourceFormat: 'generic' };
 
@@ -17,6 +19,7 @@ export function parseGenericSvg(svgContent: string): ParsedSvgGraph {
 
     const svgTransform = parseTransform(String(svg.properties.transform ?? ''));
     extractNodesFromElement(svg, nodes, svgTransform);
+    makeIdsUnique(nodes);
     // Before the lines, which need to know what is inside what
     detectContainment(nodes);
     extractEdgesFromElement(svg, nodes, edges, svgTransform);
@@ -117,8 +120,6 @@ function tryExtractNodeFromGroup(
 ): SvgNode | null {
     let shapeGeo: SvgNodeGeometry | null = null;
     let shapeHint: ShapeHint = 'unknown';
-    let label = '';
-
     let shapeTransform: Transform2D = IDENTITY_TRANSFORM;
 
     for (const child of g.children) {
@@ -131,9 +132,6 @@ function tryExtractNodeFromGroup(
             shapeTransform = parseTransform(String(child.properties.transform ?? ''));
         }
 
-        if (tag === 'text' && !label) {
-            label = extractTextContent(child);
-        }
     }
 
     if (!shapeGeo || shapeGeo.width < MIN_SHAPE_SIZE || shapeGeo.height < MIN_SHAPE_SIZE) {
@@ -143,6 +141,7 @@ function tryExtractNodeFromGroup(
     applyTransformToGeometry(shapeGeo, accTransform, shapeTransform);
 
     const id = String(g.properties.id ?? `node-${index}`);
+    const label = labelOf(g);
     return { id, label, shapeHint, geometry: shapeGeo, styleProps: {} };
 }
 
@@ -281,6 +280,8 @@ function parseTransform(transform: string | undefined): Transform2D {
 }
 
 function getShapeGeometry(tag: string, props: Record<string, string | number>): SvgNodeGeometry | null {
+    // Mermaid draws this behind the text of a label
+    if (String(props.class ?? '').split(/\s+/).includes('background')) return null;
     switch (tag) {
         case 'rect': {
             const x = parseFloat(String(props.x ?? '0'));
@@ -324,19 +325,25 @@ function classifyTag(tag: string, props: Record<string, string | number>): Shape
     }
 }
 
-function extractTextContent(textEl: ElementNode): string {
-    const parts: string[] = [];
+/** True when the group draws a shape of its own, and not only one that it holds. */
+function drawsShape(g: ElementNode): boolean {
+    return g.children.some((child) => {
+        if (child.type !== 'element') return false;
+        const geo = getShapeGeometry(child.tagName!, child.properties!);
+        return !!geo && geo.width >= MIN_SHAPE_SIZE && geo.height >= MIN_SHAPE_SIZE;
+    });
+}
 
-    for (const child of textEl.children) {
-        if (child.type === 'text' && child.value) {
-            parts.push(child.value);
-        } else if (child.type === 'element' && child.tagName === 'tspan') {
-            const tspanText = extractTextContent(child);
-            if (tspanText) parts.push(tspanText);
-        }
+/** The text of a group: its own, or that of a group in it that draws no shape, as Mermaid writes a label. */
+function labelOf(g: ElementNode): string {
+    for (const child of g.children) {
+        if (typeof child === 'string' || child.type !== 'element') continue;
+        const text = child.tagName === 'text' || child.tagName === 'foreignObject' ? labelText(child)
+            : child.tagName === 'g' && !drawsShape(child) ? labelOf(child)
+                : '';
+        if (text) return text;
     }
-
-    return parts.join(' ').trim();
+    return '';
 }
 
 function findNearbyTextInElement(element: ElementNode, geo: SvgNodeGeometry, parentTransform?: { tx: number; ty: number }): string | null {
@@ -357,7 +364,7 @@ function findNearbyTextInElement(element: ElementNode, geo: SvgNodeGeometry, par
         const dist = Math.sqrt((tx - cx) ** 2 + (ty - cy) ** 2);
         if (dist < bestDist) {
             bestDist = dist;
-            bestLabel = extractTextContent(child);
+            bestLabel = labelText(child);
         }
     }
     return bestLabel;
