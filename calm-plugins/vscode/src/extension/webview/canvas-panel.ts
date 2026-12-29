@@ -254,7 +254,7 @@ export class CanvasPanel {
                 this.disposables
             );
             this.panel.webview.onDidReceiveMessage(
-                (msg: WebviewToExtMessage) => this.handleMessage(msg),
+                (msg: WebviewToExtMessage) => this.report(this.handleMessage(msg)),
                 null,
                 this.disposables
             );
@@ -326,9 +326,9 @@ export class CanvasPanel {
         await action();
     }
 
-    private exportBundle(): void {
+    private exportBundle(): Thenable<unknown> | undefined {
         if (this.currentDocument) {
-            void vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
+            return vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
         } else {
             void vscode.window.showWarningMessage('Open a CALM architecture before exporting a bundle.');
         }
@@ -390,7 +390,15 @@ export class CanvasPanel {
         return (this.hubAssetService?.getAllStandardNodes(selectedNamespaces(this.hubAssetService)) ?? []) as StandardControls[];
     }
 
-    private handleMessage(message: WebviewToExtMessage): void {
+    /** Tells the user when an action of the canvas fails, so that it does not fail with no sign. */
+    private report(action: unknown): void {
+        void Promise.resolve(action).catch((err) => {
+            this.log?.appendLine(`[CanvasPanel] ${describeError(err)}`);
+            void vscode.window.showErrorMessage(`CALM Canvas: ${describeError(err)}`);
+        });
+    }
+
+    private handleMessage(message: WebviewToExtMessage): unknown {
         switch (message.type) {
             case 'ready':
                 this.webviewReady = true;
@@ -421,106 +429,86 @@ export class CanvasPanel {
                 this.handleCanvasChanged(message.json, message.base);
                 break;
             case 'exportDiagram':
-                void this.exportService.exportDiagram(
+                return this.exportService.exportDiagram(
                     message.format,
                     message.data,
                     this.currentDocument?.uri
                 );
-                break;
             case 'drillInto':
-                void this.afterCanvasWrite(() => this.handleDrillInto(
+                return this.afterCanvasWrite(() => this.handleDrillInto(
                     message.label,
                     message.path,
                     message.calmType
                 ));
-                break;
             case 'drillUp':
-                void this.afterCanvasWrite(() => this.handleDrillUp(
+                return this.afterCanvasWrite(() => this.handleDrillUp(
                     message.index,
                     message.filePath,
                     message.readonly
                 ));
-                break;
             case 'requestGenerateSpec':
-                void this.handleGenerateSpec();
-                break;
+                return this.handleGenerateSpec();
             case 'saveStandardNode':
-                void this.handleSaveStandardNode(
+                return this.handleSaveStandardNode(
                     message.filename,
                     message.content
                 );
-                break;
             case 'savePattern':
-                void this.handleSavePattern(
+                return this.handleSavePattern(
                     message.filename,
                     message.content
                 );
-                break;
             case 'requestExportPattern':
-                void this.handleExportPattern(message.doc);
-                break;
+                return this.handleExportPattern(message.doc);
             case 'requestImportSvg':
-                void this.afterCanvasWrite(() => this.handleImportSvg());
-                break;
+                return this.afterCanvasWrite(() => this.handleImportSvg());
             case 'requestExportBundle':
-                void this.afterCanvasWrite(() => this.exportBundle());
-                break;
+                return this.afterCanvasWrite(() => this.exportBundle());
             case 'requestImportBundle':
-                void vscode.commands.executeCommand('calm.importBundle');
-                break;
+                return vscode.commands.executeCommand('calm.importBundle');
             case 'requestControlBrowse':
-                void this.handleControlBrowse(message.requestId);
-                break;
+                return this.handleControlBrowse(message.requestId);
             case 'requestControlsForDomain':
-                void this.handleControlsForDomain(
+                return this.handleControlsForDomain(
                     message.requestId,
                     message.domain
                 );
-                break;
             case 'requestControlVersions':
-                void this.handleControlVersions(
+                return this.handleControlVersions(
                     message.requestId,
                     message.domain,
                     message.controlName,
                     message
                 );
-                break;
             case 'revealElement':
                 this.selectionSync.reveal(message.element);
                 break;
             case 'saveDocument':
-                void this.saveDocument(message.requestId);
-                break;
+                return this.saveDocument(message.requestId);
             case 'showProblems':
-                void vscode.commands.executeCommand('workbench.action.problems.focus');
-                break;
+                return vscode.commands.executeCommand('workbench.action.problems.focus');
             case 'requestSchemas':
-                void this.handleSchemas(message.requestId, message.patternRef);
-                break;
+                return this.handleSchemas(message.requestId, message.patternRef);
             case 'requestControlResolve':
-                void this.handleControlResolve(
+                return this.handleControlResolve(
                     message.requestId,
                     message.ref,
                     message
                 );
-                break;
             case 'saveControl':
-                void this.handleSaveControl(
+                return this.handleSaveControl(
                     message.requestId,
                     message.filename,
                     message.content
                 );
-                break;
             case 'openControlInHub':
-                void this.handleOpenControlInHub(message.ref, message);
-                break;
+                return this.handleOpenControlInHub(message.ref, message);
             case 'resolveDefinitionId':
-                void this.handleResolveDefinitionId(message.nodeId, message.curie, {
+                return this.handleResolveDefinitionId(message.nodeId, message.curie, {
                     hubId: message.hubId,
                     path: message.path,
                     variant: message.variant,
                 });
-                break;
         }
     }
 

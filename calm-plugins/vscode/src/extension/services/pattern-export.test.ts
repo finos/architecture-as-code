@@ -263,3 +263,23 @@ describe('buildArchitecturePattern: the file name from the title (#4274)', () =>
         expect(buildArchitecturePattern({}, title).fileName).toBe(`${stem}.pattern.json`);
     });
 });
+
+describe('buildArchitecturePattern with a long name (#4337)', () => {
+    const fileNameOf = (name: string) => buildArchitecturePattern({}, name).fileName;
+
+    it.each([
+        ['letters', 'a'.repeat(300), `${'a'.repeat(242)}.pattern.json`],
+        ['characters of three bytes', '漢'.repeat(100), `${'漢'.repeat(80)}.pattern.json`],
+        // Each letter with its mark is three bytes, and is not split
+        ['letters with marks', 'q\u0301'.repeat(100), `${'q\u0301'.repeat(80)}.pattern.json`],
+        ['words', `${'a'.repeat(241)} b`, `${'a'.repeat(241)}.pattern.json`],
+    ])('cuts a file name of %s to 255 bytes', (_, name, expected) => {
+        expect(fileNameOf(name)).toBe(expected);
+    });
+
+    it('keeps the whole name as the title', () => {
+        const name = 'a'.repeat(300);
+
+        expect(JSON.parse(buildArchitecturePattern({}, name).json).title).toBe(name);
+    });
+});
