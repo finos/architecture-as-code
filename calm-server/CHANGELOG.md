@@ -5,6 +5,12 @@ All notable changes to the CALM Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3](https://github.com/finos/architecture-as-code/compare/calm-server-v0.13.2...calm-server-v0.13.3) (2026-12-29)
+
+### 🐛 Bug Fixes
+
+* refuse a network path as a reference in a document ([2143e44](https://github.com/finos/architecture-as-code/commit/2143e446d9251f0041c3233827d11656f6446441))
+
 ## [0.13.2](https://github.com/finos/architecture-as-code/compare/calm-server-v0.13.1...calm-server-v0.13.2) (2026-12-27)
 
 ### 🐛 Bug Fixes
