@@ -351,3 +351,15 @@ describe('input that cannot be drawn', () => {
         expect(JSON.parse(buildCalmJson(graph).json).relationships).toHaveLength(1);
     });
 });
+
+describe('the size of a node', () => {
+    const shape = (id: string, x: number, width: number, height: number) =>
+        ({ id, label: id, shapeHint: 'unknown' as const, geometry: { x, y: 0, width, height }, styleProps: {} });
+
+    it('is not so small that the canvas hides its name', () => {
+        const result = buildCalmJson({ nodes: [shape('a', 0, 152, 43), shape('b', 300, 30, 200)], edges: [] });
+        const sizes = Object.values<{ w: number; h: number }>(JSON.parse(result.json).metadata._layout).map(({ w, h }) => [w, h]);
+
+        expect(sizes).toEqual([[152, 60], [60, 200]]);
+    });
+});

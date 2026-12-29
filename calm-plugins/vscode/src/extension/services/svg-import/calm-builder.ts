@@ -2,6 +2,9 @@ import type { ParsedSvgGraph, ImportResult, SvgNode } from './types';
 import { mapShapeToNodeType } from './shape-mapper';
 import { CALM_META_SCHEMA_BASE_URL } from '../../../core/calm-schema-release';
 
+/** The canvas shows only the icon of a node that is 48 or less on a side */
+const MIN_NAMED_SIZE = 60;
+
 export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
     const warnings: string[] = [];
     const nodeIdMap = new Map<string, string>();
@@ -108,11 +111,12 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
                 x -= parentGeo.x;
                 y -= parentGeo.y;
             }
+            const least = containerChildren.has(calmId) ? 0 : MIN_NAMED_SIZE;
             layout[calmId] = {
                 x: Math.round(x),
                 y: Math.round(y),
-                w: Math.round(n.geometry.width),
-                h: Math.round(n.geometry.height),
+                w: Math.max(least, Math.round(n.geometry.width)),
+                h: Math.max(least, Math.round(n.geometry.height)),
             };
         }
     }
