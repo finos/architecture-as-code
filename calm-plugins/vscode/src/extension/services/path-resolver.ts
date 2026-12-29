@@ -80,18 +80,18 @@ export function resolveSafeWritePath(
         return null;
     }
 
-    // If the file already exists, resolve symlinks and re-check containment
-    // to prevent writing through a symlink to a location outside the workspace.
-    try {
-        if (fs.lstatSync(candidate).isSymbolicLink()) {
+    // A symlink must lead to an existing file in the workspace. A write through a
+    // symlink with no target creates the target, wherever it is.
+    if (fs.lstatSync(candidate, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        try {
             const realTarget = fs.realpathSync(candidate);
             const realRoot = realpathDir(targetRoot);
             if (!realTarget.startsWith(realRoot + path.sep) && realTarget !== realRoot) {
                 return null;
             }
+        } catch {
+            return null;
         }
-    } catch {
-        // File doesn't exist yet — safe to create
     }
 
     return candidate;

@@ -102,6 +102,18 @@ describe('resolveSafeWritePath', () => {
         }
     });
 
+    // A write through such a link creates its target.
+    it.each(['outside', 'inside'])('rejects a symlink to a file that does not exist %s the workspace', (where) => {
+        const missing = path.join(where === 'inside' ? rootA : rootB, 'controls', 'missing.json');
+        const symlinkPath = path.join(rootA, 'controls', 'dangling.requirement.json');
+        try {
+            fs.symlinkSync(missing, symlinkPath);
+            expect(resolveSafeWritePath('controls/dangling.requirement.json', rootA)).toBeNull();
+        } finally {
+            fs.unlinkSync(symlinkPath);
+        }
+    });
+
     it('allows a symlink that stays within the workspace root', () => {
         const realFile = path.join(rootA, 'controls', 'a.requirement.json');
         const symlinkPath = path.join(rootA, 'controls', 'alias.requirement.json');
