@@ -15,13 +15,16 @@ type FlowProps = {
     onEdgesChange: (changes: EdgeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
     onDrop: (event: unknown) => void;
-    onNodeDragStop: (event: unknown, node: Node) => void;
-    onNodeDrag: (event: unknown, node: Node) => void;
+    onNodeDragStop: (event: unknown, node: Node, dragged: Node[]) => void;
+    onNodeDrag: (event: unknown, node: Node, dragged: Node[]) => void;
+    onNodeDragStart: (event: unknown, node: Node, dragged: Node[]) => void;
     className?: string;
     onConnect: (connection: { source: string; target: string }) => void;
     onEdgeUpdate: (edge: Edge, connection: Record<string, unknown>) => void;
 };
 let flow: FlowProps;
+// ReactFlow also gives the nodes that are dragged
+const dragging = (callback: FlowProps['onNodeDragStop']) => (event: unknown, node: Node) => callback(event, node, [node]);
 vi.mock('reactflow', async () => {
     const actual = await vi.importActual<typeof import('reactflow')>('reactflow');
     return {
@@ -370,7 +373,7 @@ describe('App: edits on a canvas with copies', () => {
         const n = byId.get('N')!;
         const at = { x: byId.get('C')!.position.x + n.position.x + 5, y: byId.get('C')!.position.y + n.position.y + 5 };
 
-        act(() => flow.onNodeDragStop({}, { ...byId.get('Y')!, position: at }));
+        act(() => dragging(flow.onNodeDragStop)({}, { ...byId.get('Y')!, position: at }));
         act(() => vi.runAllTimers());
 
         expect(flow.nodes.find((m) => m.id === 'Y')!.parentId).toBe('N');
@@ -593,7 +596,7 @@ describe('App: edits on a canvas with copies', () => {
         const c = byId.get('C')!;
         const at = { x: abs(c).x + 5, y: abs(c).y + 5 };
 
-        act(() => flow.onNodeDragStop({}, { ...byId.get('Y')!, position: at }));
+        act(() => dragging(flow.onNodeDragStop)({}, { ...byId.get('Y')!, position: at }));
         act(() => vi.runAllTimers());
 
         // Y makes 20 more copies: past the limit, each node is drawn once
@@ -620,7 +623,7 @@ describe('App: the node under the pointer is the drop target', () => {
     };
     // `corner` is where the dragged node ends. The event has the pointer.
     const release = (id: string, corner: { x: number; y: number }, pointer: { x: number; y: number }) => {
-        act(() => flow.onNodeDragStop({ clientX: pointer.x, clientY: pointer.y }, { ...flow.nodes.find((n) => n.id === id)!, position: corner }));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: pointer.x, clientY: pointer.y }, { ...flow.nodes.find((n) => n.id === id)!, position: corner }));
         act(() => vi.runAllTimers());
     };
     const parents = () => flow.nodes.filter((n) => n.parentId).map((n) => `${n.id}<${n.parentId}`);
@@ -634,14 +637,14 @@ describe('App: the node under the pointer is the drop target', () => {
         expect(lastSave().relationships.map((r: Record<string, any>) => r['relationship-type']['deployed-in'].container)).toEqual(['b']);
     });
 
-    it('does nothing when the corner of the dragged node is over a node and the pointer is not', () => {
+    it('makes no membership when the corner of the dragged node is over a node and the pointer is not', () => {
         open(flat);
         const over = flow.nodes.find((n) => n.id === 'b')!.position;
 
         release('a', { x: over.x + 5, y: over.y + 5 }, { x: 3000, y: 3000 });
 
         expect(parents()).toEqual([]);
-        expect(saves()).toHaveLength(0);
+        expect(lastSave().relationships).toEqual([]);
     });
 });
 
@@ -657,7 +660,7 @@ describe('App: the cursor while a node is dragged', () => {
         const parent = n.parentId ? flow.nodes.find((m) => m.id === n.parentId)! : undefined;
         return { clientX: (parent?.position.x ?? 0) + n.position.x + 10, clientY: (parent?.position.y ?? 0) + n.position.y + 10, ...extra };
     };
-    const drag = (id: string, pointer: object) => act(() => flow.onNodeDrag(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
+    const drag = (id: string, pointer: object) => act(() => dragging(flow.onNodeDrag)(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
     const shift = (type: 'keydown' | 'keyup') => act(() => { window.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey: type === 'keydown' })); });
 
     it('shows the type of the membership that the drop would make, and nothing elsewhere', () => {
@@ -693,7 +696,7 @@ describe('App: the cursor while a node is dragged', () => {
         shift('keydown');
         drag('c', at('K', { shiftKey: false }));
         expect(flow.className).toBe('calm-drop-composed-of');
-        act(() => flow.onNodeDragStop(at('K', { shiftKey: false }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => dragging(flow.onNodeDragStop)(at('K', { shiftKey: false }), { ...flow.nodes.find((n) => n.id === 'c')! }));
         act(() => vi.runAllTimers());
         shift('keyup');
 
@@ -726,14 +729,12 @@ describe('App: the cursor while a node is dragged', () => {
         expect(marked()).toEqual([]);
     });
 
-    it('is not shown over an actor, over a node that is dragged, or for a node in a container', () => {
+    it('is not shown over an actor or over a node that is dragged', () => {
         open(arch);
 
         drag('c', at('who'));
         expect(flow.className).toBeUndefined();
         drag('c', at('c'));
-        expect(flow.className).toBeUndefined();
-        drag('a', at('b'));
         expect(flow.className).toBeUndefined();
     });
 
@@ -741,7 +742,7 @@ describe('App: the cursor while a node is dragged', () => {
         open(arch);
         drag('c', at('K'));
         const drop = (id: string, extra: object = {}) => {
-            act(() => flow.onNodeDragStop(at('K', extra), { ...flow.nodes.find((n) => n.id === id)! }));
+            act(() => dragging(flow.onNodeDragStop)(at('K', extra), { ...flow.nodes.find((n) => n.id === id)! }));
             act(() => vi.runAllTimers());
         };
 
@@ -755,7 +756,7 @@ describe('App: the cursor while a node is dragged', () => {
         open(arch);
 
         shift('keydown');
-        act(() => flow.onNodeDragStop(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => dragging(flow.onNodeDragStop)(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
         act(() => vi.runAllTimers());
         shift('keyup');
 
@@ -854,7 +855,7 @@ describe('App: an edit that would fail the schema', () => {
         expect(saves()[0].relationships).toHaveLength(1);
         expect(saves()[0].metadata?._layout).toBeUndefined();
         act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
-        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => dragging(flow.onNodeDragStop)({}, flow.nodes.find((n) => n.id === 'a')!));
         act(() => vi.runAllTimers());
         expect(saves()).toHaveLength(1);
         expect(document.querySelector('[role="alert"]')?.textContent).toContain('Layout not saved');
@@ -905,7 +906,7 @@ describe('App: an edit that would fail the schema', () => {
         const parent = byId.get(ns.parentId!)!;
         const at = { x: parent.position.x + ns.position.x + 5, y: parent.position.y + ns.position.y + 5 };
 
-        act(() => flow.onNodeDragStop({}, { ...flow.nodes.find((n) => n.id === 'client')!, position: at }));
+        act(() => dragging(flow.onNodeDragStop)({}, { ...flow.nodes.find((n) => n.id === 'client')!, position: at }));
         act(() => vi.advanceTimersByTime(400));
         expect(saves()).toHaveLength(0);
 
@@ -976,7 +977,7 @@ describe('App: list metadata in a document that names a pattern', () => {
     const file = (metadata: unknown) => ({ $schema, nodes: [node('a'), node('b')], relationships: [], metadata });
     const move = () => {
         act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
-        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => dragging(flow.onNodeDragStop)({}, flow.nodes.find((n) => n.id === 'a')!));
         act(() => vi.runAllTimers());
     };
     const notice = () => document.querySelector('[role="alert"]')?.textContent ?? '';
@@ -1159,5 +1160,52 @@ describe('App: edits of older styles and shared lines', () => {
         const { metadata } = saves().at(-1).nodes[0];
         expect(metadata).toMatchObject({ owner: 'x', _style: { background: '#111111' } });
         expect(metadata).not.toHaveProperty('standard-node-style');
+    });
+});
+
+describe('App: a drag out of a container', () => {
+    const decided = {
+        nodes: [node('K'), node('a'), node('b')],
+        relationships: [
+            deployedIn('r1', 'K', ['a']),
+            { 'unique-id': 'd', 'relationship-type': { options: [{ description: 'x', nodes: [], relationships: ['r1'] }] } },
+        ],
+    };
+    const release = (id: string, pointer: { x: number; y: number }) => {
+        const node = flow.nodes.find((n) => n.id === id)!;
+        act(() => dragging(flow.onNodeDragStart)({}, node));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: pointer.x, clientY: pointer.y }, { ...node, position: { x: 2000, y: 2000 } }));
+        act(() => vi.runAllTimers());
+    };
+
+    it('removes the membership and keeps the container', () => {
+        open({ nodes: decided.nodes, relationships: [deployedIn('r1', 'K', ['a'])] });
+
+        release('a', { x: 4000, y: 4000 });
+
+        expect(lastSave().relationships).toEqual([]);
+        expect(lastSave().metadata._layout.K.container).toBe('deployed-in');
+    });
+
+    it('is refused when a decision names the relationship that would go, and the node goes back', () => {
+        open(decided);
+        const before = flow.nodes.find((n) => n.id === 'a')!.position;
+
+        release('a', { x: 4000, y: 4000 });
+
+        expect(useCanvasStore.getState().rejectedEdit).toEqual([expect.stringContaining('names "r1", so it cannot be removed here')]);
+        expect(flow.nodes.find((n) => n.id === 'a')!).toMatchObject({ parentId: 'K', position: before });
+        expect(saves()).toHaveLength(0);
+    });
+
+    it('is refused for Remove from Container too', () => {
+        open(decided);
+        act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === 'a')!));
+
+        act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove from Container')!.click());
+        act(() => vi.runAllTimers());
+
+        expect(flow.nodes.find((n) => n.id === 'a')!.parentId).toBe('K');
+        expect(saves()).toHaveLength(0);
     });
 });

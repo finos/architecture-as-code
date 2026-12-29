@@ -30,38 +30,39 @@ const plain = (id: string, x: number, y: number, extra: Partial<Node> = {}): Nod
 
 describe('dropTargetAt', () => {
     const dragged = plain('a', 500, 500);
+    const excluded = new Set(['a']);
 
     it('gives a plain node that the point is in', () => {
-        expect(dropTargetAt({ x: 150, y: 120 }, [plain('b', 100, 100), dragged], dragged)?.id).toBe('b');
-        expect(dropTargetAt({ x: 250, y: 120 }, [plain('b', 100, 100), dragged], dragged)).toBeUndefined();
+        expect(dropTargetAt({ x: 150, y: 120 }, [plain('b', 100, 100), dragged], excluded)?.id).toBe('b');
+        expect(dropTargetAt({ x: 250, y: 120 }, [plain('b', 100, 100), dragged], excluded)).toBeUndefined();
     });
 
     it('prefers a plain node over the container that holds it, because it is drawn above', () => {
         const nodes = [container('C', 0, 0, { width: 300, height: 300 }), plain('b', 100, 100, { parentId: 'C', zIndex: 1 }), dragged];
 
-        expect(dropTargetAt({ x: 110, y: 110 }, nodes, dragged)?.id).toBe('b');
-        expect(dropTargetAt({ x: 10, y: 10 }, nodes, dragged)?.id).toBe('C');
+        expect(dropTargetAt({ x: 110, y: 110 }, nodes, excluded)?.id).toBe('b');
+        expect(dropTargetAt({ x: 10, y: 10 }, nodes, excluded)?.id).toBe('C');
     });
 
     it('does not make an actor a container, and gives the container under it instead', () => {
         const actor = plain('actor', 100, 100, { data: { calmType: 'actor' } });
         const held = plain('actor', 100, 100, { parentId: 'C', zIndex: 1, data: { calmType: 'actor' } });
 
-        expect(dropTargetAt({ x: 110, y: 110 }, [actor, dragged], dragged)).toBeUndefined();
-        expect(dropTargetAt({ x: 110, y: 110 }, [container('C', 0, 0, { width: 300, height: 300 }), held, dragged], dragged)?.id).toBe('C');
+        expect(dropTargetAt({ x: 110, y: 110 }, [actor, dragged], excluded)).toBeUndefined();
+        expect(dropTargetAt({ x: 110, y: 110 }, [container('C', 0, 0, { width: 300, height: 300 }), held, dragged], excluded)?.id).toBe('C');
     });
 
     it('still makes a node of another type a container', () => {
         const system = plain('s', 100, 100, { data: { calmType: 'system' } });
 
-        expect(dropTargetAt({ x: 110, y: 110 }, [system, dragged], dragged)?.id).toBe('s');
+        expect(dropTargetAt({ x: 110, y: 110 }, [system, dragged], excluded)?.id).toBe('s');
     });
 
-    it('never gives the dragged node, or a drawing that is not the first of its node', () => {
+    it('gives a second drawing of a node, and never the dragged node', () => {
         const copy = plain('b-copy', 100, 100, { data: { calmId: 'b' } });
 
-        expect(dropTargetAt({ x: 520, y: 510 }, [dragged], dragged)).toBeUndefined();
-        expect(dropTargetAt({ x: 110, y: 110 }, [copy, dragged], dragged)).toBeUndefined();
+        expect(dropTargetAt({ x: 520, y: 510 }, [dragged], excluded)).toBeUndefined();
+        expect(dropTargetAt({ x: 110, y: 110 }, [copy, dragged], excluded)?.id).toBe('b-copy');
     });
 });
 

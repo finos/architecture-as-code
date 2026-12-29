@@ -11,9 +11,11 @@ type FlowProps = {
     onNodesDelete: (nodes: Node[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
     onEdgeClick: (event: unknown, edge: Edge) => void;
-    onNodeDragStop: (event: unknown, node: Node) => void;
+    onNodeDragStop: (event: unknown, node: Node, dragged: Node[]) => void;
 };
 let flow: FlowProps;
+// ReactFlow also gives the nodes that are dragged
+const dragging = (callback: FlowProps['onNodeDragStop']) => (event: unknown, node: Node) => callback(event, node, [node]);
 vi.mock('reactflow', async () => {
     const actual = await vi.importActual<typeof import('reactflow')>('reactflow');
     return {
@@ -299,7 +301,7 @@ describe('App: a write is what the next one builds on (#4277)', () => {
         });
         await settle();
 
-        act(() => flow.onNodeDragStop({ clientX: 50, clientY: 50 }, drawing('database')));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: 50, clientY: 50 }, drawing('database')));
         await settle();
 
         const [relationship] = saved().relationships;

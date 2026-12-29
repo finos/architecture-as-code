@@ -59,7 +59,7 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
             const parentNode = nodes.find((n) => n.id === parentId);
             const parentPos = getAbsolutePosition(parentNode!, nodes);
             const childAbsPos = getAbsolutePosition(node, nodes);
-            // The pointer chooses the target, so the corner of the node can be outside it. A member stays inside.
+            // The pointer chooses the target, so the corner of the node can be outside it. A new member starts inside.
             // The size that the container has after this edit: a plain node grows to the size of a new one, and keeps a larger size.
             const size = parentNode?.type === 'container'
                 ? { width: parentNode.width ?? NEW_CONTAINER_SIZE.width, height: parentNode.height ?? NEW_CONTAINER_SIZE.height }
@@ -76,7 +76,6 @@ export function makeContainment(parentId: string, childId: string, nodes: Node[]
             return {
                 ...node,
                 parentId,
-                extent: 'parent' as const,
                 zIndex: depth,
                 position: relativePos,
                 data: { ...node.data, membershipChoice: { ...data?.membershipChoice, [containerId]: joinType } },
@@ -94,7 +93,7 @@ export function removeContainment(childId: string, nodes: Node[]): Node[] {
 
     return nodes.map((node) => {
         if (node.id !== childId) return node;
-        const { parentId: _pid, extent: _ext, zIndex: _z, ...rest } = node as any;
+        const { parentId: _pid, zIndex: _z, ...rest } = node as any;
         return { ...rest, position: absolutePos } as Node;
     });
 }
@@ -108,10 +107,10 @@ function isInsideBounds(
 }
 
 /** The container drawn on top at `point`: the deepest, then the last. */
-export function containerAt(point: { x: number; y: number }, nodes: Node[]): Node | undefined {
+export function containerAt(point: { x: number; y: number }, nodes: Node[], excluded = new Set<string>()): Node | undefined {
     let found: Node | undefined;
     for (const n of nodes) {
-        if (n.type !== 'container') continue;
+        if (n.type !== 'container' || excluded.has(n.id)) continue;
         const { x, y } = getAbsolutePosition(n, nodes);
         const bounds = { x, y, width: ((n as any).width ?? 400) as number, height: ((n as any).height ?? 300) as number };
         if (isInsideBounds(point, bounds) && (n.zIndex ?? 0) >= (found?.zIndex ?? 0)) found = n;
@@ -120,21 +119,20 @@ export function containerAt(point: { x: number; y: number }, nodes: Node[]): Nod
 }
 
 /**
- * Where a node dropped at `point` goes: the container drawn there, or a plain node drawn there, which
- * then becomes a container. A plain node is drawn above a container. A drawing that is not the first of
- * its node is not a target, because its node has other parents. An actor is not a target either.
+ * Where nodes dropped at `point` go: the container drawn there, or a plain node drawn there, which then
+ * becomes a container. A plain node is drawn above a container. A node in `excluded` is not a target, nor
+ * is an actor.
  */
-export function dropTargetAt(point: { x: number; y: number }, nodes: Node[], dragged: Node): Node | undefined {
+export function dropTargetAt(point: { x: number; y: number }, nodes: Node[], excluded: Set<string>): Node | undefined {
     let plain: Node | undefined;
     for (const n of nodes) {
-        const data = (n.data ?? {}) as { calmId?: string; calmType?: string };
-        if (n.type === 'container' || n.id === dragged.id || n.id !== (data.calmId ?? n.id)) continue;
-        if (CANNOT_CONTAIN.has(data.calmType ?? '')) continue;
+        if (n.type === 'container' || excluded.has(n.id)) continue;
+        if (CANNOT_CONTAIN.has((n.data as { calmType?: string } | undefined)?.calmType ?? '')) continue;
         const { x, y } = getAbsolutePosition(n, nodes);
         const bounds = { x, y, width: n.width ?? PLAIN_NODE_SIZE.width, height: n.height ?? PLAIN_NODE_SIZE.height };
         if (isInsideBounds(point, bounds) && (n.zIndex ?? 0) >= (plain?.zIndex ?? 0)) plain = n;
     }
-    return plain ?? containerAt(point, nodes);
+    return plain ?? containerAt(point, nodes, excluded);
 }
 
 /** Where the pointer was at the end of a drag, in screen coordinates. A touch has no `clientX`. */
