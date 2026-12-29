@@ -10,9 +10,11 @@ type FlowProps = {
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
     onNodeDoubleClick: (event: unknown, node: Node) => void;
-    onNodeDragStop: (event: unknown, node: Node) => void;
+    onNodeDragStop: (event: unknown, node: Node, dragged: Node[]) => void;
 };
 let flow: FlowProps;
+// ReactFlow also gives the nodes that are dragged
+const dragging = (callback: FlowProps['onNodeDragStop']) => (event: unknown, node: Node) => callback(event, node, [node]);
 vi.mock('reactflow', async () => {
     const actual = await vi.importActual<typeof import('reactflow')>('reactflow');
     return {
@@ -196,7 +198,7 @@ describe('App: an edit that is not yet written', () => {
         blur((() => { const name = inputWith('a'); act(() => name.focus()); return name; })());
         const moved = { x: 700, y: 500 };
         act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: moved, dragging: false }]));
-        act(() => flow.onNodeDragStop({ clientX: 700, clientY: 500 }, { ...flow.nodes[0]!, position: moved }));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: 700, clientY: 500 }, { ...flow.nodes[0]!, position: moved }));
         settle();
 
         expect(saved().metadata._layout.a).toMatchObject(moved);

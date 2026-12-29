@@ -80,7 +80,7 @@ canWrite(username, namespace):
 | `UserAccessStore` (interface) | `getGrantsForUser(username)` returns user + `*` grants in one query; `getGroupGrantsForNamespaces`, `getGroupGrantsForDomain` and `getAllGroupGrants` return group grants |
 | `MongoUserAccessStore` | Mongo implementation |
 | `NitriteUserAccessStore` | Nitrite implementation |
-| `UserAccessValidator` | `getReadableNamespaces(username)` — the same rule as `canRead`, used by search and the namespace list (REST and MCP); `getReadableDomains(username)` — the same for controls, used by search and domain counts. Both include group grants |
+| `UserAccessValidator` | `getReadableNamespaces(username)` — the same rule as `canRead`, used by search and the namespace list (REST and MCP); `getReadableDomains(username)` — the same for controls, used by search, the domain list (REST and MCP) and domain counts. Both include group grants |
 | `GroupGrants` | Keeps the group grants whose group the user is a member of, with one resolver call |
 | `GroupMembershipResolver` | Extension point: `memberGroups(username, groups)` |
 | `NamespaceService` | Orchestrates namespace creation + automatic `* read` grant insertion |

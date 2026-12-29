@@ -12,8 +12,11 @@ import io.quarkus.security.PermissionsAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -394,14 +397,21 @@ public class AdrResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Update the status of ADR for namespace",
-            description = "Updates the status of an ADR for a given namespace. Creates a new revision."
+            description = "Updates the status of an ADR for a given namespace. Creates a new revision. Refuses a request from a web page on another site."
     )
     @PermissionsAllowed(CalmHubScopes.WRITE)
     public Response updateAdrStatusForNamespace(
             @PathParam("namespace") @Pattern(regexp= NAMESPACE_REGEX, message = NAMESPACE_MESSAGE) String namespace,
             @Valid @BeanParam AdrIdParam adrIdParam,
-            @PathParam("status") Status status
+            @PathParam("status") Status status,
+            @Context HttpHeaders headers,
+            @Context UriInfo uriInfo
     ) {
+        if (isFromAnotherSite(headers, uriInfo)) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity("{\"error\":\"A web page on another site cannot change the status of an ADR\"}")
+                    .build();
+        }
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
         int adrId = resourceIdResolver.numericForWrite(resourceId);
 
@@ -415,6 +425,19 @@ public class AdrResource {
         } catch(Exception e) {
             return handleException(e, namespace, adrId);
         }
+    }
+
+    /**
+     * A POST with no body needs no CORS preflight, so any web page can send one with the user's identity.
+     * Browsers send {@code Sec-Fetch-Site} only to HTTPS and localhost, but {@code Origin} with every POST.
+     */
+    private static boolean isFromAnotherSite(HttpHeaders headers, UriInfo uriInfo) {
+        String fetchSite = headers.getHeaderString("Sec-Fetch-Site");
+        if (fetchSite != null) {
+            return !fetchSite.equals("same-origin") && !fetchSite.equals("none");
+        }
+        String origin = headers.getHeaderString("Origin");
+        return origin != null && !origin.endsWith("//" + uriInfo.getBaseUri().getAuthority());
     }
 
     /**

@@ -229,7 +229,7 @@ export function parseCALMData(
                 ...(membershipsOf.has(id) ? { memberships: membershipsOf.get(id) } : {}),
                 ...(otherParentsOf.has(id) ? { otherParents: otherParentsOf.get(id) } : {}),
             },
-            ...(parent ? { parentId: parent, extent: 'parent' as const, zIndex: depth } : {}),
+            ...(parent ? { parentId: parent, zIndex: depth } : {}),
             // Only a container has a size. ReactFlow measures a node with none, and takes one with a size as measured.
             ...(isContainer
                 ? {

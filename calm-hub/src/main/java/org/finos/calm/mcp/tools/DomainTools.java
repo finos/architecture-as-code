@@ -5,18 +5,23 @@ import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.PermissionsAllowed;
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.finos.calm.domain.Domain;
 import org.finos.calm.domain.exception.DomainAlreadyExistsException;
+import org.finos.calm.resources.ReadableScope;
 import org.finos.calm.security.CalmHubScopes;
+import org.finos.calm.security.UserAccessValidator;
 import org.finos.calm.store.DomainStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * MCP tool provider for control domain resources. Domains group related control
@@ -33,15 +38,29 @@ public class DomainTools {
     boolean mcpEnabled;
 
     @Inject
+    @ConfigProperty(name = "calm.auth.enabled", defaultValue = "false")
+    boolean authEnabled;
+
+    @Inject
     DomainStore domainStore;
 
+    @Inject
+    Instance<UserAccessValidator> userAccessValidatorInstance;
+
+    @Inject
+    SecurityIdentity identity;
+
     @Authenticated
-    @Tool(description = "List all control domains available in CalmHub (e.g. 'security'). Domains group related control requirements.")
+    @Tool(description = "List the control domains in CalmHub that you can read (e.g. 'security'). Domains group related control requirements.")
     public ToolResponse listDomains() {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled));
         if (err.isPresent()) return err.get();
-        List<String> domains = domainStore.getDomains();
+        Optional<Set<String>> readable = ReadableScope.resolve(authEnabled, userAccessValidatorInstance, identity,
+                UserAccessValidator::getReadableDomains);
+        List<String> domains = domainStore.getDomains().stream()
+                .filter(domain -> readable.isEmpty() || readable.get().contains(domain))
+                .toList();
         if (domains.isEmpty()) {
             return ToolResponse.success("No domains found.");
         }

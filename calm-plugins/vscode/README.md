@@ -55,7 +55,8 @@ Feature IDs are build-specific and are not listed in the extension manifest.
 - **Schema safety:** the canvas does not make a change that would cause a valid
   document to fail its CALM schema, and says why. It does not block changes to a
   document that already fails.
-- **Containers:** drop a node on another node to make that node a container. While you drag, the node
+- **Containers:** drop a node on another node to make that node a container, and drag a member out to
+  take it out. A container can hold another. While you drag, the node
   under the pointer is outlined, and the cursor shows how the dropped node will join it: a box with an
   arrow for deployed in, a tile of parts for part of (`composed-of`). It takes the type that the
   container's members have. Hold **Shift** to get the other type. An actor is never made a container.

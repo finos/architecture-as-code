@@ -1,3 +1,4 @@
+import { CALM_CONTROLS_ONLY_MIME } from '../../canvas/node-drop';
 import React, { useMemo, useState } from 'react';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { theme } from '../../canvas/theme-colors';
@@ -61,6 +62,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
         const identity = standardIdentity(node);
         if (identity) event.dataTransfer.setData('application/standard-node-identity', JSON.stringify(identity));
         event.dataTransfer.setData('application/standard-node-behaviour', node.behaviour);
+        if (node.behaviour === 'apply-controls-on-drop') event.dataTransfer.setData(CALM_CONTROLS_ONLY_MIME, 'true');
         event.dataTransfer.setData('application/calm-node-type', node.nodeType ?? 'service');
         event.dataTransfer.setData('application/calm-node-label', node.name);
         event.dataTransfer.effectAllowed = 'move';

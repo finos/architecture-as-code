@@ -16,6 +16,7 @@ import ReactFlow, {
     type Connection,
     type NodeChange,
     type EdgeChange,
+    type XYPosition,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { useCanvasStore, refuseEdit } from './stores/canvas-store';
@@ -43,7 +44,6 @@ import {
     setLastParsedArch,
     applyLayoutFromMetadata,
     type CalmArchitecture,
-    type ContainmentType,
     stripResolvedNoise,
 } from './transforms/calm-editor-transformer';
 import { applyCanvasEdit } from './transforms/document-edit';
@@ -73,9 +73,9 @@ import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
-import { updateInstances, hasSharedDrawings, pathOf, calmIdOf, withDescendants } from './transforms/node-instances';
+import { updateInstances, pathOf, calmIdOf, withDescendants } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
-import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
+import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf, asContainer } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
 import { Sidebar } from './panels/Sidebar';
 import { ModelPane } from './panels/ModelPane';
@@ -114,8 +114,11 @@ import { persistedStandardIdentity } from '../extension/services/standard-identi
 import { nodeTypes } from './canvas/nodeTypes';
 import { edgeTypes } from './canvas/edgeTypes';
 import { minimapNodeClassName } from './canvas/minimap';
-import { makeContainment, getAbsolutePosition, dropTargetAt, pointerOf, joinTypeOf, otherContainmentType } from './utils/containment';
-import { createPaletteNodeFromDrop, resolveFlowNodeType } from './canvas/node-drop';
+import { getAbsolutePosition, pointerOf } from './utils/containment';
+import { planDrop, applyDrop, fitIn, keptInside, makeRoom, type DropPlan } from './utils/drag-drop';
+import { ContainerField } from './panels/ContainerField';
+import { dropMarks, type DropMarks, type DropRefusal } from './utils/drop-marks';
+import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME, CALM_CONTROLS_ONLY_MIME } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
 import type { CanvasFeatureDropContext } from './features/types';
@@ -138,6 +141,21 @@ function getInitialCalmJson(): string | undefined {
 const DELETE_KEYS = ['Backspace', 'Delete'];
 /** The flow nodes and lines that a delete is for */
 type Picked = { nodes: Set<string>; edges: Set<string> };
+/** What the change from `text` to `after` removes from the file, and why a decision refuses it. */
+function removal(text: string, after: string, verb: 'deleted' | 'removed'): { gone: Set<string>; refusal?: string } {
+    const gone = idsThatLeave(text, after);
+    for (const id of gone) {
+        const decision = decisionNaming(text, id);
+        if (decision !== undefined) return { gone, refusal: `the decision "${decision}" names "${id}", so it cannot be ${verb} here` };
+    }
+    // A decision names a control by its name only, so any control of that name counts
+    for (const { holder, name } of controlsThatLeave(JSON.parse(text), withoutReferences(JSON.parse(after), gone).document)) {
+        const decision = decisionNaming(text, name, ['controls']);
+        if (decision !== undefined) return { gone, refusal: `the decision "${decision}" names the control "${name}" of "${holder}", so it cannot be ${verb} here` };
+    }
+    return { gone };
+}
+
 /** The canvas keys do nothing while a dialog is open: they would change what is behind it. */
 const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
@@ -199,10 +217,14 @@ function CanvasApp() {
     // with a remove change for each deleted drawing. A delete that reloads the canvas saves the file itself,
     // and the drawings it keeps must not be removed.
     const reloadPending = useRef(false);
-    // The type of membership that the dragged node would get, or null when the drop does nothing
-    const [drop, setDrop] = useState<{ type: ContainmentType; targetId: string } | null>(null);
-    const dropType = drop?.type ?? null;
-    const lastDrag = useRef<{ event: React.MouseEvent; node: Node } | null>(null);
+    // The outlines of what a drop would do, and the cursor for it
+    const [drop, setDrop] = useState<DropMarks | null>(null);
+    const lastDrag = useRef<{ event: React.MouseEvent; dragged: Node[] } | null>(null);
+    // Where the dragged nodes were, for a drop that is refused
+    const dragStart = useRef(new Map<string, XYPosition>());
+    // Where the pointer was when the drag started, on the canvas
+    const dragFrom = useRef<XYPosition | undefined>(undefined);
+    const dropRefusals = useRef(new Map<string, string | undefined>());
     // From key events only: while the canvas pans, ReactFlow sends the last mouse event again, with its old Shift state
     const shiftHeld = useRef(false);
     const keptOnDelete = useRef<Set<string> | null>(null);
@@ -603,12 +625,25 @@ function CanvasApp() {
     }, [loadArchitecture, setNodes]);
 
     // --- Unparent ---
+    /** Why an edit of the drawings cannot be made: what it removes from the file is named by a decision. */
+    const refusalOf = useCallback((edit: { nodes: Node[]; edges: Edge[] }): string | undefined => {
+        const { documentControls, flows } = useCanvasStore.getState();
+        const text = doc.text || '{}';
+        const after = applyCanvasEdit(text, baseline.current, flowToCalm(edit.nodes, edit.edges, documentControls, flows));
+        return removal(text, after, 'removed').refusal;
+    }, [doc]);
+
     const unparentNode = useCallback((nodeId: string) => {
         const edit = unparentDrawing(nodes, edges, nodeId);
+        const refusal = refusalOf(edit);
+        if (refusal) {
+            refuseEdit(refusal);
+            return;
+        }
         setNodes(edit.nodes);
         setEdges(edit.edges);
         setTimeout(() => (edit.reload ? emitAndReload() : emitChange(true)), 0);
-    }, [nodes, edges, setNodes, setEdges, emitChange, emitAndReload]);
+    }, [nodes, edges, refusalOf, setNodes, setEdges, emitChange, emitAndReload]);
 
     // --- Undo/Redo ---
     useEffect(() => {
@@ -682,7 +717,13 @@ function CanvasApp() {
         }
         const kept = keptOnDelete.current;
         keptOnDelete.current = null;
-        onNodesChangeBase(kept ? changes.filter((c) => c.type !== 'remove' || !kept.has(c.id)) : changes);
+        const live = kept ? changes.filter((c) => c.type !== 'remove' || !kept.has(c.id)) : changes;
+        onNodesChangeBase(live.map((c) => {
+            // The arrow keys move a node with no drop, so a member stays in its container
+            const node = c.type === 'position' && c.position && !c.dragging ? nodesRef.current.find((n) => n.id === c.id) : undefined;
+            if (!node || c.type !== 'position') return c;
+            return { ...c, position: keptInside({ ...node, position: c.position! }, nodesRef.current).position };
+        }));
 
         let structural = false;
         let positionOnly = true;
@@ -788,24 +829,12 @@ function CanvasApp() {
         const text = doc.text || '{}';
         const after = applyCanvasEdit(text, baseline.current,
             flowToCalm(edit.nodes, edit.edges.filter((e) => !lines.has(e.id)), documentControls, flows));
-        const gone = idsThatLeave(text, after);
-
-        for (const id of gone) {
-            const decision = decisionNaming(text, id);
-            if (decision !== undefined) {
-                refuseEdit(`the decision "${decision}" names "${id}", so it cannot be deleted here`);
-                return;
-            }
+        const { gone, refusal } = removal(text, after, 'deleted');
+        if (refusal) {
+            refuseEdit(refusal);
+            return;
         }
         const before = JSON.parse(text);
-        // A decision names a control by its name only, so any control of that name counts
-        for (const { holder, name } of controlsThatLeave(before, withoutReferences(JSON.parse(after), gone).document)) {
-            const decision = decisionNaming(text, name, ['controls']);
-            if (decision !== undefined) {
-                refuseEdit(`the decision "${decision}" names the control "${name}" of "${holder}", so it cannot be deleted here`);
-                return;
-            }
-        }
         const affected = withoutReferences(before, gone).flows;
         if (affected.length > 0 && !confirmed) {
             setDeleteWarning({ flows: affected, picked: ids });
@@ -959,37 +988,49 @@ function CanvasApp() {
         store.selectNode(null); store.selectEdge(null);
     }, [store]);
 
-    // --- Node drag stop (containment detection) ---
-    // The node under the pointer is the target, not the node that the corner of the dragged node is over.
-    // The cursor and the drop both use this, so the cursor shows what the drop will do.
-    const dropTargetFor = useCallback((event: React.MouseEvent, draggedNode: Node): Node | undefined => {
-        if (draggedNode.type === 'container' || draggedNode.parentId) return undefined;
+    // --- Drag and drop ---
+    /** The plan of a drop at the pointer, and why it is refused */
+    const evaluateDrop = useCallback((event: React.MouseEvent, dragged: Node[], flip: boolean): { nodes: Node[]; plan: DropPlan; refusal?: DropRefusal } => {
+        // The canvas as the drag shows it: ReactFlow can report a move before the nodes have it
+        const moved = new Map(dragged.map((n) => [n.id, n.position]));
+        const nodes = nodesRef.current.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n));
         const pointer = pointerOf(event);
-        const point = pointer ? reactFlowInstance.screenToFlowPosition(pointer) : getAbsolutePosition(draggedNode, nodes);
-        return dropTargetAt(point, nodes, draggedNode);
-    }, [nodes, reactFlowInstance]);
+        const first = nodes.find((n) => n.id === dragged[0]?.id);
+        const point = pointer ? reactFlowInstance.screenToFlowPosition(pointer)
+            : first ? getAbsolutePosition(first, nodes) : { x: 0, y: 0 };
+        const plan = planDrop([...moved.keys()], point, nodes, flip, dragFrom.current);
+        if (plan.cycle) return { nodes, plan, refusal: { kind: 'cycle', reason: 'a container cannot go into itself or into one of its members' } };
+        if (plan.leaving.length === 0) return { nodes, plan };
+        // Asked for each move of the pointer, so each answer is kept for the drag
+        const key = JSON.stringify([plan.leaving, plan.target?.id]);
+        if (!dropRefusals.current.has(key)) dropRefusals.current.set(key, refusalOf(applyDrop(plan, nodes, edgesRef.current)));
+        const reason = dropRefusals.current.get(key);
+        return { nodes, plan, refusal: reason ? { kind: 'decision', reason } : undefined };
+    }, [reactFlowInstance, refusalOf]);
 
-    // Shift gives the other type than the container takes by default
-    const dropTypeFor = useCallback((container: Node, flip: boolean): ContainmentType => {
-        const type = joinTypeOf(container.id, nodes);
-        return flip ? otherContainmentType(type) : type;
-    }, [nodes]);
+    const showDrop = useCallback((event: React.MouseEvent, dragged: Node[], flip: boolean) => {
+        if (store.readonlyMode) return;
+        const { nodes, plan, refusal } = evaluateDrop(event, dragged, flip);
+        setDrop(dropMarks(plan, refusal, nodes));
+    }, [evaluateDrop, store.readonlyMode]);
 
-    const showDropType = useCallback((event: React.MouseEvent, draggedNode: Node, flip: boolean) => {
-        const target = store.readonlyMode ? undefined : dropTargetFor(event, draggedNode);
-        setDrop(target ? { type: dropTypeFor(target, flip), targetId: target.id } : null);
-    }, [dropTargetFor, dropTypeFor, store.readonlyMode]);
+    const startDrag = useCallback((event: React.MouseEvent, dragged: Node[]) => {
+        const pointer = pointerOf(event);
+        dragFrom.current = pointer && reactFlowInstance.screenToFlowPosition(pointer);
+        dragStart.current = new Map(dragged.map((n) => [n.id, { ...n.position }]));
+        dropRefusals.current.clear();
+    }, [reactFlowInstance]);
 
-    const handleNodeDrag = useCallback((event: React.MouseEvent, draggedNode: Node) => {
-        lastDrag.current = { event, node: draggedNode };
-        showDropType(event, draggedNode, shiftHeld.current);
-    }, [showDropType]);
+    const moveDrag = useCallback((event: React.MouseEvent, dragged: Node[]) => {
+        lastDrag.current = { event, dragged };
+        showDrop(event, dragged, shiftHeld.current);
+    }, [showDrop]);
 
     // The cursor follows Shift while the pointer is still
     useEffect(() => {
         const setShift = (held: boolean) => {
             shiftHeld.current = held;
-            if (lastDrag.current) showDropType(lastDrag.current.event, lastDrag.current.node, held);
+            if (lastDrag.current) showDrop(lastDrag.current.event, lastDrag.current.dragged, held);
         };
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Shift') setShift(e.type === 'keydown'); };
         // A key that is released while the window is not focused sends no keyup
@@ -998,22 +1039,30 @@ function CanvasApp() {
         window.addEventListener('keyup', onKey);
         window.addEventListener('blur', onBlur);
         return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); };
-    }, [showDropType]);
+    }, [showDrop]);
 
-    const handleNodeDragStop = useCallback((event: React.MouseEvent, draggedNode: Node) => {
+    const stopDrag = useCallback((event: React.MouseEvent, dragged: Node[]) => {
         lastDrag.current = null;
         setDrop(null);
         if (store.readonlyMode) return;
-        if (draggedNode.type === 'container' || draggedNode.parentId) {
-            emitChange(false, false, 0);
+        // ReactFlow also reports a click as a drag. A click changes nothing.
+        const unmoved = dragged.every((n) => {
+            const from = dragStart.current.get(n.id);
+            return from && from.x === n.position.x && from.y === n.position.y;
+        });
+        if (unmoved) return;
+        const { nodes, plan, refusal } = evaluateDrop(event, dragged, shiftHeld.current);
+        if (refusal) {
+            refuseEdit(refusal.reason);
+            setNodes((nds) => nds.map((n) => (dragStart.current.has(n.id) ? { ...n, position: dragStart.current.get(n.id)! } : n)));
             return;
         }
-
-        const container = dropTargetFor(event, draggedNode);
-        if (container) setNodes((nds) => makeContainment(container.id, draggedNode.id, nds, dropTypeFor(container, shiftHeld.current)));
+        const edit = applyDrop(plan, nodes, edgesRef.current);
+        setNodes(edit.nodes);
+        setEdges(edit.edges);
         // A new member of a container with several drawings is drawn in each after a rebuild
-        emitChange(false, !!container && hasSharedDrawings(nodes), 0);
-    }, [nodes, setNodes, emitChange, dropTargetFor, dropTypeFor, store.readonlyMode]);
+        emitChange(false, edit.reload, 0);
+    }, [evaluateDrop, setNodes, setEdges, emitChange, store.readonlyMode]);
 
     // --- Node update (from properties panel) ---
     const onNodeUpdate = useCallback((nodeId: string, field: string, value: unknown) => {
@@ -1039,17 +1088,19 @@ function CanvasApp() {
                     case 'containerRole': data.containerRole = value; break;
                     case 'membership': data.membershipChoice = { ...(data.membershipChoice as object), ...(value as object) }; break;
                 }
-                const updated = { ...n, data };
+                const updated = field === 'container' ? asContainer(n, value as boolean) : { ...n, data };
                 if (field === 'node-type') updated.type = resolveFlowNodeType(value as string);
                 // A delayed edit can be for an element that is no longer chosen
                 if (n.id === nodeId) setSelectedNode((current) => (current?.id === nodeId ? updated : current));
                 return updated;
             });
-            pendingNodesRef.current = result;
-            return result;
+            // A new container can be larger than the one that holds it
+            const drawn = field === 'container' ? makeRoom(nds, fitIn(result, result.filter((n) => calmIdOf(n) === nodeId || n.id === nodeId).map((n) => n.id))) : result;
+            pendingNodesRef.current = drawn;
+            return drawn;
         }));
         // These choices can change the drawing. Other fields can be typed, so their write waits.
-        const immediate = field === 'membership' || field === 'containerRole' || field === 'node-type';
+        const immediate = field === 'membership' || field === 'containerRole' || field === 'node-type' || field === 'container';
         setTimeout(() => emitChange(immediate), 0);
     }, [setNodes, emitChange]);
 
@@ -1094,18 +1145,56 @@ function CanvasApp() {
     };
 
     // --- Drop from palette ---
-    const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }, []);
+    /** The plan for a new node that is dropped at `point`: the same rule as for a drag on the canvas */
+    const planNewNode = useCallback((node: Node, point: XYPosition, flip: boolean) => {
+        const nodes = [...nodesRef.current, node];
+        return { nodes, plan: planDrop([node.id], point, nodes, flip) };
+    }, []);
+
+    const handleDragOver = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const { types } = e.dataTransfer;
+        if (store.readonlyMode || !types.includes(CALM_NODE_TYPE_MIME) || types.includes(CALM_CONTROLS_ONLY_MIME)) return;
+        const point = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        const placeholder: Node = { id: '', position: point, data: {} };
+        const { nodes, plan } = planNewNode(placeholder, point, e.shiftKey);
+        const next = dropMarks(plan, undefined, nodes);
+        // The event repeats while the pointer is still
+        setDrop((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    }, [planNewNode, reactFlowInstance, store.readonlyMode]);
+
+    const handleDragLeave = useCallback((e: React.DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDrop(null);
+    }, []);
+    // A drag that is cancelled has no drop
+    useEffect(() => {
+        const clear = () => setDrop(null);
+        window.addEventListener('dragend', clear);
+        return () => window.removeEventListener('dragend', clear);
+    }, []);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
         e.preventDefault();
         e.stopPropagation();
+        setDrop(null);
         if (store.readonlyMode) return;
+
+        const point = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        const flip = e.shiftKey;
+        const addNode = (node: Node) => {
+            const { nodes: withNode, plan } = planNewNode(node, point, flip);
+            const edit = applyDrop(plan, withNode, edgesRef.current);
+            setNodes(edit.nodes);
+            setTimeout(() => emitChange(true, edit.reload), 0);
+        };
 
         const dropContext: CanvasFeatureDropContext = {
             readonlyMode: store.readonlyMode,
             nodes,
             edges,
             setNodes,
+            addNode,
             setEdges,
             getCurrentNodes: () => nodesRef.current,
             enrichNodeControls: (nodeList) => enrichNodeControls(nodeList, loadGeneration.current),
@@ -1122,12 +1211,9 @@ function CanvasApp() {
         const nodeType = e.dataTransfer.getData('application/calm-node-type');
         const nodeLabel = e.dataTransfer.getData('application/calm-node-label');
         const isContainer = e.dataTransfer.getData('application/calm-container') === 'true';
-        const position = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         if (!nodeType) return;
-        const newNode = createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position });
-        setNodes((nds) => [...nds, newNode]);
-        setTimeout(() => emitChange(true), 0);
-    }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
+        addNode(createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position: point }));
+    }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
 
     // --- Layout ---
     const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {
@@ -1320,7 +1406,7 @@ function CanvasApp() {
     }, [activeHighlight, store.documentText, nodes, edges]);
     const displayNodes = useMemo(() => markComposed(canvasView.nodes).map((n) => {
         const extra = [
-            drop && n.id === drop.targetId ? `calm-drop-target-${drop.type}` : '',
+            drop?.marks[n.id] ?? '',
             highlight?.nodeIds.includes(n.id) ? 'calm-highlight' : '',
         ].filter(Boolean);
         return extra.length ? { ...n, className: [n.className, ...extra].filter(Boolean).join(' ') } : n;
@@ -1446,7 +1532,7 @@ function CanvasApp() {
                     ),
                 }])]} />
 
-                <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDrop={handleDrop}>
+                <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
                     <CanvasFeatureSlot
                         slot="canvas"
                         definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}
@@ -1461,8 +1547,13 @@ function CanvasApp() {
                             edgeUpdaterRadius={20}
                             onNodeClick={handleNodeClick} onNodeDoubleClick={handleNodeDoubleClick}
                             onEdgeClick={handleEdgeClick}
-                            onPaneClick={handlePaneClick} onNodeDrag={handleNodeDrag} onNodeDragStop={handleNodeDragStop}
-                            className={dropType ? `calm-drop-${dropType}` : undefined}
+                            onPaneClick={handlePaneClick}
+                            onNodeDragStart={(event, _, dragged) => startDrag(event, dragged)}
+                            onNodeDrag={(event, _, dragged) => moveDrag(event, dragged)}
+                            onNodeDragStop={(event, _, dragged) => stopDrag(event, dragged)}
+                            onSelectionDragStart={startDrag}
+                            onSelectionDrag={moveDrag} onSelectionDragStop={stopDrag}
+                            className={drop?.cursor ? `calm-drop-${drop.cursor}` : undefined}
                             onDragOver={handleDragOver} onDrop={handleDrop}
                             fitView minZoom={0.1} maxZoom={4} panOnDrag
                             connectionMode={'loose' as any}
@@ -1553,6 +1644,12 @@ function CanvasApp() {
                                         onUpdate={(ifaces) => onNodeUpdate(liveSelectedNode.id, 'interfaces', ifaces)}
                                         readonly={store.readonlyMode}
                                         idRename={idRename}
+                                    />
+                                    <ContainerField
+                                        node={liveSelectedNode}
+                                        nodes={nodes}
+                                        readonly={store.readonlyMode}
+                                        onChange={(container) => onNodeUpdate(liveSelectedNode.id, 'container', container)}
                                     />
                                     <CanvasFeatureSlot
                                         slot="properties"

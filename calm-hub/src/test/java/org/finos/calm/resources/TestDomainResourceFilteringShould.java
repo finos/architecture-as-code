@@ -3,6 +3,7 @@ package org.finos.calm.resources;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.inject.Instance;
 import jakarta.ws.rs.core.Response;
+import org.finos.calm.domain.ValueWrapper;
 import org.finos.calm.security.UserAccessValidator;
 import org.finos.calm.services.CountsService;
 import org.finos.calm.services.DomainService;
@@ -25,8 +26,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Tests that {@link DomainResource#getDomainCounts()} resolves the caller's readable
- * domains and passes them to {@link CountsService}, mirroring {@link SearchResource}.
+ * Tests that {@link DomainResource} shows only the domains that the caller can read, in the
+ * list and in the counts, mirroring {@link SearchResource}.
  * Global-admin / no-auth / public-read collapse to {@link Optional#empty()} (see everything);
  * an authenticated caller with a subset of DOMAIN_READ grants is filtered to that subset.
  */
@@ -61,6 +62,45 @@ class TestDomainResourceFilteringShould {
         resource.identity = mockIdentity;
         resource.authEnabled = authEnabled;
         return resource;
+    }
+
+    private void readableDomains(Optional<Set<String>> readable) {
+        when(mockValidatorInstance.isResolvable()).thenReturn(true);
+        when(mockIdentity.getPrincipal()).thenReturn(mockPrincipal);
+        when(mockPrincipal.getName()).thenReturn("testuser");
+        when(mockValidatorInstance.get()).thenReturn(mockValidator);
+        when(mockValidator.getReadableDomains("testuser")).thenReturn(readable);
+    }
+
+    private List<?> listedDomains(boolean authEnabled) {
+        when(mockDomainService.getDomains()).thenReturn(List.of("security", "secret"));
+        return ((ValueWrapper<?>) resourceWithAuth(authEnabled).getDomains().getEntity()).getValues();
+    }
+
+    @Test
+    void list_only_the_domains_the_caller_can_read() {
+        readableDomains(Optional.of(Set.of("security")));
+
+        assertEquals(List.of("security"), listedDomains(true));
+    }
+
+    @Test
+    void list_no_domains_to_a_caller_who_can_read_none() {
+        readableDomains(Optional.of(Set.of()));
+
+        assertEquals(List.of(), listedDomains(true));
+    }
+
+    @Test
+    void list_every_domain_to_a_caller_who_can_read_all() {
+        readableDomains(Optional.empty());
+
+        assertEquals(List.of("security", "secret"), listedDomains(true));
+    }
+
+    @Test
+    void list_every_domain_when_auth_is_disabled() {
+        assertEquals(List.of("security", "secret"), listedDomains(false));
     }
 
     @Test
