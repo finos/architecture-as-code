@@ -414,3 +414,20 @@ describe('parseGenericSvg', () => {
         expect(result.nodes[0]?.label).toBe('Translated Label');
     });
 });
+
+describe('the shape that a line end joins (#4296)', () => {
+    const rect = (id: string, x: number, y: number, w = 100, h = 60) => `<g id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></g>`;
+    const joins = (body: string) => parseGenericSvg(`<svg>${body}</svg>`).edges.map((e) => `${e.sourceId}>${e.targetId}`);
+
+    it.each([1, 5, 10, 14, 15, 40])('is the one that the end touches, with %i pixels between the shapes', (gap) => {
+        expect(joins(rect('A', 0, 0) + rect('B', 100 + gap, 0) + `<line x1="100" y1="30" x2="${100 + gap}" y2="30"/>`)).toEqual(['A>B']);
+    });
+
+    it('is the closer shape when the end touches neither', () => {
+        expect(joins(rect('A', 0, 0) + rect('B', 112, 0) + rect('C', 300, 0) + '<line x1="108" y1="30" x2="300" y2="30"/>')).toEqual(['B>C']);
+    });
+
+    it('is the inner shape when the end is in its container and near it', () => {
+        expect(joins(rect('K', 0, 0, 400, 300) + rect('a', 20, 20) + rect('B', 600, 0) + '<line x1="128" y1="50" x2="600" y2="30"/>')).toEqual(['a>B']);
+    });
+});

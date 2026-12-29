@@ -16,8 +16,9 @@ export function parseGenericSvg(svgContent: string): ParsedSvgGraph {
 
     const svgTransform = parseTransform(String(svg.properties.transform ?? ''));
     extractNodesFromElement(svg, nodes, svgTransform);
-    extractEdgesFromElement(svg, nodes, edges, svgTransform);
+    // Before the lines, which need to know what is inside what
     detectContainment(nodes);
+    extractEdgesFromElement(svg, nodes, edges, svgTransform);
 
     return { nodes, edges, sourceFormat: 'generic' };
 }
@@ -207,28 +208,21 @@ function tryMatchLine(props: Record<string, string | number>, nodes: SvgNode[], 
     };
 }
 
+/**
+ * The shape that a line end joins: the closest one within reach, and of two as close, the smaller. A shape
+ * that holds another one within reach gives way to it.
+ */
 function findNearestNode(point: { x: number; y: number }, nodes: SvgNode[]): SvgNode | null {
-    let nearestBorder: SvgNode | null = null;
-    let minBorderDist = EDGE_PROXIMITY_THRESHOLD;
-    let smallestContainer: SvgNode | null = null;
-    let minContainerArea = Infinity;
-
-    for (const node of nodes) {
-        const dist = distanceToNodeBorder(point, node.geometry);
-        const area = node.geometry.width * node.geometry.height;
-
-        if (dist === 0) {
-            if (area < minContainerArea) {
-                smallestContainer = node;
-                minContainerArea = area;
-            }
-        } else if (dist < minBorderDist) {
-            minBorderDist = dist;
-            nearestBorder = node;
-        }
+    const near = nodes
+        .map((node) => ({ node, distance: distanceToNodeBorder(point, node.geometry), area: node.geometry.width * node.geometry.height }))
+        .filter((c) => c.distance < EDGE_PROXIMITY_THRESHOLD);
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const holders = new Set<string>();
+    for (const { node } of near) {
+        for (let id = node.parentId; id && !holders.has(id); id = byId.get(id)?.parentId) holders.add(id);
     }
-
-    return nearestBorder ?? smallestContainer;
+    near.sort((a, b) => a.distance - b.distance || a.area - b.area);
+    return near.find((c) => !holders.has(c.node.id))?.node ?? null;
 }
 
 function distanceToNodeBorder(point: { x: number; y: number }, geo: SvgNodeGeometry): number {
