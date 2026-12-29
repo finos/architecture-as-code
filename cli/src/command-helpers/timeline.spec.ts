@@ -35,6 +35,13 @@ describe('buildImpliedTimeline', () => {
         expect(timeline.moments.every((m) => m['node-type'] === 'moment')).toBe(true);
     });
 
+    it('refuses an architecture on another network share, because diff and validate do not load the reference', () => {
+        const a = writeArch('a.json', { nodes: [] });
+        vi.spyOn(path, 'relative').mockReturnValueOnce('\\\\host\\share\\a.json');
+
+        expect(() => buildImpliedTimeline([a], path.join(tempDir, 'timeline.json'))).toThrow('network path');
+    });
+
     it('sets current-moment to the last moment', () => {
         const a = writeArch('first.json', { nodes: [] });
         const b = writeArch('second.json', { nodes: [] });

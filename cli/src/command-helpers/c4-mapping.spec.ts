@@ -91,6 +91,15 @@ describe('loadDocifyC4Mapping', () => {
         expect(readArchitecture).not.toHaveBeenCalled();
     });
 
+    it('refuses a network path in the workspace setting, but not in the flag', async () => {
+        const file = `/${path.join(dir, 'acme.json')}`;
+        await writeFile(file, JSON.stringify(acme));
+        const readArchitecture = async () => ({});
+
+        await expect(loadDocifyC4Mapping({ workspaceMapping: file, workspaceRoot: dir, readArchitecture }, loader)).rejects.toThrow('network path');
+        await expect(loadDocifyC4Mapping({ flag: file, readArchitecture }, loader)).resolves.toMatchObject({ mapping: { 'unique-id': 'acme' } });
+    });
+
     it('fails on a mapping that is not valid', async () => {
         const file = path.join(dir, 'bad.json');
         await writeFile(file, JSON.stringify({ 'node-types': {} }));

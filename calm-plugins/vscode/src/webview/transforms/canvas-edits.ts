@@ -1,3 +1,5 @@
+import { fileValue, isComplex } from './value-text';
+import { idPart } from './fallback-ids';
 import type { Node, Edge } from 'reactflow';
 import { getAbsolutePosition, removeContainment } from '../utils/containment';
 import { getDetailNodeVisual } from '../canvas/nodes/nodeVisuals';
@@ -39,11 +41,11 @@ export function deleteDrawings(nodes: Node[], edges: Edge[], deletedNodes: Node[
     // Measured from the drawing before it left its container
     const moved = new Map(keptRoots.map((n) => [n.id, { ...n, position: getAbsolutePosition(byId.get(n.id)!, nodes) }]));
     const remaining = nodes.filter((n) => !deletedIds.has(n.id)).map((n) => moved.get(n.id) ?? n);
-    const touches = (e: Edge) => deletedIds.has(e.source) || deletedIds.has(e.target);
     const removed = nodes.filter((n) => deletedIds.has(n.id));
     return {
         nodes: revertEmptied(nodes, remaining),
-        edges: [...edges.filter((e) => !touches(e)), ...reattachEdges(edges.filter(touches), removed, remaining)],
+        // In place, as the order of the lines is the order of the targets in the file
+        edges: reattachEdges(edges, removed, remaining),
         reload: hasSharedDrawings(nodes),
     };
 }
@@ -81,9 +83,10 @@ export function usedIdsOf(nodes: Node[], edges: Edge[] = []): Set<string> {
 }
 
 function nextInterfaceId(baseId: string, taken: Set<string>): string {
+    const base = idPart(baseId);
     let n = 1;
-    while (taken.has(`${baseId}-${n}`)) n++;
-    const candidate = `${baseId}-${n}`;
+    while (taken.has(`${base}-${n}`)) n++;
+    const candidate = `${base}-${n}`;
     taken.add(candidate);
     return candidate;
 }
@@ -92,7 +95,8 @@ function nextInterfaceId(baseId: string, taken: Set<string>): string {
 export function pastedNode(src: Node, newId: string, usedIds: Iterable<string> = []): Node {
     const data = JSON.parse(JSON.stringify(src.data)) as Record<string, unknown>;
     data.calmId = newId;
-    data.label = `${data.label ?? ''} (copy)`;
+    // A name that is a placeholder stays as it is, so that the file keeps the value
+    if (!isComplex(fileValue(data, 'label'))) data.label = `${data.label ?? ''} (copy)`;
     // Strip resolved definition data and memberships — the copy is independent
     delete data['definition-id'];
     delete data._resolvedControls;

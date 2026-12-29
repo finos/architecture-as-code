@@ -1,9 +1,10 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, getStraightPath, type EdgeProps } from 'reactflow';
 import { theme } from '../theme-colors';
+import { valueText } from '../../transforms/value-text';
 import { ArrowMarker, arrowMarkerId, hasMarker } from './ArrowMarker';
 
-export type EdgeDirection = 'source-to-target' | 'target-to-source' | 'bidirectional' | 'none';
+export type EdgeDirection = 'source-to-target' | 'target-to-source' | 'none';
 export type EdgeLineStyle = 'solid' | 'dashed' | 'dotted';
 export type EdgeRouting = 'bezier' | 'smoothstep' | 'straight';
 
@@ -61,7 +62,7 @@ export function TooltipEdge({
     }
 
     const description = edgeData.description as string | undefined;
-    const protocol = edgeData.protocol as string | undefined;
+    const protocol = valueText(edgeData.protocol);
     const variant = edgeData.calmVariant as string | undefined;
     const lineStyle = edgeData.lineStyle as EdgeLineStyle | undefined;
     const hasTooltipContent = !!(description || protocol);

@@ -1,3 +1,4 @@
+import { optionalText, rawValues, valueText } from './value-text';
 import type { ContainmentType, LayoutMap } from './calm-editor-transformer';
 import type { Membership } from './containment-membership';
 import type { Node, Edge } from 'reactflow';
@@ -6,8 +7,9 @@ import dagre from '@dagrejs/dagre';
 import type { CalmArchitecture } from './calm-editor-transformer';
 import type { CalmFlow } from '../../core/types';
 import { getDetailNodeVisual, DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
-import { fallbackNodeId, fallbackRelationshipId } from './fallback-ids';
+import { fallbackIds, fallbackNodeId, fallbackRelationshipId, interactsLineId } from './fallback-ids';
 import { splitEdgeMetadata } from './edge-metadata';
+import { metadataValue } from './metadata-key';
 
 export interface ParsedCALMData {
     nodes: Node[];
@@ -34,7 +36,7 @@ const CONTAINER_CHILD_HEIGHT_INCREMENT = 120;
 /** Copies above which a node in several containers is drawn in its last container only. */
 const MAX_COPIES = 1000;
 
-interface ConnectsEntry { relId: string; src: string; dst: string; protocol?: string; description?: string; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> }
+interface ConnectsEntry { relId: string; src: string; dst: string; sourceInterfaces?: unknown; destinationInterfaces?: unknown; protocol?: unknown; description?: string; rawDescription?: unknown; controls?: unknown; lineStyle: string; routing: string; sourceHandle?: string; targetHandle?: string; metaDirection?: string; edgeMetadata: Record<string, unknown> | unknown[] }
 
 export function parseCALMData(
     arch: CalmArchitecture,
@@ -81,7 +83,7 @@ export function parseCALMData(
     }
 
     // A container with no members has no relationship. The layout records it.
-    const layout = (arch.metadata as { _layout?: LayoutMap } | undefined)?._layout;
+    const layout = metadataValue(arch.metadata, '_layout') as LayoutMap | undefined;
     for (const [id, entry] of Object.entries(layout ?? {})) {
         const variant = entry?.container;
         if (!containerIds.has(id) && (variant === 'deployed-in' || variant === 'composed-of')) {
@@ -90,7 +92,8 @@ export function parseCALMData(
         }
     }
 
-    const calmNodes = arch.nodes.map((n, i) => ({ n, id: (n['unique-id'] as string) ?? fallbackNodeId(i) }));
+    const nodeIds = fallbackIds(arch.nodes, fallbackNodeId);
+    const calmNodes = arch.nodes.map((n, i) => ({ n, id: (n['unique-id'] as string) ?? nodeIds[i]! }));
     const ids = [...new Set(calmNodes.map(({ id }) => id))];
     const calmIds = new Set(ids);
 
@@ -197,11 +200,11 @@ export function parseCALMData(
 
         const resolvedType = isContainer
             ? 'container'
-            : resolveNodeType((n['node-type'] as string) ?? 'system');
+            : resolveNodeType(optionalText(n['node-type']) ?? 'system');
 
         let containerWidth = CONTAINER_BASE_WIDTH;
         let containerHeight = CONTAINER_BASE_HEIGHT;
-        const visual = getDetailNodeVisual((n['node-type'] as string) ?? 'system');
+        const visual = getDetailNodeVisual(optionalText(n['node-type']) ?? 'system');
         if (isContainer) {
             const desc = descendantCount.get(id) ?? 0;
             containerWidth = CONTAINER_BASE_WIDTH + Math.ceil(Math.sqrt(desc)) * CONTAINER_CHILD_WIDTH_INCREMENT;
@@ -213,10 +216,11 @@ export function parseCALMData(
             type: resolvedType,
             position: { x: 0, y: 0 },
             data: {
-                label: (n.name as string) ?? id,
+                label: optionalText(n.name) ?? id,
                 calmId: id,
-                calmType: n['node-type'] ?? 'system',
-                description: n.description ?? '',
+                calmType: optionalText(n['node-type']) ?? 'system',
+                description: valueText(n.description),
+                ...rawValues({ label: n.name, calmType: n['node-type'], description: n.description }),
                 interfaces: n.interfaces,
                 controls: n.controls,
                 details: n.details,
@@ -242,15 +246,16 @@ export function parseCALMData(
 
     // Build edges from non-containment relationships
     const connectsList: ConnectsEntry[] = [];
+    const relIds = fallbackIds(arch.relationships ?? [], fallbackRelationshipId);
     for (const [index, rel] of (arch.relationships ?? []).entries()) {
         const rt = rel['relationship-type'] as
             | Record<string, unknown>
             | undefined;
         if (!rt) continue;
-        const relId = (rel['unique-id'] as string) ?? fallbackRelationshipId(index);
+        const relId = (rel['unique-id'] as string) ?? relIds[index]!;
 
         const connects = rt.connects as
-            | { source?: { node?: string }; destination?: { node?: string } }
+            | { source?: { node?: string; interfaces?: unknown }; destination?: { node?: string; interfaces?: unknown } }
             | undefined;
         const interacts = rt.interacts as
             | { actor?: string; nodes?: string[] }
@@ -260,22 +265,20 @@ export function parseCALMData(
             const src = connects.source?.node;
             const dst = connects.destination?.node;
             if (src && dst) {
-                const protocol = (rel as any).protocol as string | undefined;
-                const description = (rel as any).description as
-                    | string
-                    | undefined;
+                const protocol = (rel as any).protocol as unknown;
+                const description = optionalText((rel as any).description);
                 const { lineStyle, routing, sourceHandle, targetHandle, direction: metaDirection, edgeMetadata } = splitEdgeMetadata(rel.metadata);
-                connectsList.push({ relId, src, dst, protocol, description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
+                connectsList.push({ relId, src, dst, sourceInterfaces: connects.source?.interfaces, destinationInterfaces: connects.destination?.interfaces, protocol, description, rawDescription: (rel as any).description, controls: (rel as any).controls, lineStyle, routing, sourceHandle, targetHandle, metaDirection, edgeMetadata });
             }
         } else if (interacts) {
             const actor = interacts.actor;
-            const protocol = (rel as any).protocol as string | undefined;
-            const description = (rel as any).description as string | undefined;
+            const protocol = (rel as any).protocol as unknown;
+            const description = optionalText((rel as any).description);
             const { lineStyle, routing, sourceHandle, targetHandle, direction: metaDirection = 'source-to-target', edgeMetadata } = splitEdgeMetadata(rel.metadata);
             for (const target of interacts.nodes ?? []) {
                 if (actor && target) {
                     edges.push({
-                        id: `${relId}#${target}`,
+                        id: interactsLineId(relId, target),
                         source: actor,
                         target,
                         label: truncate(description, MAX_LABEL_LENGTH) || undefined,
@@ -286,6 +289,7 @@ export function parseCALMData(
                             calmRelId: relId,
                             protocol,
                             description,
+                            ...rawValues({ description: (rel as any).description }),
                             controls: (rel as any).controls,
                             direction: metaDirection,
                             lineStyle,
@@ -293,8 +297,8 @@ export function parseCALMData(
                             edgeMetadata,
                         },
                         type: 'tooltip',
-                        ...((metaDirection === 'source-to-target' || metaDirection === 'bidirectional') ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
-                        ...((metaDirection === 'target-to-source' || metaDirection === 'bidirectional') ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                        ...(metaDirection === 'source-to-target' ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                        ...(metaDirection === 'target-to-source' ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                         style: { stroke: '#94a3b8', strokeWidth: 1.5 },
                     });
                 }
@@ -308,14 +312,14 @@ export function parseCALMData(
             const src = (variantData.source as { node?: string })?.node;
             const dst = (variantData.destination as { node?: string })?.node;
             if (src && dst) {
-                const protocol = (rel as any).protocol as string | undefined;
-                const description = (rel as any).description as string | undefined;
+                const protocol = (rel as any).protocol as unknown;
+                const description = optionalText((rel as any).description);
                 const { lineStyle, routing, sourceHandle: srcHandle, targetHandle: tgtHandle, direction: customDirection = 'source-to-target', edgeMetadata } = splitEdgeMetadata(rel.metadata);
                 edges.push({
                     id: relId,
                     source: src,
                     target: dst,
-                    label: truncate(protocol || description || variantKey, MAX_LABEL_LENGTH),
+                    label: truncate(valueText(protocol) || description || variantKey, MAX_LABEL_LENGTH),
                     ...(srcHandle ? { sourceHandle: srcHandle } : {}),
                     ...(tgtHandle ? { targetHandle: tgtHandle } : {}),
                     data: {
@@ -323,6 +327,7 @@ export function parseCALMData(
                         calmRelId: relId,
                         protocol,
                         description,
+                        ...rawValues({ description: (rel as any).description }),
                         controls: (rel as any).controls,
                         direction: customDirection,
                         lineStyle,
@@ -330,65 +335,40 @@ export function parseCALMData(
                         edgeMetadata,
                     },
                     type: 'tooltip',
-                    ...((customDirection === 'source-to-target' || customDirection === 'bidirectional') ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
-                    ...((customDirection === 'target-to-source' || customDirection === 'bidirectional') ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                    ...(customDirection === 'source-to-target' ? { markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
+                    ...(customDirection === 'target-to-source' ? { markerStart: { type: MarkerType.ArrowClosed, width: 15, height: 15 } } : {}),
                     style: { stroke: '#94a3b8', strokeWidth: 1.5 },
                 });
             }
         }
     }
 
-    // Merge a connects pair (A→B + B→A) into one bidirectional edge only when the canvas would
-    // write the same data back to both; otherwise each relationship keeps its own edge
-    const editableData = new Map(connectsList.map((e) =>
-        [e, JSON.stringify([e.protocol, e.description, e.controls, e.lineStyle, e.routing, e.edgeMetadata])]));
-    const pairKey = (src: string, dst: string, e: ConnectsEntry) => JSON.stringify([src, dst]) + editableData.get(e);
-    const byPairKey = new Map<string, ConnectsEntry[]>();
-    for (const e of connectsList) {
-        const key = pairKey(e.src, e.dst, e);
-        byPairKey.set(key, [...(byPairKey.get(key) ?? []), e]);
-    }
-    const consumed = new Set<string>();
-    const drawnEnds = new Set<string>();
     for (const entry of connectsList) {
-        if (consumed.has(entry.relId)) continue;
-        const reverse = byPairKey.get(pairKey(entry.dst, entry.src, entry))
-            ?.find((e) => !consumed.has(e.relId) && e.relId !== entry.relId
-                && e.sourceHandle === entry.targetHandle && e.targetHandle === entry.sourceHandle
-                && (e.metaDirection ?? 'source-to-target') === 'source-to-target'
-                && (entry.metaDirection ?? 'source-to-target') === 'source-to-target');
-        const isBidi = !!reverse;
-        if (reverse) consumed.add(reverse.relId);
-        consumed.add(entry.relId);
-
-        const directionValue = entry.metaDirection === 'none' || entry.metaDirection === 'target-to-source' || entry.metaDirection === 'bidirectional'
-            ? entry.metaDirection : isBidi ? 'bidirectional' : 'source-to-target';
+        const directionValue = entry.metaDirection ?? 'source-to-target';
         const arrowMarker = { type: MarkerType.ArrowClosed, width: 15, height: 15 };
-        const markerEnd = (directionValue === 'source-to-target' || directionValue === 'bidirectional') ? arrowMarker : undefined;
-        const markerStart = (directionValue === 'target-to-source' || directionValue === 'bidirectional') ? arrowMarker : undefined;
-        // The second edge of an unmerged pair uses the other target handle, so that the two do not draw over each other
-        const overlapsReverse = drawnEnds.has(JSON.stringify([entry.dst, entry.src]));
-        drawnEnds.add(JSON.stringify([entry.src, entry.dst]));
+        const markerEnd = directionValue === 'source-to-target' ? arrowMarker : undefined;
+        const markerStart = directionValue === 'target-to-source' ? arrowMarker : undefined;
 
         edges.push({
             id: entry.relId,
             source: entry.src,
             target: entry.dst,
-            label: truncate(entry.protocol || entry.description, MAX_LABEL_LENGTH) || undefined,
+            label: truncate(valueText(entry.protocol) || entry.description, MAX_LABEL_LENGTH) || undefined,
             ...(entry.sourceHandle ? { sourceHandle: entry.sourceHandle } : {}),
-            ...(entry.targetHandle ? { targetHandle: entry.targetHandle } : overlapsReverse ? { targetHandle: 'left-target' } : {}),
+            ...(entry.targetHandle ? { targetHandle: entry.targetHandle } : {}),
             data: {
                 calmVariant: 'connects',
                 calmRelId: entry.relId,
-                calmReverseRelId: reverse?.relId,
+                ...(entry.sourceInterfaces !== undefined ? { sourceEnd: { node: entry.src, interfaces: entry.sourceInterfaces } } : {}),
+                ...(entry.destinationInterfaces !== undefined ? { destinationEnd: { node: entry.dst, interfaces: entry.destinationInterfaces } } : {}),
                 protocol: entry.protocol,
                 description: entry.description,
+                ...rawValues({ description: entry.rawDescription }),
                 controls: entry.controls,
                 direction: directionValue,
                 lineStyle: entry.lineStyle,
                 routing: entry.routing,
                 edgeMetadata: entry.edgeMetadata,
-                ...(overlapsReverse && !entry.targetHandle ? { _autoTargetHandle: 'left-target' } : {}),
             },
             type: 'tooltip',
             markerEnd,

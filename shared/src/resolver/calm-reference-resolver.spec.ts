@@ -4,6 +4,8 @@ import { http, HttpResponse } from 'msw';
 import { useMswServer } from '../test/mocks/msw-server';
 import { DirectUrlDocumentLoader } from '../document-loader/direct-url-document-loader';
 import { vi } from 'vitest';
+import { Resolvable } from '@finos/calm-models/model';
+import { ModelWalker } from '../model-visitor/model-walker';
 import {
     CompositeReferenceResolver,
     FileReferenceResolver,
@@ -335,6 +337,22 @@ describe('MappedReferenceResolver', () => {
     it('resolves original reference if not mapped', async () => {
         const result = await resolver.resolve('other');
         expect(result).toBe('other-value');
+    });
+
+    it('refuses a reference to a network path, but not a mapping to one', async () => {
+        const reference = '//host/share/a.json';
+        const networkFiles = new InMemoryResolver({ [reference]: 'from the network' });
+
+        const canResolve = vi.spyOn(networkFiles, 'canResolve');
+        const unmapped = new MappedReferenceResolver(new Map(), networkFiles);
+        const walker = new ModelWalker(unmapped);
+        await walker.walk(new Resolvable(reference));
+        expect(walker.errors).toMatchObject([{ reference, message: expect.stringContaining('network path') }]);
+        expect(canResolve).not.toHaveBeenCalled();
+
+        const mapped = new MappedReferenceResolver(new Map([['https://example.com/a.json', reference]]), networkFiles);
+        expect(mapped.canResolve('https://example.com/a.json')).toBe(true);
+        await expect(mapped.resolve('https://example.com/a.json')).resolves.toBe('from the network');
     });
 
     it('throws error if delegate cannot resolve mapped reference', async () => {

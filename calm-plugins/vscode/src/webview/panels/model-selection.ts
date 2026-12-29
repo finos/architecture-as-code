@@ -10,14 +10,13 @@ export function parseModelKey(key: string): ModelElement {
     return { kind: key.slice(0, colon) as ModelKind, id: key.slice(colon + 1) };
 }
 
-const relIdsOf = (edge: Edge): string[] =>
-    [edge.data?.calmRelId ?? edge.id, edge.data?.calmReverseRelId].filter(Boolean);
+const relIdOf = (edge: Edge): string => edge.data?.calmRelId ?? edge.id;
 
 /** The rows of what is selected on the canvas. */
 export function selectedModelKeys(nodes: Node[], edges: Edge[]): string[] {
     return [...new Set([
         ...nodes.filter((n) => n.selected).map((n) => modelKey('nodes', calmIdOf(n))),
-        ...edges.filter((e) => e.selected).flatMap((e) => relIdsOf(e).map((id) => modelKey('relationships', id))),
+        ...edges.filter((e) => e.selected).map((e) => modelKey('relationships', relIdOf(e))),
     ])];
 }
 
@@ -36,9 +35,9 @@ export function resolveModelTarget(group: ModelGroup['id'], item: ModelItem, nod
     }
 
     const relIds = group === 'relationships' ? [item.id] : item.relationshipIds ?? [];
-    const lines = edges.filter((e) => relIdsOf(e).some((id) => relIds.includes(id)));
-    // A line can stand for two relationships, and Delete would remove both
-    if (group === 'relationships' && lines.length === 1 && !lines[0]!.data?.calmReverseRelId) return { kind: 'edge', edge: lines[0] };
+    const lines = edges.filter((e) => relIds.includes(relIdOf(e)));
+    // A relationship with several lines is not selected, so that Delete cannot remove them all
+    if (group === 'relationships' && lines.length === 1) return { kind: 'edge', edge: lines[0] };
 
     // A relationship with no line is shown by the nodes at its ends
     const ends = new Set(item.ends ?? []);

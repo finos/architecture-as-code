@@ -36,7 +36,7 @@ export function createPaletteNodeFromDrop({
     nodeLabel,
     isContainer = false,
     position,
-    id = `${nodeType.replace(/[^a-zA-Z0-9]/g, '-')}-${Date.now()}`,
+    id = `${nodeType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`,
 }: PaletteDropInput): Node {
     if (isContainer) {
         return {

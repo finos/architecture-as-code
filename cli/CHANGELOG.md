@@ -5,6 +5,38 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.78.1](https://github.com/finos/architecture-as-code/compare/cli-v1.78.0...cli-v1.78.1) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* keep workspace commands inside the workspace ([e5432bb](https://github.com/finos/architecture-as-code/commit/e5432bb31ac8032bcec558da9daa4892f516a295))
+* refuse a network path as a reference in a document ([2143e44](https://github.com/finos/architecture-as-code/commit/2143e446d9251f0041c3233827d11656f6446441))
+* refuse a workspace folder that is a link ([e5432bb](https://github.com/finos/architecture-as-code/commit/e5432bb31ac8032bcec558da9daa4892f516a295))
+
+## [1.78.0](https://github.com/finos/architecture-as-code/compare/cli-v1.77.2...cli-v1.78.0) (2026-12-27)
+
+### 🚀 Features
+
+* report layout and style changes apart from model changes ([c1b87ba](https://github.com/finos/architecture-as-code/commit/c1b87ba06d2a6d314a5794808c2c3e7042494209))
+
+### 🐛 Bug Fixes
+
+* stop docify sites from publishing local files ([6e81b3e](https://github.com/finos/architecture-as-code/commit/6e81b3eca08258897e3df5ba5860206d52f269ca))
+
+## [1.77.2](https://github.com/finos/architecture-as-code/compare/cli-v1.77.1...cli-v1.77.2) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* keep Mermaid diagram text on one line ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* restrict item ids and ADR link schemes in docify ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* stop docify copying files from outside the website ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+
+## [1.77.1](https://github.com/finos/architecture-as-code/compare/cli-v1.77.0...cli-v1.77.1) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* render docify website pages as plain Markdown ([ab2f1f5](https://github.com/finos/architecture-as-code/commit/ab2f1f587f206dca0ce47fb7d6456bb2aa849fe8))
+
 ## [1.77.0](https://github.com/finos/architecture-as-code/compare/cli-v1.76.1...cli-v1.77.0) (2026-12-23)
 
 ### 🚀 Features

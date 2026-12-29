@@ -60,4 +60,19 @@ describe('InlineDiffSummary', () => {
         expect(screen.getByText('NODES MODIFIED (1)')).toBeInTheDocument();
         expect(screen.getByText('(service · required → catalogue)')).toBeInTheDocument();
     });
+
+    it('says that the counts are of the model when only a style differs', () => {
+        const diffResult = {
+            ...emptyDiff,
+            nodesSame: [{ 'unique-id': 'cache' }],
+            presentationChanges: { layout: false, styles: { nodes: ['cache'], relationships: [] } },
+        } as unknown as NodesAndRelationshipsDiffResult;
+
+        render(<InlineDiffSummary diffResult={diffResult} />);
+
+        expect(screen.getByText('Model Changes').previousSibling).toHaveTextContent('0');
+        expect(screen.queryByText('Total Changes')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /unchanged in the model \(1\)/i })).toBeInTheDocument();
+        expect(screen.getByText('Styles changed on 1 item(s)')).toBeInTheDocument();
+    });
 });

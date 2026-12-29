@@ -1,6 +1,7 @@
 # ADR 0018: Personal namespaces
 
-**Status**: Accepted
+**Status**: Accepted. Amended: a caller who can write to a namespace can also read it
+([#4320](https://github.com/finos/architecture-as-code/pull/4320)).
 
 The full design is in [PERSONAL_NAMESPACES.md](../PERSONAL_NAMESPACES.md).
 
@@ -14,8 +15,8 @@ Facts in the code:
 - Namespaces are hierarchical. `users.alice` is a child of `users`. To create a
   child, the parent must exist and the caller must have ADMIN on the parent or
   GLOBAL_ADMIN.
-- READ needs a grant at each level of the namespace. WRITE and ADMIN need a grant
-  at one level ([PERMISSIONS.md](../PERMISSIONS.md)).
+- READ needs a grant at each level of the namespace, or write access. WRITE and
+  ADMIN need a grant at one level ([PERMISSIONS.md](../PERMISSIONS.md)).
 - `NamespaceService.createNamespace` always adds a `*` read grant.
 - Hub checks `@PermissionsAllowed` before the resource method runs. A caller with
   no grant on a namespace that does not exist gets 403.
@@ -37,9 +38,9 @@ fails the permission check before any resource code runs, and a permission check
 must not create data.
 
 **Grants.** On creation, Hub gives ADMIN to the owner and does not add the `*`
-read grant. Other users cannot see the namespace until the owner grants access.
+read grant. By default, only the owner and a GLOBAL_ADMIN can see the namespace.
 At start up, Hub creates the root if it does not exist, with a `*` read grant,
-because READ needs a grant at each level.
+so that all users can see the root.
 
 **No claim on an existing namespace.** Hub creates the namespace and the owner
 grant only when the namespace does not exist. If it exists and the caller has
@@ -59,8 +60,8 @@ when:
 - auth is off (`no-auth`), because all callers have one principal and every
   check passes.
 - Hub is read-only (`calm.readonly=true`) or in GitHub mode, because writes fail.
-- the root does not exist or has no `*` read grant, because owners could not read
-  their own namespaces. Hub checks this on each request.
+- the root does not exist or has no `*` read grant. Hub checks this on each
+  request. Owners can still read and write their namespaces.
 
 ## Consequences
 
@@ -68,8 +69,9 @@ when:
   without an admin.
 - A user whose segment is taken gets no personal namespace. An admin can create a
   normal namespace for them.
-- ADMIN on the root gives WRITE and ADMIN on every personal namespace, but not
-  READ until that user grants it. Only GLOBAL_ADMIN users should hold it.
+- We do not recommend `write` or `admin` grants on the root, or on any parent of
+  it if the root is dotted. Those grants give read and write access to every
+  personal namespace.
 - With `calm.auth.allow-public-read=true`, all users can read personal
   namespaces. Hub logs a warning at start up.
 - When the owner deletes their empty namespace, its grants go too. Then another

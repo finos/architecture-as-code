@@ -40,6 +40,18 @@ describe('validation — flow rules', () => {
             .toEqual(['Flow "f1" › transitions: must have at least 1 item']);
     });
 
+    it('reports the same flow errors for a document with no nodes key as with an empty list', () => {
+        const flow = { 'unique-id': 'f1', name: 'A', description: 'd', transitions: [{ 'relationship-unique-id': 'missing', 'sequence-number': 1, description: '' }] };
+        const { nodes: _nodes, ...withoutNodes } = archWith([flow, flow], []);
+        const issues = validateCalmArchitecture(withoutNodes as CalmArchitecture);
+        expect(issues.filter(i => i.severity === 'error').map(i => i.message)).toEqual([
+            'Flow "A" references unknown relationship "missing"',
+            'Duplicate flow unique-id: "f1"',
+            'Flow "A" references unknown relationship "missing"',
+        ]);
+        expect(issues).toEqual(validateCalmArchitecture({ ...withoutNodes, nodes: [] } as CalmArchitecture));
+    });
+
     it('reports sequence number gaps', () => {
         const arch = archWith([
             { 'unique-id': 'f1', name: 'A', description: '', transitions: [

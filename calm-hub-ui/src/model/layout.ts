@@ -28,12 +28,7 @@ export interface CalmLayout {
 /** Convert an API response (new `nodes` map or legacy `pins` array) to StoredNodePositions. */
 export function apiResponseToStoredPositions(layout: Record<string, unknown>): StoredNodePosition[] {
     if (layout.nodes && typeof layout.nodes === 'object' && !Array.isArray(layout.nodes)) {
-        const nodes = layout.nodes as LayoutMap;
-        return Object.entries(nodes).map(([id, entry]) => ({
-            id,
-            position: { x: entry.x, y: entry.y },
-            ...(entry.w != null && entry.h != null ? { width: entry.w, height: entry.h } : {}),
-        }));
+        return layoutMapToStoredPositions(layout.nodes as LayoutMap);
     }
     if (Array.isArray((layout as { pins?: unknown }).pins)) {
         const pins = (layout as { pins: CalmLayoutPin[] }).pins;
@@ -44,11 +39,14 @@ export function apiResponseToStoredPositions(layout: Record<string, unknown>): S
 
 /** Convert a LayoutMap (VS Code _layout format or new API format) to StoredNodePositions. */
 export function layoutMapToStoredPositions(layoutMap: LayoutMap): StoredNodePosition[] {
-    return Object.entries(layoutMap).map(([id, entry]) => ({
-        id,
-        position: { x: entry.x, y: entry.y },
-        ...(entry.w != null && entry.h != null ? { width: entry.w, height: entry.h } : {}),
-    }));
+    // The map comes from a document or the server, so an entry can hold anything
+    return Object.entries(layoutMap)
+        .filter(([, entry]) => Number.isFinite(entry?.x) && Number.isFinite(entry?.y))
+        .map(([id, entry]) => ({
+            id,
+            position: { x: entry.x, y: entry.y },
+            ...(Number.isFinite(entry.w) && Number.isFinite(entry.h) ? { width: entry.w, height: entry.h } : {}),
+        }));
 }
 
 /** Convert StoredNodePositions to the wire-format LayoutMap for saving. */

@@ -18,6 +18,8 @@ export interface CanvasFeatureRuntime {
     nodes: Node[];
     edges: Edge[];
     selectedNode: Node | null;
+    /** Keys the fields for the selected node. It stays the same when the node gets a new ID. */
+    selectedKey?: string;
     selectedEdge: Edge | null;
     expandControlKey: string | null;
     containerRef: RefObject<HTMLElement | null>;
@@ -32,9 +34,12 @@ export interface CanvasFeatureRuntime {
     enrichNodeControls: (nodes: Node[]) => void;
     enrichAllControls: () => void;
     emitChange: (immediate?: boolean) => void;
+    /** Runs `action` once the edits made before it are written. */
+    afterWrite: (action: () => void) => void;
     afterSchemas: (task: () => void) => void;
     postMessage: (message: unknown) => void;
-    loadArchitecture: (json: string) => void;
+    /** Replaces the document as one undo step, unless the schema guard refuses it. */
+    changeDocument: (json: string) => void;
     /** The text of the document, changed from what the canvas draws to `architecture`. */
     editedDocument: (architecture: unknown) => string;
     documentText: () => string;

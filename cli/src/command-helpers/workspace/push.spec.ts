@@ -700,6 +700,19 @@ describe('pushWorkspaceToHub', () => {
         expect((await loadManifest(bundlePath))['doc-b'].calmHubId).toBe(mappingId('doc-b'));
     });
 
+    it('refuses an entry on a network path before it pushes another entry', async () => {
+        await writeFile(path.join(filesPath, 'payments.md'), '---\ntitle: Payments SAD\ndescription: Decisions\n---\n# Payments\n');
+        await saveManifest(bundlePath, {
+            payments: { path: 'files/payments.md', type: 'sad', namespace: 'com.example', version: '1.0.0' },
+            'doc-a': { path: '//host/share/doc-a.json', type: 'architecture' },
+        });
+        const client = makeClient();
+
+        await expect(pushWorkspaceToHub(bundlePath, client)).rejects.toThrow('network path');
+
+        expect(client.createNarrativeDocument).not.toHaveBeenCalled();
+    });
+
     it.each([undefined, 'future-document-kind'])('reports unsupported type %s and pushes later mapping and narrative entries', async (type) => {
         const markdown = '---\ntitle: Payments SAD\n---\n# Payments';
         await writeFile(path.join(filesPath, 'doc-a.json'), JSON.stringify(docA));

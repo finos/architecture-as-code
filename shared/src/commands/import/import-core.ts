@@ -11,6 +11,8 @@ import type { ExportManifest } from '../export/export-core.js';
 export interface ImportCommandOptions {
     inputPath: string;
     outputDir?: string;
+    /** The name of the new folder. Default: the archive name without `.zip`. */
+    directoryName?: string;
     verbose: boolean;
 }
 
@@ -20,30 +22,46 @@ export interface ImportResult {
     fileCount: number;
 }
 
+/** The names that Git refuses in a tree, because a file system can read them as `.git`. A bare repository needs `HEAD`. */
+const GIT_REPOSITORY_PATH = /(^|\/)((\.git|git~1)[ .]*(:|\/|$)|head[ .]*(:|$))/i;
+
+/** True if the path makes a Git repository. Git runs commands that the config of a repository names. A folder path ends with `/`. */
+export function isGitRepositoryPath(entryPath: string): boolean {
+    // Some file systems ignore invisible characters.
+    return GIT_REPOSITORY_PATH.test(entryPath.replace(/[\p{Cf}\p{DI}]/gu, ''));
+}
+
 function archiveDirectoryName(archivePath: string): string {
     const name = path.basename(archivePath);
     return name.toLowerCase().endsWith('.zip') ? name.slice(0, -4) : name;
 }
 
-export function getImportDestination(inputPath: string, outputDir?: string): string {
-    const archivePath = path.resolve(inputPath);
-    const parent = outputDir ? path.resolve(outputDir) : path.dirname(archivePath);
-    const directoryName = archiveDirectoryName(archivePath);
-    if (!directoryName || directoryName === '.' || directoryName === '..') {
-        throw new Error(`Import archive name must produce a valid destination directory: ${path.basename(archivePath)}`);
+export function getImportDestination(
+    inputPath: string,
+    outputDir?: string,
+    directoryName = archiveDirectoryName(path.resolve(inputPath))
+): string {
+    const parent = outputDir ? path.resolve(outputDir) : path.dirname(path.resolve(inputPath));
+    if (!directoryName || directoryName !== path.basename(directoryName) || directoryName.startsWith('.') ||
+        isGitRepositoryPath(`${directoryName}/`)) {
+        throw new Error(`Import needs a valid destination directory name: ${directoryName}`);
     }
     return path.join(parent, directoryName);
 }
 
 export function assertSafeEntryPath(entryName: string): void {
     const normalized = entryName.replaceAll('\\', '/');
-    if (!normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    // Windows drops a drive prefix from each segment, so `docs/C:.git` is `docs/.git`.
+    if (!normalized || normalized.startsWith('/') || /(^|\/)[A-Za-z]:/.test(normalized)) {
         throw new Error(`Unsafe ZIP entry path: ${entryName}`);
     }
 
     const segments = normalized.split('/');
     if (segments.some((segment) => segment === '..')) {
         throw new Error(`Unsafe ZIP entry path: ${entryName}`);
+    }
+    if (isGitRepositoryPath(normalized)) {
+        throw new Error(`Unsafe ZIP entry path: ${entryName}. A bundle must not contain a Git repository. Export it again with the latest version.`);
     }
 }
 
@@ -168,6 +186,19 @@ function verifyBundle(entries: ZipEntry[]): Map<string, Buffer> {
     return verified;
 }
 
+/** Never import into a folder that exists: Git, an editor or a build tool can already trust the files there. */
+function createDestination(destinationPath: string): void {
+    fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
+    try {
+        fs.mkdirSync(destinationPath);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+            throw new Error(`Import destination already exists: ${destinationPath}`, { cause: error });
+        }
+        throw error;
+    }
+}
+
 export function runImportCommand(
     options: ImportCommandOptions,
     zipReader: ZipReader,
@@ -182,15 +213,11 @@ export function runImportCommand(
         throw new Error(`Import input must be a .zip file: ${options.inputPath}`);
     }
 
-    const destinationPath = getImportDestination(archivePath, options.outputDir);
+    const destinationPath = getImportDestination(archivePath, options.outputDir, options.directoryName);
     const entries = zipReader.getEntries();
     const verified = verifyBundle(entries);
 
-    for (const entry of entries) {
-        ensureWithinDestination(destinationPath, entry.entryName);
-    }
-
-    fs.mkdirSync(destinationPath, { recursive: true });
+    createDestination(destinationPath);
     let fileCount = 0;
     for (const entry of entries) {
         if (entry.isDirectory) {

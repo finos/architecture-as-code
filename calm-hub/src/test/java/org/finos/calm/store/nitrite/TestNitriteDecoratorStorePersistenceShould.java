@@ -7,6 +7,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.function.IntFunction;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dizitart.no2.Nitrite;
@@ -14,8 +17,11 @@ import org.dizitart.no2.mvstore.MVStoreModule;
 import org.finos.calm.domain.Decorator;
 import org.finos.calm.domain.exception.DecoratorKeyRefusedException;
 import org.finos.calm.store.util.FixedWriteStamper;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -93,7 +99,7 @@ class TestNitriteDecoratorStorePersistenceShould {
 
     @ParameterizedTest
     @ValueSource(strings = {"{\"\": 1}", "{\"data\": {\"\": 1}}", "{\"data\": {\".a\": 1}}", "{\"data\": {\"a..b\": 1}}",
-            "{\"data\": {\".\": 1}}"})
+            "{\"data\": {\".\": 1}}", "{\"data\": {\"a.\": 1}}", "{\"type\": \"note\", \"type.\": \"other\"}", "{\"type..\": \"other\"}"})
     void refuse_a_key_with_an_empty_part(String json) throws Exception {
         try (Nitrite db = open(dataDirectory.resolve("decorators.db"))) {
             DecoratorKeyRefusedException e = assertThrows(DecoratorKeyRefusedException.class,
@@ -101,6 +107,47 @@ class TestNitriteDecoratorStorePersistenceShould {
 
             assertThat(e.getMessage(), is(DecoratorKeyRefusedException.emptyKeyPart().getMessage()));
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("decoratorOfDepth")
+    void read_the_deepest_decorator_after_the_database_file_is_reopened(IntFunction<String> decoratorOfDepth) throws Exception {
+        Path dbFile = dataDirectory.resolve("decorators.db");
+        String json = decoratorOfDepth.apply(NitriteDecoratorStore.MAX_DEPTH);
+
+        int id;
+        try (Nitrite db = open(dbFile)) {
+            id = storeFor(db).createDecorator(NAMESPACE, json);
+        }
+
+        try (Nitrite db = open(dbFile)) {
+            assertThat(storeFor(db).getDecoratorById(NAMESPACE, id).isPresent(), is(true));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("decoratorOfDepth")
+    void refuse_a_decorator_that_is_too_deep(IntFunction<String> decoratorOfDepth) throws Exception {
+        try (Nitrite db = open(dataDirectory.resolve("decorators.db"))) {
+            NitriteDecoratorStore store = storeFor(db);
+            int id = store.createDecorator(NAMESPACE, DECORATOR_JSON);
+            String json = decoratorOfDepth.apply(NitriteDecoratorStore.MAX_DEPTH + 1);
+
+            for (Executable write : List.<Executable>of(() -> store.createDecorator(NAMESPACE, json),
+                    () -> store.updateDecorator(NAMESPACE, id, json), () -> store.supersedeDecorator(NAMESPACE, id, json))) {
+                DecoratorKeyRefusedException e = assertThrows(DecoratorKeyRefusedException.class, write);
+                assertThat(e.getMessage(), is(DecoratorKeyRefusedException.tooDeep(NitriteDecoratorStore.MAX_DEPTH).getMessage()));
+            }
+        }
+    }
+
+    private static Stream<Named<IntFunction<String>>> decoratorOfDepth() {
+        return Stream.of(
+                Named.of("a dotted key", depth -> "{\"" + "a.".repeat(depth - 1) + "a\": 1}"),
+                Named.of("objects", depth -> "{\"a\": ".repeat(depth) + "1" + "}".repeat(depth)),
+                Named.of("lists", depth -> "{\"a\": " + "[".repeat(depth - 1) + "1" + "]".repeat(depth - 1) + "}"),
+                Named.of("dotted keys in objects in lists", depth -> "{\"a.a\": [".repeat(depth / 3) + "[".repeat(depth % 3) + "1"
+                        + "]".repeat(depth % 3) + "]}".repeat(depth / 3)));
     }
 
     private static Nitrite open(Path dbFile) {

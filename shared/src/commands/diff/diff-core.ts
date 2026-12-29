@@ -11,6 +11,7 @@ import {
     type MomentDiff,
     type NodesAndRelationshipsDiffResult,
     type ObligationChange,
+    type PresentationChanges,
     type TimelineInput,
 } from '@finos/calm-models/diff';
 import type { CalmArchitectureSchema, CalmNodeSchema, CalmRelationshipSchema } from '@finos/calm-models/types';
@@ -26,7 +27,8 @@ export interface DiffRunResult {
     hasChanges: boolean;
 }
 
-type DiffResult = NodesAndRelationshipsDiffResult & Partial<AdrDiffResult & ControlDiffResult & MetadataDiffResult & FlowDiffResult>;
+type DiffResult = NodesAndRelationshipsDiffResult & Partial<AdrDiffResult & ControlDiffResult & MetadataDiffResult & FlowDiffResult>
+    & { presentationChanges?: PresentationChanges };
 
 interface ArchitectureLevelChangeCounts {
     adrs: { added: number; removed: number; unchanged: number };
@@ -55,9 +57,15 @@ function architectureLevelChangeCounts(diff: DiffResult): ArchitectureLevelChang
     };
 }
 
-export function hasChanges(diff: DiffResult): boolean {
+export interface HasChangesOptions {
+    /** Count layout and style changes, which are not model changes. */
+    includeLayout?: boolean;
+}
+
+export function hasChanges(diff: DiffResult, options: HasChangesOptions = {}): boolean {
     const counts = architectureLevelChangeCounts(diff);
     return (
+        (!!options.includeLayout && diff.presentationChanges !== undefined) ||
         diff.nodesAdded.length > 0 ||
         diff.nodesRemoved.length > 0 ||
         diff.nodesModified.length > 0 ||
@@ -180,6 +188,12 @@ export function formatDiff(
     if (undiffableNodes + undiffableEdges > 0) {
         lines.push(`Undiffable items: ${undiffableNodes} node(s) + ${undiffableEdges} relationship(s) (no constrained unique-id to diff by)`);
     }
+    const presentation = diff.presentationChanges;
+    if (presentation?.layout) lines.push('Layout:        changed');
+    const styled = presentation?.styles;
+    if (styled && styled.nodes.length + styled.relationships.length > 0) {
+        lines.push(`Styles:        ~${styled.nodes.length} node(s)  ~${styled.relationships.length} relationship(s)`);
+    }
     lines.push('');
     const list = (label: string, ids: string[]) => {
         if (ids.length === 0) return;
@@ -210,6 +224,8 @@ export function formatDiff(
     list('Controls added:', Object.keys(diff.controlItemsAdded ?? {}));
     list('Controls removed:', Object.keys(diff.controlItemsRemoved ?? {}));
     list('Controls modified:', Object.keys(diff.controlItemsModified ?? {}));
+    list('Node styles changed:', styled?.nodes ?? []);
+    list('Relationship styles changed:', styled?.relationships ?? []);
     return lines.join('\n');
 }
 
@@ -279,6 +295,8 @@ export interface DiffDocumentsOptions {
     documentType?: DiffDocumentType;
     /** Names used for the two documents in messages (e.g. file paths). */
     labels?: [string, string];
+    /** Make layout and style changes count in `hasChanges`. */
+    includeLayout?: boolean;
 }
 
 export function diffDocuments(
@@ -340,7 +358,7 @@ export function diffDocuments(
     }
 
     const formatted = formatDiff(diff, format, documentType);
-    return { diff, formatted, hasChanges: hasChanges(diff) };
+    return { diff, formatted, hasChanges: hasChanges(diff, { includeLayout: options.includeLayout }) };
 }
 
 export async function diffTimeline(

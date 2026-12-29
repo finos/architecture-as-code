@@ -227,6 +227,8 @@ The default profile is **secure by default**: no authentication mechanism is wir
 | `secure` | `-Dquarkus.profile=secure` | Production with JWT/OIDC (Keycloak or another IdP) |
 | `proxy-auth` | `-Dquarkus.profile=proxy-auth` | Production behind an authenticating reverse proxy |
 
+With a native image, set `QUARKUS_PROFILE` to `no-auth`, `secure` or `oidc`. Native images do not read `JAVA_OPTS`. If you already run a native image with a profile, read the [upgrade notes](../docs/docs/calm-hub/developer-guide.md#upgrade-and-rollback-notes) first.
+
 #### no-auth profile
 
 For local development and testing where you do not want to configure an IdP:
@@ -240,6 +242,18 @@ For local development and testing where you do not want to configure an IdP:
 ```
 
 > **Warning:** The `no-auth` profile disables all authentication. Never use it in a production or shared environment.
+
+With authentication off (`no-auth`, `standalone` and the read-only images), CalmHub refuses a request with a 403 unless its
+`Host` header is `localhost`, an IP address or the host of `calm.hub.base-url`. This stops a web page that uses DNS
+rebinding to reach CalmHub on your machine or network. If clients use another name, for example a container name, add it to
+`calm.hub.allowed-hosts` (`CALM_HUB_ALLOWED_HOSTS`). Use names without a scheme, a port or a wildcard, separated by commas.
+
+- When CalmHub listens only on localhost, as dev mode does by default, Quarkus also has its own check. It runs first and
+  returns a 400 for every name except `localhost`, `127.0.0.1` and `[::1]`. To accept others, also list them in
+  `quarkus.http.host-validation.allowed-hosts`, together with `localhost`.
+- If CalmHub takes the host name from forwarded headers (`quarkus.http.proxy.enable-forwarded-host` or
+  `quarkus.http.proxy.allow-forwarded`), also set `quarkus.http.proxy.trusted-proxies`. Without it, any caller can choose the
+  host name that CalmHub checks.
 
 There are two authenticated profiles, `secure` and `proxy-auth`.
 Using either will enable entitlements driven by the database.
@@ -267,6 +281,19 @@ To launch CalmHub with the proxy auth mode enabled:
 
 The secure profile requires an Identity Provider (IdP) to authenticate users. 
 The IdP will most likely be managed by your organisation in an enterprise environment, or by your Cloud Service Provider if you're deploying on public cloud.
+
+CalmHub checks the certificate of the IdP. If Java does not trust it, for example because a private CA signed it, set a named truststore.
+Until CalmHub trusts the certificate, it cannot check tokens, so every request that needs one fails.
+
+```properties
+quarkus.tls.idp.trust-store.pem.certs=/path/to/ca.pem
+quarkus.oidc.tls.tls-configuration-name=idp
+```
+
+In a container, mount the file and use its path in the container.
+The sign-in of the VS Code extension (`oidc` profile) does not use this truststore. For it, also add the CA to the default truststore of Java.
+
+> **Warning:** Do not set `quarkus.oidc.tls.verification=none`. Anyone who can answer for the IdP can then sign in as any user.
 
 However, for local testing and development purposes, CalmHub includes a simple pre-configured IdP, Keycloak, that you can spin up locally to simulate a real IdP.
 
@@ -307,10 +334,13 @@ From the `calm-hub` directory
       -subj "/C=GB/ST=England/L=Manchester/O=finos/OU=Technology/CN=calm-hub.finos.org"
     ```
 2. `../mvnw package`
-3. `../mvnw quarkus:dev -Dquarkus.profile=secure`
-4. When using a self-signed certificate, you have two options to avoid the `No name matching localhost found` CertificateException in the backend.
-   1. Add a host entry in `/etc/hosts` file, for example `127.0.0.1 calm-hub.finos.org`
-   2. Alternatively, create the self-signed certificate with localhost as the CN or SAN.
+3. Add `127.0.0.1 calm-hub.finos.org` to `/etc/hosts`. CalmHub connects to Keycloak with this name, so the certificate must have it too.
+4. Start CalmHub, and trust the certificate that you made for Keycloak:
+    ```shell
+    ../mvnw quarkus:dev -Dquarkus.profile=secure \
+      -Dquarkus.tls.keycloak.trust-store.pem.certs=keycloak-dev/certs/cert.pem \
+      -Dquarkus.oidc.tls.tls-configuration-name=keycloak
+    ```
 5. Some browsers may block `.well-known` endpoints that use self-signed certificates (e.g., https://calm-hub.finos.org:9443/realms/calm-hub-realm/.well-known/openid-configuration). Ensure these endpoints are accessible in your browser before accessing `calm-hub-ui`.
 6. Open Calm UI at the URL matching your self-signed certificate’s CN: https://calm-hub.finos.org:8443 or https://localhost:8443.
 
@@ -401,14 +431,35 @@ export CALM_MCP_ENABLED=true
 To let a remote MCP client (e.g. the Claude desktop / web app) talk to your
 local CalmHub:
 
-1. Start CalmHub locally (`../mvnw quarkus:dev`).
-2. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/):
+1. Start CalmHub locally with MCP enabled:
 
    ```shell
-   ngrok http 8080
+   ../mvnw quarkus:dev -Dquarkus.profile=no-auth -Dcalm.mcp.enabled=true
    ```
 
-3. Copy the `https://...ngrok-free.app` (or your reserved domain) URL ngrok
+2. Create `ngrok-policy.yml` with the address ranges of your MCP client. ngrok
+   then refuses all other callers (see
+   [Restrict IPs](https://ngrok.com/docs/traffic-policy/actions/restrict-ips/)):
+
+   ```yaml
+   on_http_request:
+     - actions:
+         - type: restrict-ips
+           config:
+             enforce: true
+             allow:
+               - 203.0.113.0/24
+   ```
+
+3. In another terminal, expose port `8080` with [ngrok](https://ngrok.com/). Do
+   not open the tunnel without the policy. CalmHub refuses the ngrok host name, so
+   `--host-header=rewrite` makes ngrok send `localhost`:
+
+   ```shell
+   ngrok http 8080 --host-header=rewrite --traffic-policy-file ngrok-policy.yml
+   ```
+
+4. Copy the `https://...ngrok-free.app` (or your reserved domain) URL ngrok
    prints, and create a connector in your MCP client pointing at:
 
    ```
@@ -417,17 +468,16 @@ local CalmHub:
 
 The ngrok URL changes each session unless you use a reserved domain.
 
-> **⚠ Security note** — when enabled, under the default profile the MCP endpoint runs
-> **without authentication**, the same as the default-profile REST API. The
-> `secure` profile enforces JWT authentication on `/mcp/*` (see
-> `application-secure.properties`), but does **not** yet apply per-tool
-> scope/role checks — adding scope-based RBAC for MCP tools (so the existing
-> `@PermittedScopes` model also covers `@Tool` invocations) is tracked as a
-> follow-up. Exposing CalmHub through ngrok publishes the endpoint to the
-> public internet, so when demoing protect the tunnel with ngrok-side controls
-> (for example `ngrok http 8080 --basic-auth 'user:password'`, an OAuth edge,
-> or an IP allowlist), tear the tunnel down when you're done, or keep
-> `calm.mcp.enabled=false` (the default) while the server is reachable.
+> **⚠ Security note** — the tunnel publishes all of CalmHub, including the REST API.
+> With the `no-auth` or `standalone` profile, CalmHub runs **without
+> authentication**, and each caller that the policy allows has full access. A hosted
+> MCP client can share its address ranges with other customers, so do not expose
+> private data in this way. Stop the tunnel when you are done.
+> `calm.mcp.enabled=false` turns off only the MCP tools, not the REST API.
+
+With the default profile, each MCP tool call is refused, because no caller can sign
+in. With an authenticated profile, tools that read or write documents check the
+caller's [permission](PERMISSIONS.md) for the namespace or control domain.
 
 ### Building for Deployment
 

@@ -21,6 +21,10 @@ Depending on the authentication/authorization requirements for the non-CALM Hub 
 The `DirectUrlDocumentLoader` may access any host in the union of `allowedRemoteHosts` and `directUrlAuthAuthenticatedHosts`.
 :::
 
+:::note
+A reference in a document cannot be a network path, for example `\\server\share\a.json`. Windows would connect to that server and offer it your sign-in. A path that you give on the command line or in a URL mapping file can be a network path.
+:::
+
 ::::note
 The `directUrlAuth` plugin mechanism exists to let end user organizations implement their own authentication/authorization method based on HTTP(S) headers. Building, configuring, and securing that plugin is the sole responsibility of the end user organization. The JavaScript plugin module exports a `default class` implementing a `getAuthHeaders(url, requestBody)` function.
 

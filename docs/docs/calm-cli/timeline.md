@@ -25,6 +25,7 @@ calm timeline -a v1.json -a v2.json -a v3.json -o calm-timeline.json
 - The order of the moments is the order of the files. Plain files have no semantic versions, so the command does not sort them.
 - The name and description of each moment come from the `name` and `description` of the architecture. If the architecture does not have them, the command uses the filename.
 - The `detailed-architecture` reference of each moment is relative to the directory of the output file. You can move the timeline and its architectures together.
+- On Windows, an architecture file on another network share is an error. Write the timeline to the same share, or copy the file.
 
 ## Next Steps
 

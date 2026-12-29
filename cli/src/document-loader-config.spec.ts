@@ -51,6 +51,17 @@ describe('parseDocumentLoaderConfig', () => {
         }
     });
 
+    it('continues without the workspace when it is refused', async () => {
+        const resolverModule = await import('./workspace-resolver');
+        const spy = vi.spyOn(resolverModule, 'findWorkspaceManifestPath').mockImplementation(() => { throw new Error('symbolic link'); });
+        try {
+            const options = await parseDocLoaderConfigForTest({});
+            expect(options.workspaceBundlePath).toBeUndefined();
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
     it('uses the workspace bundle it is given and does not search for one', async () => {
         const resolverModule = await import('./workspace-resolver');
         const spy = vi.spyOn(resolverModule, 'findWorkspaceManifestPath');

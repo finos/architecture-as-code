@@ -18,6 +18,8 @@ vi.mock('../../document-loader-config', () => ({
 
 vi.mock('@finos/calm-shared', () => ({
     CALM_META_SCHEMA_DIRECTORY: '/mock/schema/dir',
+    isNetworkPath: vi.fn(),
+    refuseNetworkPath: vi.fn(),
     buildDocumentLoader: (...args: unknown[]) => mockBuildDocumentLoader(...args),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     SchemaDirectory: vi.fn().mockImplementation(function(this: any) { this.loadSchemas = mockLoadSchemas; }),

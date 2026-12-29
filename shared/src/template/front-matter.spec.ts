@@ -81,6 +81,15 @@ Content`;
             );
         });
 
+        it.each(['//host/share/mapping.json', '\\\\host\\share\\mapping.json'])('does not read the mapping from the network path %s', (mapping) => {
+            vi.mocked(fs.readFileSync).mockClear();
+
+            const result = parseFrontMatterFromContent(`---\nurl-to-local-file-mapping: ${mapping}\n---\nContent`, '/base/path');
+
+            expect(result.urlToLocalPathMapping).toBeUndefined();
+            expect(fs.readFileSync).not.toHaveBeenCalled();
+        });
+
         it('extracts urlToLocalPathMapping (camelCase variant)', () => {
             const mappingJson = {
                 'https://example.com/schema.json': './local/schema.json'

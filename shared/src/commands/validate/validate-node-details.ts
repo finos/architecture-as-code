@@ -1,5 +1,6 @@
 import { CalmCore } from '@finos/calm-models/model';
 import { SchemaDirectory } from '../../schema-directory.js';
+import { refuseNetworkPath } from '../../document-loader/request-guards.js';
 import { ValidationOutput, ValidationOutcome } from './validation.output.js';
 import { initLogger, Logger } from '../../logger.js';
 import { getErrorMessage } from '../../error-utils.js';
@@ -175,6 +176,8 @@ async function tryLoadSchema(
     logger: Logger,
     label: string
 ): Promise<object | undefined> {
+    // Outside the try: a pattern that is not found is ignored, but a refused one must not pass.
+    refuseNetworkPath(url);
     try {
         const schema = await schemaDirectory.getSchema(url);
         if (!schema) logger.debug(`Pattern from ${label} '${url}' not found in schema directory`);

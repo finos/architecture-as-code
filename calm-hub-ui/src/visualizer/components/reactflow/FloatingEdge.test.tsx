@@ -123,6 +123,12 @@ describe('FloatingEdge', () => {
             expect(container.querySelector('path')?.getAttribute('d')).toBe('M smoothstep');
         });
 
+        it('reads the routing under _style', () => {
+            renderEdge({ metadata: [{ owner: 'a', _style: { routing: 'smoothstep' } }] });
+
+            expect(smoothStep).toHaveBeenCalledOnce();
+        });
+
         it('draws a straight path from the floating positions, not the node handles', () => {
             const { container } = renderEdge({ metadata: { routing: 'straight' } });
 

@@ -53,8 +53,8 @@ public class DecoratorResource {
     ResourceIdResolver resourceIdResolver;
 
     private static final String BAD_DECORATOR = "The JSON does not parse, a field that Hub reads has the wrong type, the body sends a "
-            + "Hub-owned field, the decorator does not match a $schema that Hub knows, or the store cannot keep a key of the "
-            + "decorator. A $schema mismatch lists at most 20 errors, and moreErrors counts the rest";
+            + "Hub-owned field, the decorator does not match a $schema that Hub knows, or the store cannot keep a key or the "
+            + "depth of the decorator. A $schema mismatch lists at most 20 errors, and moreErrors counts the rest";
     private static final String TOO_LARGE = "The decorator JSON is larger than " + SchemaValidationLimits.MAX_DECORATOR_JSON_BYTES
             + " bytes (1 MiB), or the namespace has reached the maximum storage size";
 
@@ -236,7 +236,7 @@ public class DecoratorResource {
             logger.error("Invalid JSON when creating decorator in namespace [{}]", namespace, e);
             return CalmResourceErrorResponses.invalidDecoratorJsonResponse();
         } catch (DecoratorKeyRefusedException e) {
-            logger.warn("Refused a decorator key that the store cannot keep in namespace [{}]", namespace);
+            logger.warn("Refused a decorator key or depth that the store cannot keep in namespace [{}]", namespace);
             return CalmResourceErrorResponses.decoratorKeyRefusedResponse(e);
         } catch (DecoratorTooLargeException e) {
             logger.warn("Refused a decorator larger than the limit in namespace [{}]", namespace);
@@ -306,7 +306,7 @@ public class DecoratorResource {
             logger.error("Invalid JSON when updating decorator [{}] in namespace [{}]", id, namespace, e);
             return CalmResourceErrorResponses.invalidDecoratorJsonResponse();
         } catch (DecoratorKeyRefusedException e) {
-            logger.warn("Refused a decorator key that the store cannot keep for decorator [{}] in namespace [{}]", id, namespace);
+            logger.warn("Refused a decorator key or depth that the store cannot keep for decorator [{}] in namespace [{}]", id, namespace);
             return CalmResourceErrorResponses.decoratorKeyRefusedResponse(e);
         } catch (DecoratorTooLargeException e) {
             logger.warn("Refused a decorator larger than the limit in namespace [{}]", namespace);

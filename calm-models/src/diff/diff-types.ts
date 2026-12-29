@@ -182,4 +182,13 @@ export interface MetadataDiffResult {
 /**
  * Represents the result of diffing two CALM architecture instances: includes nodes, relationships, flows, ADRs, controls and metadata.
  */
-export type ArchitectureDiffResult = NodesAndRelationshipsDiffResult & AdrDiffResult & ControlDiffResult & FlowDiffResult & MetadataDiffResult;
+export type ArchitectureDiffResult = NodesAndRelationshipsDiffResult & AdrDiffResult & ControlDiffResult & FlowDiffResult & MetadataDiffResult & {
+    /** Set only when the layout or a style changed. These are not model changes. */
+    presentationChanges?: PresentationChanges;
+};
+
+export interface PresentationChanges {
+    layout: boolean;
+    /** IDs of items in both documents whose style changed. */
+    styles: { nodes: string[]; relationships: string[] };
+}

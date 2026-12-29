@@ -5,6 +5,75 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.5](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.4...calm-hub-v0.13.5) (2026-12-29)
+
+### 🐛 Bug Fixes
+
+* **calm-hub:** refuse a decorator key that ends in a dot, which could bypass the reserved type check ([c9cc047](https://github.com/finos/architecture-as-code/commit/c9cc04703e46d296abe574ceb0d9fbbd51a541d7))
+* **calm-hub:** limit the depth of dotted keys, so that a deep value cannot stop NitriteDB saving later changes ([6ef74a3](https://github.com/finos/architecture-as-code/commit/6ef74a3d944949942b914a2c3ab673fbcc4d1d94))
+
+## [0.13.4](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.3...calm-hub-v0.13.4) (2026-12-29)
+
+### ⚠ Before you upgrade
+
+* Native images now read the settings file of the profile that you set in `QUARKUS_PROFILE`. Before, they ignored it. If you run a native image with one of these profiles, check it before you upgrade. If you want sign-in, also remove `CALM_AUTH_ENABLED=false`. See [Upgrade and Rollback Notes](https://github.com/finos/architecture-as-code/blob/main/docs/docs/calm-hub/developer-guide.md#upgrade-and-rollback-notes).
+  * `no-auth` on its own now gives every caller full access. It used to refuse every request.
+  * `secure` now needs a certificate and a key, and turns off plain HTTP. CALM Hub does not start without them.
+  * `oidc` now needs `CALM_OIDC_ISSUER_URL` and `CALM_OIDC_CLIENT_ID`. CALM Hub does not start without them.
+
+### 🐛 Bug Fixes
+
+* apply the profile chosen at startup in native images ([#4330](https://github.com/finos/architecture-as-code/issues/4330)) ([aef977a](https://github.com/finos/architecture-as-code/commit/aef977ac8bebd507a15d7678292b9bdfe526d4bf))
+* let anyone who can write to a namespace read it ([#4320](https://github.com/finos/architecture-as-code/issues/4320)) ([770f93c](https://github.com/finos/architecture-as-code/commit/770f93cc2585c9182f5cad30251c333eb314e037))
+* return decorators and documents from native images ([#4333](https://github.com/finos/architecture-as-code/issues/4333)) ([2180c48](https://github.com/finos/architecture-as-code/commit/2180c487ea4827fe589acad4da63cf105af3305a))
+## [0.13.3](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.2...calm-hub-v0.13.3) (2026-12-28)
+
+### ⚠ Before you upgrade
+
+* With the `secure` profile, CALM Hub now checks the certificate of the identity provider. If Java does not trust that certificate, for example because a private CA signed it, configure a truststore when you upgrade. The certificate must also be valid for the host name in `quarkus.oidc.auth-server-url`. Otherwise, every request that needs a token fails. See [Secure profile](https://github.com/finos/architecture-as-code/blob/main/calm-hub/README.md#secure-profile).
+
+### 🐛 Bug Fixes
+
+* check the certificate of the identity provider in the secure profile ([4469460](https://github.com/finos/architecture-as-code/commit/4469460891e45134aede0b58a915fb26f8db1dbf))
+
+### 📚 Documentation
+
+* say that Hub checks the certificate of the identity provider ([4469460](https://github.com/finos/architecture-as-code/commit/4469460891e45134aede0b58a915fb26f8db1dbf))
+## [0.13.2](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.1...calm-hub-v0.13.2) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* refuse unknown host names when authentication is off ([cfd3a4d](https://github.com/finos/architecture-as-code/commit/cfd3a4d01321aa7127d516f5220353151e6db6a9))
+
+### 📚 Documentation
+
+* correct the MCP tool names and the auth description ([#4263](https://github.com/finos/architecture-as-code/issues/4263)) ([51415ea](https://github.com/finos/architecture-as-code/commit/51415ea4af95f1d2abafe21f5ed627983f27d2a0))
+* describe the host name check ([cfd3a4d](https://github.com/finos/architecture-as-code/commit/cfd3a4d01321aa7127d516f5220353151e6db6a9))
+## [0.13.1](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.0...calm-hub-v0.13.1) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* require READ to apply an extension proposal ([e7640a2](https://github.com/finos/architecture-as-code/commit/e7640a295c972a6788a2f14f037787dd22446028))
+## [0.13.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.12.0...calm-hub-v0.13.0) (2026-12-26)
+
+### 🚀 Features
+
+* apply chat proposals as snapshot versions ([#4198](https://github.com/finos/architecture-as-code/issues/4198)) ([2a68d41](https://github.com/finos/architecture-as-code/commit/2a68d4194a322506acf7c6d75b8a44a6e832c3e2))
+* prefer a saved layout over _layout ([aa76a0f](https://github.com/finos/architecture-as-code/commit/aa76a0fff17c0d9dffe0f56fd6cd1f69f5cf5bc2))
+* read node and relationship styles from metadata._style ([dd0c8e4](https://github.com/finos/architecture-as-code/commit/dd0c8e46d81c4e23b3c19321d5439b36ee85acff))
+
+### 🐛 Bug Fixes
+
+* let a proposal add a version to an architecture that has only a numeric id ([#4197](https://github.com/finos/architecture-as-code/issues/4197)) ([38398ec](https://github.com/finos/architecture-as-code/commit/38398ec5101c6741852be560767e097ccdf96339)), closes [#4107](https://github.com/finos/architecture-as-code/issues/4107)
+* link only http and https ADR and control URLs ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* link relative ADR and control URLs again ([c544970](https://github.com/finos/architecture-as-code/commit/c54497031927d8eb75c7a6defe217d32135cc3b3))
+* list only readable namespaces in the MCP listNamespaces tool ([3de6ed6](https://github.com/finos/architecture-as-code/commit/3de6ed6de67160469029462d8040c6c53ce5b148))
+* preserve architecture details for numeric proposal targets ([#4185](https://github.com/finos/architecture-as-code/issues/4185)) ([af31e5f](https://github.com/finos/architecture-as-code/commit/af31e5f8d38945076796e014c01c140e5e830cde))
+* resolve OSV advisories published on 2026-12-22 ([#4203](https://github.com/finos/architecture-as-code/issues/4203)) ([139527f](https://github.com/finos/architecture-as-code/commit/139527fd9ddfaba2eccf03819b28d599ab0fdbca))
+
+### 📚 Documentation
+
+* say that the MCP namespace list shows what you can read ([3de6ed6](https://github.com/finos/architecture-as-code/commit/3de6ed6de67160469029462d8040c6c53ce5b148))
 ## [0.12.0](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.11.0...calm-hub-v0.12.0) (2026-12-22)
 
 ### 🚀 Features

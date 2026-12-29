@@ -1,5 +1,6 @@
 package org.finos.calm.services;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.json.schema.Draft;
@@ -55,6 +56,7 @@ public class ArchitectureSchemaValidator {
             .setOutputFormat(OutputFormat.Basic);
 
     /** One error: a JSON Pointer to the value that fails, and what is wrong with it. */
+    @RegisterForReflection
     public record SchemaError(String location, String error) {}
 
     /** The errors of one check: the first {@link #MAX_ERRORS}, and how many more there are. */

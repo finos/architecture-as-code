@@ -43,16 +43,13 @@ describe('appearance feature', () => {
     it('saves a new style in the node metadata and keeps the other keys', () => {
         const { runtime, updateNode } = runtimeFor(node({ owner: 'team' }));
         renderedAppearance(runtime).onUpdate({ background: '#abcdef' });
-        expect(updateNode).toHaveBeenCalledWith('n1', 'metadata', {
-            owner: 'team',
-            'standard-node-style': { background: '#abcdef' },
-        });
+        expect(updateNode).toHaveBeenCalledWith('n1', 'appearance', { background: '#abcdef' });
     });
 
     it('removes the style key when the editor resets it', () => {
         const { runtime, updateNode } = runtimeFor(node({ owner: 'team', 'standard-node-style': { background: '#abcdef' } }));
         renderedAppearance(runtime).onUpdate(undefined);
-        expect(updateNode).toHaveBeenCalledWith('n1', 'metadata', { owner: 'team' });
+        expect(updateNode).toHaveBeenCalledWith('n1', 'appearance', undefined);
     });
 
     it('is read-only when the canvas is read-only', () => {

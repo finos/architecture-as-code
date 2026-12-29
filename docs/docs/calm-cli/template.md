@@ -68,6 +68,8 @@ A template bundle is a directory that has an `index.json` file, the templates, a
 | `templates[].id-key` | Optional. The property that holds each item's ID for `repeated`. The default is `unique-id` |
 | `templates[].front-matter` | Optional. Front matter for the generated files. It has `inject` (the default is `true` for `.md` and `.mdx`), `variables` and `widgetOptions` |
 
+For `repeated`, an item ID must not contain quotes, backslashes, brackets, braces, angle brackets or control characters. Generation stops with an error if one does.
+
 ### Transformers
 
 A transformer changes the CALM model into the data that the templates use. It exports a class with two methods:

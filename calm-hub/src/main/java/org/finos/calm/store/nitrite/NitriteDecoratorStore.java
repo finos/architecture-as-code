@@ -70,6 +70,7 @@ public class NitriteDecoratorStore implements DecoratorStore {
     public static final String SUPERSEDED_BY_FIELD = "supersededBy";
     public static final List<String> HUB_FIELDS = List.of(SUPERSEDES_FIELD, SUPERSEDED_BY_FIELD,
             CREATION_DATE_TIME_FIELD, UPDATE_DATE_TIME_FIELD, SUPERSEDED_DATE_TIME_FIELD);
+    static final int MAX_DEPTH = 100;
     private static final List<String> KEPT_ON_UPDATE = Stream.concat(HUB_FIELDS.stream(), Stream.of(CREATED_BY_FIELD))
             .toList();
 
@@ -296,13 +297,32 @@ public class NitriteDecoratorStore implements DecoratorStore {
 
     // Nitrite only deserializes its own and JDK types, so no org.bson value may reach the store.
     Document parseJsonToNitriteDocument(String json) {
-        return toNitriteDocument(DecoratorJson.parseObject(json));
+        Map<String, Object> decorator = DecoratorJson.parseObject(json);
+        requireDepth(decorator, 0);
+        return toNitriteDocument(decorator);
     }
 
-    // Document.put refuses an _id that is not a long, an empty key and an empty part of a dotted key.
+    // Nitrite stores each part of a dotted key as a level. A few hundred levels overflow the stack when it saves or reads
+    // the file, and then the changes of all users are lost.
+    private static void requireDepth(Object value, long depth) {
+        if (depth > MAX_DEPTH) {
+            throw DecoratorKeyRefusedException.tooDeep(MAX_DEPTH);
+        }
+        if (value instanceof Map<?, ?> map) {
+            map.forEach((key, item) -> requireDepth(item, depth + 1 + key.toString().chars().filter(c -> c == '.').count()));
+        } else if (value instanceof List<?> list) {
+            list.forEach(item -> requireDepth(item, depth + 1));
+        }
+    }
+
+    // Document.put refuses an _id that is not a long, an empty key and an empty part of a dotted key. It drops an empty
+    // last part, so "type." would replace the "type" that the write rules checked.
     private static Document toNitriteDocument(Map<?, ?> map) {
         Document doc = Document.createDocument();
         map.forEach((key, value) -> {
+            if (key.toString().endsWith(".")) {
+                throw DecoratorKeyRefusedException.emptyKeyPart();
+            }
             Object nitriteValue = toNitriteValue(value);
             try {
                 doc.put(key.toString(), nitriteValue);

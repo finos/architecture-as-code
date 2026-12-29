@@ -1142,7 +1142,7 @@ The UI asks CALM Hub to apply a chat `proposal` when all of these are true. Othe
 |---|---|
 | **Apply changes** is on, and the `target` names the version that the user shares: its `namespace`, `id` and `baseVersion` | The UI does not ask |
 | The `target` has an `id` and a `baseVersion` that exists | `409` |
-| The user has `WRITE` on the namespace | `403`, in the audit log |
+| The user has `READ` and `WRITE` on the namespace | `403`, in the audit log |
 | The document matches the CALM schema | `422` |
 
 CALM Hub never writes a release version, and never saves over a snapshot that someone else wrote:

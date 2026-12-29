@@ -52,6 +52,14 @@ describe('SchemaDirectory', () => {
         expect(returnedSchema).toEqual(expectedValue);
     });
 
+    it.each(['//host/share/a.json', '\\\\host\\share\\a.json'])('does not load a reference to the network path %s', async (reference) => {
+        const schemaDir = new SchemaDirectory(mockDocLoader);
+
+        await expect(schemaDir.getSchema(reference)).rejects.toThrow('network path');
+        await expect(schemaDir.loadDocument(reference, 'architecture')).rejects.toThrow('network path');
+        expect(mockDocLoader.loadMissingDocument).not.toHaveBeenCalled();
+    });
+
 
     it.each(TEST_ALL_SCHEMA)('resolves a reference from a stored schema %s', async (schema) => {
         const schemaDir = new SchemaDirectory(mockDocLoader);

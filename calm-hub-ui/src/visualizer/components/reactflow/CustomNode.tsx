@@ -9,6 +9,7 @@ import {
     Info,
 } from 'lucide-react';
 import { extractId, extractNodeType, isNavigableArch, resolveDetailedArchitecture } from './utils/calmHelpers.js';
+import { nodeStyle } from './utils/styleMetadata.js';
 import { nodeTypeStyle } from '@finos/calm-diagram/packs';
 import { THEME, getRiskLevelColor } from './theme.js';
 import type { RiskItem, MitigationItem, ControlItem } from '../../contracts/contracts.js';
@@ -107,11 +108,10 @@ function CustomNodeComponent({ id, data, selected, presentationStore, textScaleS
   const isUnknownArch = !!detailedArchitecture && archResolution.type === 'unknown';
   const archPath = isSameOriginArch ? archResolution.path : undefined;
 
-    // Extract standard-node-style colors from metadata (if present)
     // Only a non-empty string is a usable CSS colour; anything else is ignored.
-    const rawBlockStyle = data.metadata?.['standard-node-style'] as { background?: unknown; text?: unknown } | undefined;
-    const blockBackground = usableColor(rawBlockStyle?.background);
-    const blockText = usableColor(rawBlockStyle?.text);
+    const style = nodeStyle(data.metadata);
+    const blockBackground = usableColor(style.background);
+    const blockText = usableColor(style.text);
 
     // Extract AIGF data (if present in node metadata)
     const aigf = data.metadata?.aigf;

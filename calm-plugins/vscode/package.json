@@ -2,7 +2,7 @@
   "name": "calm-vscode-plugin",
   "displayName": "CALM Canvas",
   "description": "Visual architecture editor for CALM models using ReactFlow",
-  "version": "0.9.11",
+  "version": "0.9.14",
   "publisher": "FINOS",
   "license": "Apache-2.0",
   "repository": {
@@ -34,6 +34,11 @@
           "light": "media/calm-canvas.svg",
           "dark": "media/calm-canvas.svg"
         }
+      },
+      {
+        "command": "calm.saveDocument",
+        "title": "Save CALM Document",
+        "category": "CALM"
       },
       {
         "command": "calm.connectToHub",
@@ -71,9 +76,21 @@
         "key": "ctrl+shift+k",
         "mac": "cmd+shift+k",
         "when": "resourcePath in calm.documentPaths"
+      },
+      {
+        "command": "calm.saveDocument",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeWebviewPanelId == 'calmCanvas'"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "calm.saveDocument",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "calm.openCanvas",
@@ -163,6 +180,7 @@
         },
         "calm.hub.url": {
           "type": "string",
+          "scope": "application",
           "default": "",
           "description": "CalmHub endpoint URL (e.g. https://calmhub.example.com)"
         },

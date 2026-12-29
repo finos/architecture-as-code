@@ -30,7 +30,7 @@ This guide helps AI assistants work efficiently with the CALM Hub backend codeba
 ../mvnw quarkus:dev -Dquarkus.profile=no-auth        # No-auth (local testing, MongoDB)
 ../mvnw quarkus:dev -Pstandalone                     # Standalone (NitriteDB) — no-auth is implicit, no Docker needed
 ../mvnw quarkus:dev -Pstandalone,server-only         # Standalone + no frontend build — profiles compose
-../mvnw quarkus:dev -Dquarkus.profile=secure         # Secure mode (Keycloak)
+../mvnw quarkus:dev -Dquarkus.profile=secure         # Secure mode (Keycloak; needs the truststore flags in README.md)
 
 # Docker
 docker-compose up                         # From deploy/ - production-like
@@ -49,7 +49,7 @@ bash calm-hub/build-readonly-image.sh                 # JVM read-only (calm-hub:
 bash calm-hub/build-native-image.sh                   # Native MongoDB (calm-hub:native)
 bash calm-hub/build-readonly-native-image.sh          # Native read-only (calm-hub:read-only-native)
 
-# Smoke tests — validate a running image (MODE: readonly | readwrite)
+# Smoke tests — validate a running image (MODE: readonly | readwrite | oidc)
 bash calm-hub/smoke-test.sh http://localhost:8080 readonly 120
 bash calm-hub/smoke-test.sh http://localhost:8080 readwrite 120
 ```
@@ -273,11 +273,19 @@ There are **four auth modes**, each selected by a separate property file:
 - `quarkus.oidc.tenant-enabled=false`, `calm.auth.enabled=false`
 - `NoAuthAuthenticationMechanism` supplies a non-anonymous identity so all permission checks pass
 - **Never use in production**; activate with `-Dquarkus.profile=no-auth`
+- With auth off, in every profile, `HostHeaderFilter` refuses a request with 403 unless its `Host` is `localhost`, an IP
+  address, the host of `calm.hub.base-url` or a name in `calm.hub.allowed-hosts` (DNS rebinding). It is a Vert.x filter, so
+  it covers `/mcp`, the UI and Swagger UI too. `hub.calm.finos.org` has auth off and takes the image of each release: it
+  works because the read-only images set `CALM_HUB_BASE_URL` to that name
+- When Hub listens only on localhost (the default in dev mode), `quarkus.http.host-validation` runs first and returns 400 for
+  every other name and address, also for one in `calm.hub.allowed-hosts`
 
 **Secure** (OIDC / Keycloak) — `application-secure.properties`:
 - `quarkus.oidc.tenant-enabled=true`, `calm.auth.enabled=true`
 - `quarkus.oidc.auth-server-url=https://calm-hub.finos.org:9443/realms/calm-hub-realm`
   (requires an `/etc/hosts` entry mapping `calm-hub.finos.org`; uses self-signed certs)
+- Hub checks the certificate of the IdP. Trust a self-signed one with a named truststore (see README.md). OIDC ignores the
+  default `quarkus.tls.trust-store`. Do not turn the check off in a profile: `TestProfilePropertiesShould` refuses it
 - App serves SSL on port **8443** (`quarkus.http.ssl-port=8443`)
 
 **Proxy-auth** (proxy-injected header) — `application-proxy-auth.properties`:
@@ -354,14 +362,16 @@ Stage 2 — runtime (minimal base)
 
 **Arguments:**
 - `BASE_URL` — default `http://localhost:8080`
-- `MODE` — `readonly` or `readwrite` (default: `readwrite`)
+- `MODE` — `readonly`, `readwrite` or `oidc` (default: `readwrite`)
 - `TIMEOUT` — seconds to wait for startup (default: `120`)
 
 **Readiness:** polls `/q/swagger-ui` (always available regardless of DB profile).
 
 **Assertions:**
+- `readonly` and `readwrite`: `GET /api/calm/user-access/current` lists a grant with its fields. A native image can return an empty object if Quarkus has no reflection metadata for a type returned in a plain `Response`; `@RegisterForReflection` on the type fixes it
 - `readonly`: `GET /api/calm/namespaces` → 200 (reads seeded data); POST/PUT/DELETE → 405 on both `/api/calm/...` and `/calm` (ReadOnlyRequestFilter)
-- `readwrite`: `GET /api/calm/namespaces` → 200; `POST /api/calm/namespaces` → 201; name-based `/calm/...` POST/GET → 201/200; `PUT /calm` → 403
+- `readwrite`: `GET /api/calm/namespaces` → 200; `POST /api/calm/namespaces` → 201; name-based `/calm/...` POST/GET → 201/200; a new decorator and a new document come back with their fields; `PUT /calm` → 403
+- `oidc`: `/api/calm/auth/config` shows that sign-in is on, with the client ID from `CALM_OIDC_CLIENT_ID=calm-hub`. The native workflow runs it, because a native binary ignores the `application-<profile>.properties` file of a profile chosen at startup unless `quarkus.native.resources.includes` has it
 
 ```bash
 # Read-only image (auth disabled by the standalone profile baked into the image)
@@ -440,7 +450,8 @@ All four workflows:
 
 **Native workflows** (`-native.yml`) use a per-architecture build matrix (`ubuntu-latest` for `amd64`, `ubuntu-24.04-arm` for `arm64`). Each runner builds for its own arch, pushes by digest, and a final merge job assembles the multi-arch manifest via `docker buildx imagetools create`.
 
-The EC2 demo (`ec2/`) runs `main-read-only-native`, so it changes on every merge, not on a release.
+The hosted Hub, `hub.calm.finos.org`, follows CALM Hub releases, not merges. Its setup files (`ec2/`) default to
+`latest-read-only-native`.
 `docker-publish-calm-hub-extensions.yml` publishes each folder of `calm-hub-extensions/` as
 `finos/calm-hub-<id>`, with the `main` and `sha-<short>` tags on each merge. They have no release.
 
@@ -672,8 +683,8 @@ from; it fails if there is none.
   `max-response-bytes`: `before` came from Hub, and a change can repair or shrink it. A refused write's plain-text
   body is wrapped as `{"error": ...}`, the field that the chat shows. The
   conversation id is no access check: the WRITE grant is, and a writer can save over any snapshot anyway. The reply
-  holds `before`, the base document, for Undo. Reply with a Jackson `ObjectNode` as a string: the REST layer writes a
-  `JsonNode` inside a `Map` as a bean
+  holds `before`, the base document, for Undo. The WRITE grant also gives READ.
+  Reply with a Jackson `ObjectNode` as a string: the REST layer writes a `JsonNode` inside a `Map` as a bean
 - `send-identity=false` (`RegisteredExtension.sendsIdentity`) skips the assertion for an open service. The registry
   allows it only when every route is `GET` or `readOnly`, and no route has `callerPermissions`. An audited call to such an extension, such as a chat call or
   a `GET` that is not `readOnly`, then has no `jti` in its entry.
@@ -952,7 +963,7 @@ is the only record. `GitHubStartupInitializer` logs a warning about this at star
 4. Login to Keycloak: https://calm-hub.finos.org:9443 (admin/password)
 5. Switch to `calm-hub-realm`
 6. Use `demo` user for testing
-7. Run app: `../mvnw quarkus:dev -Dquarkus.profile=secure` (serves SSL on port 8443)
+7. Run the app with the truststore flags from README.md (serves SSL on port 8443)
 
 ## Configuration Files
 

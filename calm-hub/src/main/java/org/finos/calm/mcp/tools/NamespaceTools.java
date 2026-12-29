@@ -5,12 +5,16 @@ import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolResponse;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.PermissionsAllowed;
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.finos.calm.domain.exception.NamespaceAlreadyExistsException;
 import org.finos.calm.domain.namespaces.NamespaceInfo;
+import org.finos.calm.resources.ReadableScope;
 import org.finos.calm.security.CalmHubScopes;
+import org.finos.calm.security.UserAccessValidator;
 import org.finos.calm.services.PersonalNamespaceService;
 import org.finos.calm.store.NamespaceStore;
 import org.slf4j.Logger;
@@ -18,10 +22,12 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * MCP tool provider for namespace resources. Exposes listing and
- * creation of namespaces via the Quarkiverse MCP server.
+ * creation of namespaces via the Quarkiverse MCP server. The list shows
+ * only the namespaces the caller can read, as the REST endpoint does.
  */
 @ApplicationScoped
 @ReadOnlyHubGuard
@@ -34,18 +40,32 @@ public class NamespaceTools {
     boolean mcpEnabled;
 
     @Inject
+    @ConfigProperty(name = "calm.auth.enabled", defaultValue = "false")
+    boolean authEnabled;
+
+    @Inject
     NamespaceStore namespaceStore;
 
     @Inject
     PersonalNamespaceService personalNamespaceService;
 
+    @Inject
+    Instance<UserAccessValidator> userAccessValidatorInstance;
+
+    @Inject
+    SecurityIdentity identity;
+
     @Authenticated
-    @Tool(description = "List all namespaces available in CalmHub. Returns namespace names and descriptions.")
+    @Tool(description = "List the namespaces in CalmHub that you can read. Returns namespace names and descriptions.")
     public ToolResponse listNamespaces() {
         Optional<ToolResponse> err = McpValidationHelper.firstError(
                 () -> McpValidationHelper.checkEnabled(mcpEnabled));
         if (err.isPresent()) return err.get();
-        List<NamespaceInfo> namespaces = namespaceStore.getNamespaces();
+        Optional<Set<String>> readable = ReadableScope.resolve(authEnabled, userAccessValidatorInstance, identity,
+                UserAccessValidator::getReadableNamespaces);
+        List<NamespaceInfo> namespaces = namespaceStore.getNamespaces().stream()
+                .filter(ns -> readable.isEmpty() || readable.get().contains(ns.getName()))
+                .toList();
         if (namespaces.isEmpty()) {
             return ToolResponse.success("No namespaces found.");
         }

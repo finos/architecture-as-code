@@ -65,6 +65,15 @@ describe('validate node-details E2E', () => {
         await schemaDirectory.loadSchemas();
     });
 
+    it('does not pass when the pattern of a detailed-architecture is a network path', async () => {
+        const directory = schemaDirectoryWith({
+            [NESTED_ARCH_URL]: { ...nestedSubArch, $schema: '//host/share/pattern.json' }
+        });
+        await directory.loadSchemas();
+
+        await expect(validate(topArchNested, undefined, undefined, directory, false)).rejects.toThrow('network path');
+    });
+
     it('terminates and reports a cycle-detected error on a cyclic detailed-architecture', async () => {
         // Regression guard for the cycle bug: a pattern-less architecture whose
         // detailed-architecture references itself must terminate and emit cycle-detected.

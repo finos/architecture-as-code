@@ -255,6 +255,16 @@ describe('bundle', () => {
             await writeFile(srcFile, JSON.stringify({ '$id': 'source-doc', data: 'test' }));
         });
 
+        it('should refuse to reference a file on another network share, but copy it', async () => {
+            const relative = vi.spyOn(path, 'relative').mockReturnValueOnce('\\\\host\\share\\source.json');
+
+            await expect(addFileToBundle(bundlePath, srcFile)).rejects.toThrow('--copy');
+
+            relative.mockRestore();
+            expect(await loadManifest(bundlePath)).toEqual({});
+            await expect(addFileToBundle(bundlePath, srcFile, { copy: true })).resolves.toMatchObject({ rel: 'files/source.json' });
+        });
+
         it('should add file as reference (default mode)', async () => {
             const result = await addFileToBundle(bundlePath, srcFile);
 
@@ -637,6 +647,11 @@ describe('bundle', () => {
         it('should pass an absolute entry through unchanged for backwards compatibility', () => {
             const absolute = path.join(testDir, 'legacy-absolute.json');
             expect(resolveFilePath(bundlePath, absolute)).toBe(absolute);
+        });
+
+        it('should refuse a network path', () => {
+            expect(() => resolveFilePath(bundlePath, '//host/share/a.json')).toThrow('network path');
+            expect(() => resolveFilePath(bundlePath, '\\\\host\\share\\a.json')).toThrow('network path');
         });
     });
 });

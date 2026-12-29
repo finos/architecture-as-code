@@ -58,6 +58,16 @@ describe('layout model', () => {
     });
 
     describe('layoutMapToStoredPositions', () => {
+        it('leaves out an entry without numeric coordinates, and a size that is not numeric', () => {
+            const map = {
+                gone: null,
+                half: { x: 1 },
+                text: { x: '1', y: 2 },
+                kept: { x: 10, y: 20, w: '100', h: 50 },
+            } as unknown as Parameters<typeof layoutMapToStoredPositions>[0];
+            expect(layoutMapToStoredPositions(map)).toEqual([{ id: 'kept', position: { x: 10, y: 20 } }]);
+        });
+
         it('converts a LayoutMap to StoredNodePositions with dimensions', () => {
             const map = {
                 'node-a': { x: 10, y: 20, w: 100, h: 50 },

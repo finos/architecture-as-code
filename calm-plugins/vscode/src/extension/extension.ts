@@ -66,6 +66,9 @@ export function activate(context: vscode.ExtensionContext): void {
     );
 
     context.subscriptions.push(openCanvas);
+    context.subscriptions.push(
+        vscode.commands.registerCommand('calm.saveDocument', () => canvasPanel?.requestSave())
+    );
 
     const svgImportService = new SvgImportService(outputChannel);
     const importSvg = vscode.commands.registerCommand(

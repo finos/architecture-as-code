@@ -1,6 +1,28 @@
 import { buildThemeClassDefsString, buildThemeFrontMatter } from './widgets/block-architecture/core/themes/theme-builder';
 import { ThemeColors } from './widgets/block-architecture/types';
 
+// The templates put these values unescaped inside a ``` fence, which a line break could close.
+const oneLine = (text: string): string => text.replace(/[\r\n]+/g, ' ');
+
+/** Markdown that shows a URL as text. */
+const markdownText = (text: string): string =>
+    text
+        .replace(/[\\`*_[\]()!~|]/g, '\\$&')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+/** True for http, https and relative URLs. A scheme is whatever comes before a `:` in the first path segment. */
+const isSafeLinkUrl = (url: string): boolean =>
+    // eslint-disable-next-line no-control-regex
+    !/[\s\x00-\x1f\x7f]/.test(url) && (/^https?:/i.test(url) || !/^[^/?#]*:/.test(url));
+
+/** Characters that would end a Markdown link destination early, or that Markdown would decode. */
+const markdownDestination = (url: string): string =>
+    url
+        .replace(/[()<>\\]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
+        .replace(/&/g, '&amp;');
+
 // Helper keys must stay in alphabetical order — enforced by widget-helpers.spec.ts.
 export function registerGlobalTemplateHelpers(): Record<string, (...args: unknown[]) => unknown> {
     return {
@@ -80,6 +102,11 @@ export function registerGlobalTemplateHelpers(): Record<string, (...args: unknow
             }
             return undefined;
         },
+        markdownLink: (url: unknown): string => {
+            if (typeof url !== 'string') return '';
+            const text = markdownText(oneLine(url));
+            return isSafeLinkUrl(url) ? `[${text}](${markdownDestination(url)})` : text;
+        },
         mermaidId: (id: unknown): string => {
             if (typeof id !== 'string' || !id) return 'node_empty';
 
@@ -117,7 +144,7 @@ export function registerGlobalTemplateHelpers(): Record<string, (...args: unknow
             if (typeof text !== 'string') return '';
             // Mermaid still decodes #\w+; entities inside quotes, opens a markdown string on "` ,
             // and leaves #quot; as &quot; on edges and subgraphs when htmlLabels is false.
-            return text
+            return oneLine(text)
                 .replace(/^`/, '\u200B`')
                 .replace(/#(?=\w+;)/g, '#\u200B')
                 .replace(/"/g, '\'');
@@ -134,8 +161,7 @@ export function registerGlobalTemplateHelpers(): Record<string, (...args: unknow
                 '<': '#60;',
                 '>': '#62;',
             };
-            return text
-                .replace(/\r?\n/g, ' ')
+            return oneLine(text)
                 .replace(/[#;:,<>]/g, ch => escapes[ch]);
         },
         mermaidText: (text: unknown): string => {
@@ -153,7 +179,7 @@ export function registerGlobalTemplateHelpers(): Record<string, (...args: unknow
                 '|': '#124;',
                 '"': '#quot;',
             };
-            return text.replace(/[#;()[\]{}|"]/g, ch => escapes[ch]);
+            return oneLine(text).replace(/[#;()[\]{}|"]/g, ch => escapes[ch]);
         },
         ne: (a: unknown, b: unknown): boolean => a !== b,
         nodeLabel: (id: unknown, nodeNames: unknown): string => {

@@ -1,0 +1,51 @@
+/* The colours that VS Code gives a webview, from its default light and dark themes. */
+:root {
+    --vscode-editor-background: #ffffff;
+    --vscode-editor-foreground: #3b3b3b;
+    --vscode-foreground: #3b3b3b;
+    --vscode-descriptionForeground: #6e6e6e;
+    --vscode-sideBar-background: #f8f8f8;
+    --vscode-input-background: #ffffff;
+    --vscode-input-border: #cecece;
+    --vscode-panel-border: #e5e5e5;
+    --vscode-widget-border: #d4d4d4;
+    --vscode-widget-shadow: rgba(0, 0, 0, 0.16);
+    --vscode-focusBorder: #005fb8;
+    --vscode-textLink-foreground: #005fb8;
+    --vscode-button-background: #005fb8;
+    --vscode-button-foreground: #ffffff;
+    --vscode-badge-background: #cccccc;
+    --vscode-badge-foreground: #3b3b3b;
+    --vscode-toolbar-hoverBackground: #e8e8e8;
+    --vscode-editorWidget-background: #f8f8f8;
+    --vscode-editorError-foreground: #e51400;
+    --vscode-editorWarning-foreground: #bf8803;
+    --vscode-charts-green: #388a34;
+    --vscode-charts-blue: #1a85ff;
+}
+
+:root[data-theme='dark'] {
+    --vscode-editor-background: #1f1f1f;
+    --vscode-editor-foreground: #cccccc;
+    --vscode-foreground: #cccccc;
+    --vscode-descriptionForeground: #9d9d9d;
+    --vscode-sideBar-background: #181818;
+    --vscode-input-background: #313131;
+    --vscode-input-border: #3c3c3c;
+    --vscode-panel-border: #2b2b2b;
+    --vscode-widget-border: #313131;
+    --vscode-widget-shadow: rgba(0, 0, 0, 0.36);
+    --vscode-focusBorder: #0078d4;
+    --vscode-textLink-foreground: #4daafc;
+    --vscode-button-background: #0078d4;
+    --vscode-badge-background: #616161;
+    --vscode-badge-foreground: #f8f8f8;
+    --vscode-toolbar-hoverBackground: #3c3c3c;
+    --vscode-editorWidget-background: #202020;
+    --vscode-editorError-foreground: #f85149;
+    --vscode-editorWarning-foreground: #cca700;
+    --vscode-charts-green: #89d185;
+    --vscode-charts-blue: #3794ff;
+}
+
+html, body { margin: 0; overflow: hidden; }

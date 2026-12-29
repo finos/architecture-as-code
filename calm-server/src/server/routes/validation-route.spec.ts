@@ -3,7 +3,9 @@ import * as fs from 'fs';
 import os from 'os';
 
 import express, { Application } from 'express';
-import { ValidationRouter, hasDisallowedPatternRef } from './validation-route';
+import { ValidationRouter } from './validation-route';
+import { RequestValidator, hasDisallowedPatternRef } from '../request-validator';
+import { ValidationTimeoutError } from '../validation-pool';
 import path from 'path';
 import { FileSystemDocumentLoader, SchemaDirectory, validate } from '@finos/calm-shared';
 import { vi } from 'vitest';
@@ -38,12 +40,12 @@ function createValidationApp() {
     const router: express.Router = express.Router();
     new ValidationRouter(
         router,
-        new SchemaDirectory(
+        new RequestValidator(new SchemaDirectory(
             new FileSystemDocumentLoader(
                 [schemaDirectoryPath, apiGatewayPatternPath],
                 false
             )
-        )
+        ))
     );
     app.use('/calm/validate', router);
     return app;
@@ -160,7 +162,7 @@ describe('ValidationRouter', () => {
             getSchema: vi.fn()
         } as unknown as SchemaDirectory;
 
-        new ValidationRouter(router, mockSchemaDirectory);
+        new ValidationRouter(router, new RequestValidator(mockSchemaDirectory));
         app.use('/calm/validate', router);
 
         const requestBody = {
@@ -187,7 +189,7 @@ describe('ValidationRouter', () => {
             getSchema: vi.fn().mockRejectedValueOnce(new Error('Schema retrieval error'))
         } as unknown as SchemaDirectory;
 
-        new ValidationRouter(router, mockSchemaDirectory);
+        new ValidationRouter(router, new RequestValidator(mockSchemaDirectory));
         app.use('/calm/validate', router);
 
         const requestBody = {
@@ -226,7 +228,7 @@ describe('ValidationRouter', () => {
         } as unknown as SchemaDirectory;
         const localApp = express();
         localApp.use(express.json());
-        new ValidationRouter(router, mockSchemaDirectory);
+        new ValidationRouter(router, new RequestValidator(mockSchemaDirectory));
         localApp.use('/calm/validate', router);
 
         const response = await request(localApp)
@@ -332,7 +334,7 @@ describe('ValidationRouter - /calm/validate with a pattern', () => {
             getSchema: vi.fn()
         } as unknown as SchemaDirectory;
         
-        new ValidationRouter(router, mockSchemaDirectory);
+        new ValidationRouter(router, new RequestValidator(mockSchemaDirectory));
         app.use('/calm/validate', router);
 
         const response = await request(app)
@@ -366,7 +368,7 @@ describe('ValidationRouter - /calm/validate with a pattern', () => {
         } as unknown as SchemaDirectory;
         const localApp = express();
         localApp.use(express.json());
-        new ValidationRouter(router, mockSchemaDirectory);
+        new ValidationRouter(router, new RequestValidator(mockSchemaDirectory));
         localApp.use('/calm/validate', router);
 
         const response = await request(localApp)
@@ -474,6 +476,24 @@ describe('ValidationRouter - /calm/validate with a pattern', () => {
 
 });
 
+describe('ValidationRouter - when the validator gives no reply', () => {
+    test.each([
+        ['503 after the time limit', new ValidationTimeoutError(10), 503, 'Validation did not finish within 10 ms'],
+        ['500 after a crash', new Error('The validation worker stopped'), 500, 'Failed to validate architecture'],
+    ])('should return %s', async (_case, error, status, message) => {
+        const app = express();
+        const router: express.Router = express.Router();
+        new ValidationRouter(router, { validate: () => Promise.reject(error) });
+        app.use(express.json());
+        app.use('/calm/validate', router);
+
+        const response = await request(app).post('/calm/validate').send({ architecture: '{}' });
+
+        expect(response.status).toBe(status);
+        expect(response.body).toEqual({ error: message });
+    });
+});
+
 describe('hasDisallowedPatternRef (pattern $ref guard)', () => {
     const patternWith = (ref: string) => ({ type: 'object', properties: { x: { $ref: ref } } });
     
@@ -524,9 +544,9 @@ describe('ValidationRouter - references to local files, with the server loader',
         app = express();
         app.use(express.json());
         const router: express.Router = express.Router();
-        new ValidationRouter(router, new SchemaDirectory(
+        new ValidationRouter(router, new RequestValidator(new SchemaDirectory(
             new FileSystemDocumentLoader([schemaDirectoryPath, apiGatewayPatternPath], false, base, false)
-        ));
+        )));
         app.use('/calm/validate', router);
     });
 

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'fs';
 import { dirname, join } from 'path';
+import { getWorkspaceBundlePath } from './command-helpers/workspace/workspace';
 
 // Resolve from environment variable if set
 export function resolveWorkspaceBundlePathFromEnv(): string | null {
@@ -105,7 +106,7 @@ export function findWorkspaceManifestPath(startPath?: string): string | null {
     if (!workspaceRoot) return null;
 
     const workspaceName = getDefaultWorkspaceName(workspaceRoot);
-    const manifestPath = join(workspaceRoot, 'bundles', workspaceName);
+    const manifestPath = getWorkspaceBundlePath(dirname(workspaceRoot), workspaceName);
     if (existsSync(manifestPath) && statSync(manifestPath).isDirectory()) {
         return manifestPath;
     }

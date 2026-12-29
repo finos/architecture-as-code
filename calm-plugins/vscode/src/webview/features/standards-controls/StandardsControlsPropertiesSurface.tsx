@@ -13,6 +13,7 @@ export function StandardsControlsPropertiesSurface({ runtime }: { runtime: Canva
         const data = selectedNode.data as Record<string, unknown>;
         return (
             <ControlsList
+                owner={runtime.selectedKey ?? selectedNode.id}
                 controls={data.controls as any}
                 onUpdate={(controls) => runtime.updateNode(selectedNode.id, 'controls', controls)}
                 readonly={runtime.readonlyMode}
@@ -30,10 +31,11 @@ export function StandardsControlsPropertiesSurface({ runtime }: { runtime: Canva
                 Solution Controls
             </div>
             <ControlsList
+                owner="document"
                 controls={documentControls as any}
                 onUpdate={(controls) => {
                     useCanvasStore.setState({ documentControls: controls });
-                    runtime.emitChange(true);
+                    runtime.emitChange();
                 }}
                 readonly={runtime.readonlyMode}
                 expandControl={runtime.expandControlKey}

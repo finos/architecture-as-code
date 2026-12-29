@@ -232,6 +232,12 @@ describe('CustomNode — external URL support', () => {
             expect(nodeDiv.style.color).toBe(normalisedColor('#ffffff'));
         });
 
+        it('applies the colours under _style', () => {
+            const nodeDiv = renderStyled({ _style: { background: BLOCK_BLUE } });
+
+            expect(nodeDiv.style.background).toBe(normalisedColor(BLOCK_BLUE));
+        });
+
         it('uses the block background as the border when the node has no risk level', () => {
             const nodeDiv = renderStyled({ 'standard-node-style': { background: BLOCK_BLUE } });
 
