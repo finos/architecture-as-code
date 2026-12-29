@@ -8,7 +8,7 @@ type Path = (string | number)[];
 type Item = Record<string, unknown>;
 
 /** Where a relationship names a node or an interface, below its `relationship-type`. */
-const ENDS = [
+export const ENDS = [
     ['connects', 'source', 'node'], ['connects', 'source', 'interfaces'],
     ['connects', 'destination', 'node'], ['connects', 'destination', 'interfaces'],
     ['interacts', 'actor'], ['interacts', 'nodes'],

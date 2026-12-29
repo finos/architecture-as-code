@@ -82,7 +82,16 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
 
     const { rows, rename } = useRows(Object.keys(controls ?? {}), owner);
 
-    const handleRemove = (key: string) => { const u = { ...(controls ?? {}) }; delete u[key]; onUpdate(u); };
+    const handleRemove = (key: string) => {
+        const decision = decisionNaming(useCanvasStore.getState().documentText, key, ['controls']);
+        if (decision !== undefined) {
+            refuseEdit(`the decision "${decision}" names the control "${key}", so it cannot be deleted here`);
+            return;
+        }
+        const u = { ...(controls ?? {}) };
+        delete u[key];
+        onUpdate(u);
+    };
     /** False when the name stays as it was. */
     const handleRename = (oldKey: string, newKey: string): boolean => {
         const trimmed = newKey.trim();

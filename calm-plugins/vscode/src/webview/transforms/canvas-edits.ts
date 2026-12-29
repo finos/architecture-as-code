@@ -41,11 +41,11 @@ export function deleteDrawings(nodes: Node[], edges: Edge[], deletedNodes: Node[
     // Measured from the drawing before it left its container
     const moved = new Map(keptRoots.map((n) => [n.id, { ...n, position: getAbsolutePosition(byId.get(n.id)!, nodes) }]));
     const remaining = nodes.filter((n) => !deletedIds.has(n.id)).map((n) => moved.get(n.id) ?? n);
-    const touches = (e: Edge) => deletedIds.has(e.source) || deletedIds.has(e.target);
     const removed = nodes.filter((n) => deletedIds.has(n.id));
     return {
         nodes: revertEmptied(nodes, remaining),
-        edges: [...edges.filter((e) => !touches(e)), ...reattachEdges(edges.filter(touches), removed, remaining)],
+        // In place, as the order of the lines is the order of the targets in the file
+        edges: reattachEdges(edges, removed, remaining),
         reload: hasSharedDrawings(nodes),
     };
 }

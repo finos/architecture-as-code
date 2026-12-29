@@ -9,6 +9,7 @@ import ReactFlow, {
     useNodesState,
     useEdgesState,
     useReactFlow,
+    useStoreApi,
     addEdge,
     type Node,
     type Edge,
@@ -59,6 +60,8 @@ import { acceptEdit } from './stores/schema-guard';
 import { findIdProblems, idsIn } from '../core/ids';
 import { IdField } from './panels/IdField';
 import { nameRefusal } from './panels/name-refusal';
+import { controlsThatLeave, idsThatLeave, removeReferences, withoutReferences, type FlowChange } from './transforms/remove-references';
+import { DeleteFlowsPrompt } from './panels/DeleteFlowsPrompt';
 import { renameId, renamedDrawings } from './transforms/rename-id';
 import { interactsLineId } from './transforms/fallback-ids';
 import { addMissingIds } from './transforms/add-ids';
@@ -70,7 +73,7 @@ import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
 import { parseCALMData } from './transforms/calm-parser';
-import { updateInstances, hasSharedDrawings, pathOf, calmIdOf } from './transforms/node-instances';
+import { updateInstances, hasSharedDrawings, pathOf, calmIdOf, withDescendants } from './transforms/node-instances';
 import { resolveLiveSelectedNode } from './utils/live-selected-node';
 import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './transforms/canvas-edits';
 import { NodePalette } from './panels/NodePalette';
@@ -132,6 +135,12 @@ function getInitialCalmJson(): string | undefined {
     return (window as unknown as { __INITIAL_CALM_JSON__?: string }).__INITIAL_CALM_JSON__;
 }
 
+const DELETE_KEYS = ['Backspace', 'Delete'];
+/** The flow nodes and lines that a delete is for */
+type Picked = { nodes: Set<string>; edges: Set<string> };
+/** The canvas keys do nothing while a dialog is open: they would change what is behind it. */
+const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
+
 function CanvasApp() {
     const containerRef = useRef<HTMLDivElement>(null);
     const store = useCanvasStore();
@@ -144,6 +153,7 @@ function CanvasApp() {
         [enabledCanvasFeatures],
     );
     const reactFlowInstance = useReactFlow();
+    const { deleteElements } = reactFlowInstance;
     const [nodes, setNodes, onNodesChangeBase] = useNodesState([]);
     const [edges, setEdges, onEdgesChangeBase] = useEdgesState([]);
     const [initialized, setInitialized] = useState(() => !!getInitialCalmJson());
@@ -187,6 +197,9 @@ function CanvasApp() {
     const shiftHeld = useRef(false);
     const keptOnDelete = useRef<Set<string> | null>(null);
     const pendingNodeDelete = useRef(false);
+    // What the user is deleting. The next write removes the references to what of it leaves the file.
+    const pendingRemoval = useRef(new Set<string>());
+    const [deleteWarning, setDeleteWarning] = useState<{ flows: FlowChange[]; picked: Picked } | null>(null);
 
     // Fresh refs for nodes/edges, used while ReactFlow state updates are pending.
     const nodesRef = useRef(nodes);
@@ -228,7 +241,7 @@ function CanvasApp() {
             const currentNodes = pendingNodesRef.current ?? nodesRef.current;
             pendingNodesRef.current = null;
             const currentEdges = edgesRef.current;
-            const arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
+            let arch = flowToCalm(currentNodes, currentEdges, currentState.documentControls, currentState.flows);
             if (reload) arch.metadata = withMetadataKey(arch.metadata, '_layout', relayoutByPath(arch, currentNodes));
             let json = applyCanvasEdit(doc.text ?? '', baseline.current, arch);
             const checked = withoutUncheckedLayout(doc.text, json);
@@ -236,16 +249,21 @@ function CanvasApp() {
                 json = checked;
                 useCanvasStore.setState({ layoutNotSaved: true });
             }
+            const gone = pendingRemoval.current.size > 0
+                ? new Set([...idsThatLeave(doc.text || '{}', json)].filter((id) => pendingRemoval.current.has(id)))
+                : new Set<string>();
+            pendingRemoval.current.clear();
+            json = removeReferences(json, gone);
             if (json === doc.text) {
                 baseline.current = arch;
                 return;
             }
             if (!acceptEdit(doc.text, json)) {
                 // A pattern can reject `_layout`. Then write the model edit without it.
-                const model = applyCanvasEdit(doc.text ?? '', baseline.current, {
+                const model = removeReferences(applyCanvasEdit(doc.text ?? '', baseline.current, {
                     ...arch,
                     metadata: baseline.current.metadata,
-                });
+                }), gone);
                 if (model === json || !acceptEdit(doc.text, model)) {
                     restoreDocument();
                     return;
@@ -258,6 +276,18 @@ function CanvasApp() {
                 }
             }
             doc.changeDocument(json);
+            if (gone.size > 0) {
+                // The canvas drops the references too, so that a later write does not put them back.
+                // It is not drawn again, which would move the nodes of a file with no saved positions.
+                arch = withoutReferences(arch, gone).document;
+                useCanvasStore.getState().setFlows(arch.flows ?? []);
+                const without = (end: unknown) => withoutReferences(
+                    { relationships: [{ 'relationship-type': { connects: { source: end } } }] }, gone,
+                ).document.relationships[0]!['relationship-type'].connects.source;
+                setEdges((current) => current.map((e) => (e.data?.sourceEnd || e.data?.destinationEnd
+                    ? { ...e, data: { ...e.data, sourceEnd: without(e.data.sourceEnd), destinationEnd: without(e.data.destinationEnd) } }
+                    : e)));
+            }
             baseline.current = arch;
             // The write can come after the schema reply, so the redraw follows the write and not the call
             if (reload) loadArchitectureRef.current?.(json);
@@ -265,7 +295,7 @@ function CanvasApp() {
 
         if (immediate) pendingWrite.now(write, forReload);
         else pendingWrite.later(write, delayMs, forReload);
-    }, [doc, pendingWrite, store.readonlyMode, restoreDocument]);
+    }, [doc, pendingWrite, store.readonlyMode, restoreDocument, setEdges]);
 
     // --- Control enrichment (webview-driven) ---
     // Resolve each control's requirement into canvas state and seed base identity
@@ -348,6 +378,7 @@ function CanvasApp() {
         // A waiting write is of the document that this one replaces
         pendingWrite.cancel();
         pendingNodesRef.current = null;
+        pendingRemoval.current.clear();
 
         // A blank/whitespace file means "no architecture" — clear the canvas instead of
         // keeping the previously loaded diagram (JSON.parse('') would otherwise throw and the
@@ -500,6 +531,8 @@ function CanvasApp() {
                 doc.addUndoStep();
             }
             hostLoads.current++;
+            // A warning is of the file that this one replaces
+            setDeleteWarning(null);
             useCanvasStore.setState({ rejectedEdit: null, layoutNotSaved: false });
             loadArchitecture(json);
             setInitialized(true);
@@ -567,6 +600,7 @@ function CanvasApp() {
     // --- Undo/Redo ---
     useEffect(() => {
         const handleKeydown = (e: KeyboardEvent) => {
+            if (dialogOpen()) return;
             if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && !isInputDOMNode(e)) {
                 if (useCanvasStore.getState().drillReadonly) return;
                 e.preventDefault();
@@ -721,6 +755,67 @@ function CanvasApp() {
     }, [doc, setEdges, emitChange, store.readonlyMode, setPrompt]);
 
     // --- Delete ---
+    const storeApi = useStoreApi();
+    /**
+     * Deletes nodes and lines, after it has checked what in the file names them. `ids` are those picked at
+     * the key press: the selection can move before the delete runs.
+     */
+    const deletePicked = useCallback((ids: Picked, confirmed: boolean) => changeAfterWrite(() => {
+        setDeleteWarning(null);
+        const nodes = nodesRef.current;
+        const edges = edgesRef.current;
+        const picked = { nodes: nodes.filter((n) => ids.nodes.has(n.id)), edges: edges.filter((e) => ids.edges.has(e.id)) };
+        if (useCanvasStore.getState().readonlyMode || (!picked.nodes.length && !picked.edges.length)) return;
+
+        // The file as it would be: the nested nodes go with their containers, as React Flow deletes them
+        const drawings = withDescendants(new Set(picked.nodes.map((n) => n.id)), nodes);
+        const edit = deleteDrawings(nodes, edges, nodes.filter((n) => drawings.has(n.id)));
+        const lines = new Set(picked.edges.filter((e) => !drawings.has(e.source) && !drawings.has(e.target)).map((e) => e.id));
+        const { documentControls, flows } = useCanvasStore.getState();
+        const text = doc.text || '{}';
+        const after = applyCanvasEdit(text, baseline.current,
+            flowToCalm(edit.nodes, edit.edges.filter((e) => !lines.has(e.id)), documentControls, flows));
+        const gone = idsThatLeave(text, after);
+
+        for (const id of gone) {
+            const decision = decisionNaming(text, id);
+            if (decision !== undefined) {
+                refuseEdit(`the decision "${decision}" names "${id}", so it cannot be deleted here`);
+                return;
+            }
+        }
+        const before = JSON.parse(text);
+        // A decision names a control by its name only, so any control of that name counts
+        for (const { holder, name } of controlsThatLeave(before, withoutReferences(JSON.parse(after), gone).document)) {
+            const decision = decisionNaming(text, name, ['controls']);
+            if (decision !== undefined) {
+                refuseEdit(`the decision "${decision}" names the control "${name}" of "${holder}", so it cannot be deleted here`);
+                return;
+            }
+        }
+        const affected = withoutReferences(before, gone).flows;
+        if (affected.length > 0 && !confirmed) {
+            setDeleteWarning({ flows: affected, picked: ids });
+            return;
+        }
+        pendingRemoval.current = gone;
+        // Drawn at once, so that the writes that the delete asks for see it
+        flushSync(() => deleteElements(picked));
+        storeApi.setState({ nodesSelectionActive: false });
+    }), [doc, changeAfterWrite, deleteElements, storeApi, setDeleteWarning]);
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const modified = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+            if (!DELETE_KEYS.includes(e.key) || modified || e.repeat || dialogOpen()) return;
+            // Not from a text field, or from the panel, which is `nokey`
+            if ((e.target as Element).closest?.('input, select, textarea, [contenteditable], .nokey')) return;
+            const idsOf = (items: { id: string; selected?: boolean }[]) => new Set(items.filter((i) => i.selected).map((i) => i.id));
+            deletePicked({ nodes: idsOf(nodesRef.current), edges: idsOf(edgesRef.current) }, false);
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [deletePicked]);
+
     const onNodesDelete = useCallback((deletedNodes: Node[]) => {
         if (store.readonlyMode) return;
         const edit = deleteDrawings(nodes, edges, deletedNodes);
@@ -917,7 +1012,13 @@ function CanvasApp() {
                     case 'name': data.label = value; break;
                     case 'description': data.description = value; break;
                     case 'node-type': data.calmType = value; break;
-                    case 'interfaces': data.interfaces = value; break;
+                    case 'interfaces': {
+                        const idsOf = (list: unknown) => (Array.isArray(list) ? list : []).map((i) => i?.['unique-id'] as string);
+                        const kept = new Set(idsOf(value));
+                        for (const id of idsOf(data.interfaces)) if (!kept.has(id)) pendingRemoval.current.add(id);
+                        data.interfaces = value;
+                        break;
+                    }
                     case 'controls': data.controls = value; break;
                     // The panel gives the whole value: a merge would restore a deleted field
                     case 'metadata': data.metadata = isEmptyObject(value) ? undefined : migrateNodeStyle(value); break;
@@ -1348,7 +1449,8 @@ function CanvasApp() {
                             onDragOver={handleDragOver} onDrop={handleDrop}
                             fitView minZoom={0.1} maxZoom={4} panOnDrag
                             connectionMode={'loose' as any}
-                            deleteKeyCode={store.readonlyMode ? null : ['Backspace', 'Delete']}
+                            // The canvas deletes: see `deletePicked`
+                            deleteKeyCode={null}
                             selectionKeyCode="Shift"
                         >
                             <Background />
@@ -1382,7 +1484,8 @@ function CanvasApp() {
                 {!panelCollapsed && (
                     <div style={{ width: `${panelWidth}px`, minWidth: `${panelWidth}px`, display: 'flex', flexDirection: 'row', maxHeight: '100%', overflow: 'hidden' }}>
                         <div onMouseDown={handlePanelResizeStart} className="fid-resize-handle" title="Drag to resize" />
-                        <div style={{ flex: 1, overflowY: 'auto', borderLeft: '1px solid var(--calm-border)', background: 'var(--calm-bg)' }}>
+                        {/* `nokey`: Delete and Backspace on a panel button are not for the canvas */}
+                        <div className="nokey" style={{ flex: 1, overflowY: 'auto', borderLeft: '1px solid var(--calm-border)', background: 'var(--calm-bg)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderBottom: '1px solid var(--calm-border)' }}>
                                 <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--calm-fg)' }}>PROPERTIES</span>
                                 <button onClick={() => setPanelCollapsed(true)} title="Collapse panel" style={collapseToggleStyle}>›</button>
@@ -1484,6 +1587,10 @@ function CanvasApp() {
                         applyType(prompt.edgeId, prompt.kind === 'join' ? undefined : 'interacts', choice);
                     }}
                 />
+            )}
+
+            {deleteWarning && (
+                <DeleteFlowsPrompt flows={deleteWarning.flows} onCancel={() => setDeleteWarning(null)} onConfirm={() => deletePicked(deleteWarning.picked, true)} />
             )}
 
             {showClearConfirm && (

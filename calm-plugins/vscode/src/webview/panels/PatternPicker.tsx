@@ -37,7 +37,7 @@ export function PatternPicker({ visible, mode = 'apply', patterns, onApply, onCl
     };
 
     return (
-        <div style={overlayStyle}>
+        <div style={overlayStyle} role="dialog" aria-label={mode === 'new' ? 'New from Pattern' : 'Apply Pattern'}>
             <div style={modalStyle}>
                 <div style={headerStyle}>
                     <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>{mode === 'new' ? 'New from Pattern' : 'Apply Pattern'}</h3>

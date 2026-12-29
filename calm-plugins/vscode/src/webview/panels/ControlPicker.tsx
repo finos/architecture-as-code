@@ -199,7 +199,7 @@ export function ControlPicker({
     };
 
     return (
-        <div style={overlayStyle}>
+        <div style={overlayStyle} role="dialog" aria-label="Browse Controls">
             <div style={modalStyle}>
                 <div style={headerStyle}>
                     <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Browse Controls</h3>

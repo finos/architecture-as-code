@@ -136,11 +136,24 @@ field. If a change needs special cases, look again at the cause.
 - Refuse to rename what a decision (an `options` relationship) names: a decision records a choice
   from a pattern, which fixes those names (`decisionNaming`).
 
+**Deletes**
+
+- A delete removes what the user picked and each reference to it, and nothing else. One undo reverts it.
+- Put the IDs that the user deletes in `pendingRemoval`: the write then removes the references to those
+  that leave the file (`src/webview/transforms/remove-references.ts`). Do not remove references for an
+  ID that leaves for another reason.
+- Ask before a delete removes what the canvas does not show, such as flow steps. Refuse to delete what
+  a decision names.
+
 **Focus and timing**
 
-- Delete and Backspace remove the selection when no text field has the focus. So an edit must not
-  build again a field that has the focus or can get it next. Do not key a field or a row by a name or
-  an ID that the user can change: use `useRows`, or `panelKey` in `App.tsx`.
+- Delete and Backspace remove the selection, except from a text field or an element with the class
+  `nokey`, such as the Properties panel (`deletePicked` in `App.tsx`).
+- The canvas keys do nothing while a dialog is open. Give each dialog `role="dialog"` or
+  `role="alertdialog"`, which `dialogOpen` in `App.tsx` looks for.
+- An edit must not build again a field that has the focus or can get it next: the focus would leave
+  the panel, and the next Delete or Backspace would delete the element. Do not key a field or a row by
+  a name or an ID that the user can change: use `useRows`, or `panelKey` in `App.tsx`.
 - A change that waits for a write must not reach another document: use `changeAfterWrite`.
 - jsdom does not show each focus or timing fault. Check such a change in the built webview in a real
   browser: make the edit, go on to type and press Backspace, then read the file.

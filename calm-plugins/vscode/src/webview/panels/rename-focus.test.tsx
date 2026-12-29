@@ -127,6 +127,18 @@ describe('a name that cannot be used is refused, the field goes back, and the ca
         check(leave('sec', 'other'), 'sec', 'the decision "pick" names the control "sec"');
     });
 
+    it('for a control that a decision names, when it is deleted', () => {
+        useCanvasStore.setState({ documentText: JSON.stringify({ relationships: [
+            { 'unique-id': 'pick', 'relationship-type': { options: [{ controls: ['sec'] }] } }] }) });
+        render(<Controls />);
+        click('Controls');
+
+        click('×');
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(refused()?.[0]).toContain('cannot be deleted here');
+    });
+
     it.each(['_style', 'source-standard-node'])('for metadata renamed to "%s", which the canvas uses (#4286)', (to) => {
         render(<CustomMetadata metadata={{ count: 8 }} onUpdate={onChange} />);
 
