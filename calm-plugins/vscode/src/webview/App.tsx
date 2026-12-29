@@ -117,7 +117,7 @@ import { minimapNodeClassName } from './canvas/minimap';
 import { getAbsolutePosition, pointerOf } from './utils/containment';
 import { planDrop, applyDrop, type DropPlan } from './utils/drag-drop';
 import { dropMarks, type DropMarks, type DropRefusal } from './utils/drop-marks';
-import { createPaletteNodeFromDrop, resolveFlowNodeType } from './canvas/node-drop';
+import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME, CALM_CONTROLS_ONLY_MIME } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
 import type { CanvasFeatureDropContext } from './features/types';
@@ -1126,18 +1126,56 @@ function CanvasApp() {
     };
 
     // --- Drop from palette ---
-    const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }, []);
+    /** The plan for a new node that is dropped at `point`: the same rule as for a drag on the canvas */
+    const planNewNode = useCallback((node: Node, point: XYPosition, flip: boolean) => {
+        const nodes = [...nodesRef.current, node];
+        return { nodes, plan: planDrop([node.id], point, nodes, flip) };
+    }, []);
+
+    const handleDragOver = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const { types } = e.dataTransfer;
+        if (store.readonlyMode || !types.includes(CALM_NODE_TYPE_MIME) || types.includes(CALM_CONTROLS_ONLY_MIME)) return;
+        const point = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        const placeholder: Node = { id: '', position: point, data: {} };
+        const { nodes, plan } = planNewNode(placeholder, point, e.shiftKey);
+        const next = dropMarks(plan, undefined, nodes);
+        // The event repeats while the pointer is still
+        setDrop((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    }, [planNewNode, reactFlowInstance, store.readonlyMode]);
+
+    const handleDragLeave = useCallback((e: React.DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDrop(null);
+    }, []);
+    // A drag that is cancelled has no drop
+    useEffect(() => {
+        const clear = () => setDrop(null);
+        window.addEventListener('dragend', clear);
+        return () => window.removeEventListener('dragend', clear);
+    }, []);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
         e.preventDefault();
         e.stopPropagation();
+        setDrop(null);
         if (store.readonlyMode) return;
+
+        const point = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        const flip = e.shiftKey;
+        const addNode = (node: Node) => {
+            const { nodes: withNode, plan } = planNewNode(node, point, flip);
+            const edit = applyDrop(plan, withNode, edgesRef.current);
+            setNodes(edit.nodes);
+            setTimeout(() => emitChange(true, edit.reload), 0);
+        };
 
         const dropContext: CanvasFeatureDropContext = {
             readonlyMode: store.readonlyMode,
             nodes,
             edges,
             setNodes,
+            addNode,
             setEdges,
             getCurrentNodes: () => nodesRef.current,
             enrichNodeControls: (nodeList) => enrichNodeControls(nodeList, loadGeneration.current),
@@ -1154,12 +1192,9 @@ function CanvasApp() {
         const nodeType = e.dataTransfer.getData('application/calm-node-type');
         const nodeLabel = e.dataTransfer.getData('application/calm-node-label');
         const isContainer = e.dataTransfer.getData('application/calm-container') === 'true';
-        const position = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         if (!nodeType) return;
-        const newNode = createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position });
-        setNodes((nds) => [...nds, newNode]);
-        setTimeout(() => emitChange(true), 0);
-    }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
+        addNode(createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position: point }));
+    }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
 
     // --- Layout ---
     const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {
@@ -1478,7 +1513,7 @@ function CanvasApp() {
                     ),
                 }])]} />
 
-                <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDrop={handleDrop}>
+                <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
                     <CanvasFeatureSlot
                         slot="canvas"
                         definitions={getEnabledFeatureDefinitions(enabledCanvasFeatures)}

@@ -18,6 +18,7 @@ type FlowProps = {
     onNodeDragStop: (event: unknown, node: Node, dragged: Node[]) => void;
     onNodeDrag: (event: unknown, node: Node, dragged: Node[]) => void;
     onNodeDragStart: (event: unknown, node: Node, dragged: Node[]) => void;
+    onDrop: (event: unknown) => void;
     className?: string;
     onConnect: (connection: { source: string; target: string }) => void;
     onEdgeUpdate: (edge: Edge, connection: Record<string, unknown>) => void;
@@ -1207,5 +1208,41 @@ describe('App: a drag out of a container', () => {
 
         expect(flow.nodes.find((n) => n.id === 'a')!.parentId).toBe('K');
         expect(saves()).toHaveLength(0);
+    });
+});
+
+describe('App: a drop from the palette', () => {
+    const arch = { nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] };
+    const dropOnK = (data: Record<string, string>, extra: object = {}) => {
+        const { x, y } = flow.nodes.find((n) => n.id === 'K')!.position;
+        const event = {
+            clientX: x + 5, clientY: y + 5, preventDefault: () => {}, stopPropagation: () => {}, ...extra,
+            dataTransfer: { types: Object.keys(data), getData: (type: string) => data[type] ?? '' },
+        };
+        act(() => flow.onDrop(event));
+        act(() => vi.runAllTimers());
+    };
+    const membersOfK = () => lastSave().relationships.flatMap((r: Record<string, any>) =>
+        Object.entries<any>(r['relationship-type']).map(([type, body]) => `${type}:${body.nodes.length}`));
+
+    it.each([['deployed-in', false, ['deployed-in:2']], ['composed-of with Shift', true, ['deployed-in:1', 'composed-of:1']]])(
+        'makes a new node a member of the container: %s', (_type, shiftKey, expected) => {
+            open(arch);
+
+            dropOnK({ 'application/calm-node-type': 'service' }, { shiftKey });
+
+            expect(membersOfK()).toEqual(expected);
+        });
+
+    it('does the same for a standard node', () => {
+        open(arch);
+        act(() => useCanvasStore.setState({ standardNodes: [{ id: 'std', name: 'Std', nodeType: 'service', controls: {} }] as never }));
+
+        dropOnK({
+            'application/calm-node-type': 'service', 'application/standard-node-id': 'std',
+            'application/standard-node-behaviour': 'create-node',
+        });
+
+        expect(membersOfK()).toEqual(['deployed-in:2']);
     });
 });
