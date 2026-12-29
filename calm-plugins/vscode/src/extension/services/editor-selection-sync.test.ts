@@ -110,4 +110,60 @@ describe('EditorSelectionSync', () => {
 
         expect(select).toHaveBeenLastCalledWith({ kind: 'nodes', id: 'b' });
     });
+
+    const b = { kind: 'nodes' as const, id: 'b' };
+    const a = { kind: 'nodes' as const, id: 'a' };
+    const send = (id: string) => {
+        click(id);
+        vi.runAllTimers();
+    };
+
+    it('keeps a cursor move that waits when the canvas is two selections behind', () => {
+        send('a');
+        send('b');
+        click('a');
+
+        sync.reveal(a);
+        vi.runAllTimers();
+
+        expect(select.mock.calls.map(([element]) => element)).toEqual([a, b, a]);
+    });
+
+    it('does not highlight or scroll to an element that the editor has already left', () => {
+        const editor = editorFor(0);
+        vscode.window.visibleTextEditors = [editor] as never;
+        send('a');
+        send('b');
+
+        sync.reveal(a);
+        expect(editor.revealRange).not.toHaveBeenCalled();
+        expect(editor.setDecorations).not.toHaveBeenCalled();
+
+        sync.reveal(b);
+        expect(editor.revealRange).toHaveBeenCalledOnce();
+    });
+
+    it('highlights an element that the editor selects twice in a row', () => {
+        const editor = editorFor(0);
+        vscode.window.visibleTextEditors = [editor] as never;
+        send('a');
+        send('a');
+
+        sync.reveal(a);
+
+        expect(editor.setDecorations).toHaveBeenCalledOnce();
+    });
+
+    it('takes an element that was answered before as a new choice on the canvas', () => {
+        send('a');
+        sync.reveal(a);
+        sync.reveal(b);
+        select.mockClear();
+        click('b');
+
+        sync.reveal(a);
+        vi.runAllTimers();
+
+        expect(select).not.toHaveBeenCalled();
+    });
 });
