@@ -1,5 +1,6 @@
 import { parse as parseSvg, type ElementNode, type TextNode } from 'svg-parser';
 import type { ParsedSvgGraph, SvgNode, SvgEdge, ShapeHint, SvgNodeGeometry } from './types';
+import { endsOfLine, endsOfPolyline } from './connector-ends';
 
 type HastNode = ElementNode | TextNode;
 
@@ -161,51 +162,19 @@ function extractEdgesFromElement(
         const props = child.properties;
         const elTransform = composeTransforms(accTransform, parseTransform(String(props.transform ?? '')));
 
-        if (tag === 'line') {
-            const edge = tryMatchLine(props, nodes, edges.length, elTransform);
-            if (edge) edges.push(edge);
-        } else if (tag === 'polyline') {
-            const points = String(props.points ?? '');
-            const coords = points.split(/\s+/).map(p => p.split(',').map(Number));
-            if (coords.length >= 2) {
-                const start = applyPoint({ x: coords[0]![0]!, y: coords[0]![1]! }, elTransform);
-                const end = applyPoint({ x: coords[coords.length - 1]![0]!, y: coords[coords.length - 1]![1]! }, elTransform);
-                const source = findNearestNode(start, nodes);
-                const target = findNearestNode(end, nodes);
-                if (source && target && source !== target) {
-                    edges.push({
-                        id: String(props.id ?? `edge-${edges.length}`),
-                        sourceId: source.id,
-                        targetId: target.id,
-                    });
-                }
+        const ends = tag === 'line' ? endsOfLine(props)
+            : tag === 'polyline' ? endsOfPolyline(String(props.points ?? ''))
+                : null;
+        if (ends) {
+            const source = findNearestNode(applyPoint(ends.start, elTransform), nodes);
+            const target = findNearestNode(applyPoint(ends.end, elTransform), nodes);
+            if (source && target && source !== target) {
+                edges.push({ id: String(props.id ?? `edge-${edges.length}`), sourceId: source.id, targetId: target.id });
             }
         } else if (tag === 'g') {
             extractEdgesFromElement(child, nodes, edges, elTransform);
         }
     }
-}
-
-function tryMatchLine(props: Record<string, string | number>, nodes: SvgNode[], index: number, transform: Transform2D = IDENTITY_TRANSFORM): SvgEdge | null {
-    const x1 = parseFloat(String(props.x1 ?? ''));
-    const y1 = parseFloat(String(props.y1 ?? ''));
-    const x2 = parseFloat(String(props.x2 ?? ''));
-    const y2 = parseFloat(String(props.y2 ?? ''));
-
-    if (isNaN(x1) || isNaN(y1) || isNaN(x2) || isNaN(y2)) return null;
-
-    const start = applyPoint({ x: x1, y: y1 }, transform);
-    const end = applyPoint({ x: x2, y: y2 }, transform);
-    const source = findNearestNode(start, nodes);
-    const target = findNearestNode(end, nodes);
-
-    if (!source || !target || source === target) return null;
-
-    return {
-        id: String(props.id ?? `edge-${index}`),
-        sourceId: source.id,
-        targetId: target.id,
-    };
 }
 
 /**

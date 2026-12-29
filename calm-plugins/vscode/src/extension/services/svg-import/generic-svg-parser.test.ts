@@ -431,3 +431,19 @@ describe('the shape that a line end joins (#4296)', () => {
         expect(joins(rect('K', 0, 0, 400, 300) + rect('a', 20, 20) + rect('B', 600, 0) + '<line x1="128" y1="50" x2="600" y2="30"/>')).toEqual(['a>B']);
     });
 });
+
+const twoShapes = (connector: string) => parseGenericSvg(`<svg>
+    <g id="A"><rect x="0" y="0" width="100" height="60"/></g>
+    <g id="B"><rect x="300" y="0" width="100" height="60"/></g>
+    ${connector}</svg>`).edges.map((e) => `${e.sourceId}>${e.targetId}`);
+
+describe('the points of a polyline (#4297)', () => {
+    it.each(['100,30 300,30', '100 30 300 30', '100, 30 300, 30', ' 100,30 300,30 ', '100,30,200,90,300,30', '1e2,3e1 3e2,+30.0'])(
+        'are numbers in pairs: "%s"', (points) => {
+            expect(twoShapes(`<polyline points="${points}"/>`)).toEqual(['A>B']);
+        });
+
+    it.each(['', '100,30', 'a,b c,d', '100,30 1e999,30'])('give no relationship from "%s"', (points) => {
+        expect(twoShapes(`<polyline points="${points}"/>`)).toEqual([]);
+    });
+});
