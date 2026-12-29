@@ -271,3 +271,47 @@ describe('App: the canvas keys while a dialog is open', () => {
         expect(saves()).toEqual([]);
     });
 });
+
+describe('App: a delete takes what was picked when the key was pressed', () => {
+    const pickInstead = (from: string, to: string) => act(() => flow.onNodesChange([
+        { id: from, type: 'select', selected: false }, { id: to, type: 'select', selected: true },
+    ]));
+    const nodeIds = () => saved().nodes.map((n: any) => n['unique-id']);
+
+    it('when the selection moves while the warning is open', async () => {
+        await open(arch());
+        select('a');
+        await key('Delete');
+
+        pickInstead('a', 'c');
+        await press('Delete');
+
+        expect(nodeIds()).toEqual(['b', 'c']);
+    });
+
+    it('when the selection moves while the delete waits for a write', async () => {
+        await open({ ...arch(), flows: [] });
+        select('a');
+        act(() => flow.onNodesChange([{ id: 'b', type: 'position', position: { x: 1, y: 1 }, dragging: true }]));
+        act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); });
+        expect(flow.nodes).toHaveLength(3);
+
+        pickInstead('a', 'c');
+        await settle();
+
+        expect(nodeIds()).toEqual(['b', 'c']);
+    });
+});
+
+describe('App: a delete key with a modifier', () => {
+    it.each(['ctrlKey', 'metaKey', 'altKey', 'shiftKey'])('does nothing with %s', async (modifier) => {
+        await open({ ...arch(), flows: [] });
+        select('a');
+
+        act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, [modifier]: true })); });
+        await settle();
+
+        expect(flow.nodes).toHaveLength(3);
+        expect(saves()).toEqual([]);
+    });
+});

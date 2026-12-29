@@ -136,6 +136,8 @@ function getInitialCalmJson(): string | undefined {
 }
 
 const DELETE_KEYS = ['Backspace', 'Delete'];
+/** The flow nodes and lines that a delete is for */
+type Picked = { nodes: Set<string>; edges: Set<string> };
 /** The canvas keys do nothing while a dialog is open: they would change what is behind it. */
 const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
@@ -197,7 +199,7 @@ function CanvasApp() {
     const pendingNodeDelete = useRef(false);
     // What the user is deleting. The next write removes the references to what of it leaves the file.
     const pendingRemoval = useRef(new Set<string>());
-    const [deleteWarning, setDeleteWarning] = useState<FlowChange[] | null>(null);
+    const [deleteWarning, setDeleteWarning] = useState<{ flows: FlowChange[]; picked: Picked } | null>(null);
 
     // Fresh refs for nodes/edges, used while ReactFlow state updates are pending.
     const nodesRef = useRef(nodes);
@@ -754,18 +756,21 @@ function CanvasApp() {
 
     // --- Delete ---
     const storeApi = useStoreApi();
-    /** Deletes the picked nodes and lines, after it has checked what in the file names them. */
-    const deleteSelection = useCallback((confirmed: boolean) => changeAfterWrite(() => {
+    /**
+     * Deletes nodes and lines, after it has checked what in the file names them. `ids` are those picked at
+     * the key press: the selection can move before the delete runs.
+     */
+    const deletePicked = useCallback((ids: Picked, confirmed: boolean) => changeAfterWrite(() => {
         setDeleteWarning(null);
         const nodes = nodesRef.current;
         const edges = edgesRef.current;
-        const picked = { nodes: nodes.filter((n) => n.selected), edges: edges.filter((e) => e.selected) };
+        const picked = { nodes: nodes.filter((n) => ids.nodes.has(n.id)), edges: edges.filter((e) => ids.edges.has(e.id)) };
         if (useCanvasStore.getState().readonlyMode || (!picked.nodes.length && !picked.edges.length)) return;
 
         // The file as it would be: the nested nodes go with their containers, as React Flow deletes them
-        const ids = withDescendants(new Set(picked.nodes.map((n) => n.id)), nodes);
-        const edit = deleteDrawings(nodes, edges, nodes.filter((n) => ids.has(n.id)));
-        const lines = new Set(picked.edges.filter((e) => !ids.has(e.source) && !ids.has(e.target)).map((e) => e.id));
+        const drawings = withDescendants(new Set(picked.nodes.map((n) => n.id)), nodes);
+        const edit = deleteDrawings(nodes, edges, nodes.filter((n) => drawings.has(n.id)));
+        const lines = new Set(picked.edges.filter((e) => !drawings.has(e.source) && !drawings.has(e.target)).map((e) => e.id));
         const { documentControls, flows } = useCanvasStore.getState();
         const text = doc.text || '{}';
         const after = applyCanvasEdit(text, baseline.current,
@@ -790,7 +795,7 @@ function CanvasApp() {
         }
         const affected = withoutReferences(before, gone).flows;
         if (affected.length > 0 && !confirmed) {
-            setDeleteWarning(affected);
+            setDeleteWarning({ flows: affected, picked: ids });
             return;
         }
         pendingRemoval.current = gone;
@@ -800,14 +805,16 @@ function CanvasApp() {
     }), [doc, changeAfterWrite, deleteElements, storeApi, setDeleteWarning]);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (!DELETE_KEYS.includes(e.key) || e.repeat || dialogOpen()) return;
+            const modified = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+            if (!DELETE_KEYS.includes(e.key) || modified || e.repeat || dialogOpen()) return;
             // Not from a text field, or from the panel, which is `nokey`
             if ((e.target as Element).closest?.('input, select, textarea, [contenteditable], .nokey')) return;
-            deleteSelection(false);
+            const idsOf = (items: { id: string; selected?: boolean }[]) => new Set(items.filter((i) => i.selected).map((i) => i.id));
+            deletePicked({ nodes: idsOf(nodesRef.current), edges: idsOf(edgesRef.current) }, false);
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, [deleteSelection]);
+    }, [deletePicked]);
 
     const onNodesDelete = useCallback((deletedNodes: Node[]) => {
         if (store.readonlyMode) return;
@@ -1442,7 +1449,7 @@ function CanvasApp() {
                             onDragOver={handleDragOver} onDrop={handleDrop}
                             fitView minZoom={0.1} maxZoom={4} panOnDrag
                             connectionMode={'loose' as any}
-                            // The canvas deletes: see `deleteSelection`
+                            // The canvas deletes: see `deletePicked`
                             deleteKeyCode={null}
                             selectionKeyCode="Shift"
                         >
@@ -1583,7 +1590,7 @@ function CanvasApp() {
             )}
 
             {deleteWarning && (
-                <DeleteFlowsPrompt flows={deleteWarning} onCancel={() => setDeleteWarning(null)} onConfirm={() => deleteSelection(true)} />
+                <DeleteFlowsPrompt flows={deleteWarning.flows} onCancel={() => setDeleteWarning(null)} onConfirm={() => deletePicked(deleteWarning.picked, true)} />
             )}
 
             {showClearConfirm && (
