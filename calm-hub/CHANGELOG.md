@@ -5,11 +5,12 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.13.7] - 2026-12-29
+## [0.13.7](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.6...calm-hub-v0.13.7) (2026-12-29)
 
-### Changed
+### 🐛 Bug Fixes
 
-* Manual release
+* **calm-hub:** list only the domains that the caller can read ([e8eb61a](https://github.com/finos/architecture-as-code/commit/e8eb61a13055092231516db57990f2be4bdd2ad3))
+* **calm-hub:** refuse a change of ADR status that a web page on another site sends ([4ff3d94](https://github.com/finos/architecture-as-code/commit/4ff3d94a850d32c518c46bb2f50e47d5ad6f4111))
 
 ## [0.13.6](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.5...calm-hub-v0.13.6) (2026-12-29)
 
