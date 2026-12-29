@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -7,8 +8,9 @@ export default defineConfig({
         alias: {
             // Mock the vscode module for unit tests — the code under test only
             // touches a small, deterministic slice of the API.
-            vscode: new URL('./src/test/__mocks__/vscode.ts', import.meta.url)
-                .pathname,
+            vscode: fileURLToPath(
+                new URL('./src/test/__mocks__/vscode.ts', import.meta.url)
+            ),
         },
     },
 });
