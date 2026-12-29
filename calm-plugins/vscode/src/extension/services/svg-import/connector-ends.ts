@@ -55,10 +55,11 @@ export function endsOfPath(d: string): Ends | null {
     let start: Point | undefined;
     let current: Point = { x: 0, y: 0 };
     let drawn = false;
-    while (true) {
+    for (;;) {
+        const written = read(letter);
+        if (written === undefined && at >= d.length) break;
         // With no letter, the last command repeats. After a move it is a line.
-        const next = read(letter) ?? (command === 'M' ? 'L' : command === 'm' ? 'l' : command);
-        if (at >= d.length && (next === command || next === undefined || command === 'M' || command === 'm')) break;
+        const next = written ?? (command === 'M' ? 'L' : command === 'm' ? 'l' : command);
         const kind = next?.toLowerCase() ?? '';
         const count = PARAMETERS[kind];
         if (next === undefined || count === undefined || (!start && kind !== 'm')) return null;

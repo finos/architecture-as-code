@@ -331,3 +331,23 @@ describe('a nested shape lands inside its container (#4298)', () => {
         expect(JSON.parse(buildCalmJson(graph).json).relationships).toEqual([]);
     });
 });
+
+describe('input that cannot be drawn', () => {
+    it.each(['x="abc"', 'width="abc"', 'width="1e999"'])('leaves out a shape with %s, and says so', (attribute) => {
+        const rect = `<rect x="0" y="0" width="100" height="60"/>`.replace(new RegExp(`${attribute.split('=')[0]}="\\d+"`), attribute);
+        const result = buildCalmJson(parseGenericSvg(`<svg>${rect}<rect x="300" y="0" width="100" height="60"/></svg>`));
+
+        expect(result.nodeCount).toBe(1);
+        expect(result.warnings).toEqual([expect.stringContaining('is not a number')]);
+        expect(result.json).not.toContain('null');
+    });
+
+    it('does not put a boundary and the shape that holds it in each other', async () => {
+        const graph = await parseDrawioSvg('<svg><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+            + '<mxCell id="p" value="p" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="50" y="50" width="200" height="150"/></mxCell>'
+            + '<mxCell id="c" value="c" style="dashed=1;fillColor=none;" vertex="1" parent="p"><mxGeometry x="-10" y="-10" width="300" height="250"/></mxCell>'
+            + '</root></mxGraphModel></svg>');
+
+        expect(JSON.parse(buildCalmJson(graph).json).relationships).toHaveLength(1);
+    });
+});

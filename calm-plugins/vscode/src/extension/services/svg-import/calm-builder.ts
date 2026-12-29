@@ -6,17 +6,26 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
     const warnings: string[] = [];
     const nodeIdMap = new Map<string, string>();
     const usedIds = new Set<string>();
+    const drawn = graph.nodes.filter((n) => {
+        const { x, y, width, height } = n.geometry;
+        const valid = [x, y, width, height].every(Number.isFinite);
+        if (!valid) warnings.push(`Shape "${n.id}": its position or size is not a number`);
+        return valid;
+    });
+
     // The parser can name the parent. A dashed boundary also holds what is drawn in it.
-    const svgIds = new Set(graph.nodes.map(n => n.id));
-    const boundaries = graph.nodes.filter(n => isContainerNode(n));
+    const byId = new Map(drawn.map(n => [n.id, n]));
+    const boundaries = drawn.filter(n => isContainerNode(n));
     const parentOf = new Map<string, string>();
-    for (const node of graph.nodes) {
-        const parent = node.parentId && svgIds.has(node.parentId) ? node.parentId : findSmallestContainer(node, boundaries)?.id;
+    for (const node of drawn) {
+        // A boundary that is in the shape, by what the parser says, cannot also hold it
+        const holders = boundaries.filter(b => !isAbove(node.id, b, byId));
+        const parent = node.parentId && byId.has(node.parentId) ? node.parentId : findSmallestContainer(node, holders)?.id;
         if (parent) parentOf.set(node.id, parent);
     }
     const parentIds = new Set(parentOf.values());
 
-    const nodes = graph.nodes.map((n, i) => {
+    const nodes = drawn.map((n, i) => {
         const { name, description } = splitLabel(n.label);
         const isContainer = isContainerNode(n) || parentIds.has(n.id);
         const nodeType = isContainer ? 'network' : mapShapeToNodeType(n.shapeHint, name);
@@ -84,11 +93,11 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
         });
     }
 
-    const geoMap = new Map(graph.nodes.map(n => [n.id, n.geometry]));
+    const geoMap = new Map(drawn.map(n => [n.id, n.geometry]));
 
     // Build layout metadata from geometry (relative to parent for contained nodes)
     const layout: Record<string, { x: number; y: number; w: number; h: number }> = {};
-    for (const n of graph.nodes) {
+    for (const n of drawn) {
         const calmId = nodeIdMap.get(n.id);
         if (calmId) {
             let x = n.geometry.x;
@@ -121,6 +130,16 @@ export function buildCalmJson(graph: ParsedSvgGraph): ImportResult {
         relationshipCount: relationships.length,
         warnings,
     };
+}
+
+/** True when `id` is the parent of `node`, or of a parent of it. */
+function isAbove(id: string, node: SvgNode, byId: Map<string, SvgNode>): boolean {
+    const seen = new Set<string>();
+    for (let parent = node.parentId; parent && !seen.has(parent); parent = byId.get(parent)?.parentId) {
+        if (parent === id) return true;
+        seen.add(parent);
+    }
+    return false;
 }
 
 function splitLabel(label: string): { name: string; description: string } {
