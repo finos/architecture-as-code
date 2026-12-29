@@ -149,8 +149,8 @@ export function validateCalmArchitecture(arch: CalmArchitecture, options: Schema
 	issues.push(...fromSchema);
 
 	// 2. Semantic validation (only if basic structure is valid enough to traverse)
-	// relationships is optional in the schema, so a document with no key still gets these checks
-	if (Array.isArray(arch.nodes) && (arch.relationships === undefined || Array.isArray(arch.relationships))) {
+	// nodes and relationships are optional in the schema, so a document without them still gets these checks
+	if ([arch.nodes, arch.relationships].every((list) => list === undefined || Array.isArray(list))) {
 		const reported = fromSchema.filter((i) => i.severity === 'error').map((i) => i.path);
 		// A semantic rule can find what the schema already reports.
 		issues.push(...runSemanticRules(arch).filter((i) => !(i.path && reported.includes(i.path))));
