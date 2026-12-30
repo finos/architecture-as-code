@@ -687,3 +687,26 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
         expect(html).toContain('30.5');
     });
 });
+
+describe('ControlsList with requirements that are not objects', () => {
+    afterEach(() => useCanvasStore.setState({ resolvedRequirements: {} }));
+
+    const show = (requirements: unknown) => renderList(
+        <ControlsList controls={{ c: { description: 'd', requirements } as ControlEntry }} onUpdate={vi.fn()} expandControl="c" />
+    );
+
+    it.each([[[null]], [['text']], [{}], ['text'], [null]])('draws the panel for %j', (requirements) => {
+        expect(show(requirements)).toContain('>1<');
+    });
+
+    it.each([[[null]], [['text']], [{}], ['text'], [null]])('offers no value box for %j, which it would replace', (requirements) => {
+        const html = show(requirements);
+
+        expect(html).toContain('Edit this value in the text editor');
+        expect(html).not.toContain('Enter value...');
+    });
+
+    it('lists the requirement-url of the entries that are objects', () => {
+        expect(show([null, { 'requirement-url': './a.requirement.json' }])).toContain('./a.requirement.json');
+    });
+});

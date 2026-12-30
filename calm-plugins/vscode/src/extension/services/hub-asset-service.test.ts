@@ -508,3 +508,13 @@ describe('HubAssetService', () => {
         });
     });
 });
+
+describe('pinControlVersions with requirements that are not objects', () => {
+    it.each([[[null]], [['text']], [{}], ['text']])('leaves %j as it is', async (requirements) => {
+        const controls = { c: { requirements } };
+
+        await new HubAssetService(createMockClient()).pinControlVersions(controls);
+
+        expect(controls.c.requirements).toEqual(requirements);
+    });
+});

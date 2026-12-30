@@ -1,19 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-    seedBaseConstants,
-    stripValidationMetadata,
-    getRequirementUrl,
-    hasConfigUrl,
-    getPropertyValue,
-    setPropertyValue,
-    buildControlEntry,
-    enrichControlWithRequirement,
-    needsEnrichment,
-    requirementCacheKey,
-    getResolvedRequirement,
-    latestVersion,
-    type ControlEntry,
-} from './control-metadata';
+import { seedBaseConstants, stripValidationMetadata, getRequirementUrl, hasConfigUrl, getPropertyValue, setPropertyValue, buildControlEntry, enrichControlWithRequirement, needsEnrichment, requirementCacheKey, getResolvedRequirement, latestVersion, type ControlEntry, requirementsOf } from './control-metadata';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 
 const parsed: ParsedRequirement = {
@@ -253,5 +239,15 @@ describe('requirementCacheKey', () => {
         expect(needsEnrichment(b, resolved)).toBe(true);
         expect(getResolvedRequirement(a, resolved)?.schema).toEqual({ type: 'object' });
         expect(getResolvedRequirement(b, resolved)).toBeUndefined();
+    });
+});
+
+describe('requirements that are not objects', () => {
+    it('are left out of the list, and are not replaced by a value', () => {
+        const control = { description: 'd', requirements: [null, 'text', { 'requirement-url': 'u' }] } as never;
+
+        expect(requirementsOf(control)).toEqual([{ 'requirement-url': 'u' }]);
+        expect(setPropertyValue(control, 'p', 1)).toBe(control);
+        expect(requirementsOf({ requirements: {} })).toEqual([]);
     });
 });

@@ -467,6 +467,7 @@ export function stripResolvedNoise(controls: Record<string, unknown>): Record<st
         const clean: Record<string, unknown> = { description: ctrl.description ?? '', requirements: [] };
         if (ctrl.requirements && Array.isArray(ctrl.requirements)) {
             clean.requirements = (ctrl.requirements as Array<Record<string, unknown>>).map((req) => {
+                if (!req || typeof req !== 'object') return req;
                 const r: Record<string, unknown> = {};
                 if (req['requirement-url']) r['requirement-url'] = req['requirement-url'];
                 if (req['config-url']) r['config-url'] = req['config-url'];

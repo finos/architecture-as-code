@@ -15,7 +15,10 @@ import {
     setPropertyValue,
     hasConfigUrl,
     newControl,
+    canSetValue,
+    requirementsOf,
 } from './control-metadata';
+import { COMPLEX_HINT } from '../transforms/value-text';
 
 interface ControlsListProps {
     controls: Record<string, ControlEntry> | undefined;
@@ -203,6 +206,8 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                             // The fields come from the requirement. Until it resolves (or if the Hub is
                                             // offline), a free Value box would replace the whole config, so none is shown.
                                             <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>Requirement not resolved. Its fields appear once it loads.</p>
+                                        ) : !canSetValue(control) ? (
+                                            <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>{COMPLEX_HINT}</p>
                                         ) : (
                                             <div>
                                                 <span style={fieldLabelStyle}>Value</span>
@@ -214,10 +219,10 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                             </div>
                                         )}
                                         {control.description && <p style={{ fontSize: '10px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>{control.description}</p>}
-                                        {control.requirements?.some((req) => req['requirement-url']) && (
+                                        {requirementsOf(control).some((req) => req['requirement-url']) && (
                                             <div>
                                                 <span style={fieldLabelStyle}>Requirement</span>
-                                                {control.requirements?.map((req, idx) => {
+                                                {requirementsOf(control).map((req, idx) => {
                                                     const url = req['requirement-url'];
                                                     if (!url) return null;
                                                     const hubRef = isControlCurie(url);
