@@ -68,7 +68,7 @@ import { addMissingIds } from './transforms/add-ids';
 import { IdProblemsBanner } from './panels/IdProblemsBanner';
 import { createCanvasDocument } from './stores/canvas-document';
 import { fileValue, isComplex } from './transforms/value-text';
-import { withMetadataKey } from './transforms/metadata-key';
+import { metadataValue, withMetadataKey } from './transforms/metadata-key';
 import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
@@ -923,8 +923,7 @@ function CanvasApp() {
         const details = data?.details as { 'detailed-architecture'?: string } | undefined;
         const calmType = (data?.calmType as string) ?? '';
         const label = (data?.label as string) || node.id;
-        const metadata = data?.metadata as Record<string, unknown> | undefined;
-        const sourceStandardNode = metadata?.['source-standard-node'] as string | undefined;
+        const sourceStandardNode = metadataValue(data?.metadata, 'source-standard-node') as string | undefined;
 
         if (details?.['detailed-architecture'] || sourceStandardNode || calmType.includes(':')) {
             pendingWrite.after(() => {

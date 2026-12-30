@@ -128,9 +128,8 @@ export class HubAssetService {
                             ) as Record<string, unknown>;
                             const node = nodeTemplateOf(content);
                             template = node ?? null;
-                            if (node?.['node-type']) nodeType = node['node-type'] as string;
-                            if (node?.name) displayName = node.name as string;
-                            else if (content?.title) displayName = content.title as string;
+                            nodeType = text(node?.['node-type']) ?? nodeType;
+                            displayName = text(node?.name) ?? text(content?.title) ?? displayName;
                             if (node?.controls && typeof node.controls === 'object') {
                                 controls = node.controls as Record<string, unknown>;
                                 await this.pinControlVersions(controls);
@@ -231,6 +230,9 @@ export class HubAssetService {
         }));
     }
 }
+
+/** A Standard can hold any JSON, and the palette needs a string. */
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
 export function humanize(slug: string): string {
     return slug

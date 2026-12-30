@@ -530,6 +530,15 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.variant).toBeUndefined();
     });
 
+    it('opens the standard of a node whose metadata is a list on a double-click', () => {
+        open({ nodes: [{ ...node('svc'), metadata: [{ cost: 'x' }, { 'source-standard-node': 'std' }] }], relationships: [] });
+
+        act(() => flow.onNodeDoubleClick({}, flow.nodes[0]!));
+        act(() => vi.runAllTimers());
+
+        expect(posted).toContainEqual(expect.objectContaining({ type: 'drillInto', path: 'standard-nodes/std.calm.json' }));
+    });
+
     it('resolves a definition once per node and applies it to every drawing', () => {
         const withDefinition = {
             ...sharedNamespace,

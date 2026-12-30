@@ -1,3 +1,4 @@
+import { metadataValue } from '../../webview/transforms/metadata-key';
 import type { StandardIdentity } from '../types/messages';
 import type { StandardNodeDef } from '../../core/asset-types';
 
@@ -8,8 +9,7 @@ export const STANDARD_IDENTITY_METADATA_KEY = 'hub-identity';
 export function persistedStandardIdentity(
     data: Record<string, unknown>
 ): StandardIdentity | undefined {
-    const metadata = data.metadata as Record<string, unknown> | undefined;
-    const raw = metadata?.[STANDARD_IDENTITY_METADATA_KEY] as Partial<StandardIdentity> | undefined;
+    const raw = metadataValue(data.metadata, STANDARD_IDENTITY_METADATA_KEY) as Partial<StandardIdentity> | undefined;
     if (!raw || typeof raw !== 'object' || typeof raw.hubId !== 'string') return undefined;
     return {
         hubId: raw.hubId,

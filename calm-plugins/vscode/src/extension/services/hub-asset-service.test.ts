@@ -490,6 +490,23 @@ describe('HubAssetService', () => {
             expect(namespace!.standardNodes[0]).toMatchObject({ name: 'Ledger', nodeType: 'database', template: node });
         });
 
+        it.each([
+            [{ title: 'Title', default: { 'node-type': 'service', name: 7 } }, 'Title', 'service'],
+            [{ title: 7, nodes: [{ 'node-type': 7, name: ['x'] }] }, 'Svc', 'service'],
+        ])('takes only strings for the palette from %j', async (content, name, nodeType) => {
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(
+                (_ns: string, type: string) =>
+                    Promise.resolve(type === 'standards' ? [{ uniqueId: 'svc', name: 'Svc', id: '1' }] : [])
+            );
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['sha1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue(content);
+
+            const [namespace] = await service.refresh();
+
+            expect(namespace!.standardNodes[0]).toMatchObject({ name, nodeType });
+        });
+
         it('returns changed: true when a standard has a new version', async () => {
             service.loadFromCache([{
                 name: 'ns1',

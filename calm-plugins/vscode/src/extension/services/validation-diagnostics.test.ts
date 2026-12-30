@@ -309,7 +309,10 @@ describe('ValidationDiagnostics', () => {
         });
     });
 
-    it('checks the controls that a node inherits, against the node', async () => {
+    it.each([
+        ['an object', { 'source-standard-node': 'std' }],
+        ['a list', [{ cost: 'x' }, { 'source-standard-node': 'std' }]],
+    ])('checks the controls that a node with %s of metadata inherits, against the node', async (_shape, metadata) => {
         const standard = {
             id: 'std',
             controls: { tls: { description: 'd', requirements: [{ 'requirement-url': 'tls.requirement.json' }] } },
@@ -318,7 +321,7 @@ describe('ValidationDiagnostics', () => {
         service.dispose();
         start(() => [standard]);
 
-        const inheriting = { ...node, metadata: { 'source-standard-node': 'std' } };
+        const inheriting = { ...node, metadata };
         const document = open(JSON.stringify({ nodes: [inheriting, other], relationships: [link('db')] }, null, 2));
 
         await vi.waitFor(async () => expect(await messages(document))
