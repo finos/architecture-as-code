@@ -14,7 +14,6 @@ function drop(standard: Partial<StandardNodeDef>, used: string[] = []) {
     const postMessage = vi.fn();
     const data: Record<string, string> = {
         'application/standard-node-id': definition.id,
-        'application/standard-node-behaviour': definition.behaviour,
     };
     handleStandardNodeDrop({
         dataTransfer: { getData: (type: string) => data[type] ?? '' },

@@ -1,5 +1,4 @@
 import type { Node } from 'reactflow';
-import { applyStandardToNode } from '../../utils/standard-drop';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { resolveFlowNodeType } from '../../canvas/node-drop';
 import { findStandardNode, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
@@ -44,47 +43,14 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
         }
     }
 
-    const behavior = context.dataTransfer.getData('application/standard-node-behaviour');
     const standardNodes = useCanvasStore.getState().standardNodes as StandardNodeDef[];
     const standardNode = findStandardNode(standardNodes, standardNodeId, identity);
-    if (!standardNode || !behavior) return true;
+    if (!standardNode) return true;
 
     const isHubSourced = !!standardNode.namespace;
     const controlsCopy = JSON.parse(JSON.stringify(standardNode.controls ?? {})) as Record<string, unknown>;
     const position = context.screenToFlowPosition({ x: context.clientX, y: context.clientY });
     const nodeType = standardNode.nodeType ?? 'service';
-
-    if (behavior === 'apply-controls-on-drop') {
-        // Applying controls targets an existing canvas node when possible; otherwise the standard is placed normally.
-        let targetId: string | null = null;
-        for (const element of document.elementsFromPoint(context.clientX, context.clientY)) {
-            const nodeElement = element.closest('.react-flow__node');
-            if (nodeElement) {
-                targetId = nodeElement.getAttribute('data-id');
-                break;
-            }
-        }
-        if (!targetId) {
-            for (const node of context.nodes) {
-                if (node.type === 'container') continue;
-                const width = node.width ?? 150;
-                const height = node.height ?? 40;
-                const x = node.positionAbsolute?.x ?? node.position.x;
-                const y = node.positionAbsolute?.y ?? node.position.y;
-                if (position.x >= x && position.x <= x + width && position.y >= y && position.y <= y + height) {
-                    targetId = node.id;
-                    break;
-                }
-            }
-        }
-
-        if (targetId) {
-            context.setNodes((nodes) => applyStandardToNode(nodes, targetId!, controlsCopy));
-            setTimeout(() => context.emitChange(true), 0);
-            setTimeout(context.enrichAllControls, 0);
-        }
-        return true;
-    }
 
     const id = `${nodeType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
     const hasCustomId = standardNode.id && /[a-zA-Z]/.test(standardNode.id);

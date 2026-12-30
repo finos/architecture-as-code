@@ -118,7 +118,7 @@ import { getAbsolutePosition, pointerOf } from './utils/containment';
 import { planDrop, applyDrop, fitIn, keptInside, makeRoom, type DropPlan } from './utils/drag-drop';
 import { ContainerField } from './panels/ContainerField';
 import { dropMarks, type DropMarks, type DropRefusal } from './utils/drop-marks';
-import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME, CALM_CONTROLS_ONLY_MIME } from './canvas/node-drop';
+import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
 import type { CanvasFeatureDropContext } from './features/types';
@@ -1164,7 +1164,7 @@ function CanvasApp() {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
         const { types } = e.dataTransfer;
-        if (store.readonlyMode || !types.includes(CALM_NODE_TYPE_MIME) || types.includes(CALM_CONTROLS_ONLY_MIME)) return;
+        if (store.readonlyMode || !types.includes(CALM_NODE_TYPE_MIME)) return;
         const point = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         const placeholder: Node = { id: '', position: point, data: {} };
         const { nodes, plan } = planNewNode(placeholder, point, e.shiftKey);
@@ -1208,7 +1208,6 @@ function CanvasApp() {
             setEdges,
             getCurrentNodes: () => nodesRef.current,
             enrichNodeControls: (nodeList) => enrichNodeControls(nodeList, loadGeneration.current),
-            enrichAllControls: () => enrichAllControls(originalsOf(reactFlowInstance.getNodes()), loadGeneration.current),
             emitChange,
             postMessage: (message) => postMessage(message as any),
             clientX: e.clientX,
@@ -1223,7 +1222,7 @@ function CanvasApp() {
         const isContainer = e.dataTransfer.getData('application/calm-container') === 'true';
         if (!nodeType) return;
         addNode(createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position: point }));
-    }, [allUsedIds, edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
+    }, [allUsedIds, edges, enabledCanvasFeatures, emitChange, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
 
     // --- Layout ---
     const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {
