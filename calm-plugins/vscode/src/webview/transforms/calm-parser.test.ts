@@ -1,3 +1,5 @@
+import { applyLayoutFromMetadata } from './calm-editor-transformer';
+import type { Node } from 'reactflow';
 import { describe, it, expect } from 'vitest';
 import { parseCALMData } from './calm-parser';
 import type { CalmArchitecture } from './calm-editor-transformer';
@@ -5,6 +7,10 @@ import type { CalmArchitecture } from './calm-editor-transformer';
 function arch(nodes: unknown[], relationships: unknown[] = []): CalmArchitecture {
     return { nodes, relationships } as CalmArchitecture;
 }
+
+/** The size of a node in the layout. Only a container has one of its own. */
+const wide = (node: { width?: number | null }) => node.width ?? 200;
+const tall = (node: { height?: number | null }) => node.height ?? 80;
 
 describe('parseCALMData', () => {
     it('returns empty for null input', () => {
@@ -307,3 +313,98 @@ describe('parseCALMData - nodes with several parents', () => {
     });
 });
 
+
+describe('parseCALMData: a container with no saved size holds its members apart (#4302)', () => {
+    const element = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
+    const holds = (container: string, nodes: string[]) => ({ 'unique-id': `in-${container}`, 'relationship-type': { 'deployed-in': { container, nodes } } });
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `m${i}`);
+
+    /** Each drawing is inside its container, and no two drawings of one container cover each other. */
+    function check(nodes: Node[]) {
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        for (const node of nodes.filter((n) => n.parentId)) {
+            const parent = byId.get(node.parentId!)!;
+            expect(node.position.x).toBeGreaterThanOrEqual(0);
+            expect(node.position.y).toBeGreaterThanOrEqual(0);
+            expect(node.position.x + wide(node)).toBeLessThanOrEqual(parent.width!);
+            expect(node.position.y + tall(node)).toBeLessThanOrEqual(parent.height!);
+            for (const other of nodes.filter((n) => n.parentId === node.parentId && n.id > node.id)) {
+                const apart = node.position.x + wide(node) <= other.position.x || other.position.x + wide(other) <= node.position.x
+                    || node.position.y + tall(node) <= other.position.y || other.position.y + tall(other) <= node.position.y;
+                expect(apart, `${node.id} covers ${other.id}`).toBe(true);
+            }
+        }
+    }
+
+    it.each([3, 6, 8, 20].flatMap((n) => [['DOWN', n], ['RIGHT', n]] as const))('%s with %i members', (direction, n) => {
+        const arch = { nodes: ['box', ...ids(n)].map(element), relationships: [holds('box', ids(n))] };
+
+        check(parseCALMData(arch as never, direction).nodes);
+    });
+
+    it.each(['DOWN', 'RIGHT'] as const)('%s with containers in a container', (direction) => {
+        const inner = ids(8);
+        const arch = { nodes: ['outer', 'box', 'side', ...inner].map(element), relationships: [holds('outer', ['box', 'side']), holds('box', inner)] };
+
+        check(parseCALMData(arch as never, direction).nodes);
+    });
+
+    it.each(['DOWN', 'RIGHT'] as const)('%s with containers side by side', (direction) => {
+        const arch = { nodes: ['left', 'right', 'lone', ...ids(7)].map(element), relationships: [holds('left', ids(1)), holds('right', ids(7).slice(1))] };
+
+        const top = parseCALMData(arch as never, direction).nodes.filter((n) => !n.parentId);
+
+        for (const a of top) {
+            for (const b of top.filter((n) => n.id > a.id)) {
+                const apart = a.position.x + wide(a) <= b.position.x || b.position.x + wide(b) <= a.position.x
+                    || a.position.y + tall(a) <= b.position.y || b.position.y + tall(b) <= a.position.y;
+                expect(apart, `${a.id} covers ${b.id}`).toBe(true);
+            }
+        }
+    });
+});
+
+describe('applyLayoutFromMetadata: a member with no saved position (#4302)', () => {
+    const element = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
+    const load = (saved: string[], added: string[], direction: 'DOWN' | 'RIGHT') => {
+        const _layout = {
+            box: { x: 0, y: 0, w: 480, h: 210 },
+            ...Object.fromEntries(saved.map((id, i) => [id, { x: 30 + i * 220, y: 60 }])),
+        };
+        const arch = {
+            nodes: ['box', ...saved, ...added].map(element),
+            relationships: [{ 'unique-id': 'r', 'relationship-type': { 'deployed-in': { container: 'box', nodes: [...saved, ...added] } } }],
+            metadata: { _layout },
+        };
+        return applyLayoutFromMetadata(parseCALMData(arch as never, direction).nodes, arch.metadata);
+    };
+
+    it.each([
+        [['a', 'b'], ['c'], 'DOWN'],
+        [['a', 'b'], ['c', 'd', 'e'], 'RIGHT'],
+        [[], ['a', 'b', 'c'], 'DOWN'],
+    ] as const)('is inside the container and covers no other member (saved %j, added %j, %s)', (saved, added, direction) => {
+        const nodes = load([...saved], [...added], direction);
+
+        const box = nodes.find((n) => n.id === 'box')!;
+        const members = nodes.filter((n) => n.parentId === 'box');
+        for (const a of members) {
+            expect(a.position.x + wide(a)).toBeLessThanOrEqual(box.width!);
+            expect(a.position.y + tall(a)).toBeLessThanOrEqual(box.height!);
+            expect(box.style).toMatchObject({ width: box.width, height: box.height });
+            for (const b of members.filter((n) => n.id > a.id)) {
+                const apart = a.position.x + wide(a) <= b.position.x || b.position.x + wide(b) <= a.position.x
+                    || a.position.y + tall(a) <= b.position.y || b.position.y + tall(b) <= a.position.y;
+                expect(apart, `${a.id} covers ${b.id}`).toBe(true);
+            }
+        }
+        expect(members.filter((n) => (saved as readonly string[]).includes(n.id)).map((n) => n.position))
+            .toEqual(saved.map((_, i) => ({ x: 30 + i * 220, y: 60 })));
+    });
+
+    it('keeps the saved size of a container whose members all have a position', () => {
+        const box = load(['a', 'b'], [], 'DOWN').find((n) => n.id === 'box')!;
+
+        expect([box.width, box.height]).toEqual([480, 210]);
+    });
+});

@@ -31,7 +31,7 @@ describe('handleDrop() - Node Creation from Palette', () => {
             });
         });
 
-        it('creates payload for building block with controls', () => {
+        it('creates payload for standard node with controls', () => {
             const payload = buildPaletteDragPayload({
                 nodeType: 'generic',
                 nodeLabel: 'Security Standard',
@@ -56,7 +56,7 @@ describe('handleDrop() - Node Creation from Palette', () => {
     });
 
     describe('createPaletteNodeFromDrop', () => {
-        it('creates node at 200x80 for non-container type', () => {
+        it('creates a non-container node with no size, to be measured', () => {
             const node = createPaletteNodeFromDrop({
                 nodeType: 'service',
                 nodeLabel: 'API Gateway',
@@ -67,8 +67,8 @@ describe('handleDrop() - Node Creation from Palette', () => {
             expect(node.id).toBe('node-1');
             expect(node.type).toBe('service'); // Core type direct
             expect(node.position).toEqual({ x: 100, y: 200 });
-            expect(node.width).toBe(200);
-            expect(node.height).toBe(80);
+            expect(node.width).toBeUndefined();
+            expect(node.height).toBeUndefined();
             expect(node.data?.label).toBe('API Gateway');
         });
 
@@ -311,14 +311,14 @@ describe('handleDrop() - Node Creation from Palette', () => {
             expect(shouldIgnore).toBe(true);
         });
 
-        it('ignores drop if building block not found', () => {
-            // If getBuildingBlockId returns an ID but buildingBlocks array
+        it('ignores drop if standard node not found', () => {
+            // If getStandardNodeId returns an ID but standardNodes array
             // doesn't contain it, return early
 
-            const buildingBlockId = 'security-001';
-            const buildingBlocks = [{ id: 'other-001', name: 'Other' }];
+            const standardNodeId = 'security-001';
+            const standardNodes = [{ id: 'other-001', name: 'Other' }];
 
-            const found = buildingBlocks.find((b) => b.id === buildingBlockId);
+            const found = standardNodes.find((b) => b.id === standardNodeId);
             expect(found).toBeUndefined(); // Early return
         });
 

@@ -239,7 +239,7 @@ describe('parseDrawioSvg - AWS/Azure container shapes', () => {
         const svc = result.nodes.find(n => n.label === 'Service');
         expect(svc).toBeDefined();
         expect(svc?.parentId).toBe('vpc');
-        expect(svc?.geometry).toEqual({ x: 60, y: 60, width: 120, height: 60 });
+        expect(svc?.geometry).toEqual({ x: 70, y: 70, width: 120, height: 60 });
     });
 });
 

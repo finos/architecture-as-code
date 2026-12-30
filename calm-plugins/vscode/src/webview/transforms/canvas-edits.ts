@@ -1,9 +1,10 @@
 import { fileValue, isComplex } from './value-text';
 import { idPart } from './fallback-ids';
 import type { Node, Edge } from 'reactflow';
-import { getAbsolutePosition, removeContainment } from '../utils/containment';
+import { getAbsolutePosition, removeContainment, NEW_CONTAINER_SIZE } from '../utils/containment';
 import { getDetailNodeVisual } from '../canvas/nodes/nodeVisuals';
 import { resolveFlowNodeType } from '../canvas/node-drop';
+import { membershipOf } from './containment-membership';
 import { calmIdOf, hasSharedDrawings, occupiedContainerIds, planDelete, reattachEdges, sameMembership, withDescendants } from './node-instances';
 
 /** The canvas after an edit. `reload` is true when the canvas must be rebuilt from the saved file. */
@@ -13,22 +14,30 @@ interface CanvasEdit {
     reload: boolean;
 }
 
-/**
- * A container that an edit left with no member is an ordinary node again, with no record of the
- * containment. A container that was already empty, such as a new one from the palette, stays.
- */
-function revertEmptied(before: Node[], after: Node[]): Node[] {
-    const hadMembers = occupiedContainerIds(before);
+/** A container that an edit empties stays a container. It records the type that its members had. */
+export function keepEmptied(before: Node[], after: Node[]): Node[] {
     const hasMembers = occupiedContainerIds(after);
     return after.map((n) => {
         const id = calmIdOf(n);
-        if (n.type !== 'container' || !hadMembers.has(id) || hasMembers.has(id)) return n;
-        const { containmentType: _type, containerRole: _role, ...data } = n.data as Record<string, unknown>;
-        const { style: _style, ...rest } = n;
-        const calmType = (data.calmType as string | undefined) ?? 'system';
-        const { width, height } = getDetailNodeVisual(calmType);
-        return { ...rest, type: resolveFlowNodeType(calmType), width, height, data };
+        if (n.type !== 'container' || hasMembers.has(id)) return n;
+        const members = before.filter((m) => m.parentId === n.id);
+        if (members.length === 0) return n;
+        const type = membershipOf(members[0]!, n, members);
+        return type === 'both' ? n : { ...n, data: { ...n.data, containmentType: type } };
     });
+}
+
+/** Makes a node with no members an empty container, or an ordinary node again. */
+export function asContainer(node: Node, container: boolean): Node {
+    const { containmentType: _type, containerRole: _role, ...data } = node.data as Record<string, unknown>;
+    const { style: _style, ...rest } = node;
+    const calmType = (data.calmType as string | undefined) ?? 'system';
+    if (container) {
+        const { width, height } = NEW_CONTAINER_SIZE;
+        return { ...rest, type: 'container', width, height, style: { width, height }, data: { ...data, containmentType: 'deployed-in' } };
+    }
+    const { width, height } = getDetailNodeVisual(calmType);
+    return { ...rest, type: resolveFlowNodeType(calmType), width, height, data };
 }
 
 /**
@@ -43,7 +52,7 @@ export function deleteDrawings(nodes: Node[], edges: Edge[], deletedNodes: Node[
     const remaining = nodes.filter((n) => !deletedIds.has(n.id)).map((n) => moved.get(n.id) ?? n);
     const removed = nodes.filter((n) => deletedIds.has(n.id));
     return {
-        nodes: revertEmptied(nodes, remaining),
+        nodes: keepEmptied(nodes, remaining),
         // In place, as the order of the lines is the order of the targets in the file
         edges: reattachEdges(edges, removed, remaining),
         reload: hasSharedDrawings(nodes),
@@ -57,7 +66,7 @@ export function unparentDrawing(nodes: Node[], edges: Edge[], nodeId: string): C
     const remaining = nodes.filter((n) => !others.has(n.id));
     const touches = (e: Edge) => others.has(e.source) || others.has(e.target);
     return {
-        nodes: revertEmptied(nodes, removeContainment(nodeId, remaining)),
+        nodes: keepEmptied(nodes, removeContainment(nodeId, remaining)),
         edges: [...edges.filter((e) => !touches(e)), ...reattachEdges(edges.filter(touches), nodes.filter((n) => others.has(n.id)), remaining)],
         reload: hasSharedDrawings(nodes),
     };

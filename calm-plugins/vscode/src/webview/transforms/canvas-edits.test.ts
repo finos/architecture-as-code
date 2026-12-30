@@ -123,26 +123,19 @@ describe('unparentDrawing', () => {
 describe('a container that an edit empties', () => {
     const layoutOf = (out: CalmArchitecture) => (out.metadata as { _layout: Record<string, { container?: string }> })._layout;
 
-    it('is an ordinary node again after its last member leaves, with no record of the containment', () => {
-        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
+    it.each([
+        ['leaves', (nodes: Node[], edges: Edge[]) => unparentDrawing(nodes, edges, 'b')],
+        ['is deleted', (nodes: Node[], edges: Edge[]) => deleteDrawings(nodes, edges, [byId(nodes, 'b')])],
+    ])('stays a container when its last member %s, and records the type', (_how, empty) => {
+        const composedOf = { 'unique-id': 'r1', 'relationship-type': { 'composed-of': { container: 'a', nodes: ['b'] } } };
+        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [composedOf] });
 
-        const edit = unparentDrawing(nodes, edges, 'b');
+        const edit = empty(nodes, edges);
         const out = flowToCalm(edit.nodes, edit.edges);
 
-        expect(byId(edit.nodes, 'a').type).toBe('system');
+        expect(byId(edit.nodes, 'a').type).toBe('container');
         expect(containment(out)).toEqual([]);
-        expect(layoutOf(out)['a']!.container).toBeUndefined();
-        expect(nodeIds(out)).toEqual(['a', 'b']);
-    });
-
-    it('is an ordinary node again after its last member is deleted', () => {
-        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
-
-        const edit = deleteDrawings(nodes, edges, [byId(nodes, 'b')]);
-        const out = flowToCalm(edit.nodes, edit.edges);
-
-        expect(byId(edit.nodes, 'a').type).toBe('system');
-        expect(layoutOf(out)['a']!.container).toBeUndefined();
+        expect(layoutOf(out)['a']!.container).toBe('composed-of');
     });
 
     it('stays a container while it has another member', () => {

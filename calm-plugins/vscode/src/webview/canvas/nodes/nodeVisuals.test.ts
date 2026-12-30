@@ -69,7 +69,7 @@ describe('detail node visuals and icon mapping', () => {
         expect(resolvePackNode('aws:lambda')?.icon).toContain('<svg');
     });
 
-    it('applies the mapped detail-card dimensions for non-container nodes', () => {
+    it('gives a non-container node no size, to be measured', () => {
         const parsed = parseCALMData({
             nodes: [
                 {
@@ -89,9 +89,6 @@ describe('detail node visuals and icon mapping', () => {
         });
 
         expect(parsed.nodes).toHaveLength(2);
-        expect(parsed.nodes[0].width).toBe(getDetailNodeVisual('actor').width);
-        expect(parsed.nodes[0].height).toBe(getDetailNodeVisual('actor').height);
-        expect(parsed.nodes[1].width).toBe(getDetailNodeVisual('service').width);
-        expect(parsed.nodes[1].height).toBe(getDetailNodeVisual('service').height);
+        expect(parsed.nodes.map((n) => [n.width, n.height])).toEqual([[undefined, undefined], [undefined, undefined]]);
     });
 });

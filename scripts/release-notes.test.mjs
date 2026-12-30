@@ -193,6 +193,12 @@ describe('listedCommits', () => {
         assert.ok(pr.branch.every(hash => listedCommits(git, 'HEAD').includes(hash)));
     });
 
+    it('does not read a hash from the text of a commit message', () => {
+        const hash = commit('cli/a.ts', 'fix(cli): a fix\n\ntext\x01--output=out.txt');
+
+        assert.deepEqual(listedCommits(git, 'HEAD', ['cli']), [hash]);
+    });
+
     it('lists only the commits that changed the given paths', () => {
         const direct = commit('server/a.ts', 'fix(server): a direct fix');
         const other = commit('cli/a.ts', 'fix(cli): another package');

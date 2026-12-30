@@ -18,7 +18,6 @@ import org.finos.calm.domain.namespaces.NamespaceResourceSummary;
 import org.finos.calm.domain.standards.CreateStandardRequest;
 import org.finos.calm.store.StandardStore;
 import org.finos.calm.store.github.registry.RegistryResourceType;
-import org.finos.calm.store.github.registry.StandardFiles;
 import org.finos.calm.store.github.sync.GitHubCloneManager;
 import org.finos.calm.store.github.access.NamespaceFileReader;
 import org.finos.calm.store.github.api.GitHubFileHistoryClient;
@@ -28,7 +27,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -39,12 +37,9 @@ import java.util.List;
  * the node-catalogue half of that ask this store does not cover - #3102). Id
  * lookup, version listing and version-content resolution all delegate to
  * {@link AbstractReadOnlyGitHubStore} - see its class javadoc for why an unresolvable version
- * 404s rather than silently reading whatever HEAD holds. The one thing this store adds beyond
- * that shared behaviour is {@link #preferMarkdownSibling}: standards render better as prose,
- * so a JSON entry with a same-named {@code .md} sibling serves that sibling instead - but only
- * for the local-HEAD read, never for a pinned-SHA API fetch (see that method's javadoc for
- * why). Every mutating method throws {@link GitHubWriteNotSupportedException}: this backend is
- * read-only until GitHub account linking and PR creation land.
+ * 404s rather than silently reading whatever HEAD holds. Every mutating method throws
+ * {@link GitHubWriteNotSupportedException}: this backend is read-only until GitHub account
+ * linking and PR creation land.
  */
 @ApplicationScoped
 @Typed(GitHubStandardStore.class)
@@ -96,25 +91,12 @@ public class GitHubStandardStore extends AbstractReadOnlyGitHubStore implements 
         RegistryEntry entry = findEntry(namespace, RegistryResourceType.STANDARD, ResourceIds.github(id))
                 .orElseThrow(StandardNotFoundException::new);
         try {
-            return readAtVersion(namespace, entry, version, preferMarkdownSibling(namespace, entry.filePath()))
+            return readAtVersion(namespace, entry, version)
                     .orElseThrow(StandardVersionNotFoundException::new);
         } catch (IOException e) {
             LOG.error("Failed to read standard file: {}", entry.filePath(), e);
             throw new StandardVersionNotFoundException();
         }
-    }
-
-    // Standards render better as prose: when the JSON entry has a same-named .md sibling,
-    // the local-HEAD read prefers it - but only for the local read. A pinned-SHA fetch via
-    // the GitHub API (in readAtVersion's other branch) always targets entry.filePath()
-    // regardless, since the API request is keyed on the JSON file's own version history,
-    // not the sibling's.
-    private Path preferMarkdownSibling(String namespace, Path relativeFilePath) {
-        if (!relativeFilePath.toString().endsWith(".json")) {
-            return relativeFilePath;
-        }
-        Path relativeMdSibling = StandardFiles.markdownSibling(relativeFilePath);
-        return fileReader.existsContained(namespace, relativeMdSibling) ? relativeMdSibling : relativeFilePath;
     }
 
     @Override

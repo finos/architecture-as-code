@@ -68,13 +68,14 @@ function lines(output) {
  */
 export function listedCommits(git, range, paths = []) {
     const hashes = [];
-    for (const entry of git('log', '--first-parent', '--format=%H %P%x00%B%x01', range, '--', ...paths).split('\x01')) {
-        const [refs, message = ''] = entry.trim().split('\x00');
+    // A commit message can hold any character except NUL, so only NUL can separate the commits.
+    for (const entry of git('log', '-z', '--first-parent', '--format=%H %P%n%B', range, '--', ...paths).split('\0')) {
+        const [refs, ...message] = entry.split('\n');
         if (!refs) {
             continue;
         }
         const [hash, mainParent, branchParent] = refs.split(' ');
-        const title = message.split('\n').filter(Boolean)[1] ?? '';
+        const title = message.filter(Boolean)[1] ?? '';
         hashes.push(hash);
         if (branchParent && !conventionalHeader.test(title)) {
             hashes.push(...lines(git('rev-list', `${mainParent}..${branchParent}`, '--', ...paths)));
