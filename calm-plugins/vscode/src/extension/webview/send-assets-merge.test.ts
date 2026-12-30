@@ -18,7 +18,6 @@ interface PatternEntry {
 interface StandardNodeDef {
     id: string;
     name: string;
-    behaviour: string;
     controls: Record<string, unknown>;
     nodeType?: string;
     namespace?: string;
@@ -108,13 +107,13 @@ describe('sendAssets merge logic', () => {
     describe('mergeNodes', () => {
         it('combines local nodes, Hub nodes, and Hub standards', () => {
             const local: StandardNodeDef[] = [
-                { id: 'local-svc', name: 'Local Service', behaviour: 'create-node', controls: {} },
+                { id: 'local-svc', name: 'Local Service', controls: {} },
             ];
             const hubNodes: StandardNodeDef[] = [
-                { id: 'hub-svc', name: 'Hub Service', behaviour: 'create-node', controls: {}, namespace: 'finos', sha: 'abc' },
+                { id: 'hub-svc', name: 'Hub Service', controls: {}, namespace: 'finos', sha: 'abc' },
             ];
             const hubStandards: StandardNodeDef[] = [
-                { id: 'hub-std', name: 'Hub Standard', behaviour: 'apply-controls-on-drop', controls: {}, namespace: 'finos', sha: 'def' },
+                { id: 'hub-std', name: 'Hub Standard', controls: {}, namespace: 'finos', sha: 'def' },
             ];
 
             const result = mergeNodes(local, hubNodes, hubStandards);

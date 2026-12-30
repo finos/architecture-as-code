@@ -1,7 +1,6 @@
 export interface StandardNodeDef {
     id: string;
     name: string;
-    behaviour: string;
     controls: Record<string, unknown>;
     category?: string;
     categoryPath?: string[];

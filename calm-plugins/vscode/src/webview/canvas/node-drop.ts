@@ -5,8 +5,6 @@ const CORE_NODE_TYPES = new Set(['actor', 'ecosystem', 'system', 'service', 'dat
 export const CALM_NODE_TYPE_MIME = 'application/calm-node-type';
 export const CALM_NODE_LABEL_MIME = 'application/calm-node-label';
 export const CALM_CONTAINER_MIME = 'application/calm-container';
-/** Marks a drag that only adds controls. A drag shows its types before the drop, and not its data. */
-export const CALM_CONTROLS_ONLY_MIME = 'application/calm-controls-only';
 
 export interface PaletteDragPayload {
     nodeType: string;

@@ -322,17 +322,5 @@ describe('handleDrop() - Node Creation from Palette', () => {
             expect(found).toBeUndefined(); // Early return
         });
 
-        it('handles drop with no target when apply-controls-on-drop', () => {
-            // If apply-controls-on-drop but no target found, fall through
-            // to creating a standalone standards node marker
-
-            const behaviour = 'apply-controls-on-drop';
-            const targetId: string | null = null; // Not found
-
-            if (behaviour === 'apply-controls-on-drop' && !targetId) {
-                // Fall through to create standalone node
-                expect(true).toBe(true);
-            }
-        });
     });
 });

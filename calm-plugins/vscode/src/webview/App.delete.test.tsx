@@ -415,30 +415,6 @@ describe('App: edits on a canvas with copies', () => {
         expect(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').name).toBe('renamed');
     });
 
-    it('adds the controls of a standard dropped on a copy or the original to every drawing and saves them once', () => {
-        open(sharedNamespace);
-        act(() => window.dispatchEvent(new MessageEvent('message', {
-            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
-        })));
-        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
-        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
-        const data: Record<string, string> = {
-            'application/standard-node-id': 'std',
-            'application/standard-node-behaviour': 'apply-controls-on-drop',
-        };
-        const drop = { preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } };
-        act(() => flow.onDrop(drop));
-        act(() => vi.runAllTimers());
-        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => 'svc' }) } as unknown as Element];
-        act(() => flow.onDrop(drop));
-        act(() => vi.runAllTimers());
-
-        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
-        const saved = lastSave();
-        expect(saved.nodes.filter((n: { 'unique-id': string }) => n['unique-id'] === 'svc')).toHaveLength(1);
-        expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
-    });
-
     it('adds a control attached to the second drawing to every drawing and saves it', () => {
         open(sharedNamespace);
         const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
@@ -449,23 +425,6 @@ describe('App: edits on a canvas with copies', () => {
         const key = '---controls--rate-limit';
         expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([[key], [key]]);
         expect(Object.keys(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual([key]);
-    });
-
-    it('adds the controls to every drawing after one drop on a copy, and adds no node or relationship', () => {
-        open(sharedNamespace);
-        act(() => window.dispatchEvent(new MessageEvent('message', {
-            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
-        })));
-        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
-        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
-        const data: Record<string, string> = { 'application/standard-node-id': 'std', 'application/standard-node-behaviour': 'apply-controls-on-drop' };
-        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
-        act(() => vi.runAllTimers());
-
-        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
-        const saved = lastSave();
-        expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(sharedNamespace.nodes.map((n) => n['unique-id']));
-        expect(saved.relationships.map((r: { 'unique-id': string }) => r['unique-id'])).toEqual(sharedNamespace.relationships.map((r) => r['unique-id']));
     });
 
     it('shows an attached control in the properties panel without a new selection', () => {
@@ -484,14 +443,13 @@ describe('App: edits on a canvas with copies', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
             ] },
         })));
         const data: Record<string, string> = {
             'application/standard-node-id': 'api',
             'application/standard-node-identity': JSON.stringify({ hubId: 'standards/team/api', path: 'standards/team' }),
-            'application/standard-node-behaviour': 'create-node',
         };
         act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
         act(() => vi.runAllTimers());
@@ -511,13 +469,12 @@ describe('App: edits on a canvas with copies', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
-                { id: 'api', name: 'Api Dev', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
+                { id: 'api', name: 'Api Dev', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
             ] },
         })));
         const data: Record<string, string> = {
             'application/standard-node-id': 'api',
-            'application/standard-node-behaviour': 'create-node',
         };
         act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
         act(() => vi.runAllTimers());
@@ -1325,7 +1282,6 @@ describe('App: a drop from the palette', () => {
 
         dropOnK({
             'application/calm-node-type': 'service', 'application/standard-node-id': 'std',
-            'application/standard-node-behaviour': 'create-node',
         });
 
         expect(membersOfK()).toEqual(['deployed-in:2']);

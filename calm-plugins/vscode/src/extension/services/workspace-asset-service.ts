@@ -162,10 +162,6 @@ export class WorkspaceAssetService {
                         );
                         const node = nodeTemplateOf(json);
                         if (node) {
-                            const metadata = (node.metadata ?? {}) as Record<
-                                string,
-                                unknown
-                            >;
                             const id = this.stem(file);
                             if (seen.has(id)) continue;
                             seen.add(id);
@@ -178,11 +174,6 @@ export class WorkspaceAssetService {
                             nodes.push({
                                 id,
                                 name: textOr(node.name, id),
-                                behaviour:
-                                    metadata['standard-node-behaviour'] ===
-                                    'apply-controls-on-drop'
-                                        ? 'apply-controls-on-drop'
-                                        : 'create-node',
                                 controls: (node.controls ?? {}) as Record<string, unknown>,
                                 category,
                                 categoryPath: categoryPath.length > 0 ? categoryPath : undefined,

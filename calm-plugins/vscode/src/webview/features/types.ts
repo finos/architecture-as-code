@@ -59,7 +59,6 @@ export interface CanvasFeatureDropContext {
     setEdges: CanvasFeatureRuntime['setEdges'];
     getCurrentNodes: CanvasFeatureRuntime['getCurrentNodes'];
     enrichNodeControls: CanvasFeatureRuntime['enrichNodeControls'];
-    enrichAllControls: CanvasFeatureRuntime['enrichAllControls'];
     emitChange: CanvasFeatureRuntime['emitChange'];
     postMessage: CanvasFeatureRuntime['postMessage'];
     clientX: number;

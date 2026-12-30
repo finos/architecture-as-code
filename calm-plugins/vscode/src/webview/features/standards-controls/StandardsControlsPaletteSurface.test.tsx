@@ -8,8 +8,8 @@ describe('StandardsControlsPaletteSurface', () => {
         const html = renderToStaticMarkup(
             <StandardsControlsPaletteView
                 standardNodes={[
-                { id: 'local', name: 'Service', behaviour: 'create-node', nodeType: 'service' },
-                { id: 'remote', name: 'Gateway', behaviour: 'create-node', nodeType: 'service', namespace: 'fae-calm' },
+                { id: 'local', name: 'Service', nodeType: 'service' },
+                { id: 'remote', name: 'Gateway', nodeType: 'service', namespace: 'fae-calm' },
                 ]}
                 hubLoading={false}
                 searchQuery=""

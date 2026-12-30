@@ -7,7 +7,6 @@ import { StandardsControlsPaletteView } from '../features/standards-controls/Sta
 const standard = (hubId: string, path: string) => ({
     id: 'api',
     name: 'Api',
-    behaviour: 'create-node',
     nodeType: 'service',
     namespace: 'finos',
     sha: 'sha',
