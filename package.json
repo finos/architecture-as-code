@@ -63,6 +63,8 @@
         "@commitlint/prompt-cli": "^21.2.3",
         "@finos/calm-schema": "1.4.0",
         "@semantic-release/commit-analyzer": "^14.0.0",
+        "@semantic-release/core": "^1.0.0",
+        "@semantic-release/release-notes-generator": "^15.0.0",
         "@stoplight/types": "^14.1.1",
         "@types/js-yaml": "^4.0.9",
         "@types/json-pointer": "^1.0.34",
