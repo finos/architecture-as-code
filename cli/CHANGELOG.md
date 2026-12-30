@@ -5,6 +5,26 @@ All notable changes to the CALM CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.78.2](https://github.com/finos/architecture-as-code/compare/cli-v1.78.1...cli-v1.78.2) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* check the interfaces of a node with any ID ([cba4a91](https://github.com/finos/architecture-as-code/commit/cba4a91ac2d1dc7cf4dd05a1b2bc4384486f170d))
+* do not create a workspace document through a link ([3188133](https://github.com/finos/architecture-as-code/commit/3188133a58c60face44082b66ad6747a85b96a93))
+* end calm generate with an error code when it fails ([4722c41](https://github.com/finos/architecture-as-code/commit/4722c41f221c042e1e8b02ceffb8bbb3d649d12a))
+* fail validation when a nested pattern URL is not https ([0e54f4c](https://github.com/finos/architecture-as-code/commit/0e54f4ce6b0c1208ccf09b431f5d447420237113))
+* keep init-ai files in the target directory ([3188133](https://github.com/finos/architecture-as-code/commit/3188133a58c60face44082b66ad6747a85b96a93))
+* let users allow a directory for links in output paths ([3188133](https://github.com/finos/architecture-as-code/commit/3188133a58c60face44082b66ad6747a85b96a93))
+* limit the total work for regular expressions in generate ([4722c41](https://github.com/finos/architecture-as-code/commit/4722c41f221c042e1e8b02ceffb8bbb3d649d12a))
+* match patternProperties in linear time in generate ([4722c41](https://github.com/finos/architecture-as-code/commit/4722c41f221c042e1e8b02ceffb8bbb3d649d12a))
+* never write generated files into a .git folder ([3188133](https://github.com/finos/architecture-as-code/commit/3188133a58c60face44082b66ad6747a85b96a93))
+* refuse symbolic links in output paths ([3188133](https://github.com/finos/architecture-as-code/commit/3188133a58c60face44082b66ad6747a85b96a93))
+* send direct URL credentials only over https ([0e54f4c](https://github.com/finos/architecture-as-code/commit/0e54f4ce6b0c1208ccf09b431f5d447420237113))
+
+### 📚 Documentation
+
+* add direct URL credentials to the threat model ([0e54f4c](https://github.com/finos/architecture-as-code/commit/0e54f4ce6b0c1208ccf09b431f5d447420237113))
+
 ## [1.78.1](https://github.com/finos/architecture-as-code/compare/cli-v1.78.0...cli-v1.78.1) (2026-12-28)
 
 ### 🐛 Bug Fixes
