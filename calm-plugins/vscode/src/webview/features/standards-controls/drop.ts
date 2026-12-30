@@ -12,11 +12,11 @@ import { isObject } from '../../transforms/json-text';
 import { withMetadataKey } from '../../transforms/metadata-key';
 import { migrateNodeStyle } from '../../utils/standard-node-style';
 
-/** `standard-node-behaviour` tells the palette how to use the file. It is not part of the node. */
-function withoutBehaviour(metadata: unknown): unknown {
+/** The `standard-node-*` keys are about the template file. They are not part of the node. */
+function withoutTemplateKeys(metadata: unknown): unknown {
     const strip = (item: unknown) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-        const { 'standard-node-behaviour': _behaviour, ...rest } = item as Record<string, unknown>;
+        const { 'standard-node-behaviour': _behaviour, 'standard-node-type': _type, ...rest } = item as Record<string, unknown>;
         return rest;
     };
     if (Array.isArray(metadata)) return metadata.map(strip);
@@ -104,7 +104,7 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
     const interfaces = Array.isArray(data.interfaces)
         ? newInterfaceIds(data.interfaces, id, new Set([...context.usedIds(), id]), true)
         : data.interfaces ?? [];
-    let metadata = migrateNodeStyle(withoutBehaviour(data.metadata));
+    let metadata = migrateNodeStyle(withoutTemplateKeys(data.metadata));
     if (!isHubSourced) metadata = withMetadataKey(metadata, 'source-standard-node', standardNode.id);
     else if (identity) metadata = withMetadataKey(metadata, STANDARD_IDENTITY_METADATA_KEY, identity);
     const newNode: Node = {

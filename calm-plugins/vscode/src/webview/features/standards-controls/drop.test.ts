@@ -39,7 +39,7 @@ const template = {
     owner: 'payments-team',
     details: { 'detailed-architecture': 'payments.json' },
     interfaces: [{ 'unique-id': 'https', port: 443 }, { 'unique-id': 'grpc' }],
-    metadata: { 'standard-node-behaviour': 'create-node', cost: 'x' },
+    metadata: { 'standard-node-behaviour': 'create-node', 'standard-node-type': 'infrastructure', cost: 'x' },
 };
 
 afterEach(() => useCanvasStore.setState({ standardNodes: [] }));
