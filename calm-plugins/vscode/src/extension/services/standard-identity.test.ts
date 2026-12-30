@@ -41,6 +41,11 @@ describe('persistedStandardIdentity', () => {
             .toEqual({ hubId: 'api', path: 'standards/team', variant: 'dev' });
     });
 
+    it('reads the identity from a list of metadata', () => {
+        expect(persistedStandardIdentity({ metadata: [{ cost: 'x' }, { [STANDARD_IDENTITY_METADATA_KEY]: { hubId: 'api' } }] }))
+            .toEqual({ hubId: 'api' });
+    });
+
     it('ignores missing and malformed identities', () => {
         expect(persistedStandardIdentity({})).toBeUndefined();
         expect(persistedStandardIdentity(dataWith({ path: 'standards' }))).toBeUndefined();

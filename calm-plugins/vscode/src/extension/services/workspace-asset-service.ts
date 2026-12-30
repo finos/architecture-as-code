@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { isRealPathInside } from './path-resolver';
 import { parseRequirementSchema } from './requirement-parser';
+import { nodeTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, LocalControlDef, PatternEntry } from '../../core/asset-types';
 
 export type { StandardNodeDef, LocalControlDef, PatternEntry };
@@ -159,12 +160,8 @@ export class WorkspaceAssetService {
                         const json = JSON.parse(
                             Buffer.from(content).toString('utf-8')
                         );
-                        if (
-                            json.nodes &&
-                            Array.isArray(json.nodes) &&
-                            json.nodes.length > 0
-                        ) {
-                            const node = json.nodes[0];
+                        const node = nodeTemplateOf(json);
+                        if (node) {
                             const metadata = (node.metadata ?? {}) as Record<
                                 string,
                                 unknown
@@ -186,11 +183,12 @@ export class WorkspaceAssetService {
                                     'apply-controls-on-drop'
                                         ? 'apply-controls-on-drop'
                                         : 'create-node',
-                                controls: node.controls ?? {},
+                                controls: (node.controls ?? {}) as Record<string, unknown>,
                                 category,
                                 categoryPath: categoryPath.length > 0 ? categoryPath : undefined,
                                 nodeType: textOr(node['node-type'], 'system'),
                                 description: typeof node.description === 'string' ? node.description : undefined,
+                                template: node,
                             });
                         }
                     } catch {

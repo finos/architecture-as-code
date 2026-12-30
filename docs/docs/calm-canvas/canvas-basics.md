@@ -65,6 +65,9 @@ canvas refuses a name that is in use, or one that it uses itself, and says why.
 | Delete the selection | `Delete` or `Backspace` |
 | Remove everything | **Clear** in the toolbar, then confirm. You can undo it. |
 
+A pasted node has the properties of its source. It gets a new `unique-id`, new interface IDs and
+`(copy)` after its name. It has no relationships and is not in a container.
+
 The delete keys work on the canvas, not while the focus is in the Properties panel.
 
 A value keeps its type when you edit it: a number stays a number, and you choose `true` or `false`

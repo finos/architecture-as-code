@@ -1,3 +1,4 @@
+import { metadataValue } from '../../webview/transforms/metadata-key';
 import * as vscode from 'vscode';
 import * as nodePath from 'path';
 import { calmStatus } from './calm-document';
@@ -56,7 +57,7 @@ const ownControls = (owner: unknown): ControlEntry[] =>
 
 const sourceOf = (node: unknown): string | undefined => {
     const metadata = isObject(node) ? node.metadata : undefined;
-    const source = isObject(metadata) ? metadata['source-standard-node'] : undefined;
+    const source = metadataValue(metadata, 'source-standard-node');
     return typeof source === 'string' ? source : undefined;
 };
 

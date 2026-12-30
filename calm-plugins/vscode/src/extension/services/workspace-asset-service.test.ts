@@ -118,7 +118,23 @@ describe('WorkspaceAssetService.scanStandardNodes', () => {
         const svc = new WorkspaceAssetService('/ws');
         await (svc as any).scanStandardNodes();
 
-        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ id: 'gateway', description: 'Routes requests' })]);
+        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ id: 'gateway', description: 'Routes requests', template: expect.objectContaining({ description: 'Routes requests' }) })]);
+    });
+
+    it('reads the node from the `default` of a node Standard', async () => {
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => undefined });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { pattern?: string } | string) =>
+            String((glob as { pattern?: string }).pattern ?? glob).startsWith('standard-nodes/')
+                ? [{ fsPath: '/ws/standard-nodes/gateway.calm.json', path: '/ws/standard-nodes/gateway.calm.json' }]
+                : []);
+        const node = { 'unique-id': 'gw', name: 'Gateway', 'node-type': 'service', owner: 'payments' };
+        (vscode.workspace as any).fs = { readFile: vi.fn(async () => encode(JSON.stringify({ default: node }))) };
+
+        const svc = new WorkspaceAssetService('/ws');
+        await (svc as any).scanStandardNodes();
+
+        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ name: 'Gateway', nodeType: 'service', template: node })]);
     });
 
     it('ignores a name, node type or description that is not a string, so a palette search does not throw', async () => {

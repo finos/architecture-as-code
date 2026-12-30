@@ -8,7 +8,7 @@ sidebar_label: Standards and controls
 
 ## Reusable nodes
 
-A standard node is a node definition that you can use again. Today it is a CALM architecture file with one node. It is not yet a CALM [Standard](../core-concepts/standards.md), which is a JSON Schema ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
+A standard node is a node definition that you can use again. It is a CALM architecture file with one node, or a node [Standard](../core-concepts/standards.md): a JSON Schema whose `default` holds the node. **Create Node** writes the first form ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
 
 The **Components** pane lists them:
 
@@ -17,7 +17,7 @@ The **Components** pane lists them:
 | **Nodes** (`WS`) | `standard-nodes/` in your workspace, or in the shared folder |
 | **Hub** | Namespaces in [CALM Hub](calm-hub.md) |
 
-Drag one onto the canvas. The new node gets its name, type, description and controls, and you can edit it.
+Drag one onto the canvas. The new node gets a copy of all the properties of the node in the file, and you can edit it. An interface gets a new `unique-id` if the architecture already uses its ID.
 
 To make one, select **⋮ → Create Node**, fill in the form, and select **Save Standard Node**. The file goes into `standard-nodes/`.
 

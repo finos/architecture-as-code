@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getNodeStyleOverride, withNodeStyle } from './standard-node-style';
+import { getNodeStyleOverride, isStandardNode, withNodeStyle } from './standard-node-style';
 
 const old = { background: '#111111', text: '#ffffff' };
 
@@ -26,5 +26,13 @@ describe('withNodeStyle', () => {
         expect(withNodeStyle({ a: 1, _style: old, 'standard-node-style': old }, undefined)).toEqual({ a: 1 });
         expect(withNodeStyle({ 'standard-node-style': old }, undefined)).toBeUndefined();
         expect(withNodeStyle(undefined, undefined)).toBeUndefined();
+    });
+});
+
+describe('isStandardNode', () => {
+    it('finds the key in an object or a list of metadata', () => {
+        expect(isStandardNode({ metadata: { 'source-standard-node': 'std' } })).toBe(true);
+        expect(isStandardNode({ metadata: [{ a: 1 }, { 'source-standard-node': 'std' }] })).toBe(true);
+        expect(isStandardNode({ metadata: [{ a: 1 }] })).toBe(false);
     });
 });

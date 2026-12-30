@@ -6,6 +6,23 @@ import { findStandardNode, STANDARD_IDENTITY_METADATA_KEY } from '../../../exten
 import type { StandardNodeDef } from '../../../core/asset-types';
 import type { StandardIdentity } from '../../../extension/types/messages';
 import type { CanvasFeatureDropContext } from '../types';
+import { parseCALMData } from '../../transforms/calm-parser';
+import { newInterfaceIds } from '../../transforms/canvas-edits';
+import { isObject } from '../../transforms/json-text';
+import { withMetadataKey } from '../../transforms/metadata-key';
+import { migrateNodeStyle } from '../../utils/standard-node-style';
+
+/** The `standard-node-*` keys are about the template file. They are not part of the node. */
+function withoutTemplateKeys(metadata: unknown): unknown {
+    const strip = (item: unknown) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        const { 'standard-node-behaviour': _behaviour, 'standard-node-type': _type, ...rest } = item as Record<string, unknown>;
+        return rest;
+    };
+    if (Array.isArray(metadata)) return metadata.map(strip);
+    const result = strip(metadata);
+    return result && typeof result === 'object' && Object.keys(result).length === 0 ? undefined : result;
+}
 
 export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boolean {
     const standardNodeId = context.dataTransfer.getData('application/standard-node-id');
@@ -71,38 +88,45 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
 
     const id = `${nodeType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
     const hasCustomId = standardNode.id && /[a-zA-Z]/.test(standardNode.id);
+    const definitionId = isHubSourced && hasCustomId && standardNode.sha
+        ? `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}`
+        : undefined;
+    // The whole node of the Standard, read as a node of a file is
+    const template = {
+        'node-type': nodeType,
+        name: standardNode.name,
+        description: standardNode.description ?? '',
+        // A Hub Standard can hold any JSON
+        ...(isObject(standardNode.template) ? structuredClone(standardNode.template) : {}),
+        'unique-id': id,
+    };
+    const data = parseCALMData({ nodes: [template] }).nodes[0]!.data as Record<string, unknown>;
+    const interfaces = Array.isArray(data.interfaces)
+        ? newInterfaceIds(data.interfaces, id, new Set([...context.usedIds(), id]), true)
+        : data.interfaces ?? [];
+    let metadata = migrateNodeStyle(withoutTemplateKeys(data.metadata));
+    if (!isHubSourced) metadata = withMetadataKey(metadata, 'source-standard-node', standardNode.id);
+    else if (identity) metadata = withMetadataKey(metadata, STANDARD_IDENTITY_METADATA_KEY, identity);
     const newNode: Node = {
         id,
         type: resolveFlowNodeType(nodeType),
         position,
-        data: isHubSourced
-            ? {
-                label: standardNode.name,
-                calmId: id,
-                calmType: nodeType,
-                description: standardNode.description ?? '',
-                interfaces: [],
-                controls: controlsCopy,
-                ...(identity ? { metadata: { [STANDARD_IDENTITY_METADATA_KEY]: identity } } : {}),
-                ...(hasCustomId && standardNode.sha ? { 'definition-id': `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}` } : {}),
-            }
-            : {
-                label: standardNode.name,
-                calmId: id,
-                calmType: nodeType,
-                description: standardNode.description ?? '',
-                interfaces: [],
-                controls: controlsCopy,
-                metadata: { 'source-standard-node': standardNode.id },
-            },
+        data: {
+            ...data,
+            interfaces,
+            controls: controlsCopy,
+            metadata,
+            ...(definitionId ? { 'definition-id': definitionId } : {}),
+        },
     };
     context.addNode(newNode);
-    if (isHubSourced) {
+    if (newNode.data['definition-id']) {
         context.postMessage({
             type: 'resolveDefinitionId',
             nodeId: id,
             curie: newNode.data['definition-id'] as string,
-            ...(identity ?? {}),
+            // The identity is of the dropped Standard, not of a `definition-id` that its node has
+            ...(definitionId ? identity : {}),
         });
     }
     setTimeout(() => context.enrichNodeControls(context.getCurrentNodes()), 0);

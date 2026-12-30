@@ -28,6 +28,7 @@ import { buildArchitecturePattern } from '../services/pattern-export';
 import { loadPatternSchema } from '../services/pattern-schema';
 import { loadLocalSchemas } from '../services/local-schemas';
 import { resolveRequirement } from '../services/requirement-resolver';
+import { nodeTemplateOf } from '../../core/node-template';
 import type { StandardControls, ValidationDiagnostics } from '../services/validation-diagnostics';
 import type {
     ExtToWebviewMessage,
@@ -1209,9 +1210,7 @@ export class CanvasPanel {
                 version,
                 tags
             )) as Record<string, unknown>;
-            const docNodes = (doc.nodes as Array<Record<string, unknown>>) ?? [];
-            const docNode = docNodes[0];
-            const controls = (docNode?.controls as Record<string, unknown>) ?? {};
+            const controls = (nodeTemplateOf(doc)?.controls as Record<string, unknown>) ?? {};
             await this.fromHub(hubHash, this.pinControlVersions(controls));
             this.postMessage({ type: 'definitionResolved', nodeId, controls });
             this.shaCache.put(hubHash, namespace, 'standards', slug, version, controls).catch(() => {});

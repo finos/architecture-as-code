@@ -243,6 +243,16 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0].controls).toHaveProperty('Data Classification');
         });
 
+        it('writes the key into a list of metadata, so that a save keeps it', () => {
+            const schema = nodeWithDefId('db', 'database');
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [{ ...schema, properties: { ...schema.properties, metadata: { const: [{ cost: 'x' }] } } }] } } },
+                [localStdNode],
+            );
+
+            expect(JSON.parse(JSON.stringify(arch)).nodes[0].metadata).toEqual([{ cost: 'x', 'source-standard-node': 'database' }]);
+        });
+
         it('matches a CURIE definition-id using namespace and id', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service')] } } },
