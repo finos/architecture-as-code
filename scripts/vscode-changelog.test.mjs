@@ -95,6 +95,7 @@ describe('generateChangelog', () => {
         assert.ok(latest > 0, changelog);
         assert.ok(first > latest, changelog);
         assert.match(changelog, /first feature/);
+        assert.match(changelog, /first feature \(\[\w+\]\(https:\/\/github\.com\/finos\/architecture-as-code\/commit\/\w+\)\)/);
     });
 
     it('lists a conventional PR once, by its title', async () => {

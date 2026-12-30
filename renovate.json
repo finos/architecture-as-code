@@ -155,11 +155,6 @@
       "rangeStrategy": "bump"
     },
     {
-      "description": "Keep the semantic-release preset on v9 until @semantic-release/release-notes-generator supports conventional-changelog-writer 9",
-      "matchPackageNames": ["conventional-changelog-conventionalcommits"],
-      "allowedVersions": "<10"
-    },
-    {
       "description": "Keep the minimatch overrides on v3: Spectral and serve-handler call require('minimatch') as a function, which v4+ removed",
       "matchManagers": ["npm"],
       "matchPackageNames": ["minimatch"],
