@@ -141,7 +141,7 @@ export class HubAssetService {
             );
             for (const { block, latestSha, versions, nodeType, displayName, controls, template } of contentResults) {
                 namespace.standardNodes.push({
-                    id: block.uniqueId || block.id, name: displayName, behaviour: 'create-node',
+                    id: block.uniqueId || block.id, name: displayName,
                     controls, nodeType, template, namespace: nsName, sha: latestSha, versions, hubId: block.id, tags: block.tags,
                 });
             }

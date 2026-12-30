@@ -8,7 +8,7 @@ import type { CanvasFeatureDropContext } from '../types';
 
 /** Drops `standard` on an empty canvas and gives the node as the save writes it. */
 function drop(standard: Partial<StandardNodeDef>, used: string[] = []) {
-    const definition = { id: 'payments', name: 'Payments', behaviour: 'create-node', controls: {}, nodeType: 'service', ...standard };
+    const definition = { id: 'payments', name: 'Payments', controls: {}, nodeType: 'service', ...standard };
     useCanvasStore.setState({ standardNodes: [definition] });
     const addNode = vi.fn<(node: Node) => void>();
     const postMessage = vi.fn();

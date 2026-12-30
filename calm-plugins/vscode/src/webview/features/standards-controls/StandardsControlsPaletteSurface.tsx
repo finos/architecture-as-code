@@ -36,7 +36,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
     const infrastructure = useMemo(() => {
         const groups = new Map<string, StandardNode[]>();
         for (const node of standardNodes) {
-            if (node.behaviour !== 'create-node' || node.namespace || !matchesSearch(query, node.name, node.description)) continue;
+            if (node.namespace || !matchesSearch(query, node.name, node.description)) continue;
             const category = node.category ?? 'General';
             groups.set(category, [...(groups.get(category) ?? []), node]);
         }

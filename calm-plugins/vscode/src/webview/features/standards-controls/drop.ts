@@ -11,7 +11,7 @@ import { isObject } from '../../transforms/json-text';
 import { withMetadataKey } from '../../transforms/metadata-key';
 import { migrateNodeStyle } from '../../utils/standard-node-style';
 
-/** The `standard-node-*` keys are about the template file. They are not part of the node. */
+/** The `standard-node-*` keys are old keys of a template file. They are not part of the node. */
 function withoutTemplateKeys(metadata: unknown): unknown {
     const strip = (item: unknown) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;

@@ -11,7 +11,6 @@ import type { StandardNodeDef } from './workspace-asset-service';
 const tagged = (overrides: Partial<StandardNodeDef> = {}): StandardNodeDef => ({
     id: 'api',
     name: 'Api',
-    behaviour: 'create-node',
     controls: {},
     nodeType: 'service',
     namespace: 'finos',

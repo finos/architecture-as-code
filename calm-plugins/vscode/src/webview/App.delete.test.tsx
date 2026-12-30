@@ -443,8 +443,8 @@ describe('App: edits on a canvas with copies', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
             ] },
         })));
         const data: Record<string, string> = {
@@ -469,8 +469,8 @@ describe('App: edits on a canvas with copies', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
-                { id: 'api', name: 'Api Dev', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
+                { id: 'api', name: 'Api Dev', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
             ] },
         })));
         const data: Record<string, string> = {
