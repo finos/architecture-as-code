@@ -69,6 +69,7 @@ public enum StampedFamily {
             case STANDARD -> STANDARD;
             case INTERFACE -> INTERFACE;
             case TIMELINE -> TIMELINE;
+            case ADR -> ADR;
         };
     }
 

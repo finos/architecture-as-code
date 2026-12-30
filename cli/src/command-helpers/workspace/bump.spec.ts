@@ -971,7 +971,7 @@ describe('bump', () => {
             expect(result.bumped.map(b => b.id)).toEqual(['a']);
             expect((await read('b.json')).nodes[0].$ref).toBe(idAt('a', '1.1.0'));
             expect((await read('b.json')).$id).toBe(idAt('b', '1.0.0'));
-            expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('document type \'adr\' has no CalmHub resource type'));
+            expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('document type \'adr\' expects resource type \'adrs\''));
         });
 
         it.each(['pattern', 'flow', 'schema', 'interface', 'timeline'] as const)(

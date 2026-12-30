@@ -18,6 +18,7 @@ import {
     hasExpectedBaseUrl,
     normalizeBaseUrl,
     isSnapshotVersion,
+    hasIntegerRevisions,
     initLogger,
     Logger,
 } from '@finos/calm-shared';
@@ -274,7 +275,7 @@ async function pushMappingEntry(
     }
     // The mapping API addresses resources by (namespace, type, mappingId, version),
     // all encoded in the document's $id. Documents without a well-formed mapping $id
-    // (or whose type has no ResourceType, e.g. adr) cannot be pushed and are skipped.
+    // (or whose type has no ResourceType) cannot be pushed and are skipped.
     let metadata: DocumentMetadata;
     try {
         metadata = extractDocumentMetadata(raw);
@@ -297,6 +298,10 @@ async function pushMappingEntry(
     }
     if (!namespace) {
         logger.warn(`Skipping '${id}': document $id has no namespace.`);
+        return;
+    }
+    if (hasIntegerRevisions(resourceType)) {
+        logger.warn(`Skipping '${id}': ADRs are not pushed through the versioned mapping API.`);
         return;
     }
     if (expectedBaseUrl !== undefined && !hasExpectedBaseUrl(metadata, expectedBaseUrl)) {

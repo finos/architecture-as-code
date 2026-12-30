@@ -1208,6 +1208,91 @@ describe('CalmHubClient', () => {
         });
     });
 
+    // ── ADRs ──────────────────────────────────────────────────────────────────
+
+    describe('ADRs', () => {
+        const adr = { title: 'Use OAuth2', status: 'draft', 'context-and-problem-statement': 'We need auth' };
+
+        it('lists ADR slugs', async () => {
+            server.use(http.get(url('/calm/namespaces/finos/adrs'), () => HttpResponse.json({
+                values: [{ customId: 'use-oauth2', numericId: 1 }, { customId: 'adr-2', numericId: 2 }]
+            })));
+            expect(await client.listAdrs('finos')).toEqual(['use-oauth2', 'adr-2']);
+        });
+
+        it('lists ADR revisions, and returns [] for an unknown ADR', async () => {
+            server.use(
+                http.get(url('/calm/namespaces/finos/adrs/use-oauth2/versions'), () => HttpResponse.json({ values: ['1', '2', '10'] })),
+                http.get(url('/calm/namespaces/finos/adrs/missing/versions'), () => HttpResponse.text('Not found', { status: 404 }))
+            );
+            expect(await client.getAdrRevisions('finos', 'use-oauth2')).toEqual(['1', '2', '10']);
+            expect(await client.getAdrRevisions('finos', 'missing')).toEqual([]);
+        });
+
+        it('gets the latest revision when no revision is given', async () => {
+            server.use(http.get(url('/calm/namespaces/finos/adrs/use-oauth2'), () => HttpResponse.json({ ...adr, slug: 'use-oauth2' })));
+            expect(await client.getAdr('finos', 'use-oauth2')).toEqual({ ...adr, slug: 'use-oauth2' });
+        });
+
+        it('gets a specific revision', async () => {
+            server.use(http.get(url('/calm/namespaces/finos/adrs/use-oauth2/versions/3'), () => HttpResponse.json(adr)));
+            expect(await client.getAdr('finos', 'use-oauth2', '3')).toEqual(adr);
+        });
+
+        it('rejects a get response that is not an ADR object', async () => {
+            server.use(http.get(url('/calm/namespaces/finos/adrs/use-oauth2'), () => HttpResponse.text('<html>please log in</html>')));
+            await expect(client.getAdr('finos', 'use-oauth2')).rejects.toMatchObject({
+                status: 0,
+                request: 'GET /calm/namespaces/finos/adrs/use-oauth2'
+            });
+        });
+
+        it('throws HubClientError(404) for an unknown ADR', async () => {
+            server.use(http.get(url('/calm/namespaces/finos/adrs/missing/versions/1'), () => HttpResponse.text('Resource not found: missing', { status: 404 })));
+            await expect(client.getAdr('finos', 'missing', '1')).rejects.toMatchObject({
+                status: 404,
+                error: 'Resource not found: missing'
+            });
+        });
+
+        it('creates an ADR and returns the slug and revision that CALM Hub assigned', async () => {
+            server.use(http.post(url('/calm/namespaces/finos/adrs'), () => HttpResponse.json(adr, {
+                status: 201,
+                headers: { location: 'http://localhost:8080/calm/namespaces/finos/adrs/use-oauth2/versions/1' }
+            })));
+            expect(await client.createAdr('finos', adr)).toEqual({
+                slug: 'use-oauth2',
+                revision: '1',
+                location: 'http://localhost:8080/calm/namespaces/finos/adrs/use-oauth2/versions/1'
+            });
+        });
+
+        it('updates an ADR and returns the new revision', async () => {
+            server.use(http.post(url('/calm/namespaces/finos/adrs/use-oauth2'), () => HttpResponse.json(adr, {
+                status: 201,
+                headers: { location: '/calm/namespaces/finos/adrs/use-oauth2/versions/4' }
+            })));
+            expect(await client.updateAdr('finos', 'use-oauth2', adr)).toMatchObject({ slug: 'use-oauth2', revision: '4' });
+        });
+
+        it('rejects a write response without an ADR location', async () => {
+            server.use(http.post(url('/calm/namespaces/finos/adrs'), () => HttpResponse.json(adr, { status: 201 })));
+            await expect(client.createAdr('finos', adr)).rejects.toMatchObject({
+                status: 0,
+                request: 'POST /calm/namespaces/finos/adrs'
+            });
+        });
+
+        it('passes on a CALM Hub write error', async () => {
+            server.use(http.post(url('/calm/namespaces/finos/adrs/use-oauth2'), () => HttpResponse.text('chosen-option \'Nope\' is not a considered option', { status: 400 })));
+            await expect(client.updateAdr('finos', 'use-oauth2', adr)).rejects.toMatchObject({
+                status: 400,
+                error: 'chosen-option \'Nope\' is not a considered option',
+                request: 'POST /calm/namespaces/finos/adrs/use-oauth2'
+            });
+        });
+    });
+
     // ── auth plugin: domains/controls ─────────────────────────────────────────
 
     describe('auth plugin: domains/controls', () => {

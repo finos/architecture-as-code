@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 
 import org.finos.calm.resources.params.AdrIdParam;
 import org.finos.calm.services.ResourceIdResolver;
+import org.finos.calm.domain.NumericResourceId;
 import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.adr.NamespaceAdrSummary;
 import org.finos.calm.domain.WriteStamps;
@@ -111,7 +112,9 @@ public class AdrResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Create ADR for namespace",
-            description = "Creates an ADR for a given namespace with an allocated ID and revision 1"
+            description = "Creates an ADR for a given namespace with an allocated ID and revision 1. "
+                    + "The ADR gets the optional requested slug if it is valid and free (409 if it is taken), "
+                    + "else a slug derived from the title."
     )
     @PermissionsAllowed(CalmHubScopes.WRITE)
     public Response createAdrForNamespace(
@@ -126,6 +129,7 @@ public class AdrResource {
 
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
+                .setSlug(newAdrRequest.getSlug())
                 .setRevision(1)
                 .setAdr(adr)
                 .build();
@@ -160,7 +164,7 @@ public class AdrResource {
             NewAdrRequest newAdrRequest
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         Adr adr = new Adr.AdrBuilder(newAdrRequest)
                 .setUpdateDateTime(LocalDateTime.now())
                 .build();
@@ -204,7 +208,7 @@ public class AdrResource {
             @Valid @BeanParam AdrIdParam adrIdParam
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
                 .setId(adrId)
@@ -239,7 +243,7 @@ public class AdrResource {
             @QueryParam("detail") boolean detail,
             @QueryParam("includeArchived") boolean includeArchived) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
                 .setId(adrId)
@@ -282,7 +286,7 @@ public class AdrResource {
             @PathParam("revision") int revision
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
                 .setId(adrId)
@@ -413,7 +417,7 @@ public class AdrResource {
                     .build();
         }
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
 
         AdrMeta adrMeta = new AdrMeta.AdrMetaBuilder()
                 .setNamespace(namespace)
@@ -460,7 +464,7 @@ public class AdrResource {
             @Valid @BeanParam AdrIdParam adrIdParam
     ) {
         ResourceId resourceId = adrIdParam.toResourceId(resourceIdResolver);
-        int adrId = resourceIdResolver.numericForWrite(resourceId);
+        int adrId = adrId(namespace, resourceId);
         try {
             store.deleteAdr(namespace, adrId);
         } catch (AmbiguousResourceIdException e) {
@@ -475,6 +479,19 @@ public class AdrResource {
 
     private Response adrWithLocationResponse(AdrMeta adrMeta) throws URISyntaxException {
         return Response.created(new URI("/api/calm/namespaces/" + adrMeta.getNamespace() + "/adrs/" + adrMeta.getId() + "/revisions/" + adrMeta.getRevision())).build();
+    }
+
+    // An unresolvable GitHub name yields -1, which no store holds, so the store's own
+    // not-found handling produces the 404 through the handlers below.
+    private int adrId(String namespace, ResourceId resourceId) {
+        if (resourceId instanceof NumericResourceId numeric) {
+            return numeric.value();
+        }
+        try {
+            return store.resolveAdrId(namespace, resourceId);
+        } catch (NamespaceNotFoundException | AdrNotFoundException e) {
+            return -1;
+        }
     }
 
     private Response handleException(Exception e, String namespace) {
@@ -493,6 +510,7 @@ public class AdrResource {
                 AdrParseException.class, this::handleAdrParseException,
                 AdrPersistenceException.class, ex -> handleAdrPersistenceException(adrId, ex),
                 AdrRevisionExistsException.class, ex -> handleAdrRevisionExistsException(adrId, ex),
+                AdrSlugExistsException.class, this::handleAdrSlugExistsException,
                 StorageWriteException.class, ex -> storageWriteExceptionMapper.toResponse((StorageWriteException) ex)
         );
 
@@ -530,6 +548,11 @@ public class AdrResource {
     private Response handleAdrPersistenceException(int adrId, Exception ex) {
         logger.error("Could not persist update of ADR [{}]", adrId, ex);
         return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity("Could not persist update of ADR: [{}]:" + adrId).build();
+    }
+
+    private Response handleAdrSlugExistsException(Exception ex) {
+        logger.error("Requested ADR slug is already taken", ex);
+        return Response.status(Response.Status.CONFLICT).entity("The requested ADR slug already exists").build();
     }
 
     private Response handleAdrRevisionExistsException(int adrId, Exception ex) {

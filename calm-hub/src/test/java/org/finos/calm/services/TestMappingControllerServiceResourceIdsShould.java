@@ -8,6 +8,9 @@ import org.finos.calm.domain.ResourceId;
 import org.finos.calm.domain.Tags;
 import org.finos.calm.domain.controls.ControlDetail;
 import org.finos.calm.resources.CalmDocumentParser;
+import org.finos.calm.domain.adr.Adr;
+import org.finos.calm.domain.adr.AdrMeta;
+import org.finos.calm.store.AdrStore;
 import org.finos.calm.store.ArchitectureStore;
 import org.finos.calm.store.ControlStore;
 import org.finos.calm.store.DomainStore;
@@ -46,6 +49,7 @@ class TestMappingControllerServiceResourceIdsShould {
     @Mock private TimelineStore timelineStore;
     @Mock private DomainStore domainStore;
     @Mock private ControlStore controlStore;
+    @Mock private AdrStore adrStore;
     @Mock private CalmDocumentParser documentParser;
     @Mock private Instance<GitHubCloneManager> cloneManagers;
 
@@ -59,7 +63,7 @@ class TestMappingControllerServiceResourceIdsShould {
         resolver.databaseMode = "mongo";
         service = new MappingControllerService(mappingStore, patternStore, architectureStore,
                 flowStore, standardStore, interfaceStore, timelineStore, domainStore,
-                controlStore, documentParser, cloneManagers, resolver);
+                controlStore, adrStore, documentParser, cloneManagers, resolver);
     }
 
     @Test
@@ -70,6 +74,7 @@ class TestMappingControllerServiceResourceIdsShould {
         when(standardStore.getStandardVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
         when(interfaceStore.getInterfaceVersions(anyString(), any(ResourceId.class))).thenReturn(List.of("1.0.0"));
         when(timelineStore.getTimelineVersions(anyString(), any())).thenReturn(List.of("1.0.0"));
+        when(adrStore.getAdrVersions(anyString(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of("1.0.0"));
 
         for (ResourceType type : ResourceType.values()) {
             assertThat(service.getVersions("finos", type, id), equalTo(List.of("1.0.0")));
@@ -86,8 +91,24 @@ class TestMappingControllerServiceResourceIdsShould {
         when(timelineStore.getTimelineForVersion(anyString(), any(), anyString())).thenReturn("{}");
 
         for (ResourceType type : ResourceType.values()) {
+            if (type == ResourceType.ADR) {
+                continue; // ADRs render a document, asserted in route_adr_content_by_resolved_id below.
+            }
             assertThat(service.getResourceJson("finos", type, id, "1.0.0"), equalTo("{}"));
         }
+    }
+
+    @Test
+    void route_adr_content_by_resolved_id() throws Exception {
+        AdrMeta meta = new AdrMeta.AdrMetaBuilder().setNamespace("finos").setId(7).setSlug("some-adr")
+                .setAdr(new Adr.AdrBuilder().setTitle("Some ADR").build()).build();
+        when(adrStore.getAdrForVersion(anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString()))
+                .thenReturn(meta);
+
+        String json = service.getResourceJson("finos", ResourceType.ADR, id, "1");
+
+        assertThat(json, org.hamcrest.Matchers.containsString("\"title\":\"Some ADR\""));
+        assertThat(json, org.hamcrest.Matchers.containsString("\"slug\":\"some-adr\""));
     }
 
     @Test
