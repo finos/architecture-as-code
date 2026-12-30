@@ -1,8 +1,9 @@
-import { DocifyMode, DiagramExportFormat, runGenerate, SchemaDirectory, TemplateProcessingMode, CalmChoice, buildDocumentLoader, DocumentLoader } from '@finos/calm-shared';
+import { DocifyMode, DiagramExportFormat, runGenerate, SchemaDirectory, TemplateProcessingMode, CalmChoice, buildDocumentLoader, DocumentLoader, setAllowedLinkTargets } from '@finos/calm-shared';
 import { Option, Command } from 'commander';
 import { version } from '../package.json';
 import { promptUserForOptions, loadChoicesFromInput } from './command-helpers/generate-options';
 import path from 'path';
+import { realpathSync, statSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { parseDocumentLoaderConfig } from './document-loader-config';
 import { setupWorkspaceCommands } from './command-helpers/workspace/commands';
@@ -481,9 +482,12 @@ Example:
             });
         });
 
+    setAllowedLinkTargets(cliConfig.readAllowedLinkTargets);
+
     program
         .command('init-config')
         .description('Create or update the CALM CLI configuration file (~/.calm.json).')
+        .option('--allowed-link-targets <paths>', 'Comma-separated list of directories that a symbolic link in an output path can lead to. The command saves their real paths')
         .option('--allowed-remote-hosts <hosts>', 'Comma-separated list of trusted remote hosts to allow for direct URL loading')
         .option('--calm-hub-url <url>', 'URL to a trusted file location (e.g. CALMHub) to allow for direct URL loading of CALM documents')
         .option('--auth-plugin-path <path>', 'Path to the CALM Hub authentication plugin')
@@ -492,6 +496,14 @@ Example:
         .option('--direct-url-auth-authenticated-hosts <hosts>', 'If direct-url-auth-module is specified, this specifies a comma-separated list of hostnames requiring direct URL authentication plugin module')
         .action(async (options) => {
             const existingConfig = await cliConfig.loadCliConfig() ?? {};
+
+            if (options.allowedLinkTargets) {
+                const newTargets = (options.allowedLinkTargets as string).split(',').map((target) => target.trim()).filter(Boolean)
+                    .map((target) => realpathSync.native(cliConfig.resolveHomeDir(target)));
+                const file = newTargets.find((target) => !statSync(target).isDirectory());
+                if (file) throw new Error(`Cannot allow ${file}, because it is not a directory`);
+                existingConfig.allowedLinkTargets = [...new Set([...cliConfig.getSavedLinkTargets(existingConfig), ...newTargets])];
+            }
 
             if (options.allowedRemoteHosts) {
                 const newHosts = (options.allowedRemoteHosts as string).split(',').map((h: string) => h.trim()).filter(Boolean);

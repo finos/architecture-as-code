@@ -1,7 +1,7 @@
 import path from 'path';
 import { mkdirp } from 'mkdirp';
 import { readFileSync, writeFileSync } from 'fs';
-import { initLogger, refuseNetworkPath } from '@finos/calm-shared';
+import { initLogger, refuseNetworkPath, resolveOutputFile } from '@finos/calm-shared';
 import { CALM_META_SCHEMA_BASE_URL } from './calm-schema-release';
 
 export const CALM_TIMELINE_SCHEMA = `${CALM_META_SCHEMA_BASE_URL}/calm-timeline.json`;
@@ -115,13 +115,13 @@ export function runTimelineGenerate(options: TimelineGenerateOptions): void {
             throw new Error('At least one architecture file must be supplied via -a/--architecture.');
         }
 
-        const timeline = buildImpliedTimeline(options.architecturePaths, options.outputPath);
+        const outputPath = options.outputPath && resolveOutputFile(options.outputPath);
+        const timeline = buildImpliedTimeline(options.architecturePaths, outputPath);
         const serialised = JSON.stringify(timeline, null, 2);
 
-        if (options.outputPath) {
-            const dir = path.dirname(path.resolve(options.outputPath));
-            mkdirp.sync(dir);
-            writeFileSync(options.outputPath, serialised);
+        if (outputPath) {
+            mkdirp.sync(path.dirname(outputPath));
+            writeFileSync(outputPath, serialised);
             logger.info(`Wrote implied timeline with ${timeline.moments.length} moment(s) to ${options.outputPath}`);
         } else {
             process.stdout.write(serialised + '\n');

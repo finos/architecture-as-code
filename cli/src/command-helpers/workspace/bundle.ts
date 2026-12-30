@@ -1,8 +1,8 @@
 import path from 'path';
 import { mkdir, copyFile, readFile, writeFile } from 'fs/promises';
-import { existsSync, lstatSync } from 'fs';
+import { existsSync } from 'fs';
 import { JSONPath } from 'jsonpath-plus';
-import { isNetworkPath, refuseNetworkPath } from '@finos/calm-shared';
+import { isNetworkPath, refuseLinks, refuseNetworkPath } from '@finos/calm-shared';
 import { isNarrativeDocumentType, type CalmDocumentType, type NarrativeDocumentType } from '@finos/calm-models/types';
 import { validateNarrativeDocumentLocation, validateNarrativeNamespace } from './narrative-document';
 import { isNarrativeWorkspaceManifestEntry } from './document-kind';
@@ -149,17 +149,6 @@ export async function loadManifest(bundlePath: string): Promise<WorkspaceManifes
         return manifest;
     } catch (_) {
         return {};
-    }
-}
-
-/** A cloned repository can hold a link to any file or directory on the machine. */
-export function refuseLinks(targetDir: string, filePath: string): void {
-    let current = targetDir;
-    for (const segment of path.relative(targetDir, filePath).split(path.sep)) {
-        current = path.join(current, segment);
-        if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
-            throw new Error(`A workspace cannot use a symbolic link here: ${current}`);
-        }
     }
 }
 

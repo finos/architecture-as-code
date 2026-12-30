@@ -283,6 +283,154 @@ describe('CLI Integration Tests', () => {
         });
     });
 
+    describe('in a repository with symbolic links', () => {
+        const agentFile = '.claude/skills/calm/SKILL.md';
+        const promptFile = '.claude/skills/calm/calm-prompts/node-creation.md';
+        let repo: string;
+        let outside: string;
+
+        beforeEach(() => {
+            repo = fs.mkdtempSync(path.join(tempDir, 'linked-repo-'));
+            outside = fs.mkdtempSync(path.join(tempDir, 'outside-'));
+            fs.writeFileSync(path.join(outside, 'file'), 'original');
+            fs.writeFileSync(path.join(repo, 'page.md'), 'page');
+            fs.writeFileSync(path.join(repo, 'arch.json'), JSON.stringify(testArchitectures.baseArchitecture));
+            fs.writeFileSync(path.join(repo, 'timeline.json'), JSON.stringify({ moments: [] }));
+            fs.writeFileSync(path.join(repo, 'pattern.json'), JSON.stringify({ properties: { nodes: { type: 'array', prefixItems: [] } } }));
+        });
+
+        function link(target: string, name: string) {
+            fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
+            fs.symlinkSync(target, path.join(repo, name));
+        }
+
+        test.each([
+            ['architecture.json', 'generate -p pattern.json'],
+            ['site/output.md', 'template -a arch.json -t page.md -o site/'],
+            ['output.md', 'template -a arch.json -t page.md -o output.md'],
+            ['site/output.md', 'docify -a arch.json -t page.md -o site/ --scaffold'],
+            ['site/output.md', 'docify -a arch.json -t page.md -o site/'],
+            ['out.json', 'validate -a arch.json -o out.json'],
+            ['out.json', 'diff -a arch.json -b arch.json -o out.json'],
+            ['out.json', 'diff --timeline timeline.json -o out.json'],
+            ['out.json', 'timeline -a arch.json -o out.json'],
+            [agentFile, 'init-ai -p claude'],
+            [promptFile, 'init-ai -p claude'],
+        ])('a link at %s does not lead calm %s out of it', async (name, command) => {
+            link(path.join(outside, 'file'), name);
+
+            const result = await cli.run(command.split(' '), { cwd: repo, reject: false });
+
+            expect(result.stdout + result.stderr).toContain('is a symbolic link');
+            expect(result.exitCode).toBe(1);
+            expect(fs.readFileSync(path.join(outside, 'file'), 'utf8')).toBe('original');
+        });
+
+        test('calm validate writes to the path without the link that .. removes', async () => {
+            fs.mkdirSync(path.join(outside, 'folder'));
+            link(path.join(outside, 'folder'), 'linked');
+
+            await cli.run(['validate', '-a', 'arch.json', '-o', 'linked/../out.json'], { cwd: repo, reject: false });
+
+            expect(fs.existsSync(path.join(repo, 'out.json'))).toBe(true);
+            expect(fs.readdirSync(outside).sort()).toEqual(['file', 'folder']);
+        });
+
+        test.each(['out.json/', 'out.json/.', 'out.json/docs/..'])('calm timeline does not overwrite a file for the folder name %s', async (output) => {
+            fs.writeFileSync(path.join(repo, 'out.json'), 'original');
+
+            const result = await cli.run(['timeline', '-a', 'arch.json', '-o', output], { cwd: repo, reject: false });
+
+            expect(result.exitCode).toBe(1);
+            expect(fs.readFileSync(path.join(repo, 'out.json'), 'utf8')).toBe('original');
+        });
+
+        test('commands write through a link into a directory that the user allows with init-config, and do not clear it', async () => {
+            const env = { HOME: fs.mkdtempSync(path.join(tempDir, 'home-')) };
+            const config = path.join(env.HOME, '.calm.json');
+            const allowed = path.join(outside, 'allowed');
+            fs.mkdirSync(allowed);
+            fs.writeFileSync(config, JSON.stringify({ allowedLinkTargets: outside })); // Not a list
+            link(allowed, 'mine');
+
+            await cli.run(['init-config', '--allowed-link-targets', 'mine'], { cwd: repo, env });
+            expect(JSON.parse(fs.readFileSync(config, 'utf8'))).toEqual({ allowedLinkTargets: [fs.realpathSync.native(allowed)] });
+
+            await cli.run(['timeline', '-a', 'arch.json', '-o', 'mine/timeline.json'], { cwd: repo, env });
+            const timeline = JSON.parse(fs.readFileSync(path.join(allowed, 'timeline.json'), 'utf8'));
+            const architecture = path.join(fs.realpathSync(allowed), timeline.moments[0].details['detailed-architecture']);
+            expect(fs.realpathSync(architecture)).toBe(fs.realpathSync(path.join(repo, 'arch.json')));
+
+            const template = ['template', '-a', 'arch.json', '-t', 'page.md', '-o', 'mine/'];
+            await expect(cli.run([...template, '--clear-output-directory'], { cwd: repo, env })).rejects.toThrow('does not work through a symbolic link');
+            await cli.run(template, { cwd: repo, env });
+            expect(fs.readdirSync(allowed)).toEqual(['output.md', 'timeline.json']);
+        });
+
+        test.each(['template', 'docify'])('calm %s does not clear the current directory through an allowed link', async (command) => {
+            const cwd = path.join(repo, 'linked');
+            fs.mkdirSync(path.join(repo, '.git'));
+            fs.mkdirSync(path.join(outside, 'site'));
+            fs.writeFileSync(path.join(outside, 'site/old.md'), '');
+            link(outside, 'linked');
+            const env = { PWD: cwd, CALM_ALLOWED_LINK_TARGETS: fs.realpathSync.native(outside) };
+            const args = [command, '-a', path.join(repo, 'arch.json'), '-t', path.join(repo, 'page.md'), '-o', 'site/'];
+
+            await expect(cli.run([...args, '--clear-output-directory'], { cwd, env })).rejects.toThrow('does not work through a symbolic link');
+            expect(fs.readdirSync(path.join(outside, 'site'))).toEqual(['old.md']);
+        });
+
+        test('calm init-config does not allow a file', async () => {
+            const env = { HOME: fs.mkdtempSync(path.join(tempDir, 'home-')) };
+
+            await expect(cli.run(['init-config', '--allowed-link-targets', 'page.md'], { cwd: repo, env })).rejects.toThrow('is not a directory');
+            expect(fs.readdirSync(env.HOME)).toEqual([]);
+        });
+
+        test('a command does not write to the current directory if that is a linked folder of the repository', async () => {
+            fs.mkdirSync(path.join(repo, '.git'));
+            link(outside, 'linked');
+            const cwd = path.join(repo, 'linked');
+
+            await expect(cli.run(['timeline', '-a', path.join(repo, 'arch.json'), '-o', 'new.json'], { cwd, env: { PWD: cwd } }))
+                .rejects.toThrow('is a symbolic link');
+            expect(fs.readdirSync(outside)).toEqual(['file']);
+        });
+
+        test.each([
+            ['a missing file outside the repository', agentFile, () => path.join(outside, 'missing')],
+            ['another file in the repository', agentFile, () => path.join(repo, 'page.md')],
+            ['a folder outside the repository', '.claude/skills', () => outside],
+            ['the Git folder', '.claude/skills', () => path.join(repo, '.git')],
+        ])('calm init-ai refuses a link to %s', async (_, name, target) => {
+            fs.mkdirSync(path.join(repo, '.git'));
+            link(target(), name);
+
+            // The list applies only to the target directory, and not to the folders in it.
+            const env = { CALM_ALLOWED_LINK_TARGETS: `${fs.realpathSync.native(outside)},${fs.realpathSync.native(repo)}` };
+            await expect(cli.run(['init-ai', '-p', 'claude'], { cwd: repo, env })).rejects.toThrow('is a symbolic link');
+            expect(fs.readdirSync(outside)).toEqual(['file']);
+            expect(fs.readdirSync(path.join(repo, '.git'))).toEqual([]);
+            expect(fs.readFileSync(path.join(repo, 'page.md'), 'utf8')).toBe('page');
+        });
+
+        test('calm init-ai refuses a linked target directory', async () => {
+            link(outside, 'project');
+
+            await expect(cli.run(['init-ai', '-p', 'claude', '-d', 'project'], { cwd: repo })).rejects.toThrow('is a symbolic link');
+            expect(fs.readdirSync(outside)).toEqual(['file']);
+        });
+
+        test('calm init-ai uses a linked folder that stays in the repository', async () => {
+            fs.mkdirSync(path.join(repo, 'shared-skills'));
+            link('../shared-skills', '.claude/skills');
+
+            await cli.run(['init-ai', '-p', 'claude'], { cwd: repo });
+
+            expect(fs.existsSync(path.join(repo, 'shared-skills/calm/SKILL.md'))).toBe(true);
+        });
+    });
+
     test('calm init-ai -p invalidprovider reports error', async () => {
         const testDir = path.join(tempDir, 'init-ai-invalid-provider-test');
         fs.mkdirSync(testDir, { recursive: true });

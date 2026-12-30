@@ -18,6 +18,8 @@ calm generate -p calm/pattern/api-gateway.json
 
 This will create an architecture in the current working directory with the default filename `architecture.json`.
 
+The CLI stops with an error if the output file is a symbolic link, or if the output path goes through a symbolic link. To use a linked directory, give the path that the link leads to, or [allow the directory](configuration.md#symbolic-links-in-output-paths). The current directory can be a link that is not in a Git repository, and `/tmp`, `/var` and `/home` can be links. A command that writes one file can also write to `/dev/stdout`, `/dev/stderr` and `/dev/fd/<n>`. This applies to every command with an `--output` option.
+
 ## Command Options
 
 - **`-p, --pattern <source>`**: Path to the pattern file to use. This can be a file path or a URL.

@@ -6,7 +6,7 @@ import { execa, type ResultPromise } from 'execa';
 
 export interface CliInstall {
     tempDir: string;
-    run(args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv }): ResultPromise;
+    run(args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv; reject?: boolean }): ResultPromise;
     cleanup(): void;
 }
 
@@ -63,7 +63,8 @@ export function installPackedCli(repoRoot: string, prefix: string): CliInstall {
         run(args, opts) {
             const cp = execa(calmBin, args, {
                 cwd: opts?.cwd ?? tempDir,
-                env: { ...process.env, HOME: tempDir, ...opts?.env },
+                env: { ...process.env, HOME: tempDir, CALM_ALLOWED_LINK_TARGETS: undefined, ...opts?.env },
+                reject: opts?.reject,
             });
             cp.stdout?.pipe(process.stdout);
             cp.stderr?.pipe(process.stderr);

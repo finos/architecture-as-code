@@ -22,13 +22,22 @@ export interface ImportResult {
     fileCount: number;
 }
 
-/** The names that Git refuses in a tree, because a file system can read them as `.git`. A bare repository needs `HEAD`. */
-const GIT_REPOSITORY_PATH = /(^|\/)((\.git|git~1)[ .]*(:|\/|$)|head[ .]*(:|$))/i;
+/** The names that Git refuses in a tree, because a file system can read them as `.git`. */
+const GIT_FOLDER = /(^|\/)(\.git|git~1)[ .]*(:|\/|$)/i;
+/** A bare repository needs `HEAD`. */
+const GIT_HEAD = /(^|\/)head[ .]*(:|$)/i;
+
+/** Some file systems ignore invisible characters. */
+const withoutInvisible = (entryPath: string) => entryPath.replace(/[\p{Cf}\p{DI}]/gu, '');
+
+/** True if the path is a `.git` folder or is in one. Git runs commands that the files there name. */
+export function isInGitFolder(filePath: string): boolean {
+    return GIT_FOLDER.test(withoutInvisible(filePath.split(path.sep).join('/')));
+}
 
 /** True if the path makes a Git repository. Git runs commands that the config of a repository names. A folder path ends with `/`. */
 export function isGitRepositoryPath(entryPath: string): boolean {
-    // Some file systems ignore invisible characters.
-    return GIT_REPOSITORY_PATH.test(entryPath.replace(/[\p{Cf}\p{DI}]/gu, ''));
+    return isInGitFolder(entryPath) || GIT_HEAD.test(withoutInvisible(entryPath));
 }
 
 function archiveDirectoryName(archivePath: string): string {

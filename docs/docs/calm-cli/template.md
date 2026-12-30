@@ -32,13 +32,15 @@ calm template -a architecture.json -b ./my-bundle -o ./output
 - **`-t, --template <path>`**: Path to a single `.hbs` or `.md` template file.
 - **`-d, --template-dir <path>`**: Path to a directory of `.hbs` or `.md` templates.
 - **`-b, --bundle <path>`**: Path to a template bundle directory.
-- **`--clear-output-directory`**: Delete all files and subdirectories in the output directory before generation. Rejected when `--template` is used with a file `--output` path, and refused if the target directory is a filesystem root or is or contains the current working directory, the architecture file, or the template/bundle path.
+- **`--clear-output-directory`**: Delete all files and subdirectories in the output directory before generation. Rejected when `--template` is used with a file `--output` path, and refused if the target directory is a filesystem root or is or contains the current working directory, the architecture file, or the template/bundle path. Also refused if the path goes through a symbolic link.
 - **`-u, --url-to-local-file-mapping <path>`**: Path to a JSON file that maps URLs to local file paths. See [URL to Local File Mapping](generate.md#url-to-local-file-mapping).
 - **`-v, --verbose`**: Enable verbose logging.
 
 You must supply exactly one of `--template`, `--template-dir` or `--bundle`.
 
 `template` creates the output directory if it does not exist. If the directory exists, `template` overwrites the files that it generates and does not change other files, unless you use `--clear-output-directory`. With `--clear-output-directory`, `calm template --template` rejects the option when `--output` points to a file, and the CLI refuses to clear a filesystem root or any directory that is or contains the current working directory, the architecture file, or the template/bundle path.
+
+The CLI stops with an error if a file that it writes, or a directory in its path, is a symbolic link. To use a linked directory, give the path that the link leads to, or [allow the directory](configuration.md#symbolic-links-in-output-paths). You cannot allow a link below the output directory. The CLI also stops with an error if a file that it writes is in a `.git` folder below the output directory.
 
 ## Template Bundles
 

@@ -70,6 +70,7 @@ export { buildDocumentLoader } from './document-loader/node-document-loader.js';
 export { FileSystemDocumentLoader, isLocalPath, isRelativePath } from './document-loader/file-system-document-loader.js';
 export { WorkspaceDocumentLoader } from './document-loader/workspace-document-loader.js';
 export { isNetworkPath, refuseNetworkPath } from './document-loader/request-guards.js';
+export { refuseLinks, resolveOutputFile, resolveOutputPath, setAllowedLinkTargets } from './util/output-links.js';
 export {
     classifyWorkspaceDocumentType,
     type WorkspaceDocumentKind,

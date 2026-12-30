@@ -43,7 +43,7 @@ calm docify -a architecture.json -o reports/ -d my-templates/
 
 - **`-a, --architecture <file>`**: _(required)_ Path to the CALM architecture JSON file.
 - **`-o, --output <file>`**: _(required)_ Path to the output directory where the generated documentation will be written.
-- **`--clear-output-directory`**: Clear the output directory before processing (default: false). Rejected when `--template` is used with a file `--output` path, and refused if the output directory is a filesystem root or is or contains the current working directory, the architecture file, or the template/bundle path.
+- **`--clear-output-directory`**: Clear the output directory before processing (default: false). Rejected when `--template` is used with a file `--output` path, and refused if the output directory is a filesystem root or is or contains the current working directory, the architecture file, or the template/bundle path. Also refused if the path goes through a symbolic link.
 - **`-t, --template <path>`**: Path to a single `.hbs` or `.md` template file to use instead of the built-in bundle.
 - **`-d, --template-dir <path>`**: Path to a directory of `.hbs`/`.md` templates to use instead of the built-in bundle.
 - **`-u, --url-to-local-file-mapping <path>`**: Path to a JSON file that maps URLs to local file paths.
@@ -53,6 +53,8 @@ calm docify -a architecture.json -o reports/ -d my-templates/
 - **`--browser-path <path>`**: Path to a Chromium-based browser executable. Only needed if automatic detection (Chrome, then Edge) fails when using `--export-diagrams`.
 - **`--diagram-render-timeout <ms>`**: Per-diagram render timeout in milliseconds, only used with `--export-diagrams` (default: `30000`).
 - **`-v, --verbose`**: Enable verbose logging.
+
+The CLI stops with an error if a file that it writes, or a directory in its path, is a symbolic link. To use a linked directory, give the path that the link leads to, or [allow the directory](configuration.md#symbolic-links-in-output-paths). You cannot allow a link below the output directory. The CLI also stops with an error if a file that it writes is in a `.git` folder below the output directory. `--export-diagrams` skips Markdown files that are linked into the output directory or are in a `.git` folder below it.
 
 ## Examples
 

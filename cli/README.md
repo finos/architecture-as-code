@@ -12,6 +12,7 @@ Note that if they're set on the command line, e.g. `--calm-hub-url`, this will o
 
 | Config file property | Environment variable        | Description  |
 | -------------------- | --------------------------- | ------------ |
+| `allowedLinkTargets` | `CALM_ALLOWED_LINK_TARGETS` | List of directories that a symbolic link in an output path can lead to, as real paths. See [Output files](#output-files). In environment-variable form, use a comma-separated list. |
 | `allowedRemoteHosts` | `CALM_ALLOWED_REMOTE_HOSTS` | List of allowed hosts to use when loading files directly from raw URLs. Note that in env variable form this should be a comma-separated list. | 
 | `authPluginPath`     | `CALM_AUTH_PLUGIN_PATH`     | Path to authentication plugin (should be a JS file.) See [Authentication Plugins](#authentication-plugins). |
 | `calmHubUrl`         | `CALM_HUB_URL`              | CalmHub instance to use. Note that setting this property will automatically configure CalmHub as a loading mechanism for commands such as validate. |
@@ -61,6 +62,20 @@ Commands:
   workspace [command]         Manage CALM workspace bundle and development helpers
   help [command]              display help for command
 ```
+
+## Output files
+
+A command with an `--output` option stops with an error if the output file is a symbolic link, or if the output path goes through a symbolic link. To use a linked directory, give the path that the link leads to, or [allow the directory](#allowing-links-into-a-directory). The current directory can be a link that is not in a Git repository, and `/tmp`, `/var` and `/home` can be links. A command that writes one file can also write to `/dev/stdout`, `/dev/stderr` and `/dev/fd/<n>`.
+
+### Allowing links into a directory
+
+If you use your own links, for example to a cloud folder, you can allow a directory that they lead to:
+
+```shell
+calm init-config --allowed-link-targets ~/Dropbox/architecture
+```
+
+Commands can then write through a link if the real output path is in that directory. This applies to links in every repository, also one that you did not write, so choose a directory that holds only generated files. The output file itself still cannot be a link, a link cannot lead into a `.git` folder, and `--clear-output-directory` does not work through a link.
 
 ## Generating an architecture from a CALM pattern file
 
@@ -322,6 +337,10 @@ Options:
 
 If the output directory exists, files will be modified if they already
 exist. Files that are not in the template bundle will be unmodified.
+The CLI stops with an error if a file that it writes, or a directory in its
+path, is a symbolic link. You can [allow a linked directory](#allowing-links-into-a-directory)
+in the `--output` path, but not below the output directory.
+It also stops with an error if a file that it writes is in a `.git` folder below the output directory.
 The `--clear-output-directory` option changes this behaviour to delete all
 files and subdirectories from the output directory first. `calm template --template`
 rejects `--clear-output-directory` when `--output` is a file, and the CLI refuses
@@ -382,6 +401,10 @@ Options:
 
 If the output directory exists, files will be modified if they already
 exist. Other files will be unmodified.
+The CLI stops with an error if a file that it writes, or a directory in its
+path, is a symbolic link. You can [allow a linked directory](#allowing-links-into-a-directory)
+in the `--output` path, but not below the output directory.
+It also stops with an error if a file that it writes is in a `.git` folder below the output directory.
 The `--clear-output-directory` option changes this behaviour to delete all
 files and subdirectories from the output directory first. When `--template`
 is used with a file `--output` path, `--clear-output-directory` is rejected,
@@ -496,6 +519,8 @@ calm init-ai -p <provider> --directory /path/to/your/calm-project
 ```
 
 This will create the necessary assistant-specific configuration files to enable CALM-specific AI assistance. Once set up, your selected assistant can use specialized CALM tools that understand schema requirements, validation rules, and best practices. For Codex, this creates a CALM skill under `.agents/skills/calm` and does not create or modify root `AGENTS.md`. For OpenCode, this creates a CALM skill under `.opencode/skills/finos-calm`.
+
+`init-ai` stops with an error if a file that it writes is a symbolic link, or if a linked directory in the target directory leads out of it or into `.git`. Another linked directory that stays in the target directory is allowed. The target directory itself follows the rules for [output files](#output-files).
 
 ### Tool Prompts
 
@@ -629,6 +654,7 @@ Usage: calm init-config [options]
 Create or update the CALM CLI configuration file (~/.calm.json).
 
 Options:
+  --allowed-link-targets <paths>                 Comma-separated list of directories that a symbolic link in an output path can lead to. The command saves their real paths
   --allowed-remote-hosts <hosts>                 Comma-separated list of trusted remote hosts to allow for direct URL loading
   --calm-hub-url <url>                           URL to a trusted file location (e.g. CALMHub) to allow for direct URL loading of CALM documents
   --auth-plugin-path <path>                      Path to the CALM Hub authentication plugin
@@ -650,7 +676,7 @@ calm init-config \
 
  `--direct-url-auth-module` and `--direct-url-auth-authenticated-hosts` must be set together. You can add `--direct-url-auth-config-path` and additional hosts the next time you run `calm init-config`.
 
-The two host-list options trim whitespace, remove empty entries, and merge new hosts with the existing values without duplicates. Scalar options replace their existing values when supplied. Plugin and module paths are stored as provided and validated at use time by the CLI. Fully qualified paths are recommended to avoid unpredictable behavior caused by relative path resolution.
+The options that take a list trim whitespace, remove empty entries, and merge new values with the existing values without duplicates. Scalar options replace their existing values when supplied. Plugin and module paths are stored as provided and validated at use time by the CLI. Fully qualified paths are recommended to avoid unpredictable behavior caused by relative path resolution.
 
 ## Authentication plugins
 
@@ -963,7 +989,7 @@ Create a new stub CALM document in the current directory, then register it with 
 calm workspace new [type] [name] [template]
 ```
 
-The created file is named `<slug>.<type>.json` (where `<slug>` is the mapping id, or the control/config name) and contains a minimal document whose `$id` is the one you built and whose `title` is the name you provide. A flow is a CALM flow instead: the name goes in `name`, the slug becomes its `unique-id`, and it has one empty transition to fill in. The namespace (for namespace resources) is stored in the manifest so the document can be pushed to CalmHub without extra flags.
+The created file is named `<slug>.<type>.json` (where `<slug>` is the mapping id, or the control/config name) and contains a minimal document whose `$id` is the one you built and whose `title` is the name you provide. A flow is a CALM flow instead: the name goes in `name`, the slug becomes its `unique-id`, and it has one empty transition to fill in. The namespace (for namespace resources) is stored in the manifest so the document can be pushed to CalmHub without extra flags. The command stops with an error if a file or a symbolic link with that name exists.
 
 ```shell
 # Fully interactive
