@@ -990,6 +990,21 @@ describe('CLI Integration Tests', () => {
         expect(actual).toEqual(expected);
     });
 
+    // RE2 refuses the first expression. Only JavaScript refuses the second.
+    test.each(['^(?=a)', '\\A'])('generate exits with an error for the pattern expression %s', async (expression) => {
+        const pattern = path.join(tempDir, 'expression.pattern.json');
+        const output = path.join(tempDir, 'expression.arch.json');
+        fs.writeFileSync(pattern, JSON.stringify({
+            properties: { metadata: { type: 'object', properties: { a: { type: 'string' } }, patternProperties: { [expression]: {} } } },
+        }));
+
+        await expect(cli.run(['generate', '-p', pattern, '-o', output])).rejects.toMatchObject({
+            exitCode: 1,
+            stderr: expect.stringContaining(`Cannot use the regular expression ${JSON.stringify(expression)}`),
+        });
+        expect(fs.existsSync(output)).toBe(false);
+    });
+
     test('template command generates expected output', async () => {
         const fixtureDir = path.resolve(__dirname, '../test_fixtures/template');
         const testModelPath = path.join(

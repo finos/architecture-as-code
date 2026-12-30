@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { mkdirp } from 'mkdirp';
 
 import { CalmChoice } from './components/options.js';
+import { getErrorMessage } from '../../error-utils.js';
 import { initLogger } from '../../logger.js';
 import { SchemaDirectory } from '../../schema-directory.js';
 import { resolveOutputFile } from '../../util/output-links.js';
@@ -21,8 +22,7 @@ export async function runGenerate(pattern: object, outputPath: string, debug: bo
         fs.writeFileSync(resolvedOutputPath, output);
         logger.info(`Successfully generated architecture to [${outputPath}]`);
     } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        logger.error('Error while generating architecture from pattern: ' + error.message);
-        logger.debug(error.stack ?? '');
+        if (err instanceof Error) logger.debug(err.stack ?? '');
+        throw new Error('Error while generating architecture from pattern: ' + getErrorMessage(err), { cause: err });
     }
 }

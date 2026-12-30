@@ -1,4 +1,5 @@
 import { SchemaDirectory } from '../../../schema-directory';
+import { createLinearRegExpCompiler, type LinearRegExpCompiler } from '../../../util/linear-regexp';
 import { getPropertyValue, JsonSchema } from './property';
 
 interface PatternDefinition {
@@ -49,7 +50,8 @@ async function resolveSchema(def: JsonSchema, schemaDir: SchemaDirectory): Promi
 async function instantiateObject(
     def: JsonSchema,
     schemaDir: SchemaDirectory,
-    path: string[]
+    path: string[],
+    compile: LinearRegExpCompiler
 ): Promise<Record<string, unknown>> {
     const resolved = await resolveSchema(def, schemaDir);
     const out: Record<string, unknown> = {};
@@ -60,11 +62,11 @@ async function instantiateObject(
         if (valueDef.const !== undefined) {
             out[key] = valueDef.const;
         } else if (valueDef.type === 'object') {
-            out[key] = await instantiateObject(valueDef, schemaDir, [...path, key]);
+            out[key] = await instantiateObject(valueDef, schemaDir, [...path, key], compile);
         } else if (valueDef.type === 'array' && valueDef.prefixItems) {
             out[key] = await Promise.all(valueDef.prefixItems.map(async (itemDef, idx) => {
                 const resolvedItem = await resolveSchema(itemDef, schemaDir);
-                return await instantiateObject(resolvedItem, schemaDir, [...path, key, `${idx}`]);
+                return await instantiateObject(resolvedItem, schemaDir, [...path, key, `${idx}`], compile);
             }));
         } else {
             out[key] = getPropertyValue(key, valueDef);
@@ -73,13 +75,13 @@ async function instantiateObject(
 
     if (resolved.patternProperties && def.properties) {
         for (const [pattern, schema] of Object.entries(resolved.patternProperties)) {
-            const regex = new RegExp(pattern);
+            const matches = compile(pattern);
 
             for (const key of Object.keys(def.properties)) {
-                if (regex.test(key)) {
+                if (matches(key)) {
                     const patternValue = def.properties[key] ?? {};
                     const merged = await resolveSchema({ ...schema, ...patternValue }, schemaDir);
-                    const val = await instantiateObject(merged, schemaDir, [...path, key]);
+                    const val = await instantiateObject(merged, schemaDir, [...path, key], compile);
                     out[key] = val;
                 }
             }
@@ -95,6 +97,7 @@ async function instantiateFromProperties(
 ): Promise<Record<string, unknown>> {
     const output: Record<string, unknown> = {};
     const properties = pattern.properties ?? {};
+    const compile = createLinearRegExpCompiler();
 
     for (const [key, def] of Object.entries(properties)) {
         const resolvedDef = await resolveSchema(def as JsonSchema, schemaDir);
@@ -106,7 +109,7 @@ async function instantiateFromProperties(
                     if (resolvedItem.const !== undefined) {
                         return resolvedItem.const;
                     }
-                    return await instantiateObject(resolvedItem, schemaDir, [key, `${idx}`]);
+                    return await instantiateObject(resolvedItem, schemaDir, [key, `${idx}`], compile);
                 })
             );
         } else if (resolvedDef.const !== undefined) {
@@ -114,7 +117,7 @@ async function instantiateFromProperties(
         } else if (resolvedDef.type === 'array') {
             output[key] = [];
         } else {
-            output[key] = await instantiateObject(resolvedDef, schemaDir, [key]);
+            output[key] = await instantiateObject(resolvedDef, schemaDir, [key], compile);
         }
     }
 

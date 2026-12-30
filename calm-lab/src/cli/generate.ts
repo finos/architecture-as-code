@@ -76,7 +76,8 @@ export async function runGenerate(args: string[], ctx: ShellContext): Promise<Li
         type: 'command',
         outcome: { command: 'generate', files, ok, errorCount: ok ? 0 : 1, warningCount: 0, snapshot: { [pattern.path]: pattern.content, ...mapping?.snapshot } },
     });
-    const failure = (message: string) => logLine('error', 'calm-generate', `Error while generating architecture from pattern: ${message}`).split('\n').map(err);
+    // The CLI lets this error reach its top-level handler: console.error('\n' + message).
+    const failure = (message: string) => `\nError while generating architecture from pattern: ${message}`.split('\n').map(err);
 
     // `ok` is "the command wrote an architecture": a generate error and an unwritable output both fail.
     let architecture: object;

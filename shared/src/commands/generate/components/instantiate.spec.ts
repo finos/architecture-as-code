@@ -213,6 +213,56 @@ describe('instantiate', () => {
         });
     });
 
+    it('does not hang on a slow patternProperties expression, and applies the expressions that match part of a key', async () => {
+        // With RegExp, this length takes some seconds, so the test fails at its time limit and does not hang.
+        const key = 'a'.repeat(28) + '!';
+        const pattern = {
+            properties: {
+                metadata: {
+                    type: 'object',
+                    properties: { [key]: { type: 'object' } },
+                    patternProperties: {
+                        'a!': { type: 'object', properties: { part: { const: 'match' } } },
+                        // Last, so that a match would replace the value above.
+                        '^(a+)+$': { type: 'object', properties: { slow: { const: 'no match' } } }
+                    }
+                }
+            }
+        };
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const result = await instantiate(pattern, false, new SchemaDirectory({} as any));
+
+        expect(result).toEqual({ metadata: { [key]: { part: 'match' } } });
+    });
+
+    it('stops when the expressions of all objects together need too much work', async () => {
+        // Each match is 10% of the limit, so one object is below it and two objects are above it.
+        const object = (end: string) => ({
+            type: 'object',
+            properties: Object.fromEntries(['b', 'c', 'd', 'e', 'f', 'g'].map((last) => ['a'.repeat(1000) + last, { type: 'object' }])),
+            patternProperties: { ['(a{0,1000})'.repeat(4) + `(a{0,990})${end}`]: { type: 'object' } }
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const generate = (properties: object) => instantiate({ properties }, false, new SchemaDirectory({} as any));
+
+        await expect(generate({ first: object('x') })).resolves.toBeDefined();
+        await expect(generate({ first: object('x'), second: object('y') })).rejects.toThrow('need too much work');
+        await expect(generate({ second: object('y') })).resolves.toBeDefined();
+    });
+
+    it.each(['^(?!x)', '(a)\\1', '('])('names the patternProperties expression %s that it cannot use', async (expression) => {
+        const pattern = {
+            properties: {
+                metadata: { type: 'object', properties: { a: { type: 'object' } }, patternProperties: { [expression]: { type: 'object' } } }
+            }
+        };
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await expect(instantiate(pattern, false, new SchemaDirectory({} as any)))
+            .rejects.toThrow(`Cannot use the regular expression ${JSON.stringify(expression)}`);
+    });
+
     it('handles missing required schema fields by generating placeholders', async () => {
         const pattern = JSON.parse(fs.readFileSync(patternPath, { encoding: 'utf-8' }));
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
