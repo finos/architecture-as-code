@@ -52,7 +52,7 @@ export function newControl(): ControlEntry {
     return { description: '', requirements: [] };
 }
 
-const isEntry = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+export const isEntry = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** The requirements that are objects. A file can hold any JSON, and the schema check reports the rest. */
 export function requirementsOf(control: { requirements?: unknown }): ControlRequirement[] {
@@ -68,7 +68,8 @@ export function canSetValue(control: { requirements?: unknown }): boolean {
 
 /** The first requirement's `requirement-url`, if any. */
 export function getRequirementUrl(control: ControlEntry): string | undefined {
-    return control?.requirements?.[0]?.['requirement-url'];
+    const url: unknown = control?.requirements?.[0]?.['requirement-url'];
+    return typeof url === 'string' ? url : undefined;
 }
 
 /**

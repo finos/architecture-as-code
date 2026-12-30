@@ -955,7 +955,7 @@ describe('applyLayoutFromMetadata: an entry without two coordinates', () => {
 
 describe('stripResolvedNoise with requirements that are not objects', () => {
     it('keeps them as they are, for the schema check to report', () => {
-        const controls = { c: { description: 'd', requirements: [null, 'text'] } };
+        const controls = { c: { description: 'd', requirements: [null, 'text', ['list']] } };
 
         expect(stripResolvedNoise(controls)).toEqual(controls);
     });

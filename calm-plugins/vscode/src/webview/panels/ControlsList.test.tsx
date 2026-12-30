@@ -702,8 +702,15 @@ describe('ControlsList with requirements that are not objects', () => {
     it.each([[[null]], [['text']], [{}], ['text'], [null]])('offers no value box for %j, which it would replace', (requirements) => {
         const html = show(requirements);
 
-        expect(html).toContain('Edit this value in the text editor');
+        expect(html).toContain('The requirements of this control are not valid.');
         expect(html).not.toContain('Enter value...');
+    });
+
+    it.each([5, true, {}, ['u']])('draws the panel for the requirement-url %j, and does not list it', (url) => {
+        const html = show([{ 'requirement-url': url }]);
+
+        expect(html).toContain('>1<');
+        expect(html).not.toContain('>Requirement<');
     });
 
     it('lists the requirement-url of the entries that are objects', () => {

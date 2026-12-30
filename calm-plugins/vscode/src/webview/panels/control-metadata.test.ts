@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { seedBaseConstants, stripValidationMetadata, getRequirementUrl, hasConfigUrl, getPropertyValue, setPropertyValue, buildControlEntry, enrichControlWithRequirement, needsEnrichment, requirementCacheKey, getResolvedRequirement, latestVersion, type ControlEntry, requirementsOf } from './control-metadata';
+import {
+    seedBaseConstants,
+    stripValidationMetadata,
+    getRequirementUrl,
+    hasConfigUrl,
+    getPropertyValue,
+    setPropertyValue,
+    buildControlEntry,
+    enrichControlWithRequirement,
+    needsEnrichment,
+    requirementCacheKey,
+    getResolvedRequirement,
+    latestVersion,
+    type ControlEntry,
+    requirementsOf,
+} from './control-metadata';
 import type { ParsedRequirement } from '../../extension/services/requirement-parser';
 
 const parsed: ParsedRequirement = {

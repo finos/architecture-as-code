@@ -10,7 +10,7 @@ import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import type { ConnectsEnd } from './relationship-type';
 import { parseCALMData, GROUP_PADDING } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
-import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
+import { isEntry, stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
 export interface LayoutEntry {
     x: number;
@@ -467,7 +467,7 @@ export function stripResolvedNoise(controls: Record<string, unknown>): Record<st
         const clean: Record<string, unknown> = { description: ctrl.description ?? '', requirements: [] };
         if (ctrl.requirements && Array.isArray(ctrl.requirements)) {
             clean.requirements = (ctrl.requirements as Array<Record<string, unknown>>).map((req) => {
-                if (!req || typeof req !== 'object') return req;
+                if (!isEntry(req)) return req;
                 const r: Record<string, unknown> = {};
                 if (req['requirement-url']) r['requirement-url'] = req['requirement-url'];
                 if (req['config-url']) r['config-url'] = req['config-url'];

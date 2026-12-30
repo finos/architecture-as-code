@@ -18,7 +18,6 @@ import {
     canSetValue,
     requirementsOf,
 } from './control-metadata';
-import { COMPLEX_HINT } from '../transforms/value-text';
 
 interface ControlsListProps {
     controls: Record<string, ControlEntry> | undefined;
@@ -207,7 +206,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                             // offline), a free Value box would replace the whole config, so none is shown.
                                             <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>Requirement not resolved. Its fields appear once it loads.</p>
                                         ) : !canSetValue(control) ? (
-                                            <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>{COMPLEX_HINT}</p>
+                                            <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>The requirements of this control are not valid. Edit them in the text editor.</p>
                                         ) : (
                                             <div>
                                                 <span style={fieldLabelStyle}>Value</span>
@@ -219,12 +218,12 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                             </div>
                                         )}
                                         {control.description && <p style={{ fontSize: '10px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>{control.description}</p>}
-                                        {requirementsOf(control).some((req) => req['requirement-url']) && (
+                                        {requirementsOf(control).some((req) => typeof req['requirement-url'] === 'string' && req['requirement-url']) && (
                                             <div>
                                                 <span style={fieldLabelStyle}>Requirement</span>
                                                 {requirementsOf(control).map((req, idx) => {
                                                     const url = req['requirement-url'];
-                                                    if (!url) return null;
+                                                    if (!url || typeof url !== 'string') return null;
                                                     const hubRef = isControlCurie(url);
                                                     return hubRef
                                                         ? <button key={idx} type="button" onClick={() => notifyOpenControlInHub(url, control.hubIdentity)} style={{ display: 'block', fontSize: '10px', fontFamily: 'monospace', color: 'var(--calm-link)', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', textDecoration: 'underline dotted', padding: 0 }}>{url} ↗</button>
