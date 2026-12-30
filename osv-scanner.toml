@@ -21,11 +21,18 @@ reason = "CALM Hub turns off the OpenTelemetry SDK by default, and Quarkus then 
 # @semantic-release/npm for the CLI release job. npm overrides cannot change a bundled
 # dependency, and no npm release bundles the fix (14.0.2).
 # The flaw is that an aborted walk keeps reading directories, and npm never passes a
-# signal to glob. The root glob copy is overridden to 14.x.
+# signal to glob. The root glob copy is 15.x.
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = 2027-03-31
 reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job. npm never passes an AbortSignal to glob, so the abort bypass cannot occur. Not shipped. Remove when an npm release bundles glob >= 14.0.2."
+
+# The same bundled glob 13.0.6. The flaw is in the ignore pattern that glob makes for
+# includeChildMatches: false. No code in npm sets that option. The fix is 15.0.5.
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq"
+ignoreUntil = 2027-03-31
+reason = "glob 13.0.6 is bundled in npm under @semantic-release/npm, a dev dependency. The flaw needs includeChildMatches: false, and npm never sets it. Not shipped. Remove when npm is no longer in the lockfile, or when an npm release bundles glob >= 15.0.5."
 
 # The same bundled glob 13.0.6. The flaw is that ignore patterns skip the braceExpandMax
 # limit. Only @npmcli/map-workspaces sets ignore, from negated workspaces patterns in the
