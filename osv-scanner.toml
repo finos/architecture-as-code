@@ -233,3 +233,65 @@ reason = "parse5 7.3.0 is used only when Docusaurus builds a site, through rehyp
 id = "GHSA-67xj-gfww-g738"
 ignoreUntil = 2027-03-31
 reason = "postcss-selector-parser 7.1.6 is bundled in npm under @semantic-release/npm, used only by the CLI release job, which parses no selector from untrusted input. Not shipped. Remove when an npm release bundles >= 7.1.8."
+
+# html-minifier-terser has no fixed release: 8.0.0, the latest, is in the affected range.
+[[IgnoredVulns]]
+id = "GHSA-8hjf-fpv2-qp3w"
+ignoreUntil = 2027-03-31
+reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
+
+[[IgnoredVulns]]
+id = "GHSA-8qm5-hj8f-2jcg"
+ignoreUntil = 2027-03-31
+reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
+
+[[IgnoredVulns]]
+id = "GHSA-fqqw-8w82-9whr"
+ignoreUntil = 2027-03-31
+reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
+
+[[IgnoredVulns]]
+id = "GHSA-rhj3-8v7v-9x9v"
+ignoreUntil = 2027-03-31
+reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
+
+[[IgnoredVulns]]
+id = "GHSA-w94h-pxwq-2r67"
+ignoreUntil = 2027-03-31
+reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
+
+[[IgnoredVulns]]
+id = "GHSA-xwg2-h89f-j6f4"
+ignoreUntil = 2027-03-31
+reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
+
+# The tar bundled inside npm (see the tar entries above).
+[[IgnoredVulns]]
+id = "GHSA-5mp5-f8vr-fwgg"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.4."
+
+[[IgnoredVulns]]
+id = "GHSA-8282-h5g3-523j"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.5."
+
+[[IgnoredVulns]]
+id = "GHSA-844h-fxvq-x544"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.5."
+
+[[IgnoredVulns]]
+id = "GHSA-fv35-hr65-fh5c"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.0."
+
+[[IgnoredVulns]]
+id = "GHSA-p4w4-63wp-74wq"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.5."
+
+[[IgnoredVulns]]
+id = "GHSA-qm2x-gh7j-rqqf"
+ignoreUntil = 2027-03-31
+reason = "tar 7.5.22 is bundled in npm 11.21.2, a dev dependency through semantic-release. The flaw is in reading an archive. In CI that npm only runs scripts and installed binaries, and never fetches, packs, lists or extracts an archive. Not shipped. Remove when an npm release bundles tar >= 8.0.3."
