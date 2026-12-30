@@ -854,5 +854,5 @@
       "impact_statement": "postcss-selector-parser 7.1.6 is bundled inside npm 11.21.2, which is pulled in only by @semantic-release/npm for the CLI release job. It is not part of the published @finos/calm-cli package. npm overrides cannot change a bundled dependency, and no npm release bundles the fix (7.1.8): npm 12.2.3 also bundles 7.1.6. The release job runs npm version and npm publish, which parse no selector from untrusted input. The other copies in the lockfile have the fix."
     }
   ],
-  "last_updated": "2026-12-29T00:00:00Z"
+  "last_updated": "2026-12-30T00:00:00Z"
 }
