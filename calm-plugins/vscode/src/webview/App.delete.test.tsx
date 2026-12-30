@@ -449,7 +449,7 @@ describe('App: edits on a canvas with copies', () => {
         })));
         const data: Record<string, string> = {
             'application/standard-node-id': 'api',
-            'application/standard-node-identity': JSON.stringify({ hubId: 'standards/team/api', path: 'standards/team' }),
+            'application/standard-node-source': JSON.stringify({ namespace: 'finos', hubId: 'standards/team/api', path: 'standards/team' }),
         };
         act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
         act(() => vi.runAllTimers());
@@ -465,7 +465,7 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.path).toBe('standards/team');
     });
 
-    it('drops the untagged standard when the drag carries no identity', () => {
+    it('drops an untagged standard without an identity, not a tagged one of the same stem', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
@@ -475,6 +475,7 @@ describe('App: edits on a canvas with copies', () => {
         })));
         const data: Record<string, string> = {
             'application/standard-node-id': 'api',
+            'application/standard-node-source': JSON.stringify({ namespace: 'finos', hubId: 'api' }),
         };
         act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
         act(() => vi.runAllTimers());
@@ -1281,7 +1282,7 @@ describe('App: a drop from the palette', () => {
         act(() => useCanvasStore.setState({ standardNodes: [{ id: 'std', name: 'Std', nodeType: 'service', controls: {} }] as never }));
 
         dropOnK({
-            'application/calm-node-type': 'service', 'application/standard-node-id': 'std',
+            'application/calm-node-type': 'service', 'application/standard-node-id': 'std', 'application/standard-node-source': '{}',
         });
 
         expect(membersOfK()).toEqual(['deployed-in:2']);
