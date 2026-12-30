@@ -19,7 +19,6 @@ describe('CanvasPanel current integration', () => {
         };
         Reflect.apply(Reflect.get(CanvasPanel.prototype, 'sendAssets'), harness, []);
         expect(postMessage).toHaveBeenCalledWith({ type: 'standardNodesLoaded', nodes });
-        expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'buildingBlocksLoaded' }));
     });
 
     it('exports flows through the production pattern save handler', async () => {
@@ -469,6 +468,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             type: 'modelUpdated',
             json: parentContent,
             source: 'file',
+            drillLevel: 0,
         });
 
         // Edits after drilling back to Root apply to the parent document
@@ -648,13 +648,13 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         postedMessages.length = 0;
         shownDocs.length = 0;
 
-        // Drill up to level 1 (child architecture)
+        // Drill up to level 1 (child architecture) — host ignores spoofed extra fields in message
         messageHandler!({
             type: 'drillUp',
             index: 1,
-            filePath: childPath,
-            readonly: false,
-        });
+            filePath: path.join(tmpDir, 'spoofed-outside.json'),
+            readonly: true,
+        } as WebviewToExtMessage);
         await vi.waitFor(() => {
             expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true);
         });
@@ -666,16 +666,17 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             type: 'modelUpdated',
             json: childContent,
             source: 'file',
+            drillLevel: 1,
         });
 
-        // If drillUp to an unreadable file fails, it falls back to rootDocument
+        // The child is missing: both sides go back to the root, with no breadcrumb left
+        docs.delete(childPath);
+        fs.unlinkSync(childPath);
         postedMessages.length = 0;
         shownDocs.length = 0;
         messageHandler!({
             type: 'drillUp',
             index: 1,
-            filePath: path.join(tmpDir, 'nonexistent.architecture.json'),
-            readonly: false,
         });
         await vi.waitFor(() => {
             expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true);
@@ -688,7 +689,229 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             type: 'modelUpdated',
             json: parentContent,
             source: 'file',
+            drillLevel: 0,
         });
+
+        // The next file that opens is at level 1
+        postedMessages.length = 0;
+        messageHandler!({
+            type: 'drillInto',
+            label: 'Standard Service',
+            path: 'standard-nodes/std-svc.calm.json',
+            calmType: 'standard-node:std-svc',
+        });
+        messageHandler!({ type: 'drillUp', index: 1 });
+        await vi.waitFor(() => {
+            expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true);
+        });
+        expect(postedMessages).toContainEqual({
+            type: 'modelUpdated',
+            json: standardNodeContent,
+            source: 'file',
+            drillLevel: 1,
+        });
+    });
+
+    /** Makes the child open only when `finish` runs. `started` ends when the canvas asks for the child. */
+    function delayChild() {
+        const open = vscode.workspace.openTextDocument as (uri: vscode.Uri) => Promise<vscode.TextDocument>;
+        const started = Promise.withResolvers<void>();
+        const wait = Promise.withResolvers<void>();
+        vscode.workspace.openTextDocument = (async (uri: vscode.Uri) => {
+            if (uri.fsPath === childPath) {
+                started.resolve();
+                await wait.promise;
+            }
+            return open(uri);
+        }) as typeof vscode.workspace.openTextDocument;
+        return { started: started.promise, finish: wait.resolve, fail: () => wait.reject(new Error('too late')) };
+    }
+    const openChild: WebviewToExtMessage = {
+        type: 'drillInto', label: 'CALM Hub API', path: 'calm-hub-detail.architecture.json', calmType: 'service',
+    };
+    const openStandardNode: WebviewToExtMessage = {
+        type: 'drillInto', label: 'Standard Service', path: 'standard-nodes/std-svc.calm.json', calmType: 'standard-node:std-svc',
+    };
+    const navigated = () => Reflect.get(panel, 'navigation') as Promise<void>;
+    const shown = () => postedMessages.flatMap((m) => (m.type === 'drillResult' || m.type === 'modelUpdated' ? [m.json] : []));
+    /** The file that a canvas edit now goes to. */
+    const editedFile = (base: string) => {
+        messageHandler!({ type: 'canvasChanged', json: '{"nodes":[]}', base });
+        return appliedEdits.at(-1)?.uri;
+    };
+
+    it('shows the root last when the user goes back before a slow file opens', async () => {
+        const { finish } = delayChild();
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!(openChild);
+        messageHandler!({ type: 'drillUp', index: 0 });
+        finish();
+        await navigated();
+
+        expect(shown()).toEqual([childContent, parentContent]);
+        expect(editedFile(parentContent)).toBe(parentPath);
+    });
+
+    it.each([
+        { event: 'loads again', end: 'finish', json: parentContent },
+        { event: 'loads again', end: 'fail', json: parentContent },
+        { event: 'opens another document', end: 'finish', json: standardNodeContent },
+    ] as const)('forgets each click made before the canvas $event (slow file: $end)', async ({ event, end, json }) => {
+        const warning = vi.spyOn(vscode.window, 'showWarningMessage');
+        const child = delayChild();
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!(openChild);
+        messageHandler!(openStandardNode);
+        messageHandler!({ type: 'drillInto', label: 'x', path: 'missing.architecture.json', calmType: 'service' });
+        messageHandler!({ type: 'drillUp', index: 0 });
+        await child.started;
+        if (event === 'opens another document') panel.reveal(docs.get(standardNodePath)! as unknown as vscode.TextDocument);
+        else messageHandler!({ type: 'ready' });
+        child[end]();
+        await navigated();
+        if (event === 'opens another document') messageHandler!({ type: 'ready' });
+
+        expect(shown()).toEqual([json]);
+        expect(shownDocs).toEqual([]);
+        expect(warning).not.toHaveBeenCalled();
+        expect(editedFile(json)).toBe(event === 'opens another document' ? standardNodePath : parentPath);
+    });
+
+    it.each([
+        { text: '{"scripts":{}}', kind: 'is not CALM' },
+        { text: '{ // comment\n "tasks": [] }', kind: 'does not parse' },
+    ])('does not open for editing a JSON file that $kind', async ({ text }) => {
+        const warning = vi.spyOn(vscode.window, 'showWarningMessage');
+        // A project can name any file here
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+            get: (key: string, defaultValue?: unknown) => (key === 'files.globs' ? ['**/*.json'] : defaultValue),
+            inspect: () => undefined,
+        } as never);
+        fs.writeFileSync(path.join(path.dirname(parentPath), 'package.json'), text);
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!({ type: 'drillInto', label: 'x', path: 'package.json', calmType: 'service' });
+        await navigated();
+
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining('not a CALM architecture'));
+        expect(shown()).toEqual([]);
+        expect(shownDocs).toEqual([]);
+        expect(editedFile(parentContent)).toBe(parentPath);
+    });
+
+    it('opens an architecture that does not parse, so that the user can repair it', async () => {
+        docs.get(childPath)!.setText('{ "nodes": [');
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!(openChild);
+        await navigated();
+
+        expect(shown()).toEqual(['{ "nodes": [']);
+    });
+
+    it('resets the host drill stack when a recreated webview sends ready', async () => {
+        const parentDoc = docs.get(parentPath)!;
+        panel.reveal(parentDoc as unknown as vscode.TextDocument);
+
+        messageHandler!({
+            type: 'drillInto',
+            label: 'CALM Hub API',
+            path: 'calm-hub-detail.architecture.json',
+            calmType: 'service',
+        });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+
+        // Webview reloads (for example moved to a new window) and starts with an empty stack
+        postedMessages.length = 0;
+        messageHandler!({ type: 'ready' });
+
+        // Drill twice after reload: level 1 = standard node, level 2 = child
+        postedMessages.length = 0;
+        messageHandler!({
+            type: 'drillInto',
+            label: 'Standard Service',
+            path: 'standard-nodes/std-svc.calm.json',
+            calmType: 'standard-node:std-svc',
+        });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+
+        postedMessages.length = 0;
+        messageHandler!({
+            type: 'drillInto',
+            label: 'CALM Hub API',
+            path: 'calm-hub-detail.architecture.json',
+            calmType: 'service',
+        });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+
+        // Crumb 1 must open the standard node from the post-reload stack, not the stale pre-reload child
+        postedMessages.length = 0;
+        messageHandler!({ type: 'drillUp', index: 1 });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true));
+        expect(postedMessages).toContainEqual({
+            type: 'modelUpdated',
+            json: standardNodeContent,
+            source: 'file',
+            drillLevel: 1,
+        });
+    });
+
+    it('ignores arbitrary file paths sent in drillUp when the stack has no matching entry', async () => {
+        const outsidePath = path.join(tmpDir, 'outside-secret.json');
+        fs.writeFileSync(outsidePath, '{"secret":"do-not-read"}');
+        const parentDoc = docs.get(parentPath)!;
+        panel.reveal(parentDoc as unknown as vscode.TextDocument);
+
+        postedMessages.length = 0;
+        shownDocs.length = 0;
+        messageHandler!({
+            type: 'drillUp',
+            index: 1,
+            filePath: outsidePath,
+            readonly: true,
+        } as WebviewToExtMessage);
+        await vi.waitFor(() => {
+            expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true);
+        });
+
+        expect(postedMessages).toContainEqual({
+            type: 'modelUpdated',
+            json: parentContent,
+            source: 'file',
+            drillLevel: 0,
+        });
+        expect(postedMessages.some((m) => JSON.stringify(m).includes('do-not-read'))).toBe(false);
+    });
+
+    it('saves valid filenames and rejects non-CALM or nested filenames in saveStandardNode and savePattern', async () => {
+        const error = vi.spyOn(vscode.window, 'showErrorMessage');
+        const writeFile = vi.spyOn(vscode.workspace.fs, 'writeFile').mockResolvedValue(undefined);
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!({ type: 'saveStandardNode', filename: 'hook.sh', content: '#!/bin/sh' });
+        messageHandler!({ type: 'saveStandardNode', filename: 'sub/node.calm.json', content: '{}' });
+        messageHandler!({ type: 'savePattern', filename: 'script.js', content: 'console.log(1)' });
+        messageHandler!({ type: 'savePattern', filename: 'sub/p.pattern.json', content: '{}' });
+
+        await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(4));
+        expect(writeFile).not.toHaveBeenCalled();
+
+        const stdFile = path.join(fs.realpathSync(tmpDir), 'standard-nodes', 'gateway.calm.json');
+        const patFile = path.join(fs.realpathSync(tmpDir), 'patterns', 'web.pattern.json');
+        docs.set(stdFile, makeDoc(stdFile, '{}'));
+        docs.set(patFile, makeDoc(patFile, '{}'));
+        Object.assign(vscode.workspace.fs, {
+            createDirectory: async () => {},
+            stat: async () => { throw new Error('ENOENT'); },
+        });
+
+        messageHandler!({ type: 'saveStandardNode', filename: 'gateway.calm.json', content: '{}' });
+        messageHandler!({ type: 'savePattern', filename: 'web.pattern.json', content: '{}' });
+
+        await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(2));
+        expect(writeFile.mock.calls.map(([uri]) => uri.fsPath).sort()).toEqual([patFile, stdFile]);
     });
 
     describe('Hub string resource ids', () => {
@@ -826,6 +1049,52 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             );
             expect(cacheGet.mock.calls[0][3]).toBe('aws/prod/gw~aws/prod~');
             expect(cachePut.mock.calls[0][3]).toBe('aws/prod/gw~aws/prod~');
+        });
+
+        it.each(['before the Hub is ready', 'while the cache answers', 'while the Hub answers'])('drops a definition when the user disconnects %s', async (moment) => {
+            const client = hubClientFixture();
+            const cachePut = vi.spyOn(ShaCacheService.prototype, 'put');
+            const cacheGet = vi.spyOn(ShaCacheService.prototype, 'get');
+            const answer = Promise.withResolvers<never>();
+            if (moment === 'before the Hub is ready') {
+                vi.mocked(client.getNamespaces).mockReturnValue(answer.promise);
+                void panel.setHubConnection(client);
+            } else {
+                await panel.setHubConnection(client);
+                vi.mocked(client.getResourceAtVersion).mockClear();
+            }
+            if (moment === 'while the Hub answers') vi.mocked(client.getResourceAtVersion).mockReturnValue(answer.promise);
+            if (moment === 'while the cache answers') cacheGet.mockClear().mockReturnValue(answer.promise);
+
+            messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api-gateway@v1' });
+            if (moment === 'while the Hub answers') await vi.waitFor(() => expect(client.getResourceAtVersion).toHaveBeenCalled());
+            if (moment === 'while the cache answers') await vi.waitFor(() => expect(cacheGet).toHaveBeenCalled());
+            await panel.setHubConnection(undefined);
+            answer.resolve((moment === 'before the Hub is ready' ? [] : { nodes: [] }) as never);
+
+            await vi.waitFor(() => expect(postedMessages).toContainEqual({
+                type: 'definitionResolutionFailed', nodeId: 'n1', error: 'The CALM Hub connection changed',
+            }));
+            expect(cachePut).not.toHaveBeenCalled();
+            expect(client.getResourceAtVersion).toHaveBeenCalledTimes(moment === 'while the Hub answers' ? 1 : 0);
+        });
+
+        it.each(['resolveControlId', 'getRequirementVersions'] as const)('drops the versions of a control when the user disconnects during %s', async (step) => {
+            const client = hubClientFixture();
+            vi.mocked(client.resolveControlId).mockResolvedValue({ id: 'seg', domain: 'security' } as never);
+            await panel.setHubConnection(client);
+            const answer = Promise.withResolvers<never>();
+            vi.mocked(client[step]).mockClear().mockReturnValue(answer.promise);
+
+            messageHandler!({ type: 'requestControlVersions', requestId: 'r1', domain: 'security', controlName: 'seg' });
+            await vi.waitFor(() => expect(client[step]).toHaveBeenCalled());
+            await panel.setHubConnection(undefined);
+            answer.resolve((step === 'resolveControlId' ? { id: 'seg', domain: 'security' } : ['v1']) as never);
+
+            await vi.waitFor(() => expect(postedMessages).toContainEqual({
+                type: 'controlVersionsResult', requestId: 'r1', ok: false, error: 'The CALM Hub connection changed',
+            }));
+            expect(client.getRequirementVersions).toHaveBeenCalledTimes(step === 'resolveControlId' ? 0 : 1);
         });
 
         async function sameStemClient(): Promise<HubClient> {

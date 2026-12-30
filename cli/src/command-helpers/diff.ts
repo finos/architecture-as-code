@@ -1,4 +1,4 @@
-import { runDiff, runTimelineDiff, formatDiff, diffHasChanges, type DiffOutputFormat, type DiffDocumentType, type MomentDiff, initLogger } from '@finos/calm-shared';
+import { runDiff, runTimelineDiff, formatDiff, diffHasChanges, type DiffOutputFormat, type DiffDocumentType, type MomentDiff, initLogger, resolveOutputFile } from '@finos/calm-shared';
 import path from 'path';
 import { mkdirp } from 'mkdirp';
 import { writeFileSync } from 'fs';
@@ -77,9 +77,9 @@ export async function runTimelineDiffCommand(options: TimelineDiffCommandOptions
         const formatted = formatTimelineDiffs(result.diffs, options.outputFormat);
 
         if (options.outputPath) {
-            const dir = path.dirname(path.resolve(options.outputPath));
-            mkdirp.sync(dir);
-            writeFileSync(options.outputPath, formatted);
+            const outputPath = resolveOutputFile(options.outputPath);
+            mkdirp.sync(path.dirname(outputPath));
+            writeFileSync(outputPath, formatted);
             logger.info(`Wrote timeline diff to ${options.outputPath}`);
         } else {
             process.stdout.write(formatted);

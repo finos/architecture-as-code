@@ -359,7 +359,7 @@ describe('TemplateProcessor', () => {
         });
 
         it('should allow clearing an existing dotted directory in template mode without deleting its parent', async () => {
-            (fs.statSync as Mock).mockReturnValueOnce({ isDirectory: () => true });
+            (fs.statSync as Mock).mockImplementation((file) => ({ isDirectory: () => file === path.resolve('./docs-v1.2') }));
 
             const processor = new TemplateProcessor(
                 'simple-nodes.json',

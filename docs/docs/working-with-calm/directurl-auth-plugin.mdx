@@ -52,7 +52,7 @@ What each part means:
   It’s called for each protected direct URL fetch and must return the HTTP headers to attach to the request.
 - The constructor may accept an optional `configPath: string | undefined`.
   If the user sets `directUrlAuthConfigPath` in `~/.calm.json`, the CLI passes that value into the class constructor.
-- `directUrlAuthAuthenticatedHosts` is required. The CLI calls the module only for URLs whose hostname is in this list, and adds those hosts to the effective direct URL allowlist.
+- `directUrlAuthAuthenticatedHosts` is required. The CLI calls the module only for URLs whose hostname is in this list, and adds those hosts to the effective direct URL allowlist. It refuses an `http` URL on these hosts, because the headers would be sent in plain text.
 - TLS trust is not configurable through the module.
   Use standard Node runtime settings such as `NODE_EXTRA_CA_CERTS` or `NODE_TLS_REJECT_UNAUTHORIZED` if the process needs non-default trust behavior.
 

@@ -51,6 +51,11 @@ describe('buildStandardNodeDoc', () => {
         expect(doc.relationships).toEqual([]);
     });
 
+    it('gives a file name to a node whose name has no Latin letters', () => {
+        const input = { nodeType: 'service', description: '', controls: [] };
+        expect(buildStandardNodeDoc({ ...input, name: '東京' }).fileName).toBe('untitled.calm.json');
+    });
+
     it('emits a Hub CURIE control as a slim reference (empty config, no metadata)', () => {
         const controls: AttachedControl[] = [
             { ref: 'security:controls:micro-segmentation@1.0.0', parsed },

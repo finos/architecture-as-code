@@ -50,4 +50,22 @@ describe('loadLocalSchemas', () => {
         expect(log).toHaveBeenCalledWith(expect.stringContaining('missing'));
         expect(log).toHaveBeenCalledWith(expect.stringContaining('bad.json'));
     });
+
+    it('skips relative schema folders that traverse or link outside the workspace, and ignores symlinked schema files', async () => {
+        const ws = path.join(root, 'ws');
+        const outside = path.join(root, 'outside');
+        fs.mkdirSync(path.join(ws, 'schemas'), { recursive: true });
+        fs.mkdirSync(outside, { recursive: true });
+        fs.writeFileSync(path.join(ws, 'schemas', 'inside.json'), '{"$id":"urn:inside"}');
+        fs.writeFileSync(path.join(outside, 'secret.json'), '{"$id":"urn:outside"}');
+        fs.symlinkSync(outside, path.join(ws, 'linked-outside'));
+        fs.symlinkSync(path.join(outside, 'secret.json'), path.join(ws, 'schemas', 'link.json'));
+        const log = vi.fn();
+
+        const schemas = await loadLocalSchemas(['../outside', 'linked-outside', 'schemas'], [ws], log);
+
+        expect(schemas.map((s) => s.$id)).toEqual(['urn:inside']);
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('../outside'));
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('linked-outside'));
+    });
 });

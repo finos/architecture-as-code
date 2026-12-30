@@ -4,6 +4,8 @@ import { TemplateEntry, OutputStrategy, OutputContext } from '../types.js';
 import { Logger } from '../../logger.js';
 import { TemplateEngine } from '../template-engine.js';
 import { injectFrontMatter } from '../front-matter.js';
+import { refuseLinks } from '../../util/output-links.js';
+import { isInGitFolder } from '../../commands/import/import-core.js';
 
 export abstract class AbstractOutputStrategy implements OutputStrategy {
     constructor(protected engine: TemplateEngine) {}
@@ -49,6 +51,10 @@ export abstract class AbstractOutputStrategy implements OutputStrategy {
         if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
             throw new Error(`Output path "${filename}" resolves outside the output directory "${outputDir}"`);
         }
+        if (isInGitFolder(relative)) {
+            throw new Error(`Output path "${filename}" is in a .git folder`);
+        }
+        refuseLinks(outputDir, outputPath);
         return outputPath;
     }
 }

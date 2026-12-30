@@ -1,10 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { LocalSchema } from '../../core/local-schema';
+import { isRealPathInside } from './path-resolver';
 
 /**
  * Every JSON schema with an `$id` in the folders of `calm.schemas.additionalFolders`. A relative
- * folder is relative to each workspace folder. Where two files have one `$id`, the later one wins.
+ * folder is relative to each workspace folder and must stay within it. Where two files have one
+ * `$id`, the later one wins.
  */
 export async function loadLocalSchemas(
     folders: string[],
@@ -14,7 +16,13 @@ export async function loadLocalSchemas(
     const schemas = new Map<string, LocalSchema>();
     const dirs = new Set(folders.flatMap((folder) => path.isAbsolute(folder)
         ? [path.normalize(folder)]
-        : workspaceRoots.map((root) => path.resolve(root, folder))));
+        : workspaceRoots.flatMap((root) => {
+            const dir = path.resolve(root, folder);
+            // The read logs a missing folder
+            if (!fs.existsSync(dir) || isRealPathInside(dir, root)) return [dir];
+            log(`Skipping schema folder outside workspace: '${folder}'`);
+            return [];
+        })));
 
     async function read(dir: string): Promise<void> {
         const entries = await fs.promises.readdir(dir, { withFileTypes: true });

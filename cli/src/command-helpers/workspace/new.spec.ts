@@ -1,7 +1,8 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import { getTemplatesForType, createNewDocument } from './new';
 import { CALM_META_SCHEMA_BASE_URL, CALM_SCHEMA_RELEASE } from '../calm-schema-release';
-import { rm } from 'fs/promises';
+import { mkdir, mkdtemp, readdir, rm, symlink } from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -134,6 +135,23 @@ describe('createNewDocument', () => {
         await expect(
             createNewDocument(DOCUMENT_ID, 'My Arch', 'architecture', 'duplicate-guard')
         ).rejects.toThrow('already exists');
+    });
+
+    it('throws for a link to a missing file, and does not create that file', async () => {
+        const root = await mkdtemp(path.join(os.tmpdir(), 'workspace-new-'));
+        const [repo, outside] = [path.join(root, 'repo'), path.join(root, 'outside')];
+        await mkdir(repo);
+        await mkdir(outside);
+        await symlink(path.join(outside, 'created.json'), path.join(repo, 'linked.architecture.json'));
+        const cwd = vi.spyOn(process, 'cwd').mockReturnValue(repo);
+
+        try {
+            await expect(createNewDocument(DOCUMENT_ID, 'My Arch', 'architecture', 'linked')).rejects.toThrow('already exists');
+            expect(await readdir(outside)).toEqual([]);
+        } finally {
+            cwd.mockRestore();
+            await rm(root, { recursive: true });
+        }
     });
 
     it('throws for a slug containing a path separator', async () => {

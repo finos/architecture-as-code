@@ -23,12 +23,45 @@ describe('HubClient', () => {
     it('strips trailing slash from base URL', () => {
         // Verify by calling getAuthConfig and checking the URL passed to fetch
         mockFetch.mockResolvedValueOnce(
-            jsonResponse({ authEnabled: false })
+            jsonResponse({ oidc: { enabled: false } })
         );
         client.getAuthConfig();
         expect(mockFetch).toHaveBeenCalledWith(
-            'https://hub.example.com/api/calm/auth/config'
+            'https://hub.example.com/api/calm/auth/config',
+            expect.objectContaining({ redirect: 'error' })
         );
+    });
+
+    it('stops each request after 15 seconds', async () => {
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => new AbortController().signal);
+        mockFetch.mockResolvedValue(jsonResponse({}));
+
+        await client.getAuthConfig();
+        await client.getDocument('/calm/namespaces/a');
+
+        expect(timeout.mock.calls).toEqual([[15_000], [15_000]]);
+        const [first, second] = timeout.mock.results.map(({ value }) => value);
+        expect(mockFetch.mock.calls[0]![1].signal).toBe(first);
+        expect(mockFetch.mock.calls[1]![1].signal).toBe(second);
+        timeout.mockRestore();
+    });
+
+    it.each([
+        'file:///etc/passwd',
+        'javascript:alert(1)',
+        'not-a-url',
+        'https://user:pass@hub.example.com',
+        'https://hub.example.com?x=1',
+        'https://hub.example.com?',
+        'https://hub.example.com#frag',
+        'https://hub.example.com/#/',
+    ])('rejects invalid Hub base URL %s without echoing it', (badUrl) => {
+        expect(() => new HubClient(badUrl)).toThrow();
+        try {
+            new HubClient(badUrl);
+        } catch (err) {
+            expect((err as Error).message).not.toContain('pass');
+        }
     });
 
     describe('getAuthConfig', () => {
@@ -230,10 +263,14 @@ describe('HubClient', () => {
             ['https://hub.example.com', '/calm/namespaces/a?x=1'],
             ['https://hub.example.com:443/', '/calm/namespaces/a'],
             ['https://HUB.example.com/calmhub/', '/calm/namespaces/a'],
-        ])('with the Hub URL %s, reads %s', async (hubUrl, path) => {
+        ])('with the Hub URL %s, reads %s without following redirects', async (hubUrl, path) => {
             mockFetch.mockResolvedValueOnce(jsonResponse({ a: 1 }));
 
             await expect(new HubClient(hubUrl).getDocument(path)).resolves.toEqual({ a: 1 });
+            expect(mockFetch).toHaveBeenCalledWith(
+                expect.any(String),
+                expect.objectContaining({ redirect: 'error' })
+            );
         });
 
         it.each([
@@ -509,6 +546,11 @@ describe('HubClient', () => {
         it('does not add resource-id guidance to a namespace listing 404', () => {
             const err = new HubApiError(404, 'https://hub/api/calm/namespaces/unknown', 'bad');
             expect(describeHubError(err)).toBe('Hub request failed (404)');
+        });
+
+        it('includes cause.message for wrapped fetch errors such as redirects', () => {
+            const err = new TypeError('fetch failed', { cause: new Error('unexpected redirect') });
+            expect(describeHubError(err)).toBe('fetch failed: unexpected redirect');
         });
     });
 });

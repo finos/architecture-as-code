@@ -18,7 +18,10 @@ export {
 export {
     runImportCommand,
     getImportDestination,
+    assertBundleSize,
+    assertEntryCount,
     assertSafeEntryPath,
+    MAX_BUNDLE_BYTES,
     type ImportCommandOptions,
     type ImportResult,
     type ZipEntry,

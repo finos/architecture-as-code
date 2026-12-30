@@ -30,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.finos.calm.security.AuditService;
 import org.finos.calm.security.CalmHubPermissionChecker;
+import org.finos.calm.security.UserAccessValidator;
 
 import java.util.Collections;
 import java.util.List;
@@ -38,6 +39,8 @@ import org.finos.calm.store.ResourceMetadataStore;
 import org.finos.calm.store.WriteStampStore;
 import org.finos.calm.store.util.StampedFamily;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -73,11 +76,13 @@ public class TestMappingControllerResourceShould {
     @InjectMock ControlStore mockControlStore;
     @InjectMock CalmHubPermissionChecker mockPermissionChecker;
     @InjectMock AuditService mockAuditService;
+    @InjectMock UserAccessValidator mockUserAccessValidator;
 
     @org.junit.jupiter.api.BeforeEach
     void allowWritesByDefault() {
         when(mockPermissionChecker.canWrite(any(), any())).thenReturn(true);
         when(mockPermissionChecker.canWriteByDomain(any(), any())).thenReturn(true);
+        when(mockUserAccessValidator.getReadableDomains(any())).thenReturn(Optional.empty());
         // A real reader gives no stamps rather than null.
         when(mockWriteStamps.getVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
         when(mockWriteStamps.getCachedVersionStamps(any(), any(), any(), any(ResourceId.class), any())).thenReturn(WriteStamps.NONE);
@@ -1125,6 +1130,15 @@ public class TestMappingControllerResourceShould {
                 .then().statusCode(200).body("values", hasSize(0));
 
         verify(mockDomainStore).getDomains();
+    }
+
+    @Test
+    void list_only_the_domains_the_caller_can_read() {
+        when(mockUserAccessValidator.getReadableDomains(any())).thenReturn(Optional.of(Set.of("security")));
+        when(mockDomainStore.getDomains()).thenReturn(List.of("security", "payments"));
+
+        given().when().get("/calm/domains")
+                .then().statusCode(200).body("values", equalTo(List.of("security")));
     }
 
     @Test

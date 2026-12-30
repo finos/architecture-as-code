@@ -65,6 +65,7 @@
         "mermaid": "^12.4.0",
         "mkdirp": "^3.0.1",
         "playwright-core": "^1.56.0",
+        "re2js": "^2.13.1",
         "winston": "^3.17.0"
     },
     "devDependencies": {

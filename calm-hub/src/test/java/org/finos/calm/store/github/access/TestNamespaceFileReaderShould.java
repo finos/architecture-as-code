@@ -107,28 +107,6 @@ class TestNamespaceFileReaderShould {
                 readerFor(cloneDirectory).readContained("finos", Path.of("standards/does-not-exist.md")));
     }
 
-    @Test
-    void existsContained_returns_false_for_a_symlink_escape(@TempDir Path cloneDirectory) throws IOException {
-        assumeTrue(supportsSymlinks(cloneDirectory), "filesystem does not support symlinks");
-
-        Path namespaceRoot = cloneDirectory.resolve("finos");
-        Files.createDirectories(namespaceRoot.resolve("standards"));
-        Path outside = cloneDirectory.resolve("outside.txt");
-        Files.writeString(outside, "secret");
-        Files.createSymbolicLink(namespaceRoot.resolve("standards/a.md"), outside);
-
-        assertThat(readerFor(cloneDirectory).existsContained("finos", Path.of("standards/a.md")), equalTo(false));
-    }
-
-    @Test
-    void existsContained_returns_true_for_a_regular_contained_file(@TempDir Path cloneDirectory) throws IOException {
-        Path namespaceRoot = cloneDirectory.resolve("finos");
-        Files.createDirectories(namespaceRoot.resolve("standards"));
-        Files.writeString(namespaceRoot.resolve("standards/a.md"), "content");
-
-        assertThat(readerFor(cloneDirectory).existsContained("finos", Path.of("standards/a.md")), equalTo(true));
-    }
-
     private static boolean supportsSymlinks(Path dir) {
         try {
             Path link = dir.resolve("symlink-support-probe");

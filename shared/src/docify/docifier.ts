@@ -2,6 +2,7 @@ import { TemplateProcessingMode, TemplateProcessor } from '../template/template-
 import { readUrlMappingFile } from '../template/url-mapping.js';
 import { initLogger } from '../logger.js';
 import type { DocumentLoader } from '../document-loader/document-loader.js';
+import { LinkedOutputError } from '../util/output-links.js';
 import { launchBrowser, LaunchedBrowser } from './diagram-rendering/browser-launch.js';
 import { BrowserOverrideError } from './diagram-rendering/errors.js';
 import { MermaidBrowserRenderer } from './diagram-rendering/mermaid-browser-renderer.js';
@@ -112,6 +113,9 @@ export class Docifier {
             const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
             logger.info(formatDiagramSummary(summary, format, launched.displayName, elapsed));
         } catch (err) {
+            if (err instanceof LinkedOutputError) {
+                throw err;
+            }
             logger.warn(`⚠️ Diagram export failed: ${(err as Error).message}. Markdown output is unchanged.`);
         } finally {
             await renderer.dispose();

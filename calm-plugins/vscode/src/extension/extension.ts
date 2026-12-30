@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { CanvasPanel } from './webview/canvas-panel';
 import { CalmCanvasCodeLensProvider } from './services/codelens-provider';
-import { HubClient } from './services/hub-client';
+import { HubClient, describeHubError, hubUrlProblem } from './services/hub-client';
 import { HubAuthService } from './services/hub-auth-service';
 import { HubStatusBar } from './services/hub-status-bar';
 import { SvgImportService } from './services/svg-import';
@@ -223,7 +223,7 @@ export function activate(context: vscode.ExtensionContext): void {
         // A user who connected by hand first must not get the Hub menu
         const idle = hubStatusBar?.state === 'disconnected';
         if (idle && config.get<string>('url') && config.get<boolean>('autoConnect', true)) {
-            void connectToHub(context);
+            void connectToHub(context, true);
         }
     };
     trackCalmDocuments(context, onFirstFound, () => codeLensProvider.refresh());
@@ -263,8 +263,10 @@ export function hubMenuItems(state: 'connected' | 'error'): HubMenuItem[] {
     ];
 }
 
+/** An `automatic` connection does not interrupt the user when it fails, for example offline: the status bar shows it. */
 async function connectToHub(
-    context: vscode.ExtensionContext
+    context: vscode.ExtensionContext,
+    automatic = false
 ): Promise<void> {
     hubStatusBar?.show();
     let url = vscode.workspace
@@ -302,6 +304,7 @@ async function connectToHub(
             prompt: 'CalmHub URL',
             placeHolder: 'https://calmhub.example.com',
             value: currentUrl,
+            validateInput: (value) => value ? hubUrlProblem(value) : undefined,
         });
         if (!input) return;
         await vscode.workspace
@@ -312,24 +315,33 @@ async function connectToHub(
 
     hubStatusBar!.setState('connecting', undefined, url);
 
+    let authService: HubAuthService | undefined;
+    /** True after a disconnect or a later connection, which this connection must not change. */
+    const isReplaced = () => authService !== undefined && hubAuthService !== authService;
+
     try {
         const client = new HubClient(url);
-        const authService = new HubAuthService(context.secrets, client, url);
+        authService = new HubAuthService(context.secrets, client, url);
+        // Stays when the connection fails, so that a disconnect deletes the token of this Hub
+        hubAuthService?.stop();
+        hubAuthService = authService;
         await authService.initialize();
+        if (isReplaced()) return;
 
         const authenticated =
             await authService.discoverAndAuthenticate();
+        if (isReplaced()) return;
+        const namespaces = authenticated ? await client.getNamespaces() : [];
+        if (isReplaced()) return;
         if (!authenticated) {
+            clearHubClient();
             hubStatusBar!.setState('error');
             return;
         }
 
-        // Assign to module-level only after successful auth
         hubClient = client;
-        hubAuthService = authService;
         diagnostics?.setHubClient(client);
 
-        const namespaces = await hubClient.getNamespaces();
         const availableNames = namespaces.map((ns: { name: string }) => ns.name);
 
         // Validate saved selection against available namespaces (remove revoked access)
@@ -337,14 +349,6 @@ async function connectToHub(
             .getConfiguration('calm.hub')
             .get<string[]>('selectedNamespaces') ?? [];
         const validSelection = savedSelection.filter((ns) => availableNames.includes(ns));
-        if (validSelection.length !== savedSelection.length) {
-            await vscode.workspace
-                .getConfiguration('calm.hub')
-                .update('selectedNamespaces', validSelection, vscode.ConfigurationTarget.Global);
-            outputChannel.appendLine(
-                `[INFO] Cleaned namespace selection: removed ${savedSelection.length - validSelection.length} inaccessible namespace(s)`
-            );
-        }
 
         hubStatusBar!.setState('connected', availableNames.length, url);
         hubStatusBar!.setAvailableAndSelected(availableNames, validSelection);
@@ -358,19 +362,36 @@ async function connectToHub(
         outputChannel.appendLine(
             `[INFO] Connected to ${url} — ${availableNames.length} available, ${validSelection.length} selected`
         );
+
+        if (validSelection.length !== savedSelection.length) {
+            await vscode.workspace
+                .getConfiguration('calm.hub')
+                .update('selectedNamespaces', validSelection, vscode.ConfigurationTarget.Global);
+            outputChannel.appendLine(
+                `[INFO] Cleaned namespace selection: removed ${savedSelection.length - validSelection.length} inaccessible namespace(s)`
+            );
+        }
     } catch (err) {
-        hubClient = undefined;
-        hubAuthService = undefined;
+        if (isReplaced()) return;
+        clearHubClient();
         hubStatusBar!.setState('error');
-        const message =
-            err instanceof Error ? err.message : String(err);
+        const message = describeHubError(err);
         outputChannel.appendLine(
             `[ERROR] Failed to connect to CalmHub: ${message}`
         );
-        vscode.window.showErrorMessage(
-            `Failed to connect to CalmHub: ${message}`
-        );
+        if (!automatic) {
+            vscode.window.showErrorMessage(
+                `Failed to connect to CalmHub: ${message}`
+            );
+        }
     }
+}
+
+/** Takes the client from everything that uses it, so that nothing keeps the sign-in of an earlier Hub. */
+function clearHubClient(): void {
+    hubClient = undefined;
+    diagnostics?.setHubClient(undefined);
+    void canvasPanel?.setHubConnection(undefined);
 }
 
 export interface DisconnectOptions {
@@ -385,14 +406,11 @@ export interface DisconnectOptions {
 export async function disconnectFromHub(
     options: DisconnectOptions = {}
 ): Promise<void> {
-    if (hubAuthService) {
-        await hubAuthService.signOut();
-    }
-    hubClient = undefined;
+    const authService = hubAuthService;
     hubAuthService = undefined;
+    clearHubClient();
     hubStatusBar?.setState('disconnected');
-    diagnostics?.setHubClient(undefined);
-    void canvasPanel?.setHubConnection(undefined);
+    await authService?.signOut();
     if (options.clearUrl) {
         await vscode.workspace
             .getConfiguration('calm.hub')

@@ -373,14 +373,14 @@ All settings live under the `calm.*` prefix in `settings.json` (`Cmd+,` / `Ctrl+
 | `calm.docify.theme` | enum | `auto` | Diagram colour theme. See [Themes](#themes). |
 | `calm.preview.layout` | enum | `elk` | Layout engine for the diagram. See [Layout Engines](#layout-engines). |
 | `calm.urlMapping` | string | `""` | Path to a JSON file mapping URLs to local files. See [Multi-Document Navigation](#multi-document-navigation). |
-| `calm.schemas.additionalFolders` | string[] | `[]` | Extra folders to load CALM schemas from. See [Schema Development](#schema-development). |
+| `calm.schemas.additionalFolders` | string[] | `[]` | Extra folders to load CALM schemas from. Set it in your user settings: a project cannot set it. See [Schema Development](#schema-development). |
 | `calm.hub.url` | string | `""` | URL of your CALM Hub. Set it in your user settings: a project cannot set it. |
 
 ---
 
 ## Schema Development
 
-If you're authoring custom CALM schemas (extending the official ones, or experimenting with a new domain), the extension can load schemas from arbitrary folders so your models validate against your in-progress definitions:
+If you're authoring custom CALM schemas (extending the official ones, or experimenting with a new domain), the extension can load schemas from other folders so your models validate against your in-progress definitions. Put the folders in your user settings. A relative folder must be in the workspace folder:
 
 ```json
 "calm.schemas.additionalFolders": ["./my-schemas", "./custom-calm-schemas"]

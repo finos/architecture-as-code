@@ -66,10 +66,10 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
 - `src/webview/stores/canvas-document.ts` holds the text of the document and the undo steps.
   Replace the document with `changeDocument`, so that it is one undo step.
 - What the canvas writes must pass the schema. A containment relationship needs a
-  member, so `metadata._layout` records a new container that has none. `metadata` can be an object
+  member, so `metadata._layout` records a container that has none. `metadata` can be an object
   or a list: read and write tool keys with `src/webview/transforms/metadata-key.ts`. A container
-  that an edit empties is an ordinary node again, with no record. Add each new
-  canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
+  that an edit empties stays a container: only the **Container** checkbox makes it a plain node.
+  Add each new canvas action to `src/webview/transforms/canvas-output-schema.test.ts`.
 - `acceptEdit` (`src/webview/stores/schema-guard.ts`) refuses a canvas write that
   would make a valid document fail the schema. Call it for each new write path.
   It never blocks a document that already fails, or a VS Code save.
@@ -86,7 +86,9 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
 - `ValidationDiagnostics` (`src/extension/services/validation-diagnostics.ts`)
   validates the file text and fills the Problems panel. Give each new issue a
   `path` (a JSON pointer) that it can underline. The canvas does not validate: it
-  gets `canvasProblems` for its badges and totals.
+  gets `canvasProblems` for its badges and totals. The checks run in another thread
+  (`validation-runner.ts`), because a project's schema can take hours: do not run them, or any
+  other schema that comes from a project, in the extension host.
   Never validate the canvas's rebuilt document, which can drop errors.
 - The extension host also bundles `src/core/calm-schemas.ts`.
   `esbuild-calm-schemas.mjs` replaces its Vite glob there.
@@ -145,6 +147,13 @@ field. If a change needs special cases, look again at the cause.
 - Ask before a delete removes what the canvas does not show, such as flow steps. Refuse to delete what
   a decision names.
 
+**Drag and drop**
+
+- A canvas drag and a palette drop use one rule (`planDrop` in `src/webview/utils/drag-drop.ts`). The
+  outlines show the plan, and the drop applies it. Do not add a second rule for one kind of drag.
+- A drop changes a membership only as the outlines show. A node that a drop puts in a container is
+  wholly inside it, and the containers that hold it grow.
+
 **Focus and timing**
 
 - Delete and Backspace remove the selection, except from a text field or an element with the class
@@ -182,7 +191,8 @@ host; rebuild the webview after changes to React components.
 The extension also starts for any JSON file, so that a single open CALM file is
 validated. Do not add work to `activate()` that a non-CALM file must not start.
 
-`esbuild.mjs` bundles `src/extension/extension.ts` into `dist/extension.js`.
+`esbuild.mjs` bundles `src/extension/extension.ts` into `dist/extension.js`, and the validation
+thread into `dist/validation-worker.js`. The thread cannot use the VS Code API.
 `vite.webview.config.mts` bundles `src/webview/main.tsx` into `dist/webview/`.
 Tests use `vitest.config.ts`, discover `*.test.ts` and `*.test.tsx`, and mock
 the VS Code API. Add focused tests beside the affected source file.

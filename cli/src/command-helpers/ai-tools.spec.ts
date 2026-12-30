@@ -24,7 +24,8 @@ vi.mock('fs/promises', () => ({
     stat: mocks.stat,
 }));
 
-vi.mock('@finos/calm-shared', () => ({
+vi.mock('@finos/calm-shared', async () => ({
+    ...(await vi.importActual('@finos/calm-shared')),
     initLogger: mocks.initLogger,
 }));
 

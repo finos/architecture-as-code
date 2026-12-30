@@ -33,7 +33,6 @@ describe('getNodeStyleOverride', () => {
             getNodeStyleOverride({
                 metadata: {
                     'fidelity-style': { background: '#1c4587' },
-                    'building-block-style': { background: '#1c4587' },
                 },
             })
         ).toEqual({});

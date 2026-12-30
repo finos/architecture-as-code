@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'fs/promises';
 import { initLogger, AuthPlugin, DirectUrlAuthPlugin } from '@finos/calm-shared';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
@@ -13,6 +13,7 @@ export interface DirectUrlAuthConfig {
 
 export interface CLIConfig {
     calmHubUrl?: string
+    allowedLinkTargets?: string[]
     allowedRemoteHosts?: string[]
     authPluginPath?: string
     directUrlAuthModule?: string
@@ -59,6 +60,8 @@ export async function loadCliConfig(): Promise<CLIConfig> {
 export function mergeWithEnvVars(config: CLIConfig): CLIConfig {
     return {
         calmHubUrl: process.env.CALM_HUB_URL || config.calmHubUrl,
+        // Without the environment variable, so that init-config does not save a temporary permission.
+        allowedLinkTargets: config.allowedLinkTargets,
         allowedRemoteHosts: process.env.CALM_ALLOWED_REMOTE_HOSTS ? process.env.CALM_ALLOWED_REMOTE_HOSTS.split(',') : config.allowedRemoteHosts,
         authPluginPath: process.env.CALM_AUTH_PLUGIN_PATH || config.authPluginPath,
         directUrlAuthModule: process.env.CALM_DIRECT_URL_AUTH_MODULE || config.directUrlAuthModule,
@@ -67,6 +70,28 @@ export function mergeWithEnvVars(config: CLIConfig): CLIConfig {
             ? process.env.CALM_DIRECT_URL_AUTH_AUTHENTICATED_HOSTS.split(',').map(host => host.trim()).filter(Boolean)
             : config.directUrlAuthAuthenticatedHosts,
     };
+}
+
+/**
+ * Reads the directories that a symbolic link in an output path can lead to. The CLI calls this only when it finds a link,
+ * so a configuration file that is not valid does not affect other commands. It allows no link.
+ */
+export function readAllowedLinkTargets(): string[] {
+    // An empty variable also replaces the list in the file, so that a user can allow nothing for one command.
+    if (process.env.CALM_ALLOWED_LINK_TARGETS !== undefined) {
+        return process.env.CALM_ALLOWED_LINK_TARGETS.split(',').map(target => target.trim()).filter(Boolean);
+    }
+    try {
+        return getSavedLinkTargets(JSON.parse(readFileSync(getUserConfigLocation(), 'utf8')));
+    } catch {
+        return [];
+    }
+}
+
+/** A list that is not valid counts as empty. The characters of a string would otherwise become paths, such as `/`. */
+export function getSavedLinkTargets({ allowedLinkTargets }: CLIConfig): string[] {
+    const isValid = Array.isArray(allowedLinkTargets) && allowedLinkTargets.every((target) => typeof target === 'string');
+    return isValid ? allowedLinkTargets : [];
 }
 
 export function getDirectUrlAuthConfig(config: CLIConfig): DirectUrlAuthConfig | undefined {

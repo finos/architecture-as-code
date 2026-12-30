@@ -95,7 +95,8 @@ describe('calm generate', () => {
         expect(await runGenerate(['-p', P, '-o', 'patterns'], ctx)).toEqual([
             SELECTED,
             GENERATING,
-            { text: "error [calm-generate]:    Error while generating architecture from pattern: EISDIR: illegal operation on a directory, open 'patterns'", kind: 'err' },
+            { text: '', kind: 'err' },
+            { text: "Error while generating architecture from pattern: EISDIR: illegal operation on a directory, open 'patterns'", kind: 'err' },
         ]);
         expect(vfs.exists('/workspace/patterns')).toBe(false);
         expect(onEvent).toHaveBeenCalledWith({ type: 'command', outcome: expect.objectContaining({ command: 'generate', ok: false, errorCount: 1 }) });
@@ -107,7 +108,8 @@ describe('calm generate', () => {
         const lines = await runGenerate(['-p', 'p.json', '-o', 'out.json'], ctx);
         expect(lines.slice(2).map((line) => line.text)).toEqual([
             'error [multi-strategy-document-loader]:    Loader DirectUrlDocumentLoader failed fatally loading document: https://example.com/node.json. Enable debug logging for the full loader report.',
-            "error [calm-generate]:    Error while generating architecture from pattern: Direct URL loading is restricted to approved hosts. Host 'example.com' is not allowlisted.",
+            '',
+            "Error while generating architecture from pattern: Direct URL loading is restricted to approved hosts. Host 'example.com' is not allowlisted.",
             '',
             'To allow this host, run:',
             '',

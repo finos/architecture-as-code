@@ -19,6 +19,7 @@ import { CalmCore } from '@finos/calm-models/model';
 import { DereferencingVisitor } from '../model-visitor/dereference-visitor';
 import { WidgetEngine, WidgetRegistry } from '@finos/calm-widgets';
 import Handlebars from 'handlebars';
+import { resolveOutputPath } from '../util/output-links.js';
 
 export type TemplateProcessingMode = 'template' | 'template-directory' | 'bundle';
 
@@ -72,7 +73,7 @@ export class TemplateProcessor {
 
         const resolvedInputPath = path.resolve(this.inputPath);
         const resolvedBundlePath = path.resolve(this.templateBundlePath);
-        const resolvedOutputTarget = path.resolve(this.outputPath);
+        const resolvedOutputTarget = resolveOutputPath(this.outputPath, this.clearOutputDirectory);
         const isSingleFileOutput = this.mode === 'template'
             && Boolean(path.extname(this.outputPath))
             && !this.hasTrailingSeparator(this.outputPath)

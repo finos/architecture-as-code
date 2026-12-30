@@ -53,7 +53,7 @@ A Standard is a valid JSON Schema 2020-12 document:
 
 ```json
 {
-  "$schema": "http://json-schema.org/draft/2020-12/schema",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Company Node Standard",
   "type": "object",
   "properties": {
@@ -72,21 +72,27 @@ A Standard is a valid JSON Schema 2020-12 document:
       "description": "Deployment environment classification"
     }
   },
-  "required": ["costCenter", "owner"],
-  "additionalProperties": false
+  "required": ["costCenter", "owner"]
 }
 ```
 
+:::warning
+Do not set `"additionalProperties": false` in a Standard that you combine with a core CALM definition.
+It rejects each property that the Standard does not list, which includes `unique-id` and `name`.
+:::
+
 ### Referencing Core CALM Components
 
-Standards typically extend specific CALM components by referencing core schema definitions:
+Standards typically extend specific CALM components by referencing core schema definitions.
+This node Standard is `standards/company-node-standard.json`:
 
 ```json
 {
-  "$schema": "http://json-schema.org/draft/2020-12/schema",
-  "title": "Extended Node with Company Requirements",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/standards/company-node-standard.json",
+  "title": "Company Node Standard",
   "allOf": [
-    { "$ref": "https://calm.finos.org/schemas/core.json#/defs/node" },
+    { "$ref": "https://calm.finos.org/release/1.4/meta/core.json#/defs/node" },
     {
       "type": "object",
       "properties": {
@@ -100,9 +106,23 @@ Standards typically extend specific CALM components by referencing core schema d
       },
       "required": ["costCenter", "owner"]
     }
-  ]
+  ],
+  "default": {
+    "unique-id": "company-service",
+    "node-type": "service",
+    "name": "Company Service",
+    "description": "A service that meets the company node requirements",
+    "costCenter": "CC-0000",
+    "owner": "unassigned"
+  }
 }
 ```
+
+### A Default Node
+
+The `default` of a node Standard is an example node that is ready to use.
+JSON Schema does not validate `default`, so make sure that it conforms to its own Standard.
+CALM Canvas does not read `default` yet ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
 
 ## Standards and Controls Integration
 
@@ -121,7 +141,8 @@ Standards integrate with controls through the requirement files:
 
 ```json
 {
-  "$schema": "http://json-schema.org/draft/2020-12/schema",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/standards/nist-document-standard.json",
   "title": "NIST Document Standard",
   "type": "object",
   "properties": {
@@ -143,8 +164,7 @@ Standards integrate with controls through the requirement files:
       "description": "The NIST publication series name"
     }
   },
-  "required": ["documentNumber", "title", "status", "seriesName"],
-  "additionalProperties": false
+  "required": ["documentNumber", "title", "status", "seriesName"]
 }
 ```
 
@@ -152,9 +172,11 @@ Standards integrate with controls through the requirement files:
 
 ```json
 {
-  "$schema": "https://company.com/standards/nist-document-standard.json",
+  "$schema": "https://example.com/standards/nist-document-standard.json",
   "title": "NIST AC-2 Access Control Requirement",
   "documentNumber": "NIST SP 800-53",
+  "status": "Final",
+  "seriesName": "NIST Special Publication",
   "controlFamily": "AC - Access Control",
   "controlId": "AC-2",
   "additionalRequirements": {
@@ -205,46 +227,29 @@ The `calm validate` command uses standard JSON Schema validation to enforce Stan
 
 ```bash
 # Validates architecture against core CALM schema and any referenced Standards
-calm validate architecture.json
+calm validate -a architecture.json
 ```
 
-When components reference Standards via `$ref`, the validator automatically:
+A [Pattern](patterns.md) applies a Standard with `$ref`. When you validate an architecture against that Pattern, the validator:
 1. Resolves the Standard schema from its location
 2. Composes it with the core CALM schema
 3. Validates the component against the combined schema
-4. Reports any validation errors with clear error messages
+4. Reports each validation error
 
 ### Error Handling
 
-Validation errors clearly indicate which Standard requirements are not met:
+Validation errors give the path of the component and the requirement that it does not meet:
 
 ```
-Validation Error in node 'payment-service':
-- Missing required property 'costCenter' (required by Company Node Standard)
-- Property 'environment' must be one of: development, staging, production
+/nodes/payment-service: must have required property 'costCenter'
 ```
 
 ## Creating and Using Standards
 
 ### 1. Define Your Standard
 
-Create a JSON Schema 2020-12 document that defines your additional requirements:
-
-```json
-{
-  "$schema": "http://json-schema.org/draft/2020-12/schema",
-  "title": "My Organization Node Standard",
-  "type": "object",
-  "properties": {
-    "department": { "type": "string" },
-    "criticality": {
-      "type": "string",
-      "enum": ["low", "medium", "high", "critical"]
-    }
-  },
-  "required": ["department"]
-}
-```
+Create a JSON Schema 2020-12 document that uses `allOf` to add your requirements to a core CALM definition,
+as in [Referencing Core CALM Components](#referencing-core-calm-components).
 
 ### 2. Host Your Standard
 
@@ -255,26 +260,58 @@ Make your Standard accessible via URL:
 
 This is also supported in the latest early access version of Calm Hub. 
 
-### 3. Reference in CALM Components
+### 3. Apply the Standard with a Pattern
 
-Use `allOf` to compose your Standard with core CALM schemas:
+This Pattern, `company-pattern.json`, applies the Standard to each node:
 
 ```json
 {
-  "nodes": [
-    {
-      "$ref": "#/defs/extended-node"
-    }
-  ],
-  "defs": {
-    "extended-node": {
-      "allOf": [
-        { "$ref": "https://calm.finos.org/schemas/core.json#/defs/node" },
-        { "$ref": "https://company.com/standards/company-node.json" }
-      ]
+  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+  "$id": "https://example.com/patterns/company-pattern.json",
+  "title": "Company Pattern",
+  "type": "object",
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "https://example.com/standards/company-node-standard.json" }
+    },
+    "relationships": {
+      "type": "array",
+      "items": { "$ref": "https://calm.finos.org/release/1.4/meta/core.json#/defs/relationship" }
     }
   }
 }
+```
+
+Until you publish the Standard, a [URL mapping file](../tutorials/intermediate/19-enforcing-standards) tells the CLI where to find it:
+
+```json
+{
+  "https://example.com/standards/company-node-standard.json": "standards/company-node-standard.json"
+}
+```
+
+This `architecture.json` meets the Standard:
+
+```json
+{
+  "$schema": "https://example.com/patterns/company-pattern.json",
+  "nodes": [
+    {
+      "unique-id": "payment-service",
+      "node-type": "service",
+      "name": "Payment Service",
+      "description": "Takes payments",
+      "costCenter": "CC-1234",
+      "owner": "payments-team"
+    }
+  ],
+  "relationships": []
+}
+```
+
+```bash
+calm validate -p company-pattern.json -a architecture.json -u url-mapping.json
 ```
 
 ## Best Practices

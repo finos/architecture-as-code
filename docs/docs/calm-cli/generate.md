@@ -18,6 +18,8 @@ calm generate -p calm/pattern/api-gateway.json
 
 This will create an architecture in the current working directory with the default filename `architecture.json`.
 
+The CLI stops with an error if the output file is a symbolic link, or if the output path goes through a symbolic link. To use a linked directory, give the path that the link leads to, or [allow the directory](configuration.md#symbolic-links-in-output-paths). The current directory can be a link that is not in a Git repository, and `/tmp`, `/var` and `/home` can be links. A command that writes one file can also write to `/dev/stdout`, `/dev/stderr` and `/dev/fd/<n>`. This applies to every command with an `--output` option.
+
 ## Command Options
 
 - **`-p, --pattern <source>`**: Path to the pattern file to use. This can be a file path or a URL.
@@ -37,6 +39,18 @@ calm generate -p calm/pattern/microservices.json -o my-architecture.json
 ```
 
 This command uses the `microservices.json` pattern and outputs the result to `my-architecture.json`.
+
+## Regular Expressions in a Pattern
+
+`generate` matches the regular expressions in `patternProperties` with RE2, because some expressions can take hours with the JavaScript engine. An expression must be valid in JavaScript with the `u` flag, as for `calm validate`: write `-`, not `\-`, outside a character class. `generate` stops with an error that names the expression if it contains one of these, although `calm validate` accepts them:
+
+- Look-ahead (`(?=x)`), look-behind (`(?<=x)`), back references (`(x)\1`) or modifiers (`(?i:x)`).
+- Some Unicode property escapes, including `\p{Letter}`, `\p{gc=Lu}`, `\p{ASCII}` and `\p{Script=Greek}`. Write `\p{L}` for `\p{Letter}`, and `\p{Lu}` for `\p{gc=Lu}`.
+- `[\b]`, or `[:` after the first character of a character class.
+- A group name that is not written with ASCII letters, digits and `_`, or the same group name in two alternatives.
+- A repeat count above 1000 or with leading zeros: write `{2}`, not `{02}`. The counts of nested repeats are multiplied, so `^(?:[a-z]{1,63}\.){0,20}$` is above 1000.
+
+`generate` also stops if an expression is very large, or if all the expressions and property names in the pattern together need too much work to match. This limit is an estimate, so it can also stop expressions that are fast.
 
 ## Pattern Options
 

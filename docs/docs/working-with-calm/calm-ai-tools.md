@@ -67,6 +67,8 @@ calm init-ai -p kiro --directory /path/to/your/calm-project
 
 This command creates assistant-specific configuration files in your repository. For Codex, it creates a CALM skill under `.agents/skills/calm` and does not create or modify root `AGENTS.md`. For OpenCode, it creates a CALM skill under `.opencode/skills/finos-calm`.
 
+`init-ai` stops with an error if a file that it writes is a symbolic link, or if a linked directory in the target directory leads out of it or into `.git`. Another linked directory that stays in the target directory is allowed. If the path of the target directory goes through a symbolic link, you must [allow the directory](../calm-cli/configuration.md#symbolic-links-in-output-paths) that it leads to.
+
 ## Command Options
 
 - **`-p, --provider <provider>`**: The AI coding assistant to setup.  Currently, these are supported `copilot`, `kiro`, `claude`, `codex`, `bob`, and `opencode`.
