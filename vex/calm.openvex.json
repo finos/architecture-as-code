@@ -4,7 +4,7 @@
   "author": "Architecture as Code (CALM) Maintainers",
   "role": "Project maintainers",
   "timestamp": "2026-12-30T00:00:00Z",
-  "version": 41,
+  "version": 42,
   "tooling": "Maintained by hand alongside osv-scanner.toml",
   "statements": [
     {
@@ -52,5 +52,5 @@
       "impact_statement": "parse5 7.3.0 is not a dependency of any published CALM package. It is used when Docusaurus builds a site: the CALM documentation site, and sites that calm docify generates, which install their own dependencies. The flaw is an uncaught RangeError on two consecutive low surrogates in the parsed string. rehype-raw (hast-util-raw) parses Markdown that is read from UTF-8 files, and only for CommonMark (format: md) content; the Docusaurus default is mdx. cheerio, in the blog feed, parses built HTML that is read back from UTF-8 files. A UTF-8 decode cannot produce a lone surrogate, and character references do not pass through the affected code. Docusaurus pins cheerio 1.0.0-rc.12, which requires parse5 ^7.0.0."
     }
   ],
-  "last_updated": "2026-12-29T00:00:00Z"
+  "last_updated": "2026-12-30T00:00:00Z"
 }

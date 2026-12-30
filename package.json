@@ -117,9 +117,8 @@
         "esbuild": "^0.28.2",
         "esrap": "2.2.11",
         "fast-uri": "^3.1.8",
-        "glob": "^14.0.2",
         "joi": "^17.13.8",
-        "js-yaml": "^4.3.2",
+        "js-yaml": "^4.3.3",
         "on-headers": "^1.1.0",
         "node-forge": "^1.4.0",
         "nanoid@^3.0.0": "^3.3.18",
@@ -141,7 +140,7 @@
         "undici": "^7.25.0",
         "uuid": "^11.1.1",
         "websocket-driver@^0.7.0": "^0.8.1",
-        "ws": "^8.20.1",
+        "ws": "^8.23.2",
         "renderkid": {
             "css-select": "^7.0.0"
         },
@@ -157,7 +156,7 @@
         },
         "docusaurus-plugin-llms": {
             "gray-matter": {
-                "js-yaml": "^3.14.2"
+                "js-yaml": "^3.15.3"
             }
         }
     }

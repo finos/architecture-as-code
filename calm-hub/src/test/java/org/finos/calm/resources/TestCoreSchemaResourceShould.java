@@ -227,6 +227,20 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
+    void return_400_when_one_of_the_schemas_is_null() {
+        given()
+                .contentType("application/json")
+                .body("{\"version\":\"2024-10\",\"schemas\":{\"calm.json\":{},\"a.json\":null}}")
+                .when()
+                .post("/calm/schemas")
+                .then()
+                .statusCode(400)
+                .body(containsString("Schemas must not be null"));
+
+        verify(mockCoreSchemaStore, never()).createSchemaVersion(any(), any());
+    }
+
+    @Test
     void return_409_when_schema_version_already_exists() {
         Map<String, Object> existingSchemas = new HashMap<>();
         existingSchemas.put("calm.json", new HashMap<>());

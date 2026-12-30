@@ -91,7 +91,7 @@ public class CoreSchemaResource {
     )
     @APIResponses({
             @APIResponse(responseCode = "201", description = "Schema version created"),
-            @APIResponse(responseCode = "400", description = "The version or the schemas are missing. In standalone mode (NitriteDB), also when a schema is nested too deeply. The limit is 100 levels"),
+            @APIResponse(responseCode = "400", description = "The version or the schemas are missing, or a schema is null. In standalone mode (NitriteDB), also when a schema is nested too deeply. The limit is 100 levels"),
             @APIResponse(responseCode = "409", description = "The schema version already exists")
     })
     @PermissionsAllowed(CalmHubScopes.GLOBAL_ADMIN)
@@ -105,6 +105,13 @@ public class CoreSchemaResource {
         if (request.getSchemas() == null || request.getSchemas().isEmpty()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("{\"error\":\"Schemas are required\"}")
+                    .build();
+        }
+
+        // Checked here because NitriteDB drops null values and MongoDB keeps them.
+        if (request.getSchemas().containsValue(null)) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\":\"Schemas must not be null\"}")
                     .build();
         }
 
