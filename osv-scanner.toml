@@ -21,34 +21,3 @@ reason = "CALM Hub turns off the OpenTelemetry SDK by default, and Quarkus then 
 id = "GHSA-wp8c-jm64-5g84"
 ignoreUntil = 2027-03-31
 reason = "parse5 7.3.0 is used only when Docusaurus builds a site, through rehype-raw (hast-util-raw) and cheerio. The flaw needs two consecutive low surrogates in the parsed string. Both paths parse content that was decoded from UTF-8 files, which cannot contain lone surrogates. rehype-raw also runs only for CommonMark (format: md) content. Not part of any published package. Remove when Docusaurus resolves parse5 >= 8.1.1."
-
-# html-minifier-terser has no fixed release: 8.0.0, the latest, is in the affected range.
-[[IgnoredVulns]]
-id = "GHSA-8hjf-fpv2-qp3w"
-ignoreUntil = 2027-03-31
-reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
-
-[[IgnoredVulns]]
-id = "GHSA-8qm5-hj8f-2jcg"
-ignoreUntil = 2027-03-31
-reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
-
-[[IgnoredVulns]]
-id = "GHSA-fqqw-8w82-9whr"
-ignoreUntil = 2027-03-31
-reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
-
-[[IgnoredVulns]]
-id = "GHSA-rhj3-8v7v-9x9v"
-ignoreUntil = 2027-03-31
-reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
-
-[[IgnoredVulns]]
-id = "GHSA-w94h-pxwq-2r67"
-ignoreUntil = 2027-03-31
-reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
-
-[[IgnoredVulns]]
-id = "GHSA-xwg2-h89f-j6f4"
-ignoreUntil = 2027-03-31
-reason = "html-minifier-terser 6.1.0 and 7.2.0 only minify the HTML of our own Docusaurus site at build time. A person who can change that input can already add script through MDX. Not part of any published package. Remove when Docusaurus and html-webpack-plugin use a fixed minifier."
