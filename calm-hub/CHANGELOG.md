@@ -5,6 +5,17 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.8](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.7...calm-hub-v0.13.8) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* do not give an ADR link access to the CALM Hub tab ([c89d487](https://github.com/finos/architecture-as-code/commit/c89d487cf079bff8367cc31faf0dfbcf7b4cde9f))
+* log why a version is not served from GitHub ([53be350](https://github.com/finos/architecture-as-code/commit/53be350874fd9ac8e23b8758480b8a995fcfbd0c))
+* open the MongoDB port of the compose files only to this computer ([1453eae](https://github.com/finos/architecture-as-code/commit/1453eae96825d24d2a17497d3dd1d6efe0b5ee0c))
+* refuse a null schema in a new schema version ([#4388](https://github.com/finos/architecture-as-code/issues/4388)) ([eea4694](https://github.com/finos/architecture-as-code/commit/eea4694012317ee4083fd97bc019db314d780f95)), closes [#4368](https://github.com/finos/architecture-as-code/issues/4368)
+* serve only JSON documents as Standards ([#4373](https://github.com/finos/architecture-as-code/issues/4373)) ([75285b6](https://github.com/finos/architecture-as-code/commit/75285b61852c79f590c41f919f33ac843f173dcf))
+* serve only versions that are on the configured branch ([53be350](https://github.com/finos/architecture-as-code/commit/53be350874fd9ac8e23b8758480b8a995fcfbd0c))
+
 ## [0.13.7](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.6...calm-hub-v0.13.7) (2026-12-29)
 
 ### 🐛 Bug Fixes
