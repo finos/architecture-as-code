@@ -11,6 +11,7 @@ import org.finos.calm.store.util.DecoratorTimestamps;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -144,15 +145,25 @@ public class GitHubFileHistoryClient {
         }
     }
 
-    public String getFileAtVersion(String repoFullName, String filePath, String sha) {
-        Optional<String> cached = cache.getContentAtSha(repoFullName, filePath, sha);
+    /**
+     * The contents API also returns a commit of another branch or of any fork, which anyone can create. Thus the
+     * commit must be on {@code branch}.
+     *
+     * @return null if the commit is not on the branch, or GitHub does not return the file
+     */
+    public String getFileAtVersion(String repoFullName, String branch, String filePath, String sha) {
+        Optional<String> cached = cache.getContentAtSha(repoFullName, branch, filePath, sha);
         if (cached.isPresent()) {
             return cached.get();
         }
 
         try {
+            String commit = commitOnBranch(repoFullName, branch, sha);
+            if (commit == null) {
+                return null;
+            }
             String url = storeConfig.getApiUrl() + "/repos/" + repoFullName + "/contents/"
-                    + encodePathSegment(filePath) + "?ref=" + encodeQueryValue(sha);
+                    + encodePathSegment(filePath) + "?ref=" + encodeQueryValue(commit);
             HttpRequest request = buildRequest(url, "application/vnd.github.raw+json");
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -163,12 +174,31 @@ public class GitHubFileHistoryClient {
             }
 
             String content = response.body();
-            cache.putContentAtSha(repoFullName, filePath, sha, content);
+            cache.putContentAtSha(repoFullName, branch, filePath, sha, content);
             return content;
         } catch (Exception e) {
             LOG.warn("Failed to fetch content at SHA {} for {}/{}: {}", sha, repoFullName, filePath, e.getMessage());
             return null;
         }
+    }
+
+    // The merge base is the commit itself only if the branch contains the commit. The caller must use the full SHA
+    // from here: a commit in a fork can start with the same characters as one on the branch.
+    private String commitOnBranch(String repoFullName, String branch, String sha) throws IOException, InterruptedException {
+        String url = storeConfig.getApiUrl() + "/repos/" + repoFullName + "/compare/"
+                + encodePathSegment(branch + "..." + sha);
+        HttpResponse<String> response = httpClient.send(buildRequest(url), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            LOG.warn("GitHub API returned {} when comparing {} with branch {} of {}",
+                    response.statusCode(), sha, branch, repoFullName);
+            return null;
+        }
+        String mergeBase = textOrNull(MAPPER.readTree(response.body()).path("merge_base_commit").path("sha"));
+        if (mergeBase == null || !mergeBase.startsWith(sha)) {
+            LOG.warn("Commit {} is not on branch {} of {}", sha, branch, repoFullName);
+            return null;
+        }
+        return mergeBase;
     }
 
     // Percent-encodes a repo-controlled relative path as a sequence of URL path

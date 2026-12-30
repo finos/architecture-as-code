@@ -255,7 +255,8 @@ class TestGitHubControlStoreShould {
         when(accessFilter.getAccessibleNamespaces()).thenReturn(Set.of("finos"));
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("org/repo");
-        when(versionService.getFileAtVersion("org/repo", "controls/security/" + CONTROL_STEM + ".json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("org/repo", "main", "controls/security/" + CONTROL_STEM + ".json", "abc1234"))
                 .thenReturn("{\"control\":\"old-data\"}");
 
         String content = store.getRequirementForVersion(DOMAIN, CONTROL_ID, "abc1234");
@@ -337,7 +338,8 @@ class TestGitHubControlStoreShould {
         when(accessFilter.getAccessibleNamespaces()).thenReturn(Set.of("finos"));
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("org/repo");
-        when(versionService.getFileAtVersion("org/repo", "controls/security/missing/" + CONTROL_STEM + ".json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("org/repo", "main", "controls/security/missing/" + CONTROL_STEM + ".json", "abc1234"))
                 .thenReturn(null);
 
         assertThrows(ControlRequirementVersionNotFoundException.class,

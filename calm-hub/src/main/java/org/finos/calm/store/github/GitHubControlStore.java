@@ -155,7 +155,10 @@ public class GitHubControlStore implements ControlStore {
             }
         }
         String repo = cloneManager.getRepoForNamespace(namespace);
-        String content = repo != null ? versionService.getFileAtVersion(repo, entry.filePath().toString(), version) : null;
+        String branch = cloneManager.getBranchForNamespace(namespace);
+        String content = (repo != null && branch != null)
+                ? versionService.getFileAtVersion(repo, branch, entry.filePath().toString(), version)
+                : null;
         if (content == null) {
             throw new ControlRequirementVersionNotFoundException();
         }

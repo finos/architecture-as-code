@@ -1,5 +1,6 @@
 package org.finos.calm.store.github.api;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.finos.calm.store.github.config.GitHubStoreConfig;
 import org.junit.jupiter.api.AfterEach;
@@ -11,10 +12,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -26,6 +29,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,10 +44,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TestGitHubFileHistoryClientShould {
 
+    private static final String COMMIT = "abc1234000000000000000000000000000000000";
+
     @Mock
     private GitHubApiResponseCache cache;
 
     private HttpServer server;
+    private final List<String> requests = new CopyOnWriteArrayList<>();
 
     @AfterEach
     void teardown() {
@@ -322,55 +329,99 @@ class TestGitHubFileHistoryClientShould {
 
     @Test
     void return_cached_content_at_sha_when_available() {
-        when(cache.getContentAtSha("org/repo", "path/file.json", "abc1234"))
+        when(cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234"))
                 .thenReturn(Optional.of("{\"cached\":true}"));
 
         GitHubFileHistoryClient client = clientFor("https://api.github.com");
-        String content = client.getFileAtVersion("org/repo", "path/file.json", "abc1234");
+        String content = client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234");
 
         assertThat(content, equalTo("{\"cached\":true}"));
     }
 
     @Test
     void return_null_when_api_returns_non_200_for_content_at_sha() throws Exception {
-        when(cache.getContentAtSha(any(), any(), any())).thenReturn(Optional.empty());
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
 
-        server = HttpServer.create(new InetSocketAddress(0), 0);
-        server.createContext("/repos/org/repo/contents/path/file.json", exchange -> {
-            exchange.sendResponseHeaders(404, -1);
-            exchange.close();
-        });
-        server.start();
+        serveFile(404, "", COMMIT);
 
         GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
-        String content = client.getFileAtVersion("org/repo", "path/file.json", "abc1234");
+        String content = client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234");
 
         assertThat(content, is(nullValue()));
     }
 
     @Test
     void return_file_content_and_cache_it_on_a_200_response() throws Exception {
-        when(cache.getContentAtSha(any(), any(), any())).thenReturn(Optional.empty());
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
 
-        server = HttpServer.create(new InetSocketAddress(0), 0);
-        server.createContext("/repos/org/repo/contents/path/file.json", exchange -> {
-            byte[] body = "{\"milestones\":[]}".getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        });
-        server.start();
+        serveFile(200, "{\"milestones\":[]}", COMMIT);
 
         GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
-        String content = client.getFileAtVersion("org/repo", "path/file.json", "abc1234");
+        String content = client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234");
 
         assertThat(content, equalTo("{\"milestones\":[]}"));
-        verify(cache).putContentAtSha("org/repo", "path/file.json", "abc1234", content);
+        verify(cache).putContentAtSha("org/repo", "main", "path/file.json", "abc1234", content);
+    }
+
+    // GitHub returns the content of a commit in any fork, and anyone can create one.
+    @Test
+    void return_null_and_cache_nothing_for_a_commit_that_is_not_on_the_branch() throws Exception {
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
+        serveFile(200, "{\"from\":\"a fork\"}", "9999999999999999999999999999999999999999");
+
+        GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
+
+        assertThat(client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234"), is(nullValue()));
+        verify(cache, never()).putContentAtSha(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void return_file_content_for_the_full_sha_of_a_commit_on_the_branch() throws Exception {
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
+        serveFile(200, "{\"on\":\"the branch\"}", COMMIT);
+
+        GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
+
+        assertThat(client.getFileAtVersion("org/repo", "main", "path/file.json", COMMIT), equalTo("{\"on\":\"the branch\"}"));
+    }
+
+    @Test
+    void return_null_for_a_full_sha_that_only_starts_like_a_commit_on_the_branch() throws Exception {
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
+        serveFile(200, "{\"from\":\"a fork\"}", COMMIT);
+
+        GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
+
+        assertThat(client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234fffffffffffffffffffffffffffffffff"), is(nullValue()));
+    }
+
+    @Test
+    void return_null_when_the_branch_check_fails() throws Exception {
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
+        serveFile(200, "{}", null);
+
+        GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
+
+        assertThat(client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234"), is(nullValue()));
+    }
+
+    // Another commit can start with the same 7 characters.
+    @Test
+    void ask_for_the_content_with_the_full_sha_of_the_commit_on_the_branch() throws Exception {
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
+        serveFile(200, "{}", COMMIT);
+
+        GitHubFileHistoryClient client = clientFor("http://localhost:" + server.getAddress().getPort());
+        client.getFileAtVersion("org/repo", "release/1.0", "path/file.json", "abc1234");
+
+        assertThat(requests, contains(
+                "/repos/org/repo/compare/release/1.0...abc1234",
+                "/repos/org/repo/contents/path/file.json?ref=" + COMMIT));
     }
 
     @Test
     void return_null_when_content_fetch_throws() throws Exception {
-        when(cache.getContentAtSha(any(), any(), any())).thenReturn(Optional.empty());
+        when(cache.getContentAtSha(any(), any(), any(), any())).thenReturn(Optional.empty());
 
         // Bind a server purely to claim a free port, then stop it immediately -
         // nothing is listening there any more, so the request throws a connection
@@ -382,9 +433,28 @@ class TestGitHubFileHistoryClientShould {
         server = null;
 
         GitHubFileHistoryClient client = fastTimeoutClientFor("http://localhost:" + freedPort);
-        String content = client.getFileAtVersion("org/repo", "path/file.json", "abc1234");
+        String content = client.getFileAtVersion("org/repo", "main", "path/file.json", "abc1234");
 
         assertThat(content, is(nullValue()));
+    }
+
+    /** @param mergeBase the merge base of the branch and the requested commit, or null if GitHub cannot compare them */
+    private void serveFile(int status, String content, String mergeBase) throws Exception {
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/repos/org/repo/compare/", exchange -> reply(exchange, mergeBase == null ? 404 : 200,
+                "{\"merge_base_commit\":{\"sha\":\"" + mergeBase + "\"}}"));
+        server.createContext("/repos/org/repo/contents/path/file.json", exchange -> reply(exchange, status, content));
+        server.start();
+    }
+
+    private void reply(HttpExchange exchange, int status, String content) throws IOException {
+        requests.add(exchange.getRequestURI().toString());
+        byte[] body = content.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
+        if (body.length > 0) {
+            exchange.getResponseBody().write(body);
+        }
+        exchange.close();
     }
 
     private void serveCommits(String json) throws Exception {

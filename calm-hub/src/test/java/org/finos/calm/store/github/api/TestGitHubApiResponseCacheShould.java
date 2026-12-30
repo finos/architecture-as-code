@@ -129,53 +129,60 @@ class TestGitHubApiResponseCacheShould {
 
     @Test
     void return_empty_content_for_a_missing_key() {
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "abc1234").isEmpty(), is(true));
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234").isEmpty(), is(true));
     }
 
     @Test
     void store_and_retrieve_content_at_sha() {
-        cache.putContentAtSha("org/repo", "path/file.json", "abc1234", "file contents");
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "abc1234", "file contents");
 
-        Optional<String> result = cache.getContentAtSha("org/repo", "path/file.json", "abc1234");
+        Optional<String> result = cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234");
 
         assertThat(result.isPresent(), is(true));
         assertThat(result.get(), equalTo("file contents"));
     }
 
     @Test
-    void keep_content_for_different_shas_independent() {
-        cache.putContentAtSha("org/repo", "path/file.json", "sha1", "content-at-sha1");
-        cache.putContentAtSha("org/repo", "path/file.json", "sha2", "content-at-sha2");
+    void keep_the_content_of_each_branch_apart() {
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "abc1234", "file contents");
 
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "sha1").orElse(null), equalTo("content-at-sha1"));
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "sha2").orElse(null), equalTo("content-at-sha2"));
+        assertThat(cache.getContentAtSha("org/repo", "other", "path/file.json", "abc1234").isEmpty(), is(true));
+    }
+
+    @Test
+    void keep_content_for_different_shas_independent() {
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "sha1", "content-at-sha1");
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "sha2", "content-at-sha2");
+
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "sha1").orElse(null), equalTo("content-at-sha1"));
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "sha2").orElse(null), equalTo("content-at-sha2"));
     }
 
     @Test
     void ignore_a_null_content_value() {
-        cache.putContentAtSha("org/repo", "path/file.json", "abc1234", null);
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "abc1234").isEmpty(), is(true));
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "abc1234", null);
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234").isEmpty(), is(true));
     }
 
     @Test
     void expire_content_after_365_days() {
-        cache.putContentAtSha("org/repo", "path/file.json", "abc1234", "file contents");
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "abc1234").isPresent(), is(true));
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "abc1234", "file contents");
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234").isPresent(), is(true));
 
         ticker.advance(Duration.ofDays(365).plusSeconds(1));
 
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "abc1234").isEmpty(), is(true));
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234").isEmpty(), is(true));
     }
 
     @Test
     void expire_versions_and_content_independently_of_each_other() {
         cache.putVersions("org/repo", "main", "path/file.json", List.of("abc1234"));
-        cache.putContentAtSha("org/repo", "path/file.json", "abc1234", "file contents");
+        cache.putContentAtSha("org/repo", "main", "path/file.json", "abc1234", "file contents");
 
         ticker.advance(Duration.ofMinutes(5).plusSeconds(1));
 
         assertThat(cache.getVersions("org/repo", "main", "path/file.json").isEmpty(), is(true));
-        assertThat(cache.getContentAtSha("org/repo", "path/file.json", "abc1234").isPresent(), is(true));
+        assertThat(cache.getContentAtSha("org/repo", "main", "path/file.json", "abc1234").isPresent(), is(true));
     }
 
     @Test

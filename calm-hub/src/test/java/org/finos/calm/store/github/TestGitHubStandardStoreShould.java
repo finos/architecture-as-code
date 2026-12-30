@@ -255,7 +255,8 @@ class TestGitHubStandardStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "standards/test.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "standards/test.json", "abc1234"))
                 .thenReturn("{\"name\":\"Old Standard\"}");
 
         int hashId = ("test-std".hashCode() & 0x7FFFFFFF);
@@ -294,7 +295,8 @@ class TestGitHubStandardStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "standards/nonexistent.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "standards/nonexistent.json", "abc1234"))
                 .thenReturn(null);
 
         int hashId = ("test-std".hashCode() & 0x7FFFFFFF);

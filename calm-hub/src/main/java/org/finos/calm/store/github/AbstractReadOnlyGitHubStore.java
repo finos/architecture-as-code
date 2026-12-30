@@ -113,10 +113,11 @@ abstract class AbstractReadOnlyGitHubStore extends AbstractGitHubStore {
         }
 
         String repo = cloneManager.getRepoForNamespace(namespace);
-        if (repo == null) {
+        String branch = cloneManager.getBranchForNamespace(namespace);
+        if (repo == null || branch == null) {
             return Optional.empty();
         }
-        String content = versionService.getFileAtVersion(repo, entry.filePath().toString(), version);
+        String content = versionService.getFileAtVersion(repo, branch, entry.filePath().toString(), version);
         return Optional.ofNullable(content);
     }
 }
