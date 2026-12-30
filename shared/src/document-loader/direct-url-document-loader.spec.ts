@@ -220,6 +220,35 @@ describe('direct-url-document-loader', () => {
         expect(requests[requests.length - 1].headers.get('Authorization')).toBe('Bearer test-token');
     });
 
+    it.each([
+        ['an authenticated host', ['schemas.example.com']],
+        ['any host, when no authenticated hosts are given', undefined],
+    ])('does not send credentials over http to %s', async (_, authenticatedHosts) => {
+        const url = 'http://schemas.example.com/protected.json';
+        const directUrlAuthPlugin = {
+            getAuthHeaders: vi.fn().mockResolvedValue({ 'Authorization': 'Bearer test-token' })
+        };
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url })));
+        const loader = new DirectUrlDocumentLoader(false, ax, ['schemas.example.com'], directUrlAuthPlugin, authenticatedHosts);
+
+        const promise = loader.loadMissingDocument(url, 'schema');
+
+        await expect(promise).rejects.toThrow('only over https');
+        await expect(promise).rejects.toMatchObject({ recoverable: false });
+        expect(directUrlAuthPlugin.getAuthHeaders).not.toHaveBeenCalled();
+        expect(requests).toHaveLength(0);
+    });
+
+    it('loads a document over http from a host that needs no credentials', async () => {
+        const url = 'http://public.example.com/public.json';
+        const directUrlAuthPlugin = { getAuthHeaders: vi.fn() };
+        server.use(http.get(url, () => HttpResponse.json({ '$id': url })));
+        const loader = new DirectUrlDocumentLoader(false, ax, ['public.example.com'], directUrlAuthPlugin, ['schemas.example.com']);
+
+        await expect(loader.loadMissingDocument(url, 'schema')).resolves.toEqual({ '$id': url });
+        expect(directUrlAuthPlugin.getAuthHeaders).not.toHaveBeenCalled();
+    });
+
     it('preserves the default allowlist when supported repositories are configured', async () => {
         const directUrlAuthPlugin = { getAuthHeaders: vi.fn().mockResolvedValue({}) };
         const loader = new DirectUrlDocumentLoader(

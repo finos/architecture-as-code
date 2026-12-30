@@ -2,6 +2,8 @@ import { validateNodeDetails, ArchitectureValidator } from './validate-node-deta
 import { SchemaDirectory } from '../../schema-directory';
 import { ValidationOutput, ValidationOutcome } from './validation.output';
 import { CachingTrackingResolver } from '../../resolver/caching-tracking-resolver';
+import { DirectUrlDocumentLoader } from '../../document-loader/direct-url-document-loader';
+import { MultiStrategyDocumentLoader } from '../../document-loader/multi-strategy-document-loader';
 
 function makeResolver(dir: SchemaDirectory): CachingTrackingResolver {
     return new CachingTrackingResolver({
@@ -581,5 +583,28 @@ describe('validateNodeDetails', () => {
             false,
             expect.any(CachingTrackingResolver)
         );
+    });
+
+    it.each(['required-pattern', '$schema'])('fails when the loader refuses an http %s on a host with credentials', async (source) => {
+        const url = 'http://schemas.example.com/pattern.json';
+        const directUrlAuthPlugin = { getAuthHeaders: vi.fn() };
+        const loader = new MultiStrategyDocumentLoader([
+            new DirectUrlDocumentLoader(false, undefined, [], directUrlAuthPlugin, ['schemas.example.com'])
+        ]);
+        const schemaDir = new SchemaDirectory(loader);
+        const details = {
+            'detailed-architecture': 'sub.json',
+            ...(source === 'required-pattern' && { 'required-pattern': url })
+        };
+        const arch = { nodes: [{ 'unique-id': 'n1', 'node-type': 'service', name: 'N', description: 'D', details }] };
+        const references = new CachingTrackingResolver({
+            canResolve: () => true,
+            resolve: async () => source === '$schema' ? { ...subArchitecture, $schema: url } : subArchitecture
+        });
+        const validator: ArchitectureValidator = vi.fn().mockResolvedValue(emptyOutcome());
+
+        await expect(validateNodeDetails(arch, schemaDir, false, validator, references)).rejects.toThrow('only over https');
+        expect(validator).not.toHaveBeenCalled();
+        expect(directUrlAuthPlugin.getAuthHeaders).not.toHaveBeenCalled();
     });
 });
