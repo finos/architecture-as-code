@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {
+    assertBundleSize,
     assertSafeEntryPath,
     getImportDestination,
     runImportCommand,
@@ -27,6 +28,7 @@ describe('bundle import core', () => {
     const makeEntry = (entryName: string, data: Buffer | string, isDirectory = false): ZipEntry => ({
         entryName,
         isDirectory,
+        size: data.length,
         getData: () => Buffer.isBuffer(data) ? data : Buffer.from(data),
     });
 
@@ -59,6 +61,26 @@ describe('bundle import core', () => {
 
     afterEach(() => {
         fs.rmSync(tempDirectory, { recursive: true, force: true });
+    });
+
+    it.each([
+        ['large files', [120, 81].map((size, i) => ({ ...makeEntry(`${i}.md`, ''), size: size * 1024 * 1024 }))],
+        ['many files', Array.from({ length: 10_001 }, (_, i) => makeEntry(`${i}.md`, ''))],
+    ])('refuses a bundle with too %s before it reads one', (_, entries) => {
+        const getData = vi.fn(() => Buffer.alloc(0));
+
+        expect(() => runImport(entries.map((entry) => ({ ...entry, getData })))).toThrow('The CALM bundle is too large');
+        expect(getData).not.toHaveBeenCalled();
+        expect(fs.existsSync(path.join(tempDirectory, 'bundle'))).toBe(false);
+    });
+
+    it('accepts a bundle of exactly 200 MB in 10,000 entries', () => {
+        const entries = Array.from({ length: 10_000 }, (_, i) => makeEntry(`${i}.md`, ''));
+        entries[0]!.size = 200 * 1024 * 1024;
+
+        expect(() => assertBundleSize(entries)).not.toThrow();
+        entries[1]!.size = 1;
+        expect(() => assertBundleSize(entries)).toThrow('The CALM bundle is too large');
     });
 
     it('derives destinations from archive names and optional output directories', () => {

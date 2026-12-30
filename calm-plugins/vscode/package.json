@@ -151,16 +151,18 @@
         },
         "calm.externalAssetsPath": {
           "type": "string",
+          "scope": "application",
           "default": "",
           "markdownDescription": "Absolute path to an external folder containing shared `nodes/`, `standards/`, `patterns/`, and `templates/` folders."
         },
         "calm.schemas.additionalFolders": {
           "type": "array",
+          "scope": "application",
           "items": {
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Folders with CALM schemas to validate against, for example to test schema changes. A schema replaces the bundled one with the same `$id`. Relative paths are relative to the workspace folder."
+          "markdownDescription": "Folders with CALM schemas to validate against, for example to test schema changes. A schema replaces the bundled one with the same `$id`. A relative folder must be in the workspace folder; use an absolute path for other folders."
         },
         "calm.packs.enabled": {
           "type": "array",
@@ -186,6 +188,7 @@
         },
         "calm.hub.autoConnect": {
           "type": "boolean",
+          "scope": "application",
           "default": true,
           "description": "Connect to CalmHub when the project has a CALM document and a URL is configured"
         },

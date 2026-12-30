@@ -23,13 +23,18 @@ function realpathDir(p: string): string {
     }
 }
 
-function isContained(candidate: string, root: string): boolean {
-    const realRoot = realpathDir(root);
-    // Resolve the parent (which must exist) so a not-yet-created file still checks
-    // out; the leaf name is appended back afterwards.
-    const parent = realpathDir(path.dirname(candidate));
-    const resolved = path.join(parent, path.basename(candidate));
-    return resolved === realRoot || resolved.startsWith(realRoot + path.sep);
+function isInside(realPath: string, root: string): boolean {
+    const relative = path.relative(realpathDir(root), realPath);
+    return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** True for a file or folder that is in `root` after its links are followed. */
+export function isRealPathInside(filePath: string, root: string): boolean {
+    try {
+        return isInside(fs.realpathSync(filePath), root);
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -49,9 +54,8 @@ export function resolveLocalPath(
 
     for (const root of roots) {
         const candidate = path.resolve(root, relativePath);
-        if (!isContained(candidate, root)) continue;
         try {
-            if (fs.statSync(candidate).isFile()) return candidate;
+            if (isInside(fs.realpathSync(candidate), root) && fs.statSync(candidate).isFile()) return candidate;
         } catch {
             /* try next root */
         }
@@ -60,9 +64,9 @@ export function resolveLocalPath(
 }
 
 /**
- * Resolve a safe write target for a new file inside `targetRoot`. Validates that
- * the parent directory exists and is contained within the root. Returns the full
- * write path, or `null` if the path is unsafe or the parent is missing.
+ * Resolve a safe write target for a new file inside `targetRoot`. The folder of
+ * the file can be missing: make it after this check, because a link can lead
+ * outside the root. Returns the full write path, or `null` if it is unsafe.
  */
 export function resolveSafeWritePath(
     relativePath: string,
@@ -71,27 +75,19 @@ export function resolveSafeWritePath(
     if (isUnsafeRelative(relativePath)) return null;
 
     const candidate = path.resolve(targetRoot, relativePath);
-    if (!isContained(candidate, targetRoot)) return null;
-
-    const parent = path.dirname(candidate);
     try {
-        if (!fs.statSync(parent).isDirectory()) return null;
+        let parent = path.dirname(candidate);
+        // Stops at the root, because a missing drive has no folder that exists.
+        while (parent.length > path.resolve(targetRoot).length && !fs.lstatSync(parent, { throwIfNoEntry: false })) {
+            parent = path.dirname(parent);
+        }
+        if (!isInside(fs.realpathSync(parent), targetRoot) || !fs.statSync(parent).isDirectory()) return null;
+
+        // A write through a link to a missing file makes that file, so a link must lead to a file in the root.
+        const isLink = fs.lstatSync(candidate, { throwIfNoEntry: false })?.isSymbolicLink();
+        if (isLink && !isInside(fs.realpathSync(candidate), targetRoot)) return null;
     } catch {
         return null;
-    }
-
-    // If the file already exists, resolve symlinks and re-check containment
-    // to prevent writing through a symlink to a location outside the workspace.
-    try {
-        if (fs.lstatSync(candidate).isSymbolicLink()) {
-            const realTarget = fs.realpathSync(candidate);
-            const realRoot = realpathDir(targetRoot);
-            if (!realTarget.startsWith(realRoot + path.sep) && realTarget !== realRoot) {
-                return null;
-            }
-        }
-    } catch {
-        // File doesn't exist yet — safe to create
     }
 
     return candidate;

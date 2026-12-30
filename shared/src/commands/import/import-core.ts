@@ -116,6 +116,8 @@ function ensureWithinDestination(destination: string, entryName: string): string
 export interface ZipEntry {
     entryName: string;
     isDirectory: boolean;
+    /** The largest number of bytes that `getData` can return. */
+    size: number;
     getData(): Buffer;
 }
 
@@ -123,7 +125,28 @@ export interface ZipReader {
     getEntries(): ZipEntry[];
 }
 
+const MAX_BUNDLE_MB = 200;
+export const MAX_BUNDLE_BYTES = MAX_BUNDLE_MB * 1024 * 1024;
+const MAX_BUNDLE_ENTRIES = 10_000;
+
+function assertWithinLimits(count: number, size: number): void {
+    if (count > MAX_BUNDLE_ENTRIES || size > MAX_BUNDLE_BYTES) {
+        throw new Error(`The CALM bundle is too large. The limit is ${MAX_BUNDLE_MB} MB of extracted files, in ${MAX_BUNDLE_ENTRIES} entries.`);
+    }
+}
+
+/** For a `ZipReader` that knows the number of entries before it makes an object for each one. */
+export function assertEntryCount(count: number): void {
+    assertWithinLimits(count, 0);
+}
+
+/** A small archive can hold very large files, and an import holds all of them in memory. Call before `getData`. */
+export function assertBundleSize(entries: ZipEntry[]): void {
+    assertWithinLimits(entries.length, entries.reduce((total, entry) => total + entry.size, 0));
+}
+
 function verifyBundle(entries: ZipEntry[]): Map<string, Buffer> {
+    assertBundleSize(entries);
     const archiveFiles = new Map<string, ZipEntry>();
     for (const entry of entries) {
         assertSafeEntryPath(entry.entryName);

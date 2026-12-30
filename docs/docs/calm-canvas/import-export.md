@@ -33,6 +33,8 @@ Select **Import Bundle**, or run **CALM: Import CALM Bundle**. The extension che
 
 The checksums find damage. They do not prove who made the bundle.
 
+A bundle can hold at most 200 MB of extracted files, in 10,000 entries.
+
 The import always makes a new folder, with the name of the ZIP file without `.zip`. If that folder already exists, enter another name. The extension does not change a folder that exists.
 
 ## Generate a solution design

@@ -9,6 +9,9 @@ export class Uri {
     static file(p: string): Uri {
         return new Uri(p);
     }
+    static parse(value: string): Uri {
+        return new Uri(value);
+    }
     static joinPath(base: Uri, ...parts: string[]): Uri {
         return new Uri([base.fsPath.replace(/\/$/, ''), ...parts].join('/'));
     }

@@ -7,13 +7,15 @@ import { isControlRef } from './control-curie';
 import { loadLocalSchemas } from './local-schemas';
 import { loadPatternSchema } from './pattern-schema';
 import { resolveRequirement } from './requirement-resolver';
+import type { Inherited } from './validation-check';
+import { ValidationRunner } from './validation-runner';
 import { WorkspaceAssetService } from './workspace-asset-service';
 import { namesPattern } from '../../core/calm-schemas';
 import { getReferencedNodeIds } from '../../core/helpers';
 import type { CanvasProblems } from '../types/messages';
 import type { LocalSchema } from '../../core/local-schema';
 import { getRequirementIdentity, requirementCacheKey, type ControlEntry } from '../../webview/panels/control-metadata';
-import { validateArchitecture, validateControls, type HostIssue, type ResolvedRequirements } from '../../webview/utils/validation';
+import type { HostIssue, ResolvedRequirements } from '../../webview/utils/validation';
 import type { CalmArchitecture } from '../../webview/transforms/calm-editor-transformer';
 
 /** Long enough that a half-typed value is not reported. */
@@ -58,14 +60,6 @@ const sourceOf = (node: unknown): string | undefined => {
     return typeof source === 'string' ? source : undefined;
 };
 
-interface Inherited {
-    /** The index of the node in the document. */
-    index: number;
-    source: string;
-    node: Record<string, unknown>;
-}
-
-/** The nodes that name a standard node and have no controls of their own, with its controls. */
 function inheritingNodes(architecture: CalmArchitecture, standardNodes: StandardControls[]): Inherited[] {
     return nodesOf(architecture).flatMap((node, index) => {
         const source = sourceOf(node);
@@ -73,16 +67,6 @@ function inheritingNodes(architecture: CalmArchitecture, standardNodes: Standard
         const controls = standardNodes.find((standard) => standard.id === source)?.controls;
         return controls ? [{ index, source, node: { ...node, controls } }] : [];
     });
-}
-
-/** Inherited controls are not in the document, so their issues point at the node. */
-function inheritedIssues(inherited: Inherited[], requirements: ResolvedRequirements): HostIssue[] {
-    return inherited.flatMap(({ index, source, node }) =>
-        validateControls({ nodes: [node] } as unknown as CalmArchitecture, requirements).map((issue) => ({
-            ...issue,
-            message: `${issue.message} (inherited from standard node "${source}")`,
-            path: `/nodes/${index}`,
-        })));
 }
 
 const workspaceRoots = () => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
@@ -101,12 +85,12 @@ function connectedNodes(architecture: CalmArchitecture, relationshipId: string):
     }
 }
 
-function canvasProblems(issues: HostIssue[], architecture: CalmArchitecture, controls: number): CanvasProblems {
+function canvasProblems(issues: HostIssue[], architecture: CalmArchitecture, checked: CanvasProblems['checked']): CanvasProblems {
     const problems: CanvasProblems = {
         nodes: Object.create(null),
         errors: 0,
         warnings: 0,
-        checked: { nodes: nodesOf(architecture).length, controls },
+        checked,
     };
     for (const issue of issues) {
         if (issue.severity === 'info') continue;
@@ -146,6 +130,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
     constructor(
         private readonly log: (message: string) => void,
         private readonly hubStandardNodes: () => StandardControls[] = () => [],
+        private readonly runner: Pick<ValidationRunner, 'run' | 'dispose'> = new ValidationRunner(),
     ) {}
 
     start(): void {
@@ -221,6 +206,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
         this.timers.clear();
         this.runs.clear();
         this.disposables.forEach((d) => d.dispose());
+        this.runner.dispose();
     }
 
     private isShown(uri: vscode.Uri): boolean {
@@ -265,13 +251,14 @@ export class ValidationDiagnostics implements vscode.Disposable {
         if (scheme !== 'file' && scheme !== 'untitled') return;
 
         const key = document.uri.toString();
+        clearTimeout(this.timers.get(key));
+        this.timers.delete(key);
+        this.runs.delete(key);
         // Undefined is text that does not parse, which keeps its results.
         if (calmStatus(document) === false) {
             if (this.results.has(key)) this.clear(document.uri);
             return;
         }
-        clearTimeout(this.timers.get(key));
-        this.runs.delete(key);
         this.timers.set(key, setTimeout(() => {
             this.timers.delete(key);
             this.validate(document).catch((err) => this.log(`Cannot validate '${fsPath}': ${String(err)}`));
@@ -312,14 +299,17 @@ export class ValidationDiagnostics implements vscode.Disposable {
             this.loadPattern((architecture as Record<string, unknown>).$schema, document),
             this.loadRequirements(controls),
         ]);
-        // The document changed or closed while its references loaded.
-        if (this.runs.get(key) !== run) return;
+        // The document can change or close while its references load, and while the check runs.
+        const isLatest = () => this.runs.get(key) === run;
+        let checked = { nodes: nodesOf(architecture).length, controls: controls.length };
+        const issues = await this.runner.run({ architecture, inherited, requirements, patternSchema, localSchemas }, isLatest)
+            .catch((err: Error): HostIssue[] => {
+                checked = { nodes: 0, controls: 0 };
+                return [{ severity: 'warning', message: err.message }];
+            });
+        if (!isLatest()) return;
 
-        const issues = [
-            ...validateArchitecture(architecture, requirements, { patternSchema, localSchemas }),
-            ...inheritedIssues(inherited, requirements),
-        ];
-        const result = { issues, canvas: canvasProblems(issues, architecture, controls.length) };
+        const result = { issues, canvas: canvasProblems(issues, architecture, checked) };
         this.publish(document.uri, result, this.toDiagnostics(issues, document, text));
     }
 

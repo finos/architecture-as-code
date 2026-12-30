@@ -4,6 +4,13 @@ import {
     WorkspaceAssetService,
 } from './workspace-asset-service';
 
+/** The files in these tests are not on disk. A link leads to the path that this holds. */
+const links = vi.hoisted(() => new Map<string, string>());
+vi.mock('fs', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    realpathSync: (file: string) => links.get(file) ?? file,
+}));
+
 const encode = (s: string) => new TextEncoder().encode(s);
 
 describe('WorkspaceAssetService.scanPatterns', () => {
@@ -326,5 +333,27 @@ describe('WorkspaceAssetService.stem', () => {
         expect(stem('/ws/standard-nodes/legacy.standard.json')).toBe('legacy.standard.json');
         expect(stem('/ws/standard-nodes/legacy.guideline.json')).toBe('legacy.guideline.json');
         expect(stem('/ws/standard-nodes/readme.md')).toBe('readme.md');
+    });
+});
+
+describe('WorkspaceAssetService.scanAll, a file that is a link', () => {
+    it('reads it only when it leads to a file in the same folder', async () => {
+        const files = ['controls/c.json', 'standard-nodes/n.calm.json', 'patterns/p.pattern.json'];
+        const readFile = vi.fn(async (_uri: vscode.Uri) => encode('{}'));
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => undefined });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { pattern: string }) =>
+            files.filter((file) => file.split('/')[0] === glob.pattern.split('/')[0]).map((file) => vscode.Uri.file(`/ws/${file}`)));
+        (vscode.workspace as any).fs = { readFile };
+        const read = async (target: string) => {
+            readFile.mockClear();
+            files.forEach((file) => links.set(`/ws/${file}`, `${target}/${file}`));
+            await new WorkspaceAssetService('/ws').scanAll();
+            links.clear();
+            return readFile.mock.calls.map(([uri]) => uri.fsPath).sort();
+        };
+
+        expect(await read('/ws/shared')).toEqual(files.map((file) => `/ws/${file}`).sort());
+        expect(await read('/ws-other')).toEqual([]);
     });
 });

@@ -72,6 +72,8 @@ export type ExtToWebviewMessage =
           type: 'modelUpdated';
           json: string;
           source: 'file' | 'ai' | 'text-editor' | 'import';
+          /** After `drillUp`: how many breadcrumbs stay. 0 is the root, also when the file that the user chose is missing. */
+          drillLevel?: number;
       }
     | { type: 'hubLoading'; loading: boolean }
     | { type: 'patternsLoaded'; patterns: unknown[] }
@@ -125,7 +127,7 @@ export type WebviewToExtMessage =
     | { type: 'revealElement'; element?: ModelElement }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
-    | { type: 'drillUp'; index: number; filePath?: string; readonly?: boolean }
+    | { type: 'drillUp'; index: number }
     | { type: 'requestGenerateSpec' }
     | { type: 'saveStandardNode'; filename: string; content: string }
     | { type: 'exportDiagram'; format: 'svg' | 'png'; data: string }

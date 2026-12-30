@@ -552,7 +552,13 @@ function CanvasApp() {
 
     // --- Bridge setup ---
     useEffect(() => {
-        setModelUpdateCallback((json, source) => {
+        setModelUpdateCallback((json, source, drillLevel) => {
+            if (drillLevel !== undefined) {
+                // Not always the breadcrumb that the user clicked: its file can be missing, or another file opened after the click
+                store.popDrill(drillLevel);
+                store.setReadonlyMode(useCanvasStore.getState().drillStack[drillLevel - 1]?.readonly ?? false);
+                doc.expectFile();
+            }
             if (source !== 'import') {
                 if (source === 'file' && doc.isEcho()) return;
                 if (doc.text !== null && json === doc.text) return;
@@ -1269,7 +1275,7 @@ function CanvasApp() {
             // Clear echo suppression so the returning model update gets through
             doc.expectFile();
             goingUp.current = true;
-            notifyDrillUp(index, target?.filePath, readonly);
+            notifyDrillUp(index);
         });
     }, [doc, pendingWrite, store, setNodes, setEdges]);
 
