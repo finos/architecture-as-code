@@ -251,12 +251,10 @@ export class ValidationDiagnostics implements vscode.Disposable {
         if (scheme !== 'file' && scheme !== 'untitled') return;
 
         const key = document.uri.toString();
-        clearTimeout(this.timers.get(key));
-        this.timers.delete(key);
-        this.runs.delete(key);
+        this.cancel(key);
         // Undefined is text that does not parse, which keeps its results.
         if (calmStatus(document) === false) {
-            if (this.results.has(key)) this.clear(document.uri);
+            if (this.results.has(key)) this.publish(document.uri);
             return;
         }
         this.timers.set(key, setTimeout(() => {
@@ -266,11 +264,15 @@ export class ValidationDiagnostics implements vscode.Disposable {
     }
 
     private clear(uri: vscode.Uri): void {
-        const key = uri.toString();
+        this.cancel(uri.toString());
+        this.publish(uri);
+    }
+
+    /** Stops the check that waits for the document, and drops the one that runs. */
+    private cancel(key: string): void {
         clearTimeout(this.timers.get(key));
         this.timers.delete(key);
         this.runs.delete(key);
-        this.publish(uri);
     }
 
     private async validate(document: vscode.TextDocument): Promise<void> {
