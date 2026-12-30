@@ -100,30 +100,34 @@ function nextInterfaceId(baseId: string, taken: Set<string>): string {
     return candidate;
 }
 
+/** `interfaces` for a new node, each with an ID that is not in `taken`. `keepFree` keeps an ID that is free. */
+export function newInterfaceIds(interfaces: unknown[], nodeId: string, taken: Set<string>, keepFree = false): unknown[] {
+    return interfaces.map((iface) => {
+        if (!iface || typeof iface !== 'object') return iface;
+        const record = iface as Record<string, unknown>;
+        const id = typeof record['unique-id'] === 'string' && record['unique-id'].trim() ? record['unique-id'] : undefined;
+        if (keepFree && id && !taken.has(id)) {
+            taken.add(id);
+            return record;
+        }
+        return { ...record, 'unique-id': nextInterfaceId(id ?? `${nodeId}-interface`, taken) };
+    });
+}
+
 /** A pasted copy of `src`: a new, independent CALM node at the top level. */
 export function pastedNode(src: Node, newId: string, usedIds: Iterable<string> = []): Node {
     const data = JSON.parse(JSON.stringify(src.data)) as Record<string, unknown>;
     data.calmId = newId;
     // A name that is a placeholder stays as it is, so that the file keeps the value
     if (!isComplex(fileValue(data, 'label'))) data.label = `${data.label ?? ''} (copy)`;
-    // Strip resolved definition data and memberships — the copy is independent
-    delete data['definition-id'];
+    // Strip resolved definition data and memberships. `definition-id` records the origin, so the copy keeps it.
     delete data._resolvedControls;
     delete data.otherParents;
     delete data.memberships;
     delete data.membershipChoice;
 
     if (Array.isArray(data.interfaces)) {
-        const taken = new Set(usedIds);
-        taken.add(newId);
-        data.interfaces = data.interfaces.map((iface) => {
-            if (!iface || typeof iface !== 'object') return iface;
-            const record = iface as Record<string, unknown>;
-            const rawId = typeof record['unique-id'] === 'string' && record['unique-id'].trim()
-                ? record['unique-id']
-                : `${newId}-interface`;
-            return { ...record, 'unique-id': nextInterfaceId(rawId, taken) };
-        });
+        data.interfaces = newInterfaceIds(data.interfaces, newId, new Set([...usedIds, newId]));
     }
 
     const isContainer = src.type === 'container';

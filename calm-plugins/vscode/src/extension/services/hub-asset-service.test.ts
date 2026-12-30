@@ -437,7 +437,7 @@ describe('HubAssetService', () => {
         it('returns changed: false when cached SHAs match live versions', async () => {
             service.loadFromCache([{
                 name: 'ns1',
-                standardNodes: [{ id: 'svc', name: 'Svc', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', sha: 'sha1', hubId: '1' }],
+                standardNodes: [{ id: 'svc', name: 'Svc', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'sha1', hubId: '1' }],
                 patterns: [],
             }]);
 
@@ -454,10 +454,46 @@ describe('HubAssetService', () => {
             expect(changed).toBe(false);
         });
 
-        it('returns changed: true when a standard has a new version', async () => {
+        it('reads the whole node again for a cache that has none', async () => {
             service.loadFromCache([{
                 name: 'ns1',
                 standardNodes: [{ id: 'svc', name: 'Svc', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', sha: 'sha1', hubId: '1' }],
+                patterns: [],
+            }]);
+            const node = { 'node-type': 'service', name: 'Svc', owner: 'payments' };
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(
+                (_ns: string, type: string) =>
+                    Promise.resolve(type === 'standards' ? [{ uniqueId: 'svc', name: 'Svc', id: '1' }] : [])
+            );
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['sha1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ nodes: [node] });
+
+            const { changed } = await service.deltaRefresh();
+
+            expect(changed).toBe(true);
+            expect(service.getNamespaces()[0].standardNodes[0].template).toEqual(node);
+        });
+
+        it('reads the node from the `default` of a node Standard', async () => {
+            const node = { 'node-type': 'database', name: 'Ledger', owner: 'payments' };
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(
+                (_ns: string, type: string) =>
+                    Promise.resolve(type === 'standards' ? [{ uniqueId: 'svc', name: 'Svc', id: '1' }] : [])
+            );
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['sha1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ title: 'T', default: node });
+
+            const [namespace] = await service.refresh();
+
+            expect(namespace!.standardNodes[0]).toMatchObject({ name: 'Ledger', nodeType: 'database', template: node });
+        });
+
+        it('returns changed: true when a standard has a new version', async () => {
+            service.loadFromCache([{
+                name: 'ns1',
+                standardNodes: [{ id: 'svc', name: 'Svc', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'sha1', hubId: '1' }],
                 patterns: [],
             }]);
 
@@ -482,8 +518,8 @@ describe('HubAssetService', () => {
             service.loadFromCache([{
                 name: 'ns1',
                 standardNodes: [
-                    { id: 'api-gateway', name: 'Gateway', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', sha: 'prod-sha', hubId: 'aws/prod/gw', tags: { path: 'aws/prod' } },
-                    { id: 'api-gateway', name: 'Gateway', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', sha: 'dev-sha', hubId: 'aws/dev/gw', tags: { path: 'aws/dev' } },
+                    { id: 'api-gateway', name: 'Gateway', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'prod-sha', hubId: 'aws/prod/gw', tags: { path: 'aws/prod' } },
+                    { id: 'api-gateway', name: 'Gateway', behaviour: 'create-node', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'dev-sha', hubId: 'aws/dev/gw', tags: { path: 'aws/dev' } },
                 ],
                 patterns: [],
             }]);

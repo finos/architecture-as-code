@@ -605,7 +605,7 @@ function CanvasApp() {
                 // Only set controls if node doesn't already have them (from saved file)
                 const existingControls = data.controls as Record<string, unknown> | undefined;
                 const hasExisting = existingControls && Object.keys(existingControls).length > 0;
-                return { ...n, data: { ...data, controls: hasExisting ? existingControls : controls, _resolvedControls: controls } };
+                return { ...n, data: { ...data, controls: hasExisting ? existingControls : stripResolvedNoise(controls), _resolvedControls: controls } };
             }));
             // Enrich the freshly-resolved controls once React has committed them.
             const generation = loadGeneration.current;
@@ -638,6 +638,12 @@ function CanvasApp() {
         const after = applyCanvasEdit(text, baseline.current, flowToCalm(edit.nodes, edit.edges, documentControls, flows));
         return removal(text, after, 'removed').refusal;
     }, [doc]);
+
+    // The file also has IDs that are not drawn, such as those of containment relationships
+    const allUsedIds = useCallback(
+        () => [...usedIdsOf(nodesRef.current, edgesRef.current), ...idsIn(JSON.parse(doc.text || '{}'))],
+        [doc],
+    );
 
     const unparentNode = useCallback((nodeId: string) => {
         const edit = unparentDrawing(nodes, edges, nodeId);
@@ -701,9 +707,7 @@ function CanvasApp() {
                 const srcData = src.data as Record<string, unknown>;
                 const calmType = isComplex(fileValue(srcData, 'calmType')) ? 'node' : (srcData?.calmType as string) ?? 'system';
                 const newId = `${calmType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
-                // The file also has IDs that are not drawn, such as those of containment relationships
-                const used = [...usedIdsOf(nodes, edges), ...idsIn(JSON.parse(doc.text || '{}'))];
-                const newNode = pastedNode(src, newId, used);
+                const newNode = pastedNode(src, newId, allUsedIds());
                 setNodes((nds) => [...nds, newNode]);
                 selectDrawing(newNode);
                 store.selectNode(newId);
@@ -712,7 +716,7 @@ function CanvasApp() {
         };
         window.addEventListener('keydown', handleKeydown);
         return () => window.removeEventListener('keydown', handleKeydown);
-    }, [doc, pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode]);
+    }, [doc, pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode, allUsedIds]);
 
     // --- Node changes (position, dimension, remove) ---
     const onNodesChange = useCallback((changes: NodeChange[]) => {
@@ -1199,6 +1203,7 @@ function CanvasApp() {
             readonlyMode: store.readonlyMode,
             nodes,
             edges,
+            usedIds: allUsedIds,
             setNodes,
             addNode,
             setEdges,
@@ -1219,7 +1224,7 @@ function CanvasApp() {
         const isContainer = e.dataTransfer.getData('application/calm-container') === 'true';
         if (!nodeType) return;
         addNode(createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position: point }));
-    }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
+    }, [allUsedIds, edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
 
     // --- Layout ---
     const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {

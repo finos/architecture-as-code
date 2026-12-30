@@ -158,12 +158,10 @@ export function flowToCalm(
         const id = (data.calmId ?? n.id) as string;
         let controls: unknown;
         if (data.controls && Object.keys(data.controls as object).length > 0) {
-            // For ref-based nodes: only save requirement-url + config (strip resolved descriptions)
-            controls = data['definition-id']
-                ? stripResolvedNoise(data.controls as Record<string, unknown>)
-                : stripControlsValidation(data.controls as Record<string, ControlEntry>);
+            controls = stripControlsValidation(data.controls as Record<string, ControlEntry>);
         }
-        calmNodes.push(applyCanvasFields(originalNodes.get(id), {
+        const original = originalNodes.get(id);
+        calmNodes.push(applyCanvasFields(original, {
             'unique-id': id,
             'node-type': fileValue(data, 'calmType') ?? n.type ?? 'system',
             name: fileValue(data, 'label') ?? '',
@@ -173,6 +171,8 @@ export function flowToCalm(
             controls,
             details: data.details || undefined,
             metadata: data.metadata || undefined,
+            // The file has these for a node that it holds. A dropped or pasted node brings its own.
+            ...(original ? {} : data.otherFields as Record<string, unknown> | undefined),
         }));
     }
 
