@@ -169,6 +169,18 @@ describe('ValidationDiagnostics', () => {
         expect(await results(document)).toBeUndefined();
     });
 
+    it('does not validate a file that is not CALM when its text parses again', async () => {
+        const text = '{ "nodes": [ { "name": "storage" } ] }';
+        const document = open(text, 'data.json');
+        await settle();
+
+        change(document, text.slice(0, -1));
+        await vi.advanceTimersByTimeAsync(DEFAULT_DELAY_MS);
+        change(document, text);
+
+        expect(await messages(document)).toBeUndefined();
+    });
+
     it('clears the results when the last tab closes, and does not bring them back', async () => {
         const document = open(architecture('nope'));
         await settle();
