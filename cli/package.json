@@ -28,8 +28,7 @@
         "test": "vitest run",
         "test:smoke": "vitest run --config vitest.smoke.mts",
         "lint": "eslint src",
-        "lint-fix": "eslint src --fix",
-        "semantic-release": "semantic-release"
+        "lint-fix": "eslint src --fix"
     },
     "publishConfig": {
         "access": "public"
@@ -56,7 +55,6 @@
         "chokidar": "^6.0.0",
         "execa": "^10.2.1",
         "native-copyfiles": "^2.0.0",
-        "semantic-release": "^26.0.3",
         "tsup": "^8.4.0",
         "xml2js": "^0.6.2"
     }

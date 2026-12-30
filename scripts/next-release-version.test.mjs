@@ -18,7 +18,7 @@ describe('next-release-version', () => {
 
     // Only these variables, so that semantic-release does not see the pull request build that runs this test.
     const env = { PATH: process.env.PATH, HOME: process.env.HOME };
-    const nextVersion = () => execFileSync(process.execPath, [SCRIPT], { cwd: work, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const run = (...args) => execFileSync(process.execPath, [SCRIPT, ...args], { cwd: work, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const commit = (message) => {
         git('-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-q', '--allow-empty', '-m', message);
         git('push', '-q', 'origin', 'main');
@@ -34,7 +34,7 @@ describe('next-release-version', () => {
         git('config', 'tag.gpgsign', 'false');
         git('remote', 'add', 'origin', `file://${join(root, 'remote.git')}`);
         writeFileSync(join(work, '.releaserc.json'), JSON.stringify({
-            branches: ['main'], repositoryUrl: `file://${join(root, 'remote.git')}`, plugins: ['@semantic-release/commit-analyzer'],
+            branches: ['main'], repositoryUrl: `file://${join(root, 'remote.git')}`, plugins: ['@semantic-release/commit-analyzer', '@semantic-release/release-notes-generator'],
         }));
         commit('chore: start');
         git('tag', 'v1.0.0');
@@ -45,12 +45,17 @@ describe('next-release-version', () => {
 
     it('prints nothing when there is no release, also when a commit message names a version', () => {
         commit(`docs: a page\n\n${FORGED}`);
-        assert.equal(nextVersion(), '');
+        assert.equal(run(), '');
+        assert.equal(run('--notes'), '');
     });
 
-    it('prints only the version that semantic-release calculates', () => {
+    it('prints only the version that semantic-release calculates, or only the notes with --notes', () => {
         commit(`fix: a bug\n\n${FORGED}`);
-        assert.equal(nextVersion(), '1.0.1\n');
+        assert.equal(run(), '1.0.1\n');
+        const notes = run('--notes');
+        assert.match(notes, /^#+ \[?1\.0\.1\b/);
+        assert.match(notes, /\* a bug/);
+        assert.doesNotMatch(notes, /\[semantic-release\]/);
     });
 
     it('fails and prints nothing when semantic-release fails', () => {

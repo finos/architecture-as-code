@@ -19,5 +19,4 @@ export default releaseConfig({
         ':(top)calm-diagram/tsup.config.ts',
         ':(top)scripts/copy-calm-schemas.mjs',
     ],
-    npmPackage: false,
 });
