@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Odd minor versions (e.g. 0.9.x) are published as pre-releases.
 
+## [0.9.16](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.15...vscode-v0.9.16) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **vscode:** keep all node properties on drop, save and paste ([1075438](https://github.com/finos/architecture-as-code/commit/1075438ce0dec4336b0a2f22ec1fad998ca95d1d)), closes [#4301](https://github.com/finos/architecture-as-code/issues/4301)
+
+### ♻️ Code Refactoring
+
+* **vscode:** remove the unused controls-only drop ([4ea34f7](https://github.com/finos/architecture-as-code/commit/4ea34f7d9d8b1450cbd38b7f92ec6ddecca0c62c))
+* **vscode:** share the check cancellation and test a pending check ([#4375](https://github.com/finos/architecture-as-code/issues/4375)) ([dea4a52](https://github.com/finos/architecture-as-code/commit/dea4a5233cd0bdbd16fe7a7bc7acf59bdd73fccd)), closes [#4304](https://github.com/finos/architecture-as-code/issues/4304)
+
 ## [0.9.15](https://github.com/finos/architecture-as-code/compare/vscode-v0.9.14...vscode-v0.9.15) (2026-12-30)
 
 ### 🚀 Features
