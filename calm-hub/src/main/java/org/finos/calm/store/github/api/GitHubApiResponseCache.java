@@ -114,17 +114,18 @@ public class GitHubApiResponseCache {
     /**
      * Reads the cached file content at a commit SHA, if present and not expired.
      */
-    public Optional<String> getContentAtSha(String repoFullName, String filePath, String sha) {
-        return read(contentCache, contentKey(repoFullName, filePath, sha));
+    public Optional<String> getContentAtSha(String repoFullName, String branch, String filePath, String sha) {
+        return read(contentCache, contentKey(repoFullName, branch, filePath, sha));
     }
 
     /**
      * Caches file content at a commit SHA for {@link #CONTENT_TTL}. A {@code null}
      * content value is silently ignored. Safe to cache for a long TTL because a
      * commit SHA is immutable — the same SHA always resolves to the same content.
+     * The entry stays if a force-push later removes the commit from the branch.
      */
-    public void putContentAtSha(String repoFullName, String filePath, String sha, String content) {
-        write(contentCache, contentKey(repoFullName, filePath, sha), content);
+    public void putContentAtSha(String repoFullName, String branch, String filePath, String sha, String content) {
+        write(contentCache, contentKey(repoFullName, branch, filePath, sha), content);
     }
 
     private static <V> Optional<V> read(Cache<String, V> cache, String key) {
@@ -142,7 +143,7 @@ public class GitHubApiResponseCache {
         return "versions:" + repoFullName + ":" + branch + ":" + filePath;
     }
 
-    private static String contentKey(String repoFullName, String filePath, String sha) {
-        return "content:" + repoFullName + ":" + filePath + ":" + sha;
+    private static String contentKey(String repoFullName, String branch, String filePath, String sha) {
+        return "content:" + repoFullName + ":" + branch + ":" + filePath + ":" + sha;
     }
 }

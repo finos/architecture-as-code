@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -65,6 +65,13 @@ describe('resolveLocalPath', () => {
         expect(resolveLocalPath('C:\\Windows\\x', [rootA])).toBeNull();
     });
 
+    it('resolves a file when the root is the root of the file system', () => {
+        const { root } = path.parse(rootA);
+        const file = path.join(fs.realpathSync(rootA), 'controls/a.requirement.json');
+
+        expect(resolveLocalPath(path.relative(root, file), [root])).toBe(file);
+    });
+
     it('returns null when the file does not exist in any root', () => {
         expect(resolveLocalPath('controls/missing.requirement.json', [rootA, rootB])).toBeNull();
     });
@@ -76,8 +83,17 @@ describe('resolveSafeWritePath', () => {
         expect(target).toBe(path.join(rootA, 'controls', 'new.requirement.json'));
     });
 
-    it('returns null when the parent directory is missing', () => {
-        expect(resolveSafeWritePath('missing-dir/new.requirement.json', rootA)).toBeNull();
+    it('accepts a missing folder, but not in a folder that leads outside the root', () => {
+        expect(resolveSafeWritePath('missing/dir/new.json', rootA)).toBe(path.join(rootA, 'missing/dir/new.json'));
+
+        fs.symlinkSync(external, path.join(rootA, 'linked'));
+        fs.symlinkSync(path.join(external, 'missing'), path.join(rootA, 'dangling'));
+        expect(resolveSafeWritePath('linked/dir/new.json', rootA)).toBeNull();
+        expect(resolveSafeWritePath('dangling/dir/new.json', rootA)).toBeNull();
+    });
+
+    it('returns null when the root is missing', () => {
+        expect(resolveSafeWritePath('controls/new.json', path.join(rootA, 'missing-root'))).toBeNull();
     });
 
     it('rejects traversal on write', () => {
@@ -115,25 +131,23 @@ describe('resolveSafeWritePath', () => {
     });
 });
 
-describe('resolveLocalPath symlink handling', () => {
-    it('rejects a symlinked file that resolves outside workspace roots', () => {
-        const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-outside-'));
-        const outsideFile = path.join(outsideDir, 'secret.json');
-        fs.writeFileSync(outsideFile, '{}');
-        const symlinkPath = path.join(rootA, 'controls', 'link-out.requirement.json');
-        try {
-            fs.symlinkSync(outsideFile, symlinkPath);
-            // resolveLocalPath uses realpathDir on the parent, so the symlink's
-            // real target is checked against the root
-            const resolved = resolveLocalPath('controls/link-out.requirement.json', [rootA]);
-            // The file exists and stat succeeds through the symlink, but the
-            // realpath of the parent directory is still within rootA, so the
-            // containment check passes for the parent. This is acceptable because
-            // resolveLocalPath is for reads, not writes.
-            expect(resolved).not.toBeNull();
-        } finally {
-            try { fs.unlinkSync(symlinkPath); } catch { /* cleanup */ }
-            fs.rmSync(outsideDir, { recursive: true, force: true });
-        }
+describe('with a symbolic link', () => {
+    const link = 'controls/link.requirement.json';
+
+    afterEach(() => fs.rmSync(path.join(rootA, link), { force: true }));
+
+    it('reads a linked file only from a root that holds its target', () => {
+        fs.symlinkSync(path.join(rootB, 'controls/b.requirement.json'), path.join(rootA, link));
+        expect(resolveLocalPath(link, [rootA, rootB])).toBeNull();
+
+        fs.rmSync(path.join(rootA, link));
+        fs.symlinkSync(path.join(rootA, 'controls/a.requirement.json'), path.join(rootA, link));
+        expect(resolveLocalPath(link, [rootA])).toBe(path.join(rootA, link));
+    });
+
+    it('does not write through a link to a missing file', () => {
+        fs.symlinkSync(path.join(external, 'missing.json'), path.join(rootA, link));
+
+        expect(resolveSafeWritePath(link, rootA)).toBeNull();
     });
 });

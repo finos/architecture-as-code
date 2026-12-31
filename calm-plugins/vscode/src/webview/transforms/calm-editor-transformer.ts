@@ -1,3 +1,4 @@
+import { DEFAULT_DETAIL_NODE_VISUAL } from '../canvas/nodes/nodeVisuals';
 import { fileValue } from './value-text';
 import { idPart } from './fallback-ids';
 import { idsIn } from '../../core/ids';
@@ -7,9 +8,9 @@ import { joinEdgeMetadata } from './edge-metadata';
 import { metadataValue, withMetadataKey } from './metadata-key';
 import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import type { ConnectsEnd } from './relationship-type';
-import { parseCALMData } from './calm-parser';
+import { parseCALMData, GROUP_PADDING } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
-import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
+import { isEntry, stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
 export interface LayoutEntry {
     x: number;
@@ -72,10 +73,11 @@ export function buildLayoutMap(nodes: Node[]): LayoutMap {
 export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[] {
     const layoutData = metadataValue(metadata, '_layout') as LayoutMap | undefined;
     if (!layoutData) return nodes;
-    return nodes.map((n) => {
-        const entry = layoutData[n.id];
-        // The entry comes from the file, so it can hold anything
-        if (!Number.isFinite(entry?.x) || !Number.isFinite(entry?.y)) return n;
+    // The entry comes from the file, so it can hold anything
+    const isPlaced = (n: Node) => Number.isFinite(layoutData[n.id]?.x) && Number.isFinite(layoutData[n.id]?.y);
+    const applied = nodes.map((n) => {
+        if (!isPlaced(n)) return n;
+        const entry = layoutData[n.id]!;
         const shouldApplySize = typeof entry.w === 'number' && typeof entry.h === 'number';
         return {
             ...n,
@@ -83,6 +85,34 @@ export function applyLayoutFromMetadata(nodes: Node[], metadata: unknown): Node[
             ...(shouldApplySize ? { width: entry.w, height: entry.h, style: { ...n.style, width: entry.w, height: entry.h } } : {}),
         };
     });
+    return placeNewMembers(applied, isPlaced);
+}
+
+/**
+ * A container that the file gives a size, or positions of members, can have a member with no position, such
+ * as one added in the text editor. Those go below the others, and the container grows to hold them.
+ */
+function placeNewMembers(nodes: Node[], isPlaced: (node: Node) => boolean): Node[] {
+    const result = nodes.map((n) => ({ ...n }));
+    // Inner containers first: each is after the one that holds it
+    for (const container of [...result].reverse()) {
+        const members = result.filter((n) => n.parentId === container.id);
+        const placed = members.filter(isPlaced);
+        const added = members.filter((n) => !isPlaced(n));
+        if (added.length === 0 || (placed.length === 0 && !isPlaced(container))) continue;
+        const top = placed.length
+            ? Math.max(...placed.map((n) => n.position.y + (n.height ?? DEFAULT_DETAIL_NODE_VISUAL.height))) + 40
+            : GROUP_PADDING + 30;
+        let right = GROUP_PADDING - 40;
+        for (const node of added) {
+            node.position = { x: right + 40, y: top };
+            right = node.position.x + (node.width ?? DEFAULT_DETAIL_NODE_VISUAL.width);
+        }
+        const width = Math.max(container.width ?? 0, right + GROUP_PADDING);
+        const height = Math.max(container.height ?? 0, top + Math.max(...added.map((n) => n.height ?? DEFAULT_DETAIL_NODE_VISUAL.height)) + GROUP_PADDING);
+        Object.assign(container, { width, height, style: { ...container.style, width, height } });
+    }
+    return result;
 }
 
 export function flowToCalm(
@@ -128,12 +158,10 @@ export function flowToCalm(
         const id = (data.calmId ?? n.id) as string;
         let controls: unknown;
         if (data.controls && Object.keys(data.controls as object).length > 0) {
-            // For ref-based nodes: only save requirement-url + config (strip resolved descriptions)
-            controls = data['definition-id']
-                ? stripResolvedNoise(data.controls as Record<string, unknown>)
-                : stripControlsValidation(data.controls as Record<string, ControlEntry>);
+            controls = stripControlsValidation(data.controls as Record<string, ControlEntry>);
         }
-        calmNodes.push(applyCanvasFields(originalNodes.get(id), {
+        const original = originalNodes.get(id);
+        calmNodes.push(applyCanvasFields(original, {
             'unique-id': id,
             'node-type': fileValue(data, 'calmType') ?? n.type ?? 'system',
             name: fileValue(data, 'label') ?? '',
@@ -143,6 +171,8 @@ export function flowToCalm(
             controls,
             details: data.details || undefined,
             metadata: data.metadata || undefined,
+            // The file has these for a node that it holds. A dropped or pasted node brings its own.
+            ...(original ? {} : data.otherFields as Record<string, unknown> | undefined),
         }));
     }
 
@@ -437,6 +467,7 @@ export function stripResolvedNoise(controls: Record<string, unknown>): Record<st
         const clean: Record<string, unknown> = { description: ctrl.description ?? '', requirements: [] };
         if (ctrl.requirements && Array.isArray(ctrl.requirements)) {
             clean.requirements = (ctrl.requirements as Array<Record<string, unknown>>).map((req) => {
+                if (!isEntry(req)) return req;
                 const r: Record<string, unknown> = {};
                 if (req['requirement-url']) r['requirement-url'] = req['requirement-url'];
                 if (req['config-url']) r['config-url'] = req['config-url'];

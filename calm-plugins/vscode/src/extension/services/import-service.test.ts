@@ -85,6 +85,34 @@ describe('ImportService bundle integrity', () => {
         expect(fs.existsSync(path.join(parent, 'bundle'))).toBe(false);
     });
 
+    it.each([
+        ['in the declared size of a file', (archive: Buffer) => archive.writeUInt32LE(300 * 1024 * 1024, archive.indexOf('PK\x01\x02', 0, 'latin1') + 24)],
+        // adm-zip fails with another error if it reads the entries.
+        ['in the number of entries', (archive: Buffer) => archive.writeUInt16LE(10_001, archive.lastIndexOf('PK\x05\x06', undefined, 'latin1') + 8)],
+        ['on disk', () => fs.truncateSync(zipPath, 201 * 1024 * 1024)],
+    ])('refuses a bundle that is too large %s', async (_, enlarge) => {
+        writeArchive('# Index');
+        const archive = fs.readFileSync(zipPath);
+        enlarge(archive);
+        if (fs.statSync(zipPath).size === archive.length) fs.writeFileSync(zipPath, archive);
+
+        await expect(createService().importBundle({ zipPath })).rejects.toThrow('The CALM bundle is too large');
+        expect(fs.existsSync(parent)).toBe(false);
+    });
+
+    it('imports 10,000 entries in a folder that is not an entry', async () => {
+        const data = Buffer.from('x');
+        const sha256 = crypto.createHash('sha256').update(data).digest('hex');
+        const files = Array.from({ length: 9_999 }, (_, i) => ({ path: `docs/${i}.md`, size: 1, sha256 }));
+        const zip = new AdmZip();
+        files.forEach((file) => zip.addFile(file.path, data));
+        zip.addFile('manifest.json', Buffer.from(JSON.stringify({ generatedAt: '', entryPoint: 'docs/0.md', fileCount: files.length, files })));
+        zip.writeZip(zipPath);
+
+        expect((await createService().importBundle({ zipPath })).fileCount).toBe(10_000);
+        // It writes 10,000 files, which is slow on a busy computer
+    }, 60_000);
+
     describe('when the folder already exists', () => {
         const existing = path.join(parent, 'bundle');
 

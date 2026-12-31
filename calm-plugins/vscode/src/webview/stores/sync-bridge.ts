@@ -24,7 +24,8 @@ export type SaveControlResult = { ok: true } | { ok: false; error: string };
 
 type ModelUpdateCallback = (
     json: string,
-    source: 'file' | 'ai' | 'text-editor' | 'import'
+    source: 'file' | 'ai' | 'text-editor' | 'import',
+    drillLevel?: number
 ) => void;
 type PatternsLoadedCallback = (patterns: unknown[]) => void;
 type StandardNodesLoadedCallback = (nodes: unknown[]) => void;
@@ -138,7 +139,7 @@ export function initBridge(): void {
             const msg = event.data;
             switch (msg.type) {
                 case 'modelUpdated':
-                    modelUpdateCallback?.(msg.json, msg.source);
+                    modelUpdateCallback?.(msg.json, msg.source, msg.drillLevel);
                     break;
                 case 'patternsLoaded':
                     patternsLoadedCallback?.(msg.patterns);
@@ -239,12 +240,8 @@ export function notifyDrillInto(
     postMessage({ type: 'drillInto', label, path, calmType });
 }
 
-export function notifyDrillUp(
-    index: number,
-    filePath?: string,
-    readonly?: boolean
-): void {
-    postMessage({ type: 'drillUp', index, filePath, readonly });
+export function notifyDrillUp(index: number): void {
+    postMessage({ type: 'drillUp', index });
 }
 
 export function notifyRequestGenerateSpec(): void {

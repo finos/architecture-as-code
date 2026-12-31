@@ -226,7 +226,8 @@ class TestGitHubInterfaceStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "interfaces/payment-api.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "interfaces/payment-api.json", "abc1234"))
                 .thenReturn("{\"operations\":[{\"name\":\"old\"}]}");
 
         int hashId = ("payment-api".hashCode() & 0x7FFFFFFF);

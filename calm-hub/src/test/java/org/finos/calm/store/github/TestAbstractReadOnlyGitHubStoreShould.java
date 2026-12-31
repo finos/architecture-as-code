@@ -160,7 +160,8 @@ class TestAbstractReadOnlyGitHubStoreShould {
     void fetch_from_the_api_when_the_requested_version_is_not_the_current_head() throws Exception {
         when(cloneManager.headSha(NAMESPACE)).thenReturn("1111111");
         when(cloneManager.getRepoForNamespace(NAMESPACE)).thenReturn("org/repo");
-        when(versionService.getFileAtVersion("org/repo", "patterns/my-pattern.json", "2222222"))
+        when(cloneManager.getBranchForNamespace(NAMESPACE)).thenReturn("main");
+        when(versionService.getFileAtVersion("org/repo", "main", "patterns/my-pattern.json", "2222222"))
                 .thenReturn("{\"content\":\"old\"}");
 
         Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "2222222");
@@ -172,6 +173,7 @@ class TestAbstractReadOnlyGitHubStoreShould {
     void return_empty_when_the_repo_cannot_be_resolved_for_an_api_fetch() throws Exception {
         when(cloneManager.headSha(NAMESPACE)).thenReturn("1111111");
         when(cloneManager.getRepoForNamespace(NAMESPACE)).thenReturn(null);
+        when(cloneManager.getBranchForNamespace(NAMESPACE)).thenReturn(null);
 
         Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "2222222");
 
@@ -182,34 +184,11 @@ class TestAbstractReadOnlyGitHubStoreShould {
     void return_empty_when_the_api_cannot_resolve_the_requested_sha() throws Exception {
         when(cloneManager.headSha(NAMESPACE)).thenReturn("1111111");
         when(cloneManager.getRepoForNamespace(NAMESPACE)).thenReturn("org/repo");
-        when(versionService.getFileAtVersion("org/repo", "patterns/my-pattern.json", "2222222")).thenReturn(null);
+        when(cloneManager.getBranchForNamespace(NAMESPACE)).thenReturn("main");
+        when(versionService.getFileAtVersion("org/repo", "main", "patterns/my-pattern.json", "2222222")).thenReturn(null);
 
         Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "2222222");
 
         assertThat(content.isPresent(), is(false));
-    }
-
-    @Test
-    void read_a_local_override_path_when_the_requested_version_is_the_current_head() throws Exception {
-        Path mdSibling = Path.of("patterns/my-pattern.md");
-        when(cloneManager.headSha(NAMESPACE)).thenReturn("abc1234");
-        when(fileReader.readContained(NAMESPACE, mdSibling)).thenReturn("# Markdown sibling");
-
-        Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "abc1234", mdSibling);
-
-        assertThat(content, equalTo(Optional.of("# Markdown sibling")));
-    }
-
-    @Test
-    void still_target_the_entry_path_for_an_api_fetch_even_with_a_local_override() throws Exception {
-        Path mdSibling = Path.of("patterns/my-pattern.md");
-        when(cloneManager.headSha(NAMESPACE)).thenReturn("1111111");
-        when(cloneManager.getRepoForNamespace(NAMESPACE)).thenReturn("org/repo");
-        when(versionService.getFileAtVersion("org/repo", "patterns/my-pattern.json", "2222222"))
-                .thenReturn("{\"content\":\"old\"}");
-
-        Optional<String> content = store.readAtVersion(NAMESPACE, ENTRY, "2222222", mdSibling);
-
-        assertThat(content, equalTo(Optional.of("{\"content\":\"old\"}")));
     }
 }

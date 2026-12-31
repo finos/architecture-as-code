@@ -6,7 +6,7 @@ sidebar_label: Configuration
 
 # Configuring the CLI
 
-The CLI reads user configuration from `~/.calm.json`. Use this file to set your CALM Hub URL, the remote hosts the CLI can load documents from, and authentication plugins.
+The CLI reads user configuration from `~/.calm.json`. Use this file to set your CALM Hub URL, the remote hosts the CLI can load documents from, where symbolic links in output paths can lead, and authentication plugins.
 
 ## Configuration Precedence
 
@@ -19,6 +19,7 @@ The CLI reads user configuration from `~/.calm.json`. Use this file to set your 
 | Property | Environment variable | Description |
 |---|---|---|
 | `calmHubUrl` | `CALM_HUB_URL` | The CALM Hub instance to use. When you set it, commands such as `validate` also load documents from CALM Hub |
+| `allowedLinkTargets` | `CALM_ALLOWED_LINK_TARGETS` | Directories that a symbolic link in an output path can lead to, as real paths. See [Symbolic links in output paths](#symbolic-links-in-output-paths). In the environment variable, use a comma-separated list |
 | `allowedRemoteHosts` | `CALM_ALLOWED_REMOTE_HOSTS` | Hosts that the CLI can load documents from by direct URL. In the environment variable, use a comma-separated list |
 | `authPluginPath` | `CALM_AUTH_PLUGIN_PATH` | Path to a CALM Hub [authentication plugin](#calm-hub-authentication-plugins) |
 | `directUrlAuthModule` | `CALM_DIRECT_URL_AUTH_MODULE` | Path to the authentication module for protected direct URLs. See [Direct URL loading](direct-url-loading.md) |
@@ -36,7 +37,7 @@ Example:
 
 ## Managing the File with `init-config`
 
-Use `calm init-config` to create or update `~/.calm.json`. Do not edit the file by hand. The command keeps the values that are in the file and adds the values that you supply.
+Use `calm init-config` to create or update `~/.calm.json`. Do not edit the file by hand, except to remove a value. The command keeps the values that are in the file and adds the values that you supply.
 
 ```shell
 calm init-config \
@@ -48,6 +49,7 @@ calm init-config \
 ### Command Options
 
 - **`--calm-hub-url <url>`**: URL of the CALM Hub instance.
+- **`--allowed-link-targets <paths>`**: Comma-separated list of directories that a symbolic link in an output path can lead to. The command saves their real paths.
 - **`--allowed-remote-hosts <hosts>`**: Comma-separated list of hosts that the CLI can load documents from by direct URL.
 - **`--auth-plugin-path <path>`**: Path to the CALM Hub authentication plugin.
 - **`--direct-url-auth-module <path>`**: Path to the direct URL authentication module.
@@ -56,11 +58,31 @@ calm init-config \
 
 `--direct-url-auth-module` and `--direct-url-auth-authenticated-hosts` must be used together. You can add `--direct-url-auth-config-path` and more hosts the next time that you run `init-config`.
 
-The two host-list options remove spaces and empty entries. They add the new hosts to the hosts that are in the file, with no duplicates. Other options replace the value in the file. The CLI does not check plugin and module paths until it uses them.
+The options that take a list remove spaces and empty entries. They add the new values to the values that are in the file, with no duplicates. Other options replace the value in the file. The CLI does not check plugin and module paths until it uses them.
 
 :::tip
 Use full paths for plugins and modules. Relative paths resolve against the directory where you run the CLI.
 :::
+
+## Symbolic Links in Output Paths
+
+A command stops with an error if its output path goes through a symbolic link, because a repository can hold a link that leads to a file somewhere else on your computer. If you use your own links, for example to a cloud folder, you can allow a directory that they lead to:
+
+```shell
+calm init-config --allowed-link-targets ~/Dropbox/architecture
+```
+
+The command saves the real path of the directory. Commands can then write through a link if the real output path is in that directory. The output file itself still cannot be a link, a link cannot lead into a `.git` folder, and `--clear-output-directory` does not work through a link.
+
+:::warning
+This applies to links in every repository, also one that you did not write. Such a repository can then make a command overwrite files in the directory. Choose a directory that holds only generated files, not your home directory or a whole cloud folder.
+:::
+
+In the `CALM_ALLOWED_LINK_TARGETS` environment variable, use real paths. The variable replaces the list in the file, also when it is empty.
+
+`init-config` cannot remove a directory from the list. To stop allowing one, delete it from `allowedLinkTargets` in `~/.calm.json`.
+
+If your shell is in a linked folder of a Git repository, commands treat that link in the same way. This applies to your own links too if a folder above them, such as your home directory, is a Git repository.
 
 ## CALM Hub Authentication Plugins
 

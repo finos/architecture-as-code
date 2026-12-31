@@ -1,6 +1,7 @@
 import { CalmCore } from '@finos/calm-models/model';
 import { SchemaDirectory } from '../../schema-directory.js';
 import { refuseNetworkPath } from '../../document-loader/request-guards.js';
+import { DocumentLoadError } from '../../document-loader/document-loader.js';
 import { ValidationOutput, ValidationOutcome } from './validation.output.js';
 import { initLogger, Logger } from '../../logger.js';
 import { getErrorMessage } from '../../error-utils.js';
@@ -183,6 +184,7 @@ async function tryLoadSchema(
         if (!schema) logger.debug(`Pattern from ${label} '${url}' not found in schema directory`);
         return schema;
     } catch (err) {
+        if (err instanceof DocumentLoadError && err.name === 'INSECURE_URL') throw err;
         logger.debug(`Could not load pattern from ${label} '${url}': ${getErrorMessage(err)}`);
         return undefined;
     }

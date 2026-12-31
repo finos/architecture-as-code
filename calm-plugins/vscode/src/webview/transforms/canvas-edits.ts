@@ -1,9 +1,10 @@
 import { fileValue, isComplex } from './value-text';
 import { idPart } from './fallback-ids';
 import type { Node, Edge } from 'reactflow';
-import { getAbsolutePosition, removeContainment } from '../utils/containment';
+import { getAbsolutePosition, removeContainment, NEW_CONTAINER_SIZE } from '../utils/containment';
 import { getDetailNodeVisual } from '../canvas/nodes/nodeVisuals';
 import { resolveFlowNodeType } from '../canvas/node-drop';
+import { membershipOf } from './containment-membership';
 import { calmIdOf, hasSharedDrawings, occupiedContainerIds, planDelete, reattachEdges, sameMembership, withDescendants } from './node-instances';
 
 /** The canvas after an edit. `reload` is true when the canvas must be rebuilt from the saved file. */
@@ -13,22 +14,30 @@ interface CanvasEdit {
     reload: boolean;
 }
 
-/**
- * A container that an edit left with no member is an ordinary node again, with no record of the
- * containment. A container that was already empty, such as a new one from the palette, stays.
- */
-function revertEmptied(before: Node[], after: Node[]): Node[] {
-    const hadMembers = occupiedContainerIds(before);
+/** A container that an edit empties stays a container. It records the type that its members had. */
+export function keepEmptied(before: Node[], after: Node[]): Node[] {
     const hasMembers = occupiedContainerIds(after);
     return after.map((n) => {
         const id = calmIdOf(n);
-        if (n.type !== 'container' || !hadMembers.has(id) || hasMembers.has(id)) return n;
-        const { containmentType: _type, containerRole: _role, ...data } = n.data as Record<string, unknown>;
-        const { style: _style, ...rest } = n;
-        const calmType = (data.calmType as string | undefined) ?? 'system';
-        const { width, height } = getDetailNodeVisual(calmType);
-        return { ...rest, type: resolveFlowNodeType(calmType), width, height, data };
+        if (n.type !== 'container' || hasMembers.has(id)) return n;
+        const members = before.filter((m) => m.parentId === n.id);
+        if (members.length === 0) return n;
+        const type = membershipOf(members[0]!, n, members);
+        return type === 'both' ? n : { ...n, data: { ...n.data, containmentType: type } };
     });
+}
+
+/** Makes a node with no members an empty container, or an ordinary node again. */
+export function asContainer(node: Node, container: boolean): Node {
+    const { containmentType: _type, containerRole: _role, ...data } = node.data as Record<string, unknown>;
+    const { style: _style, ...rest } = node;
+    const calmType = (data.calmType as string | undefined) ?? 'system';
+    if (container) {
+        const { width, height } = NEW_CONTAINER_SIZE;
+        return { ...rest, type: 'container', width, height, style: { width, height }, data: { ...data, containmentType: 'deployed-in' } };
+    }
+    const { width, height } = getDetailNodeVisual(calmType);
+    return { ...rest, type: resolveFlowNodeType(calmType), width, height, data };
 }
 
 /**
@@ -43,7 +52,7 @@ export function deleteDrawings(nodes: Node[], edges: Edge[], deletedNodes: Node[
     const remaining = nodes.filter((n) => !deletedIds.has(n.id)).map((n) => moved.get(n.id) ?? n);
     const removed = nodes.filter((n) => deletedIds.has(n.id));
     return {
-        nodes: revertEmptied(nodes, remaining),
+        nodes: keepEmptied(nodes, remaining),
         // In place, as the order of the lines is the order of the targets in the file
         edges: reattachEdges(edges, removed, remaining),
         reload: hasSharedDrawings(nodes),
@@ -57,7 +66,7 @@ export function unparentDrawing(nodes: Node[], edges: Edge[], nodeId: string): C
     const remaining = nodes.filter((n) => !others.has(n.id));
     const touches = (e: Edge) => others.has(e.source) || others.has(e.target);
     return {
-        nodes: revertEmptied(nodes, removeContainment(nodeId, remaining)),
+        nodes: keepEmptied(nodes, removeContainment(nodeId, remaining)),
         edges: [...edges.filter((e) => !touches(e)), ...reattachEdges(edges.filter(touches), nodes.filter((n) => others.has(n.id)), remaining)],
         reload: hasSharedDrawings(nodes),
     };
@@ -91,30 +100,34 @@ function nextInterfaceId(baseId: string, taken: Set<string>): string {
     return candidate;
 }
 
+/** `interfaces` for a new node, each with an ID that is not in `taken`. `keepFree` keeps an ID that is free. */
+export function newInterfaceIds(interfaces: unknown[], nodeId: string, taken: Set<string>, keepFree = false): unknown[] {
+    return interfaces.map((iface) => {
+        if (!iface || typeof iface !== 'object') return iface;
+        const record = iface as Record<string, unknown>;
+        const id = typeof record['unique-id'] === 'string' && record['unique-id'].trim() ? record['unique-id'] : undefined;
+        if (keepFree && id && !taken.has(id)) {
+            taken.add(id);
+            return record;
+        }
+        return { ...record, 'unique-id': nextInterfaceId(id ?? `${nodeId}-interface`, taken) };
+    });
+}
+
 /** A pasted copy of `src`: a new, independent CALM node at the top level. */
 export function pastedNode(src: Node, newId: string, usedIds: Iterable<string> = []): Node {
     const data = JSON.parse(JSON.stringify(src.data)) as Record<string, unknown>;
     data.calmId = newId;
     // A name that is a placeholder stays as it is, so that the file keeps the value
     if (!isComplex(fileValue(data, 'label'))) data.label = `${data.label ?? ''} (copy)`;
-    // Strip resolved definition data and memberships — the copy is independent
-    delete data['definition-id'];
+    // Strip resolved definition data and memberships. `definition-id` records the origin, so the copy keeps it.
     delete data._resolvedControls;
     delete data.otherParents;
     delete data.memberships;
     delete data.membershipChoice;
 
     if (Array.isArray(data.interfaces)) {
-        const taken = new Set(usedIds);
-        taken.add(newId);
-        data.interfaces = data.interfaces.map((iface) => {
-            if (!iface || typeof iface !== 'object') return iface;
-            const record = iface as Record<string, unknown>;
-            const rawId = typeof record['unique-id'] === 'string' && record['unique-id'].trim()
-                ? record['unique-id']
-                : `${newId}-interface`;
-            return { ...record, 'unique-id': nextInterfaceId(rawId, taken) };
-        });
+        data.interfaces = newInterfaceIds(data.interfaces, newId, new Set([...usedIds, newId]));
     }
 
     const isContainer = src.type === 'container';

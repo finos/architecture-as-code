@@ -1,4 +1,4 @@
-import { getFormattedOutput, validate, ValidationFormattingOptions, loadArchitectureAndPattern, loadTimeline, enrichWithDocumentPositions, ParsedDocumentContext, initLogger, ValidateOutputFormat, buildDocumentLoader, DocumentLoader, Logger, CalmReferenceResolver, ChainReferenceResolver, LocalCurieReferenceResolver, ShaCacheReferenceResolver, CurieReferenceResolver, SchemaDirectoryReferenceResolver, SchemaDirectory, ValidationOutcome, WorkspaceDocumentLoader, isLocalPath, isRelativePath } from '@finos/calm-shared';
+import { getFormattedOutput, validate, ValidationFormattingOptions, loadArchitectureAndPattern, loadTimeline, enrichWithDocumentPositions, ParsedDocumentContext, initLogger, ValidateOutputFormat, buildDocumentLoader, DocumentLoader, Logger, CalmReferenceResolver, ChainReferenceResolver, LocalCurieReferenceResolver, ShaCacheReferenceResolver, CurieReferenceResolver, SchemaDirectoryReferenceResolver, SchemaDirectory, ValidationOutcome, WorkspaceDocumentLoader, isLocalPath, isRelativePath, resolveOutputFile } from '@finos/calm-shared';
 
 import path from 'path';
 import { mkdirp } from 'mkdirp';
@@ -150,9 +150,9 @@ export function exitBasedOffOfValidationOutcome(outcome: ValidationOutcome, fail
 
 export function writeOutputFile(output: string, validationsOutput: string) {
     if (output) {
-        const dirname = path.dirname(output);
-        mkdirp.sync(dirname);
-        writeFileSync(output, validationsOutput);
+        const outputPath = resolveOutputFile(output);
+        mkdirp.sync(path.dirname(outputPath));
+        writeFileSync(outputPath, validationsOutput);
     } else {
         process.stdout.write(validationsOutput);
     }

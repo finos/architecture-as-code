@@ -223,7 +223,8 @@ describe('ProposalReviewDialog', () => {
         expect(screen.getByLabelText('Description (optional)')).toHaveValue('The demo architecture');
         expect(CalmService.prototype.fetchArchitectureSummaries).toHaveBeenCalledWith('demo', undefined, undefined, true);
         expect(ArchiveService.prototype.fetchAllVersions).toHaveBeenCalledWith('demo', 'architectures', '1');
-        expect(CalmService.prototype.fetchArchitecture).toHaveBeenCalledWith('demo', '1', '1.0.0');
+        // The diagram asks for the base version only after the schema check.
+        await waitFor(() => expect(CalmService.prototype.fetchArchitecture).toHaveBeenCalledWith('demo', '1', '1.0.0'));
         fireEvent.change(screen.getByLabelText('Version'), { target: { value: '1-1-0-SNAPSHOT' } });
         expect(screen.getByTestId('proposal-replaces')).toHaveTextContent('demo / 1 already has version 1-1-0-SNAPSHOT');
         await screen.findByText('The document matches the CALM schema.');

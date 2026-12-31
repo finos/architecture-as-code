@@ -15,6 +15,8 @@ You can turn a draw.io or other SVG diagram into an architecture.
 
 The import estimates node types from shapes and labels. Check the result.
 
+In an SVG with no draw.io data, a rectangle, circle, ellipse, polygon or closed path becomes a node. A `<line>`, a `<polyline>` or an open `<path>` with no fill becomes a relationship between the shapes at its ends. Shapes under 20 pixels, such as arrowheads, are ignored. A line with no stroke is ignored. A group with `class="node"`, as Graphviz and Mermaid write, is one node. Any other group with more than one shape that has its own text is read as a layer, so each shape becomes a node.
+
 ## Export an SVG
 
 Select **Export SVG** and choose where to save the image.
@@ -30,6 +32,8 @@ Select **Export Bundle**, or run **CALM: Export CALM Bundle**. The extension sav
 Select **Import Bundle**, or run **CALM: Import CALM Bundle**. The extension checks each file against the checksums in the bundle before it extracts them.
 
 The checksums find damage. They do not prove who made the bundle.
+
+A bundle can hold at most 200 MB of extracted files, in 10,000 entries.
 
 The import always makes a new folder, with the name of the ZIP file without `.zip`. If that folder already exists, enter another name. The extension does not change a folder that exists.
 

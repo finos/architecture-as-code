@@ -49,6 +49,7 @@ export async function createNewDocument(documentId: string, name: string, type: 
         throw new Error(`File already exists: ${filePath}. Choose a different slug or remove the existing file first.`);
     }
 
-    await writeFile(filePath, content, 'utf8');
+    // existsSync is false for a link to a missing file. Without `wx`, the write creates that file.
+    await writeFile(filePath, content, { encoding: 'utf8', flag: 'wx' });
     return filePath;
 }

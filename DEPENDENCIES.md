@@ -32,6 +32,10 @@ Rules for `overrides` in the root `package.json`:
   feeds. `docs` sets `blog: false`, so no build loads it. With a published post and the default feeds,
   the build fails with `adapter.isTag is not a function`. Remove this override and the `css-select`
   override under `renderkid` when Docusaurus, `svgo` and `renderkid` accept `domutils` 4.1.
+- The `html-minifier-terser` override puts `docs/html-minifier-passthrough` in its place, because no
+  release fixes its advisories. The HTML of the docs site is then not minified, which adds about 2%
+  after compression. When the docs move to Docusaurus 4, which does not use that package, remove the
+  override, the root `devDependencies` entry and the folder.
 - The `@types/node` override is `$@types/node`, which refers to the root `devDependencies` entry.
   npm refuses an override that differs from a direct dependency of the root package.
 - `postUpdateOptions: ["npmDedupe"]` in `renovate.json` is intentional. Do not remove it to fix a

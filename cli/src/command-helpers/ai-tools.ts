@@ -1,7 +1,8 @@
-import { initLogger } from '@finos/calm-shared';
+import { initLogger, refuseLinks, resolveOutputPath } from '@finos/calm-shared';
 import { Logger } from '@finos/calm-shared';
-import { mkdir, writeFile, readFile, stat } from 'fs/promises';
-import { dirname, join, resolve } from 'path';
+import { lstatSync, realpathSync } from 'fs';
+import { mkdir, readFile, stat, writeFile } from 'fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 
 import Handlebars from 'handlebars';
 
@@ -23,7 +24,7 @@ export async function setupAiTools(provider: string, targetDirectory: string, ve
     const logger = initLogger(verbose, 'calm-ai-tools');
 
     try {
-        const resolvedPath = resolve(targetDirectory);
+        const resolvedPath = resolveOutputPath(targetDirectory);
         logger.info(`Setting up CALM AI tools for provider "${provider}" in: ${resolvedPath}`);
 
         // Verify target directory exists
@@ -61,6 +62,9 @@ export async function setupAiTools(provider: string, targetDirectory: string, ve
 
         // Create AI Assistant top level directory if it doesn't exist
         const assistantDir = join(resolvedPath, aiConfig.topLevelDirectory);
+        const aiAgentFile = join(assistantDir, aiConfig.topLevelPromptFileName);
+        refuseLinksOutside(resolvedPath, dirname(aiAgentFile));
+        refuseLinks(dirname(aiAgentFile), aiAgentFile);
         await mkdir(assistantDir, { recursive: true });
         logger.debug(`Created ${aiConfig.topLevelDirectory} directory following AI Assistant ${provider} conventions`);
 
@@ -68,14 +72,12 @@ export async function setupAiTools(provider: string, targetDirectory: string, ve
         const aiTemplatePath = join(calmAIPath, 'templates', 'CALM.chatmode_template.md');
         logger.debug(`Using AI assistant template: ${aiTemplatePath}`);
 
-        // form top level prompt file name in the context of the agents directory
-        const aiAgentFile = join(assistantDir, aiConfig.topLevelPromptFileName);
         logger.debug(`AI assistant top level AI Agent file: ${aiAgentFile}`);
         logger.debug(`AI assistant values path: ${valuesPath}`);
         await createAgentConfig(aiAgentFile, aiTemplatePath, valuesPath, logger);
 
         // Create tool prompt files
-        await createToolPrompts(assistantDir, aiConfig.skillPrompts, logger);
+        await createToolPrompts(resolvedPath, assistantDir, aiConfig.skillPrompts, logger);
 
         logger.info('✅ CALM AI tools setup completed successfully!');
         logger.info('🚀 To use: Open this repository in your AI assistant and start a CALM-aware chat');
@@ -84,6 +86,25 @@ export async function setupAiTools(provider: string, targetDirectory: string, ve
     } catch (error) {
         logger.error(`❌ Failed to setup AI tools: ${error}`);
         throw error;
+    }
+}
+
+/**
+ * A cloned repository can link to any directory on the machine. A linked folder that stays in the repository is
+ * allowed, because some repositories share one folder between AI assistants, such as `.claude/skills`. A link into
+ * `.git` is not, because Git can run files that are there.
+ */
+function refuseLinksOutside(targetDirectory: string, folder: string): void {
+    let current = targetDirectory;
+    for (const segment of relative(targetDirectory, folder).split(sep)) {
+        current = join(current, segment);
+        if (!lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+
+        const fromRoot = relative(realpathSync.native(targetDirectory), realpathSync.native(current));
+        const segments = fromRoot.toLowerCase().split(sep);
+        if (isAbsolute(fromRoot) || segments[0] === '..' || segments.includes('.git')) {
+            throw new Error(`Cannot use ${current}, because it is a symbolic link to a place outside ${targetDirectory} or to the Git folder`);
+        }
     }
 }
 
@@ -208,9 +229,10 @@ async function createAgentConfig(agentFile: string, aiTemplatePath: string, valu
 }
 
 
-async function createToolPrompts(assistantDir: string, skillPrompts: string[], logger: Logger): Promise<void> {
+async function createToolPrompts(targetDirectory: string, assistantDir: string, skillPrompts: string[], logger: Logger): Promise<void> {
     const toolDir = skillPrompts[0]?.includes('/') ? dirname(skillPrompts[0]) : 'calm-prompts';
     const promptsDir = join(assistantDir, toolDir);
+    refuseLinksOutside(targetDirectory, promptsDir);
     await mkdir(promptsDir, { recursive: true });
     logger.info(`📁 Created ${toolDir} directory`);
 
@@ -238,9 +260,10 @@ async function createToolPrompts(assistantDir: string, skillPrompts: string[], l
 
     // Copy each tool file from bundled resources
     for (const fileName of toolFiles) {
+        const targetFilePath = join(promptsDir, fileName);
+        refuseLinks(promptsDir, targetFilePath);
         try {
             const bundledFilePath = getBundledResourcePath(`tools/${fileName}`);
-            const targetFilePath = join(promptsDir, fileName);
 
             const content = await readFile(bundledFilePath, 'utf8');
 

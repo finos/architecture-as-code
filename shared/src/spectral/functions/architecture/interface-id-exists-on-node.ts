@@ -38,13 +38,12 @@ export function interfaceIdExistsOnNode(input: ConnectsRelationship | null | und
     }
 
     const nodeId = input.node;
-    const nodeMatch: object[] = JSONPath({ path: `$.nodes[?(@['unique-id'] == '${nodeId}')]`, json: context.document.data as object });
-    if (!nodeMatch || nodeMatch.length === 0) {
+    const nodes: ({ 'unique-id'?: unknown } | null)[] = JSONPath({ path: '$.nodes[*]', json: context.document.data as object });
+    const node = nodes.find(candidate => candidate?.['unique-id'] === nodeId);
+    if (!node) {
         // other rule will report undefined node
         return [];
     }
-
-    const node = nodeMatch[0];
 
     const nodeInterfaces = JSONPath({ path: '$.interfaces[*].unique-id', json: node });
     if (!nodeInterfaces || nodeInterfaces.length === 0) {

@@ -32,7 +32,6 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
@@ -194,13 +193,13 @@ class TestGitHubStandardStoreShould {
     }
 
     @Test
-    void prefer_md_sibling_over_json(@TempDir Path tempDir) throws Exception {
+    void return_the_json_of_a_standard_that_has_a_markdown_file_beside_it(@TempDir Path tempDir) throws Exception {
         Path stdDir = tempDir.resolve("finos/standards");
         Files.createDirectories(stdDir);
-        Files.writeString(stdDir.resolve("policy.guideline.json"), "{\"nodes\":[]}");
+        Files.writeString(stdDir.resolve("policy.standard.json"), "{\"nodes\":[]}");
         Files.writeString(stdDir.resolve("policy.md"), "# Policy\n\nContent here.");
 
-        RegistryEntry entry = new RegistryEntry("policy", Path.of("standards/policy.guideline.json"),
+        RegistryEntry entry = new RegistryEntry("policy", Path.of("standards/policy.standard.json"),
                 RegistryResourceType.STANDARD, "Policy", Instant.now());
         RegistrySnapshot snapshot = new RegistrySnapshot(
                 Map.of("finos", List.of(entry)));
@@ -214,28 +213,7 @@ class TestGitHubStandardStoreShould {
                 .thenReturn(List.of(entry));
 
         String content = realFileReaderStore.getStandardForVersion("finos", hashId, "abc1234");
-        assertThat(content, startsWith("# Policy"));
-    }
-
-    @Test
-    void ignore_md_sibling_preference_when_fetching_a_pinned_sha_from_the_api(@TempDir Path tempDir) throws Exception {
-        RegistryEntry entry = new RegistryEntry("policy", Path.of("standards/policy.guideline.json"),
-                RegistryResourceType.STANDARD, "Policy", Instant.now());
-        RegistrySnapshot snapshot = new RegistrySnapshot(
-                Map.of("finos", List.of(entry)));
-        when(registryService.getSnapshot()).thenReturn(snapshot);
-
-        when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "standards/policy.guideline.json", "abc1234"))
-                .thenReturn("{\"nodes\":[{\"name\":\"old\"}]}");
-
-        int hashId = ("policy".hashCode() & 0x7FFFFFFF);
-
-        when(registryService.find("finos", RegistryResourceType.STANDARD, String.valueOf(hashId), null, null))
-                .thenReturn(List.of(entry));
-
-        String content = store.getStandardForVersion("finos", hashId, "abc1234");
-        assertThat(content, equalTo("{\"nodes\":[{\"name\":\"old\"}]}"));
+        assertThat(content, equalTo("{\"nodes\":[]}"));
     }
 
     @Test
@@ -277,7 +255,8 @@ class TestGitHubStandardStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "standards/test.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "standards/test.json", "abc1234"))
                 .thenReturn("{\"name\":\"Old Standard\"}");
 
         int hashId = ("test-std".hashCode() & 0x7FFFFFFF);
@@ -316,7 +295,8 @@ class TestGitHubStandardStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "standards/nonexistent.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "standards/nonexistent.json", "abc1234"))
                 .thenReturn(null);
 
         int hashId = ("test-std".hashCode() & 0x7FFFFFFF);
@@ -345,28 +325,5 @@ class TestGitHubStandardStoreShould {
 
         assertThrows(StandardVersionNotFoundException.class,
                 () -> realFileReaderStore.getStandardForVersion("finos", hashId, "abc1234"));
-    }
-
-    @Test
-    void leave_a_non_json_entry_path_unchanged_when_checking_for_a_markdown_sibling(@TempDir Path tempDir) throws Exception {
-        Path stdDir = tempDir.resolve("finos/standards");
-        Files.createDirectories(stdDir);
-        Files.writeString(stdDir.resolve("already-markdown.md"), "# Already markdown");
-
-        RegistryEntry entry = new RegistryEntry("already-markdown", Path.of("standards/already-markdown.md"),
-                RegistryResourceType.STANDARD, "Already Markdown", Instant.now());
-        RegistrySnapshot snapshot = new RegistrySnapshot(
-                Map.of("finos", List.of(entry)));
-        when(registryService.getSnapshot()).thenReturn(snapshot);
-        when(cloneManager.headSha("finos")).thenReturn("abc1234");
-
-        GitHubStandardStore realFileReaderStore = new GitHubStandardStore(registryService, cloneManager, versionService,
-                new NamespaceFileReader(new GitHubStoreConfig("", tempDir.toString(), "https://api.github.com")));
-        int hashId = ("already-markdown".hashCode() & 0x7FFFFFFF);
-        when(registryService.find("finos", RegistryResourceType.STANDARD, String.valueOf(hashId), null, null))
-                .thenReturn(List.of(entry));
-
-        String content = realFileReaderStore.getStandardForVersion("finos", hashId, "abc1234");
-        assertThat(content, equalTo("# Already markdown"));
     }
 }

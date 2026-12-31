@@ -346,3 +346,55 @@ body {
 .react-flow__node.calm-drop-target-composed-of::after {
     content: 'Part of (Shift: deployed in)';
 }
+
+/* The container that a dragged node would leave, and a drop that is refused. */
+.react-flow__node.calm-drop-leave,
+.react-flow__node.calm-drop-refused-cycle,
+.react-flow__node.calm-drop-refused-decision {
+    outline: 3px dashed var(--calm-drop-colour);
+    outline-offset: 3px;
+    border-radius: 10px;
+}
+
+.react-flow__node.calm-drop-leave {
+    --calm-drop-colour: #64748b;
+}
+
+.react-flow__node.calm-drop-refused-cycle,
+.react-flow__node.calm-drop-refused-decision {
+    --calm-drop-colour: #dc2626;
+}
+
+.react-flow__node.calm-drop-leave::after,
+.react-flow__node.calm-drop-refused-cycle::after,
+.react-flow__node.calm-drop-refused-decision::after {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    margin-bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--calm-drop-colour);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.react-flow__node.calm-drop-leave::after {
+    content: 'Removes from this container';
+}
+
+.react-flow__node.calm-drop-refused-cycle::after {
+    content: 'Cannot go into itself or its members';
+}
+
+.react-flow__node.calm-drop-refused-decision::after {
+    content: 'A decision names this membership';
+}
+
+.calm-drop-refused,
+.calm-drop-refused * {
+    cursor: not-allowed !important;
+}

@@ -68,13 +68,14 @@ function lines(output) {
  */
 export function listedCommits(git, range, paths = []) {
     const hashes = [];
-    for (const entry of git('log', '--first-parent', '--format=%H %P%x00%B%x01', range, '--', ...paths).split('\x01')) {
-        const [refs, message = ''] = entry.trim().split('\x00');
+    // A commit message can hold any character except NUL, so only NUL can separate the commits.
+    for (const entry of git('log', '-z', '--first-parent', '--format=%H %P%n%B', range, '--', ...paths).split('\0')) {
+        const [refs, ...message] = entry.split('\n');
         if (!refs) {
             continue;
         }
         const [hash, mainParent, branchParent] = refs.split(' ');
-        const title = message.split('\n').filter(Boolean)[1] ?? '';
+        const title = message.filter(Boolean)[1] ?? '';
         hashes.push(hash);
         if (branchParent && !conventionalHeader.test(title)) {
             hashes.push(...lines(git('rev-list', `${mainParent}..${branchParent}`, '--', ...paths)));
@@ -163,9 +164,8 @@ export function releaseRules(scopes) {
  * notes list each PR once, and the analyzer reads only the commits that the notes list, so a PR
  * with a conventional title is released on its title alone. With `paths` (git pathspecs, relative
  * to the working directory), the notes and the analyzer read only the commits that changed them.
- * Set `npmPackage: false` for a product with no package.json.
  */
-export function releaseConfig({ product, tagFormat, scopes, paths = [], npmPackage = true }) {
+export function releaseConfig({ product, tagFormat, scopes, paths = [] }) {
     const presetConfig = { scope: scopes, types: SECTIONS };
     const presetTransform = createPreset(presetConfig).writer.transform;
 
@@ -194,7 +194,6 @@ export function releaseConfig({ product, tagFormat, scopes, paths = [], npmPacka
                 changelogFile: 'CHANGELOG.md',
                 changelogTitle: `# Changelog\n\nAll notable changes to the ${product} will be documented in this file.\n\nThe format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),\nand this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).`,
             }],
-            ...(npmPackage ? [['@semantic-release/npm', { npmPublish: false }]] : []),
         ],
     };
 }

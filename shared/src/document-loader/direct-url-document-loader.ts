@@ -302,6 +302,13 @@ export class DirectUrlDocumentLoader implements DocumentLoader {
             if (this.directUrlAuthPlugin && (
                 !this.directUrlAuthAuthenticatedHosts || this.directUrlAuthAuthenticatedHosts.has(normalizedHost)
             )) {
+                if (parsedUrl.protocol !== 'https:') {
+                    throw new DocumentLoadError({
+                        name: 'INSECURE_URL',
+                        message: `Credentials are sent only over https. Use an https URL for ${documentId}`,
+                        recoverable: false
+                    });
+                }
                 try {
                     authHeaders = await this.directUrlAuthPlugin.getAuthHeaders(`${baseURL}${requestPath}`, undefined);
                     authHeaderNames.push(...Object.keys(authHeaders));

@@ -10,9 +10,11 @@ type FlowProps = {
     onNodesChange: (changes: NodeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
     onNodeDoubleClick: (event: unknown, node: Node) => void;
-    onNodeDragStop: (event: unknown, node: Node) => void;
+    onNodeDragStop: (event: unknown, node: Node, dragged: Node[]) => void;
 };
 let flow: FlowProps;
+// ReactFlow also gives the nodes that are dragged
+const dragging = (callback: FlowProps['onNodeDragStop']) => (event: unknown, node: Node) => callback(event, node, [node]);
 vi.mock('reactflow', async () => {
     const actual = await vi.importActual<typeof import('reactflow')>('reactflow');
     return {
@@ -93,6 +95,65 @@ afterEach(() => {
     document.body.innerHTML = '';
     useCanvasStore.getState().resetDrill();
     vi.useRealTimers();
+});
+
+describe('App: going back from a detailed architecture', () => {
+    const crumbs = () => [...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => ['Root', 'one', 'two'].includes(t!));
+    const open = (label: string, readonly: boolean) => {
+        send({ type: 'drillResult', json: text, label, filePath: `/${label}.calm.json`, readonly });
+        settle();
+    };
+
+    it('shows the root, which can be edited, when the chosen file is missing', () => {
+        open('one', true);
+        open('two', false);
+        click('one');
+        settle();
+        send({ type: 'modelUpdated', json: text, source: 'file', drillLevel: 0 });
+        settle();
+
+        expect(crumbs()).toEqual([]);
+        expect(useCanvasStore.getState().readonlyMode).toBe(false);
+        expect(flow.nodes).toHaveLength(2);
+    });
+
+    it('stays read-only when it goes back to a standard node', () => {
+        open('one', true);
+        open('two', false);
+        click('one');
+        settle();
+        send({ type: 'modelUpdated', json: text, source: 'file', drillLevel: 1 });
+        settle();
+
+        expect(crumbs()).toEqual(['Root', 'one']);
+        expect(useCanvasStore.getState().readonlyMode).toBe(true);
+    });
+
+    it('drops a file that opens after the click', () => {
+        open('one', false);
+        click('Root');
+        settle();
+        open('two', true);
+        send({ type: 'modelUpdated', json: text, source: 'file', drillLevel: 0 });
+        settle();
+
+        expect(crumbs()).toEqual([]);
+        expect(useCanvasStore.getState().readonlyMode).toBe(false);
+    });
+
+    it('shows the root straight after an edit of the file that it leaves', () => {
+        open('one', false);
+        select('a');
+        const name = inputWith('a');
+        type(name, 'Edited');
+        blur(name);
+        act(() => vi.advanceTimersByTime(300));
+        expect(types()).toEqual(['canvasChanged']);
+        send({ type: 'modelUpdated', json: text.replace('"name": "a"', '"name": "Root node"'), source: 'file', drillLevel: 0 });
+        settle();
+
+        expect(flow.nodes.find((n) => n.id === 'a')!.data.label).toBe('Root node');
+    });
 });
 
 describe('App: an edit that is not yet written', () => {
@@ -196,7 +257,7 @@ describe('App: an edit that is not yet written', () => {
         blur((() => { const name = inputWith('a'); act(() => name.focus()); return name; })());
         const moved = { x: 700, y: 500 };
         act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: moved, dragging: false }]));
-        act(() => flow.onNodeDragStop({ clientX: 700, clientY: 500 }, { ...flow.nodes[0]!, position: moved }));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: 700, clientY: 500 }, { ...flow.nodes[0]!, position: moved }));
         settle();
 
         expect(saved().metadata._layout.a).toMatchObject(moved);

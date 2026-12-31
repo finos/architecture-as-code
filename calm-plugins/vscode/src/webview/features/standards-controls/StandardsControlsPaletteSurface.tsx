@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { theme } from '../../canvas/theme-colors';
 import { CollapsibleSub, hubBlockIcon, humanizeNs, PaletteItem, Section, subgroupStyle } from '../../panels/PalettePrimitives';
-import { standardIdentity, standardKey } from '../../../extension/services/standard-identity';
+import { standardKey, standardSource } from '../../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../../core/asset-types';
 import type { CanvasFeatureRuntime } from '../types';
 
@@ -36,7 +36,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
     const infrastructure = useMemo(() => {
         const groups = new Map<string, StandardNode[]>();
         for (const node of standardNodes) {
-            if (node.behaviour !== 'create-node' || node.namespace || !matchesSearch(query, node.name, node.description)) continue;
+            if (node.namespace || !matchesSearch(query, node.name, node.description)) continue;
             const category = node.category ?? 'General';
             groups.set(category, [...(groups.get(category) ?? []), node]);
         }
@@ -58,9 +58,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
 
     const onDragStart = (event: React.DragEvent, node: StandardNode) => {
         event.dataTransfer.setData('application/standard-node-id', node.id);
-        const identity = standardIdentity(node);
-        if (identity) event.dataTransfer.setData('application/standard-node-identity', JSON.stringify(identity));
-        event.dataTransfer.setData('application/standard-node-behaviour', node.behaviour);
+        event.dataTransfer.setData('application/standard-node-source', JSON.stringify(standardSource(node)));
         event.dataTransfer.setData('application/calm-node-type', node.nodeType ?? 'service');
         event.dataTransfer.setData('application/calm-node-label', node.name);
         event.dataTransfer.effectAllowed = 'move';

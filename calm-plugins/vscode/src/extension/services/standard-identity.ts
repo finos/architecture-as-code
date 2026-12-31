@@ -1,3 +1,4 @@
+import { metadataValue } from '../../webview/transforms/metadata-key';
 import type { StandardIdentity } from '../types/messages';
 import type { StandardNodeDef } from '../../core/asset-types';
 
@@ -8,8 +9,7 @@ export const STANDARD_IDENTITY_METADATA_KEY = 'hub-identity';
 export function persistedStandardIdentity(
     data: Record<string, unknown>
 ): StandardIdentity | undefined {
-    const metadata = data.metadata as Record<string, unknown> | undefined;
-    const raw = metadata?.[STANDARD_IDENTITY_METADATA_KEY] as Partial<StandardIdentity> | undefined;
+    const raw = metadataValue(data.metadata, STANDARD_IDENTITY_METADATA_KEY) as Partial<StandardIdentity> | undefined;
     if (!raw || typeof raw !== 'object' || typeof raw.hubId !== 'string') return undefined;
     return {
         hubId: raw.hubId,
@@ -24,6 +24,24 @@ export function standardIdentity(
 ): StandardIdentity | undefined {
     if (!node.namespace || !node.hubId || (!node.tags?.path && !node.tags?.variant)) return undefined;
     return { hubId: node.hubId, path: node.tags.path, variant: node.tags.variant };
+}
+
+/** Where a palette entry is from. A drag carries it, as other entries can have the same `id`. */
+export function standardSource(node: Pick<StandardNodeDef, 'namespace' | 'hubId' | 'tags'>) {
+    return { namespace: node.namespace, hubId: node.hubId, path: node.tags?.path, variant: node.tags?.variant };
+}
+
+/** The entry that a drag is of. No other entry takes its place. */
+export function findDraggedStandardNode(
+    nodes: readonly StandardNodeDef[],
+    id: string,
+    source: ReturnType<typeof standardSource>
+): StandardNodeDef | undefined {
+    return nodes.find((n) => n.id === id
+        && n.namespace === source.namespace
+        && n.hubId === source.hubId
+        && n.tags?.path === source.path
+        && n.tags?.variant === source.variant);
 }
 
 /** React key that keeps same-stem standards in different folders apart. */

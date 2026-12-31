@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import { isRealPathInside } from './path-resolver';
 import { parseRequirementSchema } from './requirement-parser';
+import { nodeTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, LocalControlDef, PatternEntry } from '../../core/asset-types';
 
 export type { StandardNodeDef, LocalControlDef, PatternEntry };
@@ -31,6 +33,12 @@ export class WorkspaceAssetService {
             roots.push(vscode.Uri.file(externalPath.trim()));
         }
         return roots;
+    }
+
+    /** The search follows links, so it can find a file outside the root. */
+    private async findFiles(root: vscode.Uri, glob: string): Promise<vscode.Uri[]> {
+        const files = await vscode.workspace.findFiles(new vscode.RelativePattern(root, glob));
+        return files.filter((file) => isRealPathInside(file.fsPath, root.fsPath));
     }
 
     async scanAll(): Promise<void> {
@@ -93,11 +101,7 @@ export class WorkspaceAssetService {
         for (const root of this.getRoots()) {
             // Any `controls/**/*.json` is considered; parseRequirementSchema
             // below skips files that aren't valid control requirements.
-            const glob = new vscode.RelativePattern(
-                root,
-                'controls/**/*.json'
-            );
-            const files = await vscode.workspace.findFiles(glob);
+            const files = await this.findFiles(root, 'controls/**/*.json');
             for (const file of files) {
                 const relativePath = this.toRelativeUrl(root, file);
                 // Multi-root: the first root to yield a given relative path wins.
@@ -145,15 +149,10 @@ export class WorkspaceAssetService {
         const roots = this.getRoots();
 
         for (const root of roots) {
-            const globs = [
-                new vscode.RelativePattern(
-                    root,
-                    'standard-nodes/**/*.{calm.json,architecture.json}'
-                ),
-            ];
+            const globs = ['standard-nodes/**/*.{calm.json,architecture.json}'];
 
             for (const pattern of globs) {
-                const files = await vscode.workspace.findFiles(pattern);
+                const files = await this.findFiles(root, pattern);
                 for (const file of files) {
                     try {
                         const content =
@@ -161,16 +160,8 @@ export class WorkspaceAssetService {
                         const json = JSON.parse(
                             Buffer.from(content).toString('utf-8')
                         );
-                        if (
-                            json.nodes &&
-                            Array.isArray(json.nodes) &&
-                            json.nodes.length > 0
-                        ) {
-                            const node = json.nodes[0];
-                            const metadata = (node.metadata ?? {}) as Record<
-                                string,
-                                unknown
-                            >;
+                        const node = nodeTemplateOf(json);
+                        if (node) {
                             const id = this.stem(file);
                             if (seen.has(id)) continue;
                             seen.add(id);
@@ -183,16 +174,12 @@ export class WorkspaceAssetService {
                             nodes.push({
                                 id,
                                 name: textOr(node.name, id),
-                                behaviour:
-                                    metadata['standard-node-behaviour'] ===
-                                    'apply-controls-on-drop'
-                                        ? 'apply-controls-on-drop'
-                                        : 'create-node',
-                                controls: node.controls ?? {},
+                                controls: (node.controls ?? {}) as Record<string, unknown>,
                                 category,
                                 categoryPath: categoryPath.length > 0 ? categoryPath : undefined,
                                 nodeType: textOr(node['node-type'], 'system'),
                                 description: typeof node.description === 'string' ? node.description : undefined,
+                                template: node,
                             });
                         }
                     } catch {
@@ -234,11 +221,7 @@ export class WorkspaceAssetService {
         const seen = new Set<string>();
 
         for (const root of this.getRoots()) {
-            const glob = new vscode.RelativePattern(
-                root,
-                'patterns/**/*.pattern.json'
-            );
-            const files = await vscode.workspace.findFiles(glob);
+            const files = await this.findFiles(root, 'patterns/**/*.pattern.json');
             for (const file of files) {
                 try {
                     const content = await vscode.workspace.fs.readFile(file);

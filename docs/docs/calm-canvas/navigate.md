@@ -22,7 +22,7 @@ The canvas shows and highlights [flows](../core-concepts/flows.md). It does not 
 
 <CanvasDemo name="navigate" title="Demo: search and open a detailed architecture" />
 
-A node can name a file that describes it in more detail, in `details.detailed-architecture`. Double-click the node to open that file. Use the breadcrumbs to go back.
+A node can name a file that describes it in more detail, in `details.detailed-architecture`. Double-click the node to open that file, which must have CALM content, or a name that ends in `.calm.json` or `.architecture.json`. Use the breadcrumbs to go back.
 
 The canvas opens relative paths. It does not open URLs yet ([#3672](https://github.com/finos/architecture-as-code/issues/3672)).
 

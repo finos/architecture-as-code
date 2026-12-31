@@ -38,7 +38,8 @@ export { generateId };
 export function buildStandardNodeDoc(
     input: StandardNodeInput
 ): BuiltStandardNode {
-    const nodeId = generateId(input.name);
+    // A name with no Latin letter or digit gives an empty ID
+    const nodeId = generateId(input.name) || 'untitled';
     const controlsObj: Record<string, unknown> = {};
 
     for (const ctrl of input.controls) {

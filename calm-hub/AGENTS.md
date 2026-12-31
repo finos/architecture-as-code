@@ -725,6 +725,8 @@ from; it fails if there is none.
 - `versions.txt` and each `files.txt` under `src/main/resources/META-INF/calm-schemas/` are
   hand-authored. When the root `package.json` adds a release, add it to them;
   `TestClasspathCoreSchemaResourcesShould` fails until you do
+- In standalone mode, `POST /calm/schemas` refuses a value more than 100 levels deep with `400`
+  (`NitriteCoreSchemaStore`), because NitriteDB saves the file with recursion
 
 ### Local-Dev Nitrite Seeding
 - `nitrite/init-nitrite.sh` is the standard script for seeding a local Nitrite
@@ -744,9 +746,8 @@ from; it fails if there is none.
 - A version write (`POST .../architectures/{id}/versions/{version}`) takes
   `{name, description, architectureJson: "<document as a JSON string>"}`, not the CALM document
   itself. Patterns and flows take `patternJson` and `flowJson`. See `init-nitrite.sh`
-- A Standard is a JSON document: a JSON Schema that extends CALM. GitHub mode serves Markdown files
-  as Standards (`GitHubStandardStore.preferMarkdownSibling`, `ResourceRegistry.detectMarkdownType`).
-  That is a bug, #3321: do not extend it or style Markdown as a Standard
+- A Standard is a JSON document: a JSON Schema that extends CALM. Do not serve or
+  style Markdown as a Standard
 - The `sdlc-control-requirement` Standard stays in the `finos.sdlc-common-controls` namespace with
   its controls. `finos.calm` holds only the standards that calm-schema releases
 

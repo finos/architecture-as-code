@@ -191,7 +191,7 @@ jobs:
 
           cd calm-hub
           if [ "$FORCE_RELEASE" != "true" ]; then
-            node -e "const fs=require('fs');const {default: semanticRelease}=require('semantic-release');(async()=>{const result=await semanticRelease({ci:false,dryRun:true});fs.writeFileSync('release-notes.md',result?.nextRelease?.notes?.trim()??'');})();"
+            node ../scripts/next-release-version.mjs --notes > release-notes.md
           fi
           if [ ! -s release-notes.md ]; then
             printf '## [%s] - %s\n\n### Changed\n\n* Manual release\n' "$NEXT_VERSION" "$(date +%Y-%m-%d)" > release-notes.md

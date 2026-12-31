@@ -1,5 +1,5 @@
 import { fs, vol } from 'memfs';
-import { getDirectUrlAuthConfig, loadCliConfig, loadAuthPlugin, loadDirectUrlAuthPlugin } from './cli-config';
+import { getDirectUrlAuthConfig, loadCliConfig, loadAuthPlugin, loadDirectUrlAuthPlugin, readAllowedLinkTargets } from './cli-config';
 import { resolve } from 'path';
 import { homedir } from 'os';
 
@@ -192,6 +192,43 @@ describe('cli-config', () => {
             });
     });
     
+    describe('readAllowedLinkTargets', () => {
+        const save = (config: string) => vol.fromJSON({ '/home/user/.calm.json': config });
+
+        beforeEach(() => {
+            vi.stubEnv('CALM_ALLOWED_LINK_TARGETS', undefined);
+        });
+
+        it('reads the list from the file', () => {
+            save('{"allowedLinkTargets":["/saved"]}');
+            expect(readAllowedLinkTargets()).toEqual(['/saved']);
+        });
+
+        it('reads the environment variable first, and keeps it out of the config that init-config saves', async () => {
+            save('{"allowedLinkTargets":["/saved"]}');
+            vi.stubEnv('CALM_ALLOWED_LINK_TARGETS', '/one, /two');
+
+            expect(readAllowedLinkTargets()).toEqual(['/one', '/two']);
+            expect((await loadCliConfig()).allowedLinkTargets).toEqual(['/saved']);
+        });
+
+        it.each(['', ' , '])('allows nothing when the environment variable is "%s"', (value) => {
+            save('{"allowedLinkTargets":["/saved"]}');
+            vi.stubEnv('CALM_ALLOWED_LINK_TARGETS', value);
+
+            expect(readAllowedLinkTargets()).toEqual([]);
+        });
+
+        it.each(['not JSON', 'null', '{}', '{"allowedLinkTargets":"/"}', '{"allowedLinkTargets":["/saved",null]}'])('allows nothing with the file %s', (config) => {
+            save(config);
+            expect(readAllowedLinkTargets()).toEqual([]);
+        });
+
+        it('allows nothing without a file', () => {
+            expect(readAllowedLinkTargets()).toEqual([]);
+        });
+    });
+
     it('loads config props from environment variables', async () => {
         vi.stubEnv('CALM_HUB_URL', 'https://env-var.com/calmhub');
         vi.stubEnv('CALM_ALLOWED_REMOTE_HOSTS', 'env1.example.com,env2.example.com');

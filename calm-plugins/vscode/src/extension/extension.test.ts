@@ -3,12 +3,16 @@ import * as vscode from 'vscode';
 import manifest from '../../package.json';
 
 const revealed: string[] = [];
+const canvasHubs: unknown[] = [];
 
 vi.mock('./webview/canvas-panel', () => ({
     CanvasPanel: class {
         onDispose(): void {}
         reveal(document: vscode.TextDocument): void {
             revealed.push(document.uri.fsPath);
+        }
+        async setHubConnection(client: unknown): Promise<void> {
+            canvasHubs.push(client);
         }
     },
 }));
@@ -20,6 +24,7 @@ import {
 import { CALM_DOCUMENTS_CONTEXT_KEY } from './services/calm-document';
 import { HubClient } from './services/hub-client';
 import { HubAuthService } from './services/hub-auth-service';
+import { ValidationDiagnostics } from './services/validation-diagnostics';
 
 interface ConfigUpdate {
     section: string;
@@ -169,6 +174,116 @@ describe('the Clear URL menu item', () => {
     });
 });
 
+describe('a CALM Hub connection', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    const connect = () => registeredCommands.get('calm.connectToHub')!();
+
+    /** Opens the canvas and connects it. Returns the client that the canvas and the validation got. */
+    const connectCanvas = async () => {
+        const file = { uri: vscode.Uri.file('/w/a.calm.json'), getText: () => '{}' };
+        vi.spyOn(vscode.workspace, 'openTextDocument').mockResolvedValue(file as never);
+        vi.spyOn(HubClient.prototype, 'getNamespaces').mockResolvedValue([]);
+        await registeredCommands.get('calm.openCanvas')!(file.uri);
+        const validation = vi.spyOn(ValidationDiagnostics.prototype, 'setHubClient');
+        const auth = vi.spyOn(HubAuthService.prototype, 'discoverAndAuthenticate').mockResolvedValue(true);
+        return { validation, auth };
+    };
+    const refreshFromMenu = () => vi.spyOn(vscode.window, 'showQuickPick').mockImplementation((async (items: { action: string }[]) =>
+        items.find((item) => item.action === 'refresh')) as never);
+    /** A sign-in that ends only when the test ends it. */
+    const slowSignIn = () => {
+        const { promise, resolve, reject } = Promise.withResolvers<boolean>();
+        return { promise, resolve, reject };
+    };
+
+    it.each([
+        ['fails', () => Promise.reject(new Error('offline'))],
+        ['is cancelled', () => Promise.resolve(false)],
+    ])('that %s takes the earlier Hub from the canvas and the validation', async (_end, signIn) => {
+        const signOut = vi.spyOn(HubAuthService.prototype, 'signOut');
+        const { validation, auth } = await connectCanvas();
+        await connect();
+        expect(canvasHubs.at(-1)).toBeInstanceOf(HubClient);
+        expect(validation.mock.lastCall![0]).toBe(canvasHubs.at(-1));
+
+        refreshFromMenu();
+        auth.mockImplementation(signIn);
+        await connect();
+
+        expect(canvasHubs.at(-1)).toBeUndefined();
+        expect(validation.mock.lastCall![0]).toBeUndefined();
+        await disconnectFromHub();
+        expect(signOut).toHaveBeenCalledOnce();
+    });
+
+    it('is not undone by an earlier connection that fails later', async () => {
+        const error = vi.spyOn(vscode.window, 'showErrorMessage');
+        const { validation, auth } = await connectCanvas();
+        const slow = slowSignIn();
+        auth.mockReturnValueOnce(slow.promise);
+
+        const first = connect();
+        await vi.waitFor(() => expect(auth).toHaveBeenCalledOnce());
+        const stop = vi.spyOn(HubAuthService.prototype, 'stop');
+        await connect();
+        expect(stop.mock.contexts).toEqual([auth.mock.contexts[0]]);
+        const client = canvasHubs.at(-1);
+        slow.reject(new Error('offline'));
+        await first;
+
+        expect(client).toBeInstanceOf(HubClient);
+        expect(canvasHubs.at(-1)).toBe(client);
+        expect(validation.mock.lastCall![0]).toBe(client);
+        expect(error).not.toHaveBeenCalled();
+    });
+
+    it.each(['initialize', 'discoverAndAuthenticate'] as const)('asks the Hub for nothing after a disconnect during %s', async (step) => {
+        const { validation, auth } = await connectCanvas();
+        const answer = Promise.withResolvers<never>();
+        const waiting = vi.spyOn(HubAuthService.prototype, step).mockReturnValueOnce(answer.promise);
+
+        const connecting = connect();
+        await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
+        await disconnectFromHub();
+        answer.resolve(true as never);
+        await connecting;
+
+        expect(HubClient.prototype.getNamespaces).not.toHaveBeenCalled();
+        expect(auth).toHaveBeenCalledTimes(step === 'initialize' ? 0 : 1);
+        expect(canvasHubs.at(-1)).toBeUndefined();
+        expect(validation.mock.lastCall![0]).toBeUndefined();
+    });
+
+    it('stays closed after a disconnect while it reads the namespaces', async () => {
+        const { validation } = await connectCanvas();
+        const answer = Promise.withResolvers<never>();
+        const namespaces = vi.mocked(HubClient.prototype.getNamespaces).mockReturnValueOnce(answer.promise);
+
+        const connecting = connect();
+        await vi.waitFor(() => expect(namespaces).toHaveBeenCalledOnce());
+        await disconnectFromHub();
+        answer.resolve([] as never);
+        await connecting;
+
+        expect(canvasHubs.at(-1)).toBeUndefined();
+        expect(validation.mock.lastCall![0]).toBeUndefined();
+    });
+
+    it('checks the URL that the user types before it is saved', async () => {
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: () => undefined } as never);
+        const input = vi.spyOn(vscode.window, 'showInputBox').mockResolvedValue(undefined);
+
+        await connect();
+
+        const { validateInput } = input.mock.calls[0]![0] as { validateInput: (value: string) => unknown };
+        expect(validateInput('https://hub.example.com')).toBeUndefined();
+        expect(validateInput('https://user:secret@hub.example.com')).toBe('CALM Hub URL must not contain credentials, query or fragment');
+    });
+});
+
 describe('CALM documents with other file names (#3678)', () => {
     const architecture = '{"nodes":[{"unique-id":"a"}]}';
 
@@ -266,8 +381,30 @@ describe('CALM documents with other file names (#3678)', () => {
         });
     });
 
-    // A project that sets the Hub URL could get the token of the user's own Hub.
-    it('takes the Hub URL from the user settings only', () => {
-        expect(manifest.contributes.configuration.properties['calm.hub.url']).toMatchObject({ scope: 'application' });
+    it('shows only the status bar when an automatic connection fails', async () => {
+        const item = { text: '', show: () => {}, dispose: () => {} };
+        vi.spyOn(vscode.window, 'createStatusBarItem').mockReturnValue(item as never);
+        vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+            get: (key: string, defaultValue?: unknown) => (key === 'url' ? 'http://127.0.0.1:1' : defaultValue),
+        } as never);
+        vi.spyOn(HubAuthService.prototype, 'discoverAndAuthenticate').mockRejectedValue(new Error('offline'));
+        const error = vi.spyOn(vscode.window, 'showErrorMessage');
+        (vscode.workspace as { textDocuments: unknown[] }).textDocuments = [textDocument('/w/a.json', architecture)];
+
+        activate(context());
+
+        await vi.waitFor(() => expect(item.text).toContain('error'));
+        expect(error).not.toHaveBeenCalled();
+    });
+
+    // A project must not choose the Hub or widen local file and schema paths.
+    it.each([
+        'calm.hub.url',
+        'calm.hub.autoConnect',
+        'calm.externalAssetsPath',
+        'calm.schemas.additionalFolders',
+    ])('takes %s from user settings only', (setting) => {
+        const properties = manifest.contributes.configuration.properties as Record<string, { scope?: string }>;
+        expect(properties[setting]).toMatchObject({ scope: 'application' });
     });
 });

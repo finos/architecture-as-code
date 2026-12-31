@@ -82,18 +82,6 @@ describe('releaseRules', () => {
 });
 
 describe('releaseConfig', () => {
-    const plugins = config => config.plugins.map(([name]) => name);
-
-    it('updates package.json by default', () => {
-        assert.ok(plugins(releaseConfig({ product: 'P', tagFormat: 'p-v${version}', scopes: ['p'] })).includes('@semantic-release/npm'));
-    });
-
-    it('leaves out the npm plugin for a product with no package.json', () => {
-        const config = releaseConfig({ product: 'P', tagFormat: 'p-v${version}', scopes: ['p'], npmPackage: false });
-        assert.ok(!plugins(config).includes('@semantic-release/npm'));
-        assert.ok(plugins(config).includes('@semantic-release/changelog'));
-    });
-
     it('gives the paths to the analyzer', () => {
         const [, analyzerConfig] = releaseConfig({ product: 'P', tagFormat: 'p-v${version}', scopes: ['p'], paths: ['p'] }).plugins[0];
         assert.deepEqual(analyzerConfig.paths, ['p']);
@@ -191,6 +179,12 @@ describe('listedCommits', () => {
     it('lists the branch commits of a PR with a free-text title', () => {
         const pr = mergeBranch('free', 'A free-text title', ['cli/a.ts', 'fix(cli): a fix'], ['cli/b.ts', 'feat(cli): a feature']);
         assert.ok(pr.branch.every(hash => listedCommits(git, 'HEAD').includes(hash)));
+    });
+
+    it('does not read a hash from the text of a commit message', () => {
+        const hash = commit('cli/a.ts', 'fix(cli): a fix\n\ntext\x01--output=out.txt');
+
+        assert.deepEqual(listedCommits(git, 'HEAD', ['cli']), [hash]);
     });
 
     it('lists only the commits that changed the given paths', () => {

@@ -3,6 +3,7 @@ package org.finos.calm.resources;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
+import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.store.CoreSchemaStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -147,6 +148,25 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
+    void return_400_when_the_store_refuses_a_schema_version_that_is_too_deep() {
+        when(mockCoreSchemaStore.getSchemasForVersion("2024-10")).thenReturn(null);
+        doThrow(SchemaVersionRefusedException.tooDeep(100))
+                .when(mockCoreSchemaStore).createSchemaVersion(eq("2024-10"), ArgumentMatchers.any());
+
+        given()
+                .contentType("application/json")
+                .body("{\"version\":\"2024-10\",\"schemas\":{\"calm.json\":{}}}")
+                .when()
+                .post("/calm/schemas")
+                .then()
+                .statusCode(400)
+                .contentType("application/json")
+                .body("error", equalTo("This Hub cannot store a schema version with a value more than 100 levels deep"));
+
+        verify(mockCoreSchemaStore).createSchemaVersion(eq("2024-10"), ArgumentMatchers.any());
+    }
+
+    @Test
     void return_400_when_version_is_null() {
         given()
                 .contentType("application/json")
@@ -203,6 +223,20 @@ public class TestCoreSchemaResourceShould {
                 .body(containsString("Schemas are required"));
 
         verify(mockCoreSchemaStore, never()).getSchemasForVersion(any());
+        verify(mockCoreSchemaStore, never()).createSchemaVersion(any(), any());
+    }
+
+    @Test
+    void return_400_when_one_of_the_schemas_is_null() {
+        given()
+                .contentType("application/json")
+                .body("{\"version\":\"2024-10\",\"schemas\":{\"calm.json\":{},\"a.json\":null}}")
+                .when()
+                .post("/calm/schemas")
+                .then()
+                .statusCode(400)
+                .body(containsString("Schemas must not be null"));
+
         verify(mockCoreSchemaStore, never()).createSchemaVersion(any(), any());
     }
 

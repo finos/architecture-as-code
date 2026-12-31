@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Edge, Node } from 'reactflow';
 import { parseCALMData } from './calm-parser';
 import { flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
-import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf } from './canvas-edits';
+import { deleteDrawings, unparentDrawing, pastedNode, originalsOf, usedIdsOf, newInterfaceIds } from './canvas-edits';
+import { applyCanvasEdit } from './document-edit';
 
 const node = (id: string) => ({ 'unique-id': id, 'node-type': 'system', name: id, description: id });
 const deployedIn = (id: string, container: string, nodes: string[]) =>
@@ -123,26 +124,19 @@ describe('unparentDrawing', () => {
 describe('a container that an edit empties', () => {
     const layoutOf = (out: CalmArchitecture) => (out.metadata as { _layout: Record<string, { container?: string }> })._layout;
 
-    it('is an ordinary node again after its last member leaves, with no record of the containment', () => {
-        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
+    it.each([
+        ['leaves', (nodes: Node[], edges: Edge[]) => unparentDrawing(nodes, edges, 'b')],
+        ['is deleted', (nodes: Node[], edges: Edge[]) => deleteDrawings(nodes, edges, [byId(nodes, 'b')])],
+    ])('stays a container when its last member %s, and records the type', (_how, empty) => {
+        const composedOf = { 'unique-id': 'r1', 'relationship-type': { 'composed-of': { container: 'a', nodes: ['b'] } } };
+        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [composedOf] });
 
-        const edit = unparentDrawing(nodes, edges, 'b');
+        const edit = empty(nodes, edges);
         const out = flowToCalm(edit.nodes, edit.edges);
 
-        expect(byId(edit.nodes, 'a').type).toBe('system');
+        expect(byId(edit.nodes, 'a').type).toBe('container');
         expect(containment(out)).toEqual([]);
-        expect(layoutOf(out)['a']!.container).toBeUndefined();
-        expect(nodeIds(out)).toEqual(['a', 'b']);
-    });
-
-    it('is an ordinary node again after its last member is deleted', () => {
-        const { nodes, edges } = load({ nodes: [node('a'), node('b')], relationships: [deployedIn('r1', 'a', ['b'])] });
-
-        const edit = deleteDrawings(nodes, edges, [byId(nodes, 'b')]);
-        const out = flowToCalm(edit.nodes, edit.edges);
-
-        expect(byId(edit.nodes, 'a').type).toBe('system');
-        expect(layoutOf(out)['a']!.container).toBeUndefined();
+        expect(layoutOf(out)['a']!.container).toBe('composed-of');
     });
 
     it('stays a container while it has another member', () => {
@@ -167,6 +161,13 @@ describe('a container that an edit empties', () => {
     });
 });
 
+describe('newInterfaceIds', () => {
+    it('keeps a free ID when asked, and numbers one that is taken or missing', () => {
+        const out = newInterfaceIds([{ 'unique-id': 'free' }, { 'unique-id': 'used' }, { port: 1 }, 'text'], 'svc', new Set(['used']), true);
+        expect(out).toEqual([{ 'unique-id': 'free' }, { 'unique-id': 'used-1' }, { port: 1, 'unique-id': 'svc-interface-1' }, 'text']);
+    });
+});
+
 describe('pastedNode', () => {
     it('makes an independent node with no memberships', () => {
         const { nodes } = load(sharedNamespace());
@@ -176,7 +177,37 @@ describe('pastedNode', () => {
         expect(pasted.parentId).toBeUndefined();
         expect(pasted.data).toEqual(expect.objectContaining({ calmId: 'svc-2', label: 'svc (copy)' }));
         expect(pasted.data.otherParents).toBeUndefined();
-        expect(pasted.data['definition-id']).toBeUndefined();
+        expect(pasted.data['definition-id']).toBe('d');
+    });
+
+    it('saves a copy with each property of its source', () => {
+        const source = {
+            ...node('svc'),
+            'data-classification': 'Internal',
+            owner: { team: 'payments', contacts: ['a'] },
+            'definition-id': 'acme:standards:svc@1.0.0',
+            details: { 'detailed-architecture': 'svc.json' },
+            metadata: [{ cost: 'x' }],
+        };
+        const arch = { nodes: [source] };
+        const { nodes } = load(arch);
+        const before = flowToCalm(nodes, []);
+        const after = flowToCalm([...nodes, pastedNode(byId(nodes, 'svc'), 'svc-2')], []);
+        const saved = JSON.parse(applyCanvasEdit(JSON.stringify(arch), before, after)) as CalmArchitecture;
+        expect(saved.nodes).toEqual([source, { ...source, 'unique-id': 'svc-2', name: 'svc (copy)' }]);
+    });
+
+    it('keeps each key of the controls of a copy that has a definition-id', () => {
+        const controls = { c: { description: 'x', owner: 'me', requirements: [{ 'requirement-url': 'u', note: 'n', config: {} }] } };
+        const { nodes } = load({ nodes: [{ ...node('svc'), 'definition-id': 'acme:standards:svc@1.0.0', controls }] });
+        expect(flowToCalm([...nodes, pastedNode(byId(nodes, 'svc'), 'svc-2')], []).nodes![1]!.controls).toEqual(controls);
+    });
+
+    it('keeps the properties of a copy when the source is gone from the file', () => {
+        const { nodes } = load({ nodes: [{ ...node('svc'), owner: 'payments' }] });
+        const pasted = pastedNode(byId(nodes, 'svc'), 'svc-2');
+        setLastParsedArch({ nodes: [] });
+        expect(flowToCalm([pasted], []).nodes![0]).toHaveProperty('owner', 'payments');
     });
 
     it('gives pasted interfaces readable unique-ids and increments on a second paste', () => {

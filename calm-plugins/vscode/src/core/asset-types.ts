@@ -1,12 +1,13 @@
 export interface StandardNodeDef {
     id: string;
     name: string;
-    behaviour: string;
     controls: Record<string, unknown>;
     category?: string;
     categoryPath?: string[];
     nodeType?: string;
     description?: string;
+    /** The whole node that a drop copies. `null` when a Hub Standard holds none. */
+    template?: Record<string, unknown> | null;
     /** Hub namespace — present when this node was fetched from a remote CalmHub. */
     namespace?: string;
     /** Latest version string — present when this node was fetched from a remote CalmHub. */

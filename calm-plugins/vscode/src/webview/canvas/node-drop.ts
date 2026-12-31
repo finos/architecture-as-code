@@ -1,5 +1,4 @@
 import type { Node, XYPosition } from 'reactflow';
-import { getDetailNodeVisual } from './nodes/nodeVisuals';
 
 const CORE_NODE_TYPES = new Set(['actor', 'ecosystem', 'system', 'service', 'database', 'network', 'ldap', 'webclient', 'data-asset']);
 
@@ -68,7 +67,5 @@ export function createPaletteNodeFromDrop({
             interfaces: [],
             metadata: {},
         },
-        width: getDetailNodeVisual(nodeType).width,
-        height: getDetailNodeVisual(nodeType).height,
     };
 }

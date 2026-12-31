@@ -46,7 +46,7 @@ public class CurrentUserAccessResource {
     @Authenticated
     @Operation(
             summary = "Get grants for the authenticated user",
-            description = "Returns all user-access grants for the calling user, including wildcard grants that grant implicit access and the grants of each group the user is a member of. Used by UIs to determine which namespaces the user can access."
+            description = "Returns all user-access grants for the calling user, including wildcard grants that grant implicit access and the grants of each group the user is a member of. Leaves out an admin grant for *, because it has no effect. Used by UIs to determine which namespaces the user can access."
     )
     public Response getCurrentUserAccess() {
         String username = identity.getPrincipal().getName();
@@ -62,6 +62,6 @@ public class CurrentUserAccessResource {
         logger.debug("Fetching grants for user [{}]", username);
         List<UserAccess> grants = groupGrants.withMemberGrants(username, store.getGrantsForUser(username),
                 store.getAllGroupGrants());
-        return Response.ok(grants).build();
+        return Response.ok(grants.stream().filter(g -> !g.wildcardAdmin()).toList()).build();
     }
 }

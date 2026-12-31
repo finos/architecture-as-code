@@ -4,6 +4,13 @@ import {
     WorkspaceAssetService,
 } from './workspace-asset-service';
 
+/** The files in these tests are not on disk. A link leads to the path that this holds. */
+const links = vi.hoisted(() => new Map<string, string>());
+vi.mock('fs', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    realpathSync: (file: string) => links.get(file) ?? file,
+}));
+
 const encode = (s: string) => new TextEncoder().encode(s);
 
 describe('WorkspaceAssetService.scanPatterns', () => {
@@ -111,7 +118,23 @@ describe('WorkspaceAssetService.scanStandardNodes', () => {
         const svc = new WorkspaceAssetService('/ws');
         await (svc as any).scanStandardNodes();
 
-        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ id: 'gateway', description: 'Routes requests' })]);
+        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ id: 'gateway', description: 'Routes requests', template: expect.objectContaining({ description: 'Routes requests' }) })]);
+    });
+
+    it('reads the node from the `default` of a node Standard', async () => {
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => undefined });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { pattern?: string } | string) =>
+            String((glob as { pattern?: string }).pattern ?? glob).startsWith('standard-nodes/')
+                ? [{ fsPath: '/ws/standard-nodes/gateway.calm.json', path: '/ws/standard-nodes/gateway.calm.json' }]
+                : []);
+        const node = { 'unique-id': 'gw', name: 'Gateway', 'node-type': 'service', owner: 'payments' };
+        (vscode.workspace as any).fs = { readFile: vi.fn(async () => encode(JSON.stringify({ default: node }))) };
+
+        const svc = new WorkspaceAssetService('/ws');
+        await (svc as any).scanStandardNodes();
+
+        expect(svc.getStandardNodes()).toEqual([expect.objectContaining({ name: 'Gateway', nodeType: 'service', template: node })]);
     });
 
     it('ignores a name, node type or description that is not a string, so a palette search does not throw', async () => {
@@ -326,5 +349,27 @@ describe('WorkspaceAssetService.stem', () => {
         expect(stem('/ws/standard-nodes/legacy.standard.json')).toBe('legacy.standard.json');
         expect(stem('/ws/standard-nodes/legacy.guideline.json')).toBe('legacy.guideline.json');
         expect(stem('/ws/standard-nodes/readme.md')).toBe('readme.md');
+    });
+});
+
+describe('WorkspaceAssetService.scanAll, a file that is a link', () => {
+    it('reads it only when it leads to a file in the same folder', async () => {
+        const files = ['controls/c.json', 'standard-nodes/n.calm.json', 'patterns/p.pattern.json'];
+        const readFile = vi.fn(async (_uri: vscode.Uri) => encode('{}'));
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => undefined });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { pattern: string }) =>
+            files.filter((file) => file.split('/')[0] === glob.pattern.split('/')[0]).map((file) => vscode.Uri.file(`/ws/${file}`)));
+        (vscode.workspace as any).fs = { readFile };
+        const read = async (target: string) => {
+            readFile.mockClear();
+            files.forEach((file) => links.set(`/ws/${file}`, `${target}/${file}`));
+            await new WorkspaceAssetService('/ws').scanAll();
+            links.clear();
+            return readFile.mock.calls.map(([uri]) => uri.fsPath).sort();
+        };
+
+        expect(await read('/ws/shared')).toEqual(files.map((file) => `/ws/${file}`).sort());
+        expect(await read('/ws-other')).toEqual([]);
     });
 });

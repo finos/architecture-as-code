@@ -9,7 +9,10 @@ import AdmZip from 'adm-zip';
 import {
     runImportCommand,
     getImportDestination,
+    assertBundleSize,
+    assertEntryCount,
     assertSafeEntryPath,
+    MAX_BUNDLE_BYTES,
     type ImportCommandOptions,
     type ImportResult as CoreImportResult,
     type ZipReader,
@@ -42,14 +45,17 @@ class VSCodeZipReader implements ZipReader {
     private archive: AdmZip;
 
     constructor(archivePath: string) {
-        // Loaded dynamically in getEntries
         this.archive = new AdmZip(archivePath);
+        // Before getEntries, which makes an object for each entry, and then counts folders that are not entries.
+        assertEntryCount(this.archive.getEntryCount());
     }
 
     getEntries(): ZipEntry[] {
         return this.archive.getEntries().map((entry: import('adm-zip').IZipEntry) => ({
             entryName: entry.entryName,
             isDirectory: entry.isDirectory,
+            // adm-zip stops at the declared size, except for an entry that is stored without compression.
+            size: Math.max(entry.header.size, entry.header.compressedSize),
             getData: () => entry.getData(),
         }));
     }
@@ -77,7 +83,7 @@ export class ImportService {
         this.log.appendLine(`[Import] Importing from: ${zipPath}`);
 
         // Validate ZIP
-        const manifest = await this.validateAndGetManifest(zipPath);
+        const { manifest, zipReader } = await this.validateAndGetManifest(zipPath);
         this.log.appendLine(`[Import] Valid manifest found, entry point: ${manifest.entryPoint}`);
 
         // Prompt for extraction directory
@@ -97,7 +103,6 @@ export class ImportService {
             verbose: false,
         };
 
-        const zipReader = new VSCodeZipReader(zipPath);
         const coreResult: CoreImportResult = await runImportCommand(
             importOptions,
             zipReader,
@@ -182,14 +187,16 @@ export class ImportService {
     }
 
     /**
-     * Validate ZIP and extract manifest
+     * Validate ZIP and extract manifest. The import uses the same reader, because the file can change.
      */
-    private async validateAndGetManifest(zipPath: string): Promise<CalmManifest> {
-        // Check file exists
-        try {
-            await fs.access(zipPath);
-        } catch {
+    private async validateAndGetManifest(zipPath: string): Promise<{ manifest: CalmManifest; zipReader: ZipReader }> {
+        const stats = await fs.stat(zipPath).catch(() => undefined);
+        if (!stats) {
             throw new Error(`ZIP file not found: ${zipPath}`);
+        }
+        // adm-zip reads the whole archive into memory.
+        if (stats.size > MAX_BUNDLE_BYTES) {
+            throw new Error(`The CALM bundle is too large: ${zipPath}`);
         }
 
         // Check it's a .zip file
@@ -199,10 +206,12 @@ export class ImportService {
 
         // Read and validate manifest
         let manifest: CalmManifest;
+        let zipReader: ZipReader;
         try {
-            const AdmZip = await import('adm-zip');
-            const zip = new AdmZip.default(zipPath);
-            const manifestEntry = zip.getEntry('manifest.json');
+            zipReader = new VSCodeZipReader(zipPath);
+            const entries = zipReader.getEntries();
+            assertBundleSize(entries);
+            const manifestEntry = entries.find((entry) => entry.entryName === 'manifest.json');
 
             if (!manifestEntry) {
                 throw new Error('Invalid CALM bundle: manifest.json not found');
@@ -225,7 +234,7 @@ export class ImportService {
             throw new Error('Invalid CALM bundle: manifest.json missing files array');
         }
 
-        return manifest;
+        return { manifest, zipReader };
     }
 
     /** The architectures that the manifest lists, as safe paths relative to the bundle root. */

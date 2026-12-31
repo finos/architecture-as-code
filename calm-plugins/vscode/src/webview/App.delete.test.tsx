@@ -15,13 +15,17 @@ type FlowProps = {
     onEdgesChange: (changes: EdgeChange[]) => void;
     onNodeClick: (event: unknown, node: Node) => void;
     onDrop: (event: unknown) => void;
-    onNodeDragStop: (event: unknown, node: Node) => void;
-    onNodeDrag: (event: unknown, node: Node) => void;
+    onNodeDragStop: (event: unknown, node: Node, dragged: Node[]) => void;
+    onNodeDrag: (event: unknown, node: Node, dragged: Node[]) => void;
+    onNodeDragStart: (event: unknown, node: Node, dragged: Node[]) => void;
+    onDrop: (event: unknown) => void;
     className?: string;
     onConnect: (connection: { source: string; target: string }) => void;
     onEdgeUpdate: (edge: Edge, connection: Record<string, unknown>) => void;
 };
 let flow: FlowProps;
+// ReactFlow also gives the nodes that are dragged
+const dragging = (callback: FlowProps['onNodeDragStop']) => (event: unknown, node: Node) => callback(event, node, [node]);
 vi.mock('reactflow', async () => {
     const actual = await vi.importActual<typeof import('reactflow')>('reactflow');
     return {
@@ -370,7 +374,7 @@ describe('App: edits on a canvas with copies', () => {
         const n = byId.get('N')!;
         const at = { x: byId.get('C')!.position.x + n.position.x + 5, y: byId.get('C')!.position.y + n.position.y + 5 };
 
-        act(() => flow.onNodeDragStop({}, { ...byId.get('Y')!, position: at }));
+        act(() => dragging(flow.onNodeDragStop)({}, { ...byId.get('Y')!, position: at }));
         act(() => vi.runAllTimers());
 
         expect(flow.nodes.find((m) => m.id === 'Y')!.parentId).toBe('N');
@@ -411,30 +415,6 @@ describe('App: edits on a canvas with copies', () => {
         expect(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').name).toBe('renamed');
     });
 
-    it('adds the controls of a standard dropped on a copy or the original to every drawing and saves them once', () => {
-        open(sharedNamespace);
-        act(() => window.dispatchEvent(new MessageEvent('message', {
-            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
-        })));
-        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
-        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
-        const data: Record<string, string> = {
-            'application/standard-node-id': 'std',
-            'application/standard-node-behaviour': 'apply-controls-on-drop',
-        };
-        const drop = { preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } };
-        act(() => flow.onDrop(drop));
-        act(() => vi.runAllTimers());
-        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => 'svc' }) } as unknown as Element];
-        act(() => flow.onDrop(drop));
-        act(() => vi.runAllTimers());
-
-        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
-        const saved = lastSave();
-        expect(saved.nodes.filter((n: { 'unique-id': string }) => n['unique-id'] === 'svc')).toHaveLength(1);
-        expect(Object.keys(saved.nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual(['rate-limit']);
-    });
-
     it('adds a control attached to the second drawing to every drawing and saves it', () => {
         open(sharedNamespace);
         const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
@@ -445,23 +425,6 @@ describe('App: edits on a canvas with copies', () => {
         const key = '---controls--rate-limit';
         expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([[key], [key]]);
         expect(Object.keys(lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === 'svc').controls)).toEqual([key]);
-    });
-
-    it('adds the controls to every drawing after one drop on a copy, and adds no node or relationship', () => {
-        open(sharedNamespace);
-        act(() => window.dispatchEvent(new MessageEvent('message', {
-            data: { type: 'standardNodesLoaded', nodes: [{ id: 'std', name: 'Standard', controls: { 'rate-limit': { description: 'Limit', requirements: [] } } }] },
-        })));
-        const copy = flow.nodes.find((n) => n.id !== 'svc' && n.data.calmId === 'svc')!;
-        document.elementsFromPoint = () => [{ closest: () => ({ getAttribute: () => copy.id }) } as unknown as Element];
-        const data: Record<string, string> = { 'application/standard-node-id': 'std', 'application/standard-node-behaviour': 'apply-controls-on-drop' };
-        act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
-        act(() => vi.runAllTimers());
-
-        expect(flow.nodes.filter((n) => n.data.calmId === 'svc').map((n) => Object.keys(n.data.controls ?? {}))).toEqual([['rate-limit'], ['rate-limit']]);
-        const saved = lastSave();
-        expect(saved.nodes.map((n: { 'unique-id': string }) => n['unique-id'])).toEqual(sharedNamespace.nodes.map((n) => n['unique-id']));
-        expect(saved.relationships.map((r: { 'unique-id': string }) => r['unique-id'])).toEqual(sharedNamespace.relationships.map((r) => r['unique-id']));
     });
 
     it('shows an attached control in the properties panel without a new selection', () => {
@@ -480,14 +443,13 @@ describe('App: edits on a canvas with copies', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'sha1', hubId: 'standards/api', tags: { path: 'standards' }, controls: { one: { description: 'one', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'sha2', hubId: 'standards/team/api', tags: { path: 'standards/team' }, controls: { two: { description: 'two', requirements: [] } } },
             ] },
         })));
         const data: Record<string, string> = {
             'application/standard-node-id': 'api',
-            'application/standard-node-identity': JSON.stringify({ hubId: 'standards/team/api', path: 'standards/team' }),
-            'application/standard-node-behaviour': 'create-node',
+            'application/standard-node-source': JSON.stringify({ namespace: 'finos', hubId: 'standards/team/api', path: 'standards/team' }),
         };
         act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
         act(() => vi.runAllTimers());
@@ -503,17 +465,17 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.path).toBe('standards/team');
     });
 
-    it('drops the untagged standard when the drag carries no identity', () => {
+    it('drops an untagged standard without an identity, not a tagged one of the same stem', () => {
         open({ nodes: [node('svc')], relationships: [] });
         act(() => window.dispatchEvent(new MessageEvent('message', {
             data: { type: 'standardNodesLoaded', nodes: [
-                { id: 'api', name: 'Api Dev', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
-                { id: 'api', name: 'Api', behaviour: 'create-node', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
+                { id: 'api', name: 'Api Dev', nodeType: 'service', namespace: 'finos', sha: 'dev-sha', hubId: 'api.dev', tags: { variant: 'dev' }, controls: { dev: { description: 'dev', requirements: [] } } },
+                { id: 'api', name: 'Api', nodeType: 'service', namespace: 'finos', sha: 'plain-sha', hubId: 'api', controls: { plain: { description: 'plain', requirements: [] } } },
             ] },
         })));
         const data: Record<string, string> = {
             'application/standard-node-id': 'api',
-            'application/standard-node-behaviour': 'create-node',
+            'application/standard-node-source': JSON.stringify({ namespace: 'finos', hubId: 'api' }),
         };
         act(() => flow.onDrop({ preventDefault: () => undefined, stopPropagation: () => undefined, clientX: 0, clientY: 0, dataTransfer: { getData: (k: string) => data[k] ?? '' } }));
         act(() => vi.runAllTimers());
@@ -524,6 +486,15 @@ describe('App: edits on a canvas with copies', () => {
         const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
         expect(resolve.hubId).toBeUndefined();
         expect(resolve.variant).toBeUndefined();
+    });
+
+    it('opens the standard of a node whose metadata is a list on a double-click', () => {
+        open({ nodes: [{ ...node('svc'), metadata: [{ cost: 'x' }, { 'source-standard-node': 'std' }] }], relationships: [] });
+
+        act(() => flow.onNodeDoubleClick({}, flow.nodes[0]!));
+        act(() => vi.runAllTimers());
+
+        expect(posted).toContainEqual(expect.objectContaining({ type: 'drillInto', path: 'standard-nodes/std.calm.json' }));
     });
 
     it('resolves a definition once per node and applies it to every drawing', () => {
@@ -589,13 +560,11 @@ describe('App: edits on a canvas with copies', () => {
             const p = n.parentId ? abs(byId.get(n.parentId)!) : { x: 0, y: 0 };
             return { x: p.x + n.position.x, y: p.y + n.position.y };
         };
-        // A point in C that is outside the container C is drawn in, so the drop picks C
+        // A point in C that is in none of its members, so the drop picks C
         const c = byId.get('C')!;
-        const p = byId.get(c.parentId!)!;
-        const at = { x: abs(p).x + p.width! + 5, y: abs(c).y + 5 };
-        expect(at.x).toBeLessThan(abs(c).x + c.width!);
+        const at = { x: abs(c).x + 5, y: abs(c).y + 5 };
 
-        act(() => flow.onNodeDragStop({}, { ...byId.get('Y')!, position: at }));
+        act(() => dragging(flow.onNodeDragStop)({}, { ...byId.get('Y')!, position: at }));
         act(() => vi.runAllTimers());
 
         // Y makes 20 more copies: past the limit, each node is drawn once
@@ -622,7 +591,7 @@ describe('App: the node under the pointer is the drop target', () => {
     };
     // `corner` is where the dragged node ends. The event has the pointer.
     const release = (id: string, corner: { x: number; y: number }, pointer: { x: number; y: number }) => {
-        act(() => flow.onNodeDragStop({ clientX: pointer.x, clientY: pointer.y }, { ...flow.nodes.find((n) => n.id === id)!, position: corner }));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: pointer.x, clientY: pointer.y }, { ...flow.nodes.find((n) => n.id === id)!, position: corner }));
         act(() => vi.runAllTimers());
     };
     const parents = () => flow.nodes.filter((n) => n.parentId).map((n) => `${n.id}<${n.parentId}`);
@@ -636,14 +605,14 @@ describe('App: the node under the pointer is the drop target', () => {
         expect(lastSave().relationships.map((r: Record<string, any>) => r['relationship-type']['deployed-in'].container)).toEqual(['b']);
     });
 
-    it('does nothing when the corner of the dragged node is over a node and the pointer is not', () => {
+    it('makes no membership when the corner of the dragged node is over a node and the pointer is not', () => {
         open(flat);
         const over = flow.nodes.find((n) => n.id === 'b')!.position;
 
         release('a', { x: over.x + 5, y: over.y + 5 }, { x: 3000, y: 3000 });
 
         expect(parents()).toEqual([]);
-        expect(saves()).toHaveLength(0);
+        expect(lastSave().relationships).toEqual([]);
     });
 });
 
@@ -659,7 +628,7 @@ describe('App: the cursor while a node is dragged', () => {
         const parent = n.parentId ? flow.nodes.find((m) => m.id === n.parentId)! : undefined;
         return { clientX: (parent?.position.x ?? 0) + n.position.x + 10, clientY: (parent?.position.y ?? 0) + n.position.y + 10, ...extra };
     };
-    const drag = (id: string, pointer: object) => act(() => flow.onNodeDrag(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
+    const drag = (id: string, pointer: object) => act(() => dragging(flow.onNodeDrag)(pointer, { ...flow.nodes.find((n) => n.id === id)! }));
     const shift = (type: 'keydown' | 'keyup') => act(() => { window.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey: type === 'keydown' })); });
 
     it('shows the type of the membership that the drop would make, and nothing elsewhere', () => {
@@ -695,7 +664,7 @@ describe('App: the cursor while a node is dragged', () => {
         shift('keydown');
         drag('c', at('K', { shiftKey: false }));
         expect(flow.className).toBe('calm-drop-composed-of');
-        act(() => flow.onNodeDragStop(at('K', { shiftKey: false }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => dragging(flow.onNodeDragStop)(at('K', { shiftKey: false }), { ...flow.nodes.find((n) => n.id === 'c')! }));
         act(() => vi.runAllTimers());
         shift('keyup');
 
@@ -728,14 +697,12 @@ describe('App: the cursor while a node is dragged', () => {
         expect(marked()).toEqual([]);
     });
 
-    it('is not shown over an actor, over a node that is dragged, or for a node in a container', () => {
+    it('is not shown over an actor or over a node that is dragged', () => {
         open(arch);
 
         drag('c', at('who'));
         expect(flow.className).toBeUndefined();
         drag('c', at('c'));
-        expect(flow.className).toBeUndefined();
-        drag('a', at('b'));
         expect(flow.className).toBeUndefined();
     });
 
@@ -743,7 +710,7 @@ describe('App: the cursor while a node is dragged', () => {
         open(arch);
         drag('c', at('K'));
         const drop = (id: string, extra: object = {}) => {
-            act(() => flow.onNodeDragStop(at('K', extra), { ...flow.nodes.find((n) => n.id === id)! }));
+            act(() => dragging(flow.onNodeDragStop)(at('K', extra), { ...flow.nodes.find((n) => n.id === id)! }));
             act(() => vi.runAllTimers());
         };
 
@@ -757,7 +724,7 @@ describe('App: the cursor while a node is dragged', () => {
         open(arch);
 
         shift('keydown');
-        act(() => flow.onNodeDragStop(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
+        act(() => dragging(flow.onNodeDragStop)(at('K', { shiftKey: true }), { ...flow.nodes.find((n) => n.id === 'c')! }));
         act(() => vi.runAllTimers());
         shift('keyup');
 
@@ -856,7 +823,7 @@ describe('App: an edit that would fail the schema', () => {
         expect(saves()[0].relationships).toHaveLength(1);
         expect(saves()[0].metadata?._layout).toBeUndefined();
         act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
-        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => dragging(flow.onNodeDragStop)({}, flow.nodes.find((n) => n.id === 'a')!));
         act(() => vi.runAllTimers());
         expect(saves()).toHaveLength(1);
         expect(document.querySelector('[role="alert"]')?.textContent).toContain('Layout not saved');
@@ -907,7 +874,7 @@ describe('App: an edit that would fail the schema', () => {
         const parent = byId.get(ns.parentId!)!;
         const at = { x: parent.position.x + ns.position.x + 5, y: parent.position.y + ns.position.y + 5 };
 
-        act(() => flow.onNodeDragStop({}, { ...flow.nodes.find((n) => n.id === 'client')!, position: at }));
+        act(() => dragging(flow.onNodeDragStop)({}, { ...flow.nodes.find((n) => n.id === 'client')!, position: at }));
         act(() => vi.advanceTimersByTime(400));
         expect(saves()).toHaveLength(0);
 
@@ -978,7 +945,7 @@ describe('App: list metadata in a document that names a pattern', () => {
     const file = (metadata: unknown) => ({ $schema, nodes: [node('a'), node('b')], relationships: [], metadata });
     const move = () => {
         act(() => flow.onNodesChange([{ id: 'a', type: 'position', position: { x: 400, y: 400 }, dragging: false }]));
-        act(() => flow.onNodeDragStop({}, flow.nodes.find((n) => n.id === 'a')!));
+        act(() => dragging(flow.onNodeDragStop)({}, flow.nodes.find((n) => n.id === 'a')!));
         act(() => vi.runAllTimers());
     };
     const notice = () => document.querySelector('[role="alert"]')?.textContent ?? '';
@@ -1161,5 +1128,163 @@ describe('App: edits of older styles and shared lines', () => {
         const { metadata } = saves().at(-1).nodes[0];
         expect(metadata).toMatchObject({ owner: 'x', _style: { background: '#111111' } });
         expect(metadata).not.toHaveProperty('standard-node-style');
+    });
+});
+
+describe('App: a drag out of a container', () => {
+    const decided = {
+        nodes: [node('K'), node('a'), node('b')],
+        relationships: [
+            deployedIn('r1', 'K', ['a']),
+            { 'unique-id': 'd', 'relationship-type': { options: [{ description: 'x', nodes: [], relationships: ['r1'] }] } },
+        ],
+    };
+    const release = (id: string, pointer: { x: number; y: number }) => {
+        const node = flow.nodes.find((n) => n.id === id)!;
+        act(() => dragging(flow.onNodeDragStart)({}, node));
+        act(() => dragging(flow.onNodeDragStop)({ clientX: pointer.x, clientY: pointer.y }, { ...node, position: { x: 2000, y: 2000 } }));
+        act(() => vi.runAllTimers());
+    };
+
+    it('removes the membership and keeps the container', () => {
+        open({ nodes: decided.nodes, relationships: [deployedIn('r1', 'K', ['a'])] });
+
+        release('a', { x: 4000, y: 4000 });
+
+        expect(lastSave().relationships).toEqual([]);
+        expect(lastSave().metadata._layout.K.container).toBe('deployed-in');
+    });
+
+    it('is refused when a decision names the relationship that would go, and the node goes back', () => {
+        open(decided);
+        const before = flow.nodes.find((n) => n.id === 'a')!.position;
+
+        release('a', { x: 4000, y: 4000 });
+
+        expect(useCanvasStore.getState().rejectedEdit).toEqual([expect.stringContaining('names "r1", so it cannot be removed here')]);
+        expect(flow.nodes.find((n) => n.id === 'a')!).toMatchObject({ parentId: 'K', position: before });
+        expect(saves()).toHaveLength(0);
+    });
+
+    it('is refused for Remove from Container too', () => {
+        open(decided);
+        act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === 'a')!));
+
+        act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Remove from Container')!.click());
+        act(() => vi.runAllTimers());
+
+        expect(flow.nodes.find((n) => n.id === 'a')!.parentId).toBe('K');
+        expect(saves()).toHaveLength(0);
+    });
+});
+
+describe('App: a click', () => {
+    it.each([['one node', ['x']], ['a selection', ['a', 'b']]])('on %s changes no membership', (_what, ids) => {
+        open({
+            nodes: [node('K'), node('a'), node('L'), node('b'), node('x')],
+            relationships: [deployedIn('r1', 'K', ['a']), deployedIn('r2', 'L', ['b'])],
+        });
+        const dragged = ids.map((id) => flow.nodes.find((n) => n.id === id)!);
+        // The pointer is over another container than that of a dragged node
+        const { x, y } = flow.nodes.find((n) => n.id === 'L')!.position;
+
+        act(() => flow.onNodeDragStart({}, dragged[0]!, dragged));
+        act(() => flow.onNodeDragStop({ clientX: x + 5, clientY: y + 5 }, dragged[0]!, dragged));
+        act(() => vi.runAllTimers());
+
+        expect(saves()).toHaveLength(0);
+    });
+});
+
+describe('App: a move with no drop, as by the arrow keys', () => {
+    it('keeps a member in its container', () => {
+        open({ nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] });
+
+        // As ReactFlow measures a node
+        act(() => flow.onNodesChange([{ type: 'dimensions', id: 'a', dimensions: { width: 200, height: 80 } }]));
+        act(() => flow.onNodesChange([{ type: 'position', id: 'a', position: { x: -500, y: 5000 }, dragging: false }]));
+        act(() => vi.runAllTimers());
+
+        const [k, a] = ['K', 'a'].map((id) => flow.nodes.find((n) => n.id === id)!);
+        expect(a!.position).toEqual({ x: 0, y: k!.height! - a!.height! });
+    });
+});
+
+describe('App: the Container checkbox', () => {
+    const box = () => [...document.querySelectorAll('label')].find((l) => l.textContent === 'Container')!.querySelector('input')!;
+    const select = (id: string) => act(() => flow.onNodeClick({}, flow.nodes.find((n) => n.id === id)!));
+    const toggle = () => { act(() => box().click()); act(() => vi.runAllTimers()); };
+
+    it('makes a plain node an empty container, and a plain node again', () => {
+        open({ nodes: [node('a')], relationships: [] });
+        select('a');
+
+        toggle();
+        expect(box().checked).toBe(true);
+        expect(flow.nodes[0]).toMatchObject({ type: 'container', width: 400 });
+        expect(lastSave().metadata._layout.a).toMatchObject({ container: 'deployed-in', w: 400 });
+
+        toggle();
+        expect(flow.nodes[0]!.type).not.toBe('container');
+        expect(lastSave().metadata._layout.a).not.toHaveProperty('container');
+        expect(lastSave().metadata._layout.a).not.toHaveProperty('w');
+    });
+
+    it('grows the container that holds a node that becomes one', () => {
+        open({ nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] });
+        select('a');
+
+        toggle();
+
+        const [k, a] = ['K', 'a'].map((id) => flow.nodes.find((n) => n.id === id)!);
+        expect(k!.width!).toBeGreaterThanOrEqual(a!.position.x + 400);
+        expect(k!.height!).toBeGreaterThanOrEqual(a!.position.y + 300);
+    });
+
+    it.each([
+        ['a container with members', 'K', 'Remove its members first'],
+        ['an actor', 'who', 'An actor cannot be a container'],
+    ])('is disabled for %s', (_what, id, reason) => {
+        open({ nodes: [node('K'), node('a'), { ...node('who'), 'node-type': 'actor' }], relationships: [deployedIn('r1', 'K', ['a'])] });
+
+        select(id);
+
+        expect(box().disabled).toBe(true);
+        expect(box().closest('label')!.title).toBe(reason);
+    });
+});
+
+describe('App: a drop from the palette', () => {
+    const arch = { nodes: [node('K'), node('a')], relationships: [deployedIn('r1', 'K', ['a'])] };
+    const dropOnK = (data: Record<string, string>, extra: object = {}) => {
+        const { x, y } = flow.nodes.find((n) => n.id === 'K')!.position;
+        const event = {
+            clientX: x + 5, clientY: y + 5, preventDefault: () => {}, stopPropagation: () => {}, ...extra,
+            dataTransfer: { types: Object.keys(data), getData: (type: string) => data[type] ?? '' },
+        };
+        act(() => flow.onDrop(event));
+        act(() => vi.runAllTimers());
+    };
+    const membersOfK = () => lastSave().relationships.flatMap((r: Record<string, any>) =>
+        Object.entries<any>(r['relationship-type']).map(([type, body]) => `${type}:${body.nodes.length}`));
+
+    it.each([['deployed-in', false, ['deployed-in:2']], ['composed-of with Shift', true, ['deployed-in:1', 'composed-of:1']]])(
+        'makes a new node a member of the container: %s', (_type, shiftKey, expected) => {
+            open(arch);
+
+            dropOnK({ 'application/calm-node-type': 'service' }, { shiftKey });
+
+            expect(membersOfK()).toEqual(expected);
+        });
+
+    it('does the same for a standard node', () => {
+        open(arch);
+        act(() => useCanvasStore.setState({ standardNodes: [{ id: 'std', name: 'Std', nodeType: 'service', controls: {} }] as never }));
+
+        dropOnK({
+            'application/calm-node-type': 'service', 'application/standard-node-id': 'std', 'application/standard-node-source': '{}',
+        });
+
+        expect(membersOfK()).toEqual(['deployed-in:2']);
     });
 });

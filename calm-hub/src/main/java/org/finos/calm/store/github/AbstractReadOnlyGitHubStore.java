@@ -10,7 +10,6 @@ import org.finos.calm.store.github.registry.ResourceRegistry;
 import org.finos.calm.store.github.sync.GitHubCloneManager;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -98,26 +97,10 @@ abstract class AbstractReadOnlyGitHubStore extends AbstractGitHubStore {
     }
 
     /**
-     * Resolves {@code version} to content, reading {@code entry.filePath()} for the
-     * local-HEAD case. See the four-argument overload for the disambiguation rule and for
-     * stores (e.g. Standard's markdown-sibling preference) that need to read a different
-     * local path than the one the version history was fetched against.
+     * Resolves {@code version} to content: from the local clone when it is the HEAD SHA,
+     * otherwise from the GitHub API.
      */
     Optional<String> readAtVersion(String namespace, RegistryEntry entry, String version) throws IOException {
-        return readAtVersion(namespace, entry, version, entry.filePath());
-    }
-
-    /**
-     * @param localReadPath the path read for the local-HEAD case; always
-     *                       {@code entry.filePath()} except where a store deliberately
-     *                       prefers a different file on disk for that one case (the
-     *                       GitHub-API SHA fetch below always targets
-     *                       {@code entry.filePath()} regardless — the override never
-     *                       changes what "this version" means, only what the local
-     *                       optimisation reads when the requested version happens to be
-     *                       the tree already on disk).
-     */
-    Optional<String> readAtVersion(String namespace, RegistryEntry entry, String version, Path localReadPath) throws IOException {
         if (version == null || !version.matches(SHA_PATTERN)) {
             return Optional.empty();
         }
@@ -126,14 +109,15 @@ abstract class AbstractReadOnlyGitHubStore extends AbstractGitHubStore {
         // network round trip and read straight off disk.
         String headSha = cloneManager.headSha(namespace);
         if (version.equals(headSha)) {
-            return Optional.of(fileReader.readContained(namespace, localReadPath));
+            return Optional.of(fileReader.readContained(namespace, entry.filePath()));
         }
 
         String repo = cloneManager.getRepoForNamespace(namespace);
-        if (repo == null) {
+        String branch = cloneManager.getBranchForNamespace(namespace);
+        if (repo == null || branch == null) {
             return Optional.empty();
         }
-        String content = versionService.getFileAtVersion(repo, entry.filePath().toString(), version);
+        String content = versionService.getFileAtVersion(repo, branch, entry.filePath().toString(), version);
         return Optional.ofNullable(content);
     }
 }

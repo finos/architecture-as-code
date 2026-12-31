@@ -66,11 +66,14 @@ public class DomainResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(
             summary = "Available Domains",
-            description = "The available domains in this Calm Hub"
+            description = "The domains in this Calm Hub that the caller can read"
     )
     @Authenticated
     public Response getDomains() {
-        return Response.ok(new ValueWrapper<>(service.getDomains())).build();
+        Optional<Set<String>> readable = resolveReadableDomains();
+        return Response.ok(new ValueWrapper<>(service.getDomains().stream()
+                .filter(domain -> readable.isEmpty() || readable.get().contains(domain))
+                .toList())).build();
     }
 
     @GET

@@ -53,7 +53,7 @@ canvas refuses a name that is in use, or one that it uses itself, and says why.
 
 - Drag the background to move the view. Use the wheel or the controls to zoom.
 - Hold `Shift` and drag to select more than one item.
-- **↓ Layout** arranges the diagram from top to bottom. **→ Layout** arranges it from left to right.
+- **↓ Layout** arranges the diagram from top to bottom. **→ Layout** arranges it from left to right. The view then fits the diagram. It also fits when you open a file or a detailed architecture, apply a pattern or import an SVG.
 
 ## Edit
 
@@ -64,6 +64,9 @@ canvas refuses a name that is in use, or one that it uses itself, and says why.
 | Copy and paste a node | `Ctrl+C`, `Ctrl+V` / `Cmd+C`, `Cmd+V` |
 | Delete the selection | `Delete` or `Backspace` |
 | Remove everything | **Clear** in the toolbar, then confirm. You can undo it. |
+
+A pasted node has the properties of its source. It gets a new `unique-id`, new interface IDs and
+`(copy)` after its name. It has no relationships and is not in a container.
 
 The delete keys work on the canvas, not while the focus is in the Properties panel.
 

@@ -36,13 +36,13 @@ sidebar_label: Settings and commands
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `calm.files.globs` | `.json` files to treat as architectures | `**/*.calm.json`, `**/*.architecture.json` |
-| `calm.externalAssetsPath` | Absolute path to a folder of shared assets | empty |
-| `calm.schemas.additionalFolders` | Folders with CALM schemas to check against | `[]` |
+| `calm.externalAssetsPath` | Absolute path to a folder of shared assets. Only your user settings can set it, not a project | empty |
+| `calm.schemas.additionalFolders` | Folders with CALM schemas to check against. Only your user settings can set it, not a project | `[]` |
 | `calm.packs.enabled` | Packs to show. Empty shows all. | `[]` |
 | `calm.packs.excludeNodes` | Node types to hide, as `pack:type` | `[]` |
 | `calm.canvas.enabledFeatures` | Optional canvas features to turn on. Not set turns on all. | not set |
 | `calm.hub.url` | CALM Hub address. Only your user settings can set it, not a project | empty |
-| `calm.hub.autoConnect` | Connect when the project has a CALM file | `true` |
+| `calm.hub.autoConnect` | Connect when the project has a CALM file. Only your user settings can set it, not a project | `true` |
 | `calm.hub.selectedNamespaces` | Namespaces to show. Empty shows all. | not set |
 
 The feature ids are `appearance`, `export-pattern`, `generate-spec`, `import-export`, `patterns` and `standards-controls`.

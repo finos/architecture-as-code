@@ -221,7 +221,8 @@ class TestGitHubTimelineStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "timelines/release-timeline.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "timelines/release-timeline.json", "abc1234"))
                 .thenReturn("{\"milestones\":[{\"name\":\"old\"}]}");
 
         String stem = "release-timeline";

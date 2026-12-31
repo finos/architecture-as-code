@@ -46,4 +46,10 @@ describe('DisplayLinks URL schemes', () => {
 
         expect(screen.getByText('evil')).not.toHaveAttribute('href');
     });
+
+    it('does not let the name of a link give the new tab access to this page', () => {
+        render(<ul><DisplayLinks links={[{ rel: 'opener', href: 'https://example.com' }]} /></ul>);
+
+        expect(screen.getByText('opener')).toHaveAttribute('rel', 'noopener noreferrer');
+    });
 });

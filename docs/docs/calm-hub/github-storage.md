@@ -38,7 +38,7 @@ CALM_GITHUB_SERVICE_TOKEN=<token with read access to the repository contents>
 
 CALM Hub skips an entry with fewer than two fields or an invalid branch name and logs a warning. If no entry is configured, CALM Hub starts with no namespaces and logs a warning.
 
-CALM Hub classifies the `.json` and `.md` files in each repository from their content (`moments` or `$schema`) and from their parent directory names (`architectures/`, `patterns/`, `standards/` or `standard-nodes/`, `flows/`, `interfaces/`, `controls/`, `adrs/`, `timelines/`, `decorators/`). A `.json` file under `conventions/<convention-type>/` is a convention, and `conventions/<convention-type>/default.json` is the namespace default for that type.
+CALM Hub classifies the `.json` files, and the `.md` files under `adrs/`, in each repository from their content (`moments` or `$schema`) and from their parent directory names (`architectures/`, `patterns/`, `standards/` or `standard-nodes/`, `flows/`, `interfaces/`, `controls/`, `adrs/`, `timelines/`, `decorators/`). A `.json` file under `conventions/<convention-type>/` is a convention, and `conventions/<convention-type>/default.json` is the namespace default for that type.
 
 ### Configuration reference
 
@@ -82,8 +82,8 @@ In this mode, a version is a commit, not a number.
 - The versions of a document are the abbreviated (7-character) SHAs of the commits that changed its file on the configured branch, oldest first. CALM Hub gets them from the GitHub commits API, up to `calm.github.max-versions`.
 - If the API returns no history (for example, it cannot be reached or the rate limit is exceeded), the version list has one entry: the SHA of the commit that the clone holds.
 - There is no semantic version. The unversioned `GET /calm/namespaces/{ns}/{type}/{name}` resolves "latest" to the clone's current HEAD SHA; if there is no local clone it returns `404`.
-- A request for a version that is not a commit SHA returns `404`.
-- CALM Hub reads the version that the clone holds from disk. It gets any other version from the GitHub contents API and caches the response.
+- A request for a version that is not a commit SHA, or for a commit that is not on the configured branch, returns `404`. Without this rule, anyone who can fork the repository could supply the content.
+- CALM Hub reads the version that the clone holds from disk. For any other version, it asks the GitHub API if the commit is on the branch, then gets the file and caches it. A version in the cache stays available if a force-push removes its commit from the branch. Restart CALM Hub to clear the cache.
 - Who created a version, and when, come from its commit: the GitHub login of the author (or the git author name when the commit has no GitHub account) and the author time. They show in `?detail=true`, `Last-Modified` and `…/metadata` (see [Who Wrote a Version](mcp-and-api.md#who-wrote-a-version)). They are not in the resource lists: each resource would need its own API request. A version that comes from the clone, because the API returned no history, has no such fields.
 
 ### Resource identity

@@ -9,9 +9,9 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
- * Shared resolution of the caller's readable namespaces/domains for the counts, search and
- * namespace list endpoints (REST and the {@code SearchTools} and {@code NamespaceTools} MCP
- * tools alike), so the auth-bypass rule lives in exactly one place rather than being copied
+ * Shared resolution of the caller's readable namespaces/domains for the counts, search,
+ * namespace list and domain list endpoints (REST and the MCP tools alike), so the auth-bypass
+ * rule lives in exactly one place rather than being copied
  * into each caller: {@link Optional#empty()}
  * (no filtering — see everything) when auth is disabled or the {@link UserAccessValidator} is
  * not resolvable (no-auth / standalone profile — {@code UserAccessValidator} is otherwise

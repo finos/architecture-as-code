@@ -92,7 +92,7 @@ Control domains use a **flat** permission model — there is no ancestor chain. 
 
 | Permission | What it allows |
 | :--- | :--- |
-| `read` | Read content in the domain |
+| `read` | See the domain in the domain list, and read its content |
 | `write` | Read and write content in the domain |
 | `admin` | Read, write, and manage entitlements for the domain |
 
@@ -116,6 +116,8 @@ When a namespace is created, CALM Hub automatically inserts a `* read` grant so 
 
 :::warning
 `*` can be granted `write`, but **not `admin`** — attempts to create a wildcard admin grant on any namespace or domain are rejected with `400 Bad Request`. This prevents accidental elevation of all users to administrators.
+
+If your database already contains such a grant, it gives no access. CALM Hub logs one warning, the first time that an access check finds one. Delete the grant, and grant `admin` to named users or groups.
 :::
 
 ---

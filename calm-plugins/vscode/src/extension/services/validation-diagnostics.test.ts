@@ -4,7 +4,8 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import type { HubClient } from './hub-client';
-import { DEFAULT_DELAY_MS, TYPING_DELAY_MS, ValidationDiagnostics } from './validation-diagnostics';
+import { checkDocument, type ValidationInput } from './validation-check';
+import { DEFAULT_DELAY_MS, TYPING_DELAY_MS, ValidationDiagnostics, type StandardControls } from './validation-diagnostics';
 
 const node = { 'unique-id': 'api', 'node-type': 'service', name: 'API', description: 'd' };
 const other = { ...node, 'unique-id': 'db' };
@@ -26,6 +27,13 @@ let folder: string;
 let events: Record<string, (event: any) => void>;
 let collection: vscode.DiagnosticCollection;
 let service: ValidationDiagnostics;
+
+const runner = { run: async (input: ValidationInput) => checkDocument(input), dispose: () => {} };
+
+function start(hubStandardNodes: () => StandardControls[] = () => []): void {
+    service = new ValidationDiagnostics(() => {}, hubStandardNodes, runner);
+    service.start();
+}
 
 // An offset stands in for a position, so a range is `startLine` to `startCharacter`.
 function open(text: string, name = 'a.calm.json', scheme = 'file'): FakeDocument {
@@ -78,8 +86,7 @@ beforeEach(() => {
     const create = vscode.languages.createDiagnosticCollection;
     vi.spyOn(vscode.languages, 'createDiagnosticCollection').mockImplementation((name) => (collection = create(name)));
 
-    service = new ValidationDiagnostics(() => {});
-    service.start();
+    start();
 });
 
 afterEach(() => {
@@ -111,8 +118,7 @@ describe('ValidationDiagnostics', () => {
     it('validates documents that are open at the start', async () => {
         const document = open(architecture('nope'));
         service.dispose();
-        service = new ValidationDiagnostics(() => {});
-        service.start();
+        start();
 
         expect(await messages(document)).not.toHaveLength(0);
     });
@@ -161,6 +167,18 @@ describe('ValidationDiagnostics', () => {
         change(document, '{ "name": "app" }');
 
         expect(await results(document)).toBeUndefined();
+    });
+
+    it('does not validate a file that is not CALM when its text parses again', async () => {
+        const text = '{ "nodes": [ { "name": "storage" } ] }';
+        const document = open(text, 'data.json');
+        await settle();
+
+        change(document, text.slice(0, -1));
+        await vi.advanceTimersByTimeAsync(DEFAULT_DELAY_MS);
+        change(document, text);
+
+        expect(await messages(document)).toBeUndefined();
     });
 
     it('clears the results when the last tab closes, and does not bring them back', async () => {
@@ -242,6 +260,26 @@ describe('ValidationDiagnostics', () => {
         await vi.waitFor(async () => expect(await messages(document)).toEqual([]));
     });
 
+    it('drops the first result of a file that no longer has CALM content', async () => {
+        let answer = () => {};
+        vi.spyOn(runner, 'run').mockImplementation((input) => new Promise((resolve) => (answer = () => resolve(checkDocument(input)))));
+        const document = open(architecture('nope'), 'system.json');
+        await vi.waitFor(() => expect(runner.run).toHaveBeenCalled());
+
+        change(document, '{ "name": "app" }');
+        answer();
+
+        expect(await results(document)).toBeUndefined();
+    });
+
+    it('reports a validation that does not end, and does not count the document as checked', async () => {
+        vi.spyOn(runner, 'run').mockRejectedValue(new Error('too slow'));
+        const document = open(architecture('nope'));
+
+        expect(await messages(document)).toEqual(['too slow']);
+        expect(service.resultFor(document.uri as vscode.Uri)!.canvas).toMatchObject({ warnings: 1, checked: { nodes: 0, controls: 0 } });
+    });
+
     it('keeps the results of the canvas document when it has no tab', async () => {
         const document = open(architecture('nope'));
         service.setCanvasDocument(document as unknown as vscode.TextDocument);
@@ -271,17 +309,19 @@ describe('ValidationDiagnostics', () => {
         });
     });
 
-    it('checks the controls that a node inherits, against the node', async () => {
+    it.each([
+        ['an object', { 'source-standard-node': 'std' }],
+        ['a list', [{ cost: 'x' }, { 'source-standard-node': 'std' }]],
+    ])('checks the controls that a node with %s of metadata inherits, against the node', async (_shape, metadata) => {
         const standard = {
             id: 'std',
             controls: { tls: { description: 'd', requirements: [{ 'requirement-url': 'tls.requirement.json' }] } },
         };
         fs.writeFileSync(path.join(folder, 'tls.requirement.json'), JSON.stringify({ type: 'object', title: 'TLS', properties: { version: {} }, required: ['version'] }));
         service.dispose();
-        service = new ValidationDiagnostics(() => {}, () => [standard]);
-        service.start();
+        start(() => [standard]);
 
-        const inheriting = { ...node, metadata: { 'source-standard-node': 'std' } };
+        const inheriting = { ...node, metadata };
         const document = open(JSON.stringify({ nodes: [inheriting, other], relationships: [link('db')] }, null, 2));
 
         await vi.waitFor(async () => expect(await messages(document))

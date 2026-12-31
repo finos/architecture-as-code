@@ -7,6 +7,8 @@ import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -266,6 +268,32 @@ class TestUserAccessValidatorShould {
 
         // The namespace grant has a null domain — only the domain grant appears.
         assertEquals(Optional.of(Set.of("security")), validator.getReadableDomains("alice"));
+    }
+
+    // --- Admin grants for * ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {"alice", "*"})
+    void ignore_a_wildcard_admin_grant_on_global(String username) {
+        when(mockUserAccessStore.getGrantsForUser(username)).thenReturn(List.of(
+                grant("*", UserAccess.Permission.admin, CalmHubPermissionChecker.GLOBAL_ACCESS),
+                grant("*", UserAccess.Permission.read, "open"),
+                grant("*", UserAccess.Permission.write, "shared"),
+                domainGrant("*", UserAccess.Permission.read, "security")));
+
+        assertEquals(Optional.of(Set.of("open", "shared")), validator.getReadableNamespaces(username));
+        assertEquals(Optional.of(Set.of("security")), validator.getReadableDomains(username));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"alice", "*"})
+    void ignore_a_wildcard_admin_grant_on_a_namespace_or_domain(String username) {
+        when(mockUserAccessStore.getGrantsForUser(username)).thenReturn(List.of(
+                grant("*", UserAccess.Permission.admin, "org"),
+                domainGrant("*", UserAccess.Permission.admin, "payments")));
+
+        assertEquals(Optional.of(Set.of()), validator.getReadableNamespaces(username));
+        assertEquals(Optional.of(Set.of()), validator.getReadableDomains(username));
     }
 
     private UserAccess domainGrant(String username, UserAccess.Permission permission, String domain) {

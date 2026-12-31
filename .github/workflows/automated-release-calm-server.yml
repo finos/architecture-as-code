@@ -287,7 +287,7 @@ jobs:
             npm version "$NEXT_VERSION" --no-git-tag-version
             
             # Generate release notes via semantic-release dry run (no tags)
-            node -e "const fs=require('fs');const {default: semanticRelease}=require('semantic-release');(async()=>{try{const result=await semanticRelease({ci:false,dryRun:true});const notes=result&&result.nextRelease&&result.nextRelease.notes?result.nextRelease.notes.trim():'';fs.writeFileSync('release-notes.md',notes?notes+'\\n':'');}catch(error){console.error('Failed to generate release notes via semantic-release dry run');console.error(error);fs.writeFileSync('release-notes.md','');}})();"
+            node ../scripts/next-release-version.mjs --notes > release-notes.md || echo "::warning::Failed to generate release notes."
             
             # Build changelog entry with generated notes (fallback to simple entry)
             cat > temp_changelog.md << EOF
@@ -389,7 +389,7 @@ jobs:
         run: |
           cd calm-server
           # Generate release notes without creating tags
-          npx semantic-release --dry-run --ci false > release-output.txt 2>&1 || true
+          node ../scripts/next-release-version.mjs > release-output.txt 2>&1 || true
           
           cat > release-notes.md << EOF
           ## 🚨 Major Version Release

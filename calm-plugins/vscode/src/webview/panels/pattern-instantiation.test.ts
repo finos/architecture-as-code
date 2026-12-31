@@ -176,7 +176,6 @@ describe('instantiateFromPattern', () => {
         const hubStdNode: StandardNodeDef = {
             id: 'service',
             name: 'Service',
-            behaviour: 'create-node',
             controls: {
                 'Resiliency Tier': {
                     description: 'Recovery time commitments',
@@ -191,7 +190,6 @@ describe('instantiateFromPattern', () => {
         const localStdNode: StandardNodeDef = {
             id: 'database',
             name: 'Database',
-            behaviour: 'create-node',
             controls: {
                 'Data Classification': {
                     description: 'Highest data classification',
@@ -241,6 +239,16 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0]['definition-id']).toBeUndefined();
             expect(arch.nodes[0].metadata).toEqual({ 'source-standard-node': 'database' });
             expect(arch.nodes[0].controls).toHaveProperty('Data Classification');
+        });
+
+        it('writes the key into a list of metadata, so that a save keeps it', () => {
+            const schema = nodeWithDefId('db', 'database');
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [{ ...schema, properties: { ...schema.properties, metadata: { const: [{ cost: 'x' }] } } }] } } },
+                [localStdNode],
+            );
+
+            expect(JSON.parse(JSON.stringify(arch)).nodes[0].metadata).toEqual([{ cost: 'x', 'source-standard-node': 'database' }]);
         });
 
         it('matches a CURIE definition-id using namespace and id', () => {
@@ -324,17 +332,6 @@ describe('instantiateFromPattern', () => {
         it('works without standardNodes (backward compatible)', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
-            );
-
-            expect(arch.nodes[0]['definition-id']).toBe('service');
-            expect(arch.nodes[0].controls).toBeUndefined();
-        });
-
-        it('skips standard nodes with apply-controls-on-drop behaviour', () => {
-            const applyNode: StandardNodeDef = { ...hubStdNode, behaviour: 'apply-controls-on-drop' };
-            const arch = instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
-                [applyNode],
             );
 
             expect(arch.nodes[0]['definition-id']).toBe('service');

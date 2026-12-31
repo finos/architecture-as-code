@@ -80,7 +80,7 @@ canWrite(username, namespace):
 | `UserAccessStore` (interface) | `getGrantsForUser(username)` returns user + `*` grants in one query; `getGroupGrantsForNamespaces`, `getGroupGrantsForDomain` and `getAllGroupGrants` return group grants |
 | `MongoUserAccessStore` | Mongo implementation |
 | `NitriteUserAccessStore` | Nitrite implementation |
-| `UserAccessValidator` | `getReadableNamespaces(username)` — the same rule as `canRead`, used by search and the namespace list (REST and MCP); `getReadableDomains(username)` — the same for controls, used by search and domain counts. Both include group grants |
+| `UserAccessValidator` | `getReadableNamespaces(username)` — the same rule as `canRead`, used by search and the namespace list (REST and MCP); `getReadableDomains(username)` — the same for controls, used by search, the domain list (REST and MCP) and domain counts. Both include group grants |
 | `GroupGrants` | Keeps the group grants whose group the user is a member of, with one resolver call |
 | `GroupMembershipResolver` | Extension point: `memberGroups(username, groups)` |
 | `NamespaceService` | Orchestrates namespace creation + automatic `* read` grant insertion |
@@ -90,7 +90,7 @@ canWrite(username, namespace):
 
 ## Permission reference
 
-`read` and `write` grants may use either a named username or the `*` wildcard. **`admin` grants must always use a named username** — attempts to create a wildcard admin grant on any namespace, domain, or GLOBAL are rejected with `400 Bad Request`. The permission checker additionally ignores any wildcard admin grant that exists in the store (e.g. from hand-edited data), so `*` can never confer administrative access at runtime.
+`read` and `write` grants may use a named user, a group or the `*` wildcard. **Grant `admin` only to named users or groups** — attempts to create a wildcard admin grant on any namespace, domain, or GLOBAL are rejected with `400 Bad Request`. A wildcard admin grant that exists in the store (e.g. from hand-edited data) has no effect: it gives no `admin`, `write` or `read` access. `CalmHubPermissionChecker` logs one warning, the first time that it finds one.
 
 | Permission | Scope | Capabilities | Evaluation rule |
 |------------|-------|--------------|-----------------|

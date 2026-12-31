@@ -87,7 +87,7 @@ export function planDelete(deletedNodes: Node[], nodes: Node[]): { deletedIds: S
     const keptIds = withDescendants(new Set(candidates.map((n) => n.id)), nodes);
     const keptRoots = candidates
         .filter((n) => !n.parentId || !keptIds.has(n.parentId))
-        .map((n) => ({ ...n, parentId: undefined, extent: undefined }));
+        .map((n) => ({ ...n, parentId: undefined }));
     return { deletedIds: new Set([...removed].filter((id) => !keptIds.has(id))), keptRoots };
 }
 
