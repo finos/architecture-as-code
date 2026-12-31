@@ -161,6 +161,8 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                         if (!control) return null;
                         const properties = getProperties(control);
                         const configUrlLocked = hasConfigUrl(control);
+                        const writable = canSetValue(control);
+                        const invalid = <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>The requirements of this control are not valid. Edit them in the text editor.</p>;
                         const isExpanded = expandedControls.has(key);
                         return (
                             <div key={`${owner}:${id}`} style={{ border: '1px solid var(--calm-border)', borderRadius: '4px', marginBottom: '4px' }}>
@@ -185,6 +187,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                         {configUrlLocked && (
                                             <p style={configLockedNoteStyle}>Uses <code>config-url</code> — remove it to edit inline values.</p>
                                         )}
+                                        {properties && !writable && invalid}
                                         {properties ? (
                                             Object.keys(properties).length === 0 ? (
                                                 <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>No configurable properties.</p>
@@ -195,7 +198,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                                         propName={propName}
                                                         def={def}
                                                         value={getPropertyValue(control, propName)}
-                                                        readonly={readonly || configUrlLocked}
+                                                        readonly={readonly || configUrlLocked || !writable}
                                                         controlKey={key}
                                                         onPropInput={handlePropInput}
                                                     />
@@ -205,8 +208,8 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                             // The fields come from the requirement. Until it resolves (or if the Hub is
                                             // offline), a free Value box would replace the whole config, so none is shown.
                                             <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>Requirement not resolved. Its fields appear once it loads.</p>
-                                        ) : !canSetValue(control) ? (
-                                            <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>The requirements of this control are not valid. Edit them in the text editor.</p>
+                                        ) : !writable ? (
+                                            invalid
                                         ) : configUrlLocked ? null : (
                                             <div>
                                                 <span style={fieldLabelStyle}>Value</span>
