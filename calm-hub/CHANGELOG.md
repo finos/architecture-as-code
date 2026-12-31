@@ -5,6 +5,13 @@ All notable changes to the CALM Hub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.9](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.8...calm-hub-v0.13.9) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* do not report an admin grant for every user as access ([f13103d](https://github.com/finos/architecture-as-code/commit/f13103d352a7187c39ad64c70d8ac7b7747db076))
+* ignore a stored admin grant for every user ([f13103d](https://github.com/finos/architecture-as-code/commit/f13103d352a7187c39ad64c70d8ac7b7747db076))
+
 ## [0.13.8](https://github.com/finos/architecture-as-code/compare/calm-hub-v0.13.7...calm-hub-v0.13.8) (2026-12-30)
 
 ### 🐛 Bug Fixes
