@@ -1,6 +1,6 @@
 {
     "name": "@finos/calm-cli",
-    "version": "1.78.1",
+    "version": "1.78.2",
     "description": "A set of tools for interacting with the Common Architecture Language Model (CALM)",
     "homepage": "https://calm.finos.org",
     "repository": {
@@ -28,8 +28,7 @@
         "test": "vitest run",
         "test:smoke": "vitest run --config vitest.smoke.mts",
         "lint": "eslint src",
-        "lint-fix": "eslint src --fix",
-        "semantic-release": "semantic-release"
+        "lint-fix": "eslint src --fix"
     },
     "publishConfig": {
         "access": "public"
@@ -52,14 +51,10 @@
     },
     "devDependencies": {
         "@semantic-release/changelog": "^8.0.0",
-        "@semantic-release/exec": "^7.1.0",
-        "@semantic-release/git": "^11.0.0",
-        "@semantic-release/github": "^12.0.0",
         "@types/xml2js": "^0.4.14",
         "chokidar": "^6.0.0",
         "execa": "^10.2.1",
         "native-copyfiles": "^2.0.0",
-        "semantic-release": "^25.0.0",
         "tsup": "^8.4.0",
         "xml2js": "^0.6.2"
     }

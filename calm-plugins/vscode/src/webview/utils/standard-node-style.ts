@@ -1,7 +1,6 @@
 import { metadataValue, withMetadataKey } from '../transforms/metadata-key';
 export function isStandardNode(data: Record<string, unknown>): boolean {
-    const metadata = data.metadata as Record<string, unknown> | undefined;
-    return !!metadata?.['source-standard-node'];
+    return !!metadataValue(data.metadata, 'source-standard-node');
 }
 
 /** User-defined per-node appearance overrides, persisted under `metadata._style` (#3194). */

@@ -6,6 +6,7 @@ import { processDiagramsInDirectory, processDiagramsInFile, formatDiagramSummary
 import { DiagramRenderError } from './errors.js';
 import type { MermaidBrowserRenderer } from './mermaid-browser-renderer.js';
 import type { Logger } from '../../logger.js';
+import { LinkedOutputError } from '../../util/output-links.js';
 
 function createMockLogger(): Logger {
     return {
@@ -52,6 +53,64 @@ describe('processDiagramsInDirectory', () => {
             failures: [],
         });
         expect(renderer.render).not.toHaveBeenCalled();
+    });
+
+    describe('with a symbolic link to a place outside the output directory', () => {
+        const markdown = '```mermaid\ngraph TD; A-->B\n```\n';
+        let outside: string;
+        let site: string;
+
+        beforeEach(() => {
+            outside = path.join(tempDir, 'outside');
+            site = path.join(tempDir, 'site');
+            fs.mkdirSync(outside);
+            fs.mkdirSync(site);
+            fs.writeFileSync(path.join(outside, 'page.md'), markdown);
+        });
+
+        const exportDiagrams = () => processDiagramsInDirectory(
+            site,
+            createMockRenderer(vi.fn().mockResolvedValue({ data: '<svg></svg>', extension: 'svg' })),
+            createMockLogger()
+        );
+
+        it.each([
+            ['images folder', '_diagrams', ''],
+            ['image', '_diagrams/page-1.svg', 'page.md'],
+        ])('stops at a linked %s', async (_, linkName, target) => {
+            fs.writeFileSync(path.join(site, 'page.md'), markdown);
+            fs.mkdirSync(path.dirname(path.join(site, linkName)), { recursive: true });
+            fs.symlinkSync(path.join(outside, target), path.join(site, linkName));
+
+            await expect(exportDiagrams()).rejects.toThrow(LinkedOutputError);
+
+            expect(fs.readdirSync(outside)).toEqual(['page.md']);
+            expect(fs.readFileSync(path.join(outside, 'page.md'), 'utf8')).toBe(markdown);
+        });
+
+        it('skips linked markdown files and folders', async () => {
+            fs.symlinkSync(path.join(outside, 'page.md'), path.join(site, 'linked.md'));
+            fs.symlinkSync(outside, path.join(site, 'linked'));
+
+            await expect(exportDiagrams()).resolves.toMatchObject({ filesScanned: 0 });
+
+            expect(fs.readdirSync(outside)).toEqual(['page.md']);
+            expect(fs.readFileSync(path.join(outside, 'page.md'), 'utf8')).toBe(markdown);
+        });
+    });
+
+    it('leaves markdown in a .git folder untouched', async () => {
+        const content = '```mermaid\ngraph TD; A-->B\n```\n';
+        const gitFolder = path.join(tempDir, 'docs/.git');
+        fs.mkdirSync(gitFolder, { recursive: true });
+        fs.writeFileSync(path.join(gitFolder, 'page.md'), content);
+        const renderer = createMockRenderer(vi.fn().mockResolvedValue({ data: '<svg/>', extension: 'svg' }));
+
+        const summary = await processDiagramsInDirectory(tempDir, renderer, createMockLogger());
+
+        expect(summary.filesScanned).toBe(0);
+        expect(fs.readdirSync(gitFolder)).toEqual(['page.md']);
+        expect(fs.readFileSync(path.join(gitFolder, 'page.md'), 'utf8')).toBe(content);
     });
 
     it('renders a single mermaid diagram to SVG and rewrites the markdown', async () => {

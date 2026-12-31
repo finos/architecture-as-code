@@ -10,7 +10,7 @@ import { calmIdOf, occupiedContainerIds, pathOf } from './node-instances';
 import type { ConnectsEnd } from './relationship-type';
 import { parseCALMData, GROUP_PADDING } from './calm-parser';
 import { typeOfMembers } from './containment-membership';
-import { stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
+import { isEntry, stripValidationMetadata, type ControlEntry } from '../panels/control-metadata';
 
 export interface LayoutEntry {
     x: number;
@@ -158,12 +158,10 @@ export function flowToCalm(
         const id = (data.calmId ?? n.id) as string;
         let controls: unknown;
         if (data.controls && Object.keys(data.controls as object).length > 0) {
-            // For ref-based nodes: only save requirement-url + config (strip resolved descriptions)
-            controls = data['definition-id']
-                ? stripResolvedNoise(data.controls as Record<string, unknown>)
-                : stripControlsValidation(data.controls as Record<string, ControlEntry>);
+            controls = stripControlsValidation(data.controls as Record<string, ControlEntry>);
         }
-        calmNodes.push(applyCanvasFields(originalNodes.get(id), {
+        const original = originalNodes.get(id);
+        calmNodes.push(applyCanvasFields(original, {
             'unique-id': id,
             'node-type': fileValue(data, 'calmType') ?? n.type ?? 'system',
             name: fileValue(data, 'label') ?? '',
@@ -173,6 +171,8 @@ export function flowToCalm(
             controls,
             details: data.details || undefined,
             metadata: data.metadata || undefined,
+            // The file has these for a node that it holds. A dropped or pasted node brings its own.
+            ...(original ? {} : data.otherFields as Record<string, unknown> | undefined),
         }));
     }
 
@@ -467,6 +467,7 @@ export function stripResolvedNoise(controls: Record<string, unknown>): Record<st
         const clean: Record<string, unknown> = { description: ctrl.description ?? '', requirements: [] };
         if (ctrl.requirements && Array.isArray(ctrl.requirements)) {
             clean.requirements = (ctrl.requirements as Array<Record<string, unknown>>).map((req) => {
+                if (!isEntry(req)) return req;
                 const r: Record<string, unknown> = {};
                 if (req['requirement-url']) r['requirement-url'] = req['requirement-url'];
                 if (req['config-url']) r['config-url'] = req['config-url'];

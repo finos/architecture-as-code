@@ -1,4 +1,6 @@
+import { requirementsOf } from '../../webview/panels/control-metadata';
 import { HubClient, tagsFromIdentity, type NamespaceSummary, type Tags } from './hub-client';
+import { nodeTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, PatternEntry } from '../../core/asset-types';
 
 export interface HubNamespace {
@@ -57,7 +59,9 @@ export class HubAssetService {
             try {
                 const blocks = await this.client.getResources(ns.name, 'standards');
                 const oldShaMap = new Map(old.standardNodes.map(n => [resourceKey(n.id, n.tags), n.sha]));
-                if (blocks.length !== old.standardNodes.length) {
+                // An older cache, or a failed read, has no template
+                const incomplete = old.standardNodes.some(n => n.sha && n.template === undefined);
+                if (incomplete || blocks.length !== old.standardNodes.length) {
                     needsStandardRefresh = true;
                 } else {
                     const versionChecks = await Promise.all(
@@ -117,28 +121,29 @@ export class HubAssetService {
                     let nodeType = 'service';
                     let displayName = block.name || humanize(block.uniqueId);
                     let controls: Record<string, unknown> = {};
+                    let template: Record<string, unknown> | null | undefined;
                     if (latestSha) {
                         try {
                             const content = await this.client.getResourceAtVersion(
                                 nsName, 'standards', block.id, latestSha, block.tags
                             ) as Record<string, unknown>;
-                            const nodes = content?.nodes as Array<Record<string, unknown>> | undefined;
-                            if (nodes?.[0]?.['node-type']) nodeType = nodes[0]['node-type'] as string;
-                            if (nodes?.[0]?.name) displayName = nodes[0].name as string;
-                            else if (content?.title) displayName = content.title as string;
-                            if (nodes?.[0]?.controls && typeof nodes[0].controls === 'object') {
-                                controls = nodes[0].controls as Record<string, unknown>;
+                            const node = nodeTemplateOf(content);
+                            template = node ?? null;
+                            nodeType = text(node?.['node-type']) ?? nodeType;
+                            displayName = text(node?.name) ?? text(content?.title) ?? displayName;
+                            if (node?.controls && typeof node.controls === 'object') {
+                                controls = node.controls as Record<string, unknown>;
                                 await this.pinControlVersions(controls);
                             }
                         } catch { /* fallback */ }
                     }
-                    return { block, latestSha, versions, nodeType, displayName, controls };
+                    return { block, latestSha, versions, nodeType, displayName, controls, template };
                 })
             );
-            for (const { block, latestSha, versions, nodeType, displayName, controls } of contentResults) {
+            for (const { block, latestSha, versions, nodeType, displayName, controls, template } of contentResults) {
                 namespace.standardNodes.push({
-                    id: block.uniqueId || block.id, name: displayName, behaviour: 'create-node',
-                    controls, nodeType, namespace: nsName, sha: latestSha, versions, hubId: block.id, tags: block.tags,
+                    id: block.uniqueId || block.id, name: displayName,
+                    controls, nodeType, template, namespace: nsName, sha: latestSha, versions, hubId: block.id, tags: block.tags,
                 });
             }
         } catch { /* namespace may not have standards */ }
@@ -198,9 +203,7 @@ export class HubAssetService {
         for (const ctrl of Object.values(controls)) {
             if (!ctrl || typeof ctrl !== 'object') continue;
             const c = ctrl as Record<string, unknown>;
-            const reqs = c.requirements as Array<Record<string, unknown>> | undefined;
-            if (!reqs) continue;
-            for (const req of reqs) {
+            for (const req of requirementsOf(c) as unknown as Array<Record<string, unknown>>) {
                 const url = req['requirement-url'];
                 if (typeof url !== 'string' || !url.includes(':controls:') || url.includes('@')) continue;
                 const parts = url.split(':');
@@ -226,6 +229,9 @@ export class HubAssetService {
         }));
     }
 }
+
+/** A Standard can hold any JSON, and the palette needs a string. */
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
 export function humanize(slug: string): string {
     return slug

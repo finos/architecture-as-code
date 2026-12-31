@@ -117,8 +117,8 @@ describe('runValidate', () => {
         expect(getFormattedOutput).toHaveBeenCalledWith(fakeOutcome, 'json', expect.anything());
         expect(mocks.processExit).toHaveBeenCalledWith(0);
 
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname('out.json'));
-        expect(writeFileSync).toHaveBeenCalledWith('out.json', 'formatted output');
+        expect(mkdirp.sync).toHaveBeenCalledWith(process.cwd());
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve('out.json'), 'formatted output');
     });
 
     it('should forward schemaDirectory to parseDocumentLoaderConfig', async () => {
@@ -215,8 +215,8 @@ describe('runValidate', () => {
         expect(getFormattedOutput).toHaveBeenCalledWith(fakeOutcome, 'json', expect.anything());
         expect(mocks.processExit).toHaveBeenCalledWith(0);
 
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname('out.json'));
-        expect(writeFileSync).toHaveBeenCalledWith('out.json', 'formatted output');
+        expect(mkdirp.sync).toHaveBeenCalledWith(process.cwd());
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve('out.json'), 'formatted output');
     });
 
     it('should process validation successfully with architecture only and architecture has a pattern', async () => {
@@ -243,8 +243,8 @@ describe('runValidate', () => {
         expect(getFormattedOutput).toHaveBeenCalledWith(fakeOutcome, 'json', expect.anything());
         expect(mocks.processExit).toHaveBeenCalledWith(0);
 
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname('out.json'));
-        expect(writeFileSync).toHaveBeenCalledWith('out.json', 'formatted output');
+        expect(mkdirp.sync).toHaveBeenCalledWith(process.cwd());
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve('out.json'), 'formatted output');
     });
 
     it('should process validation successfully with architecture only and architecture references CALM schema', async () => {
@@ -271,8 +271,8 @@ describe('runValidate', () => {
         expect(getFormattedOutput).toHaveBeenCalledWith(fakeOutcome, 'json', expect.anything());
         expect(mocks.processExit).toHaveBeenCalledWith(0);
 
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname('out.json'));
-        expect(writeFileSync).toHaveBeenCalledWith('out.json', 'formatted output');
+        expect(mkdirp.sync).toHaveBeenCalledWith(process.cwd());
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve('out.json'), 'formatted output');
     });
 
     it('should process validation successfully with pattern only', async () => {
@@ -295,8 +295,8 @@ describe('runValidate', () => {
         expect(getFormattedOutput).toHaveBeenCalledWith(fakeOutcome, 'json', expect.anything());
         expect(mocks.processExit).toHaveBeenCalledWith(0);
 
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname('out.json'));
-        expect(writeFileSync).toHaveBeenCalledWith('out.json', 'formatted output');
+        expect(mkdirp.sync).toHaveBeenCalledWith(process.cwd());
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve('out.json'), 'formatted output');
     });
 
     it('should process validation successfully with timeline', async () => {
@@ -323,8 +323,8 @@ describe('runValidate', () => {
         expect(getFormattedOutput).toHaveBeenCalledWith(fakeOutcome, 'json', expect.anything());
         expect(mocks.processExit).toHaveBeenCalledWith(0);
 
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname('out.json'));
-        expect(writeFileSync).toHaveBeenCalledWith('out.json', 'formatted output');
+        expect(mkdirp.sync).toHaveBeenCalledWith(process.cwd());
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve('out.json'), 'formatted output');
     });
 
     it('should pass CURIE resolver chain when calmHubUrl and assetsPath are provided', async () => {
@@ -524,8 +524,8 @@ describe('writeOutputFile', () => {
         const output = 'dir/out.txt';
         const content = 'some content';
         writeOutputFile(output, content);
-        expect(mkdirp.sync).toHaveBeenCalledWith(path.dirname(output));
-        expect(writeFileSync).toHaveBeenCalledWith(output, content);
+        expect(mkdirp.sync).toHaveBeenCalledWith(path.resolve('dir'));
+        expect(writeFileSync).toHaveBeenCalledWith(path.resolve(output), content);
     });
 
     it('should write output to stdout if no output is provided', () => {

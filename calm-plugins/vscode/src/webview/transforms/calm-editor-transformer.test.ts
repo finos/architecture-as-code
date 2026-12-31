@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Node, Edge } from 'reactflow';
-import { applyLayoutFromMetadata, flowToCalm, setLastParsedArch, type CalmArchitecture } from './calm-editor-transformer';
+import { applyLayoutFromMetadata, flowToCalm, setLastParsedArch, type CalmArchitecture, stripResolvedNoise } from './calm-editor-transformer';
 import { relayoutByPath } from './calm-editor-transformer';
 import { parseCALMData } from './calm-parser';
 
@@ -950,5 +950,13 @@ describe('applyLayoutFromMetadata: an entry without two coordinates', () => {
         for (const metadata of [{ _layout: { a: entry } }, [{ _layout: { a: entry } }]]) {
             expect(applyLayoutFromMetadata(drawn, metadata)).toEqual(drawn);
         }
+    });
+});
+
+describe('stripResolvedNoise with requirements that are not objects', () => {
+    it('keeps them as they are, for the schema check to report', () => {
+        const controls = { c: { description: 'd', requirements: [null, 'text', ['list']] } };
+
+        expect(stripResolvedNoise(controls)).toEqual(controls);
     });
 });

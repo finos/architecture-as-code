@@ -11,7 +11,6 @@ import type { StandardNodeDef } from './workspace-asset-service';
 const tagged = (overrides: Partial<StandardNodeDef> = {}): StandardNodeDef => ({
     id: 'api',
     name: 'Api',
-    behaviour: 'create-node',
     controls: {},
     nodeType: 'service',
     namespace: 'finos',
@@ -39,6 +38,11 @@ describe('persistedStandardIdentity', () => {
     it('reads the identity saved with a node', () => {
         expect(persistedStandardIdentity(dataWith({ hubId: 'api', path: 'standards/team', variant: 'dev' })))
             .toEqual({ hubId: 'api', path: 'standards/team', variant: 'dev' });
+    });
+
+    it('reads the identity from a list of metadata', () => {
+        expect(persistedStandardIdentity({ metadata: [{ cost: 'x' }, { [STANDARD_IDENTITY_METADATA_KEY]: { hubId: 'api' } }] }))
+            .toEqual({ hubId: 'api' });
     });
 
     it('ignores missing and malformed identities', () => {

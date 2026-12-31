@@ -72,6 +72,7 @@ describe('CanvasPanel dispose', () => {
         Object.assign(harness, {
             // As VS Code does for a panel that is closed
             panel: { dispose: () => {}, get webview(): never { throw new Error('Webview is disposed'); } },
+            navigations: new AbortController(),
             syncCoordinator: noop,
             selectionSync: noop,
             disposables: [],

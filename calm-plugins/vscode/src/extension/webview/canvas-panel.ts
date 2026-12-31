@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
+import { isCalmFile } from '../services/calm-document';
 import { changedLines } from '../services/changed-lines';
 import { getWebviewHtml } from './html-provider';
 import { SyncCoordinator } from '../services/sync-coordinator';
@@ -27,6 +28,7 @@ import { buildArchitecturePattern } from '../services/pattern-export';
 import { loadPatternSchema } from '../services/pattern-schema';
 import { loadLocalSchemas } from '../services/local-schemas';
 import { resolveRequirement } from '../services/requirement-resolver';
+import { nodeTemplateOf } from '../../core/node-template';
 import type { StandardControls, ValidationDiagnostics } from '../services/validation-diagnostics';
 import type {
     ExtToWebviewMessage,
@@ -63,6 +65,14 @@ function selectedNamespaces(service: HubAssetService | undefined) {
     return resolveSelectedNamespaces(all, selection);
 }
 
+/** A single-folder `.json` filename for `saveStandardNode` and `savePattern` messages. */
+const SAFE_STANDARD_NODE_FILENAME = /^[^/\\]+\.(?:calm|architecture)\.json$/i;
+const SAFE_PATTERN_FILENAME = /^[^/\\]+\.pattern\.json$/i;
+
+function isSafeAssetFilename(filename: string, pattern: RegExp): boolean {
+    return typeof filename === 'string' && filename.length > 0 && !filename.includes('..') && pattern.test(filename);
+}
+
 /** Cache key that keeps same-stem files in different folders apart. */
 function cacheSlug(id: string, tags?: Tags): string {
     return [id, tags?.path ?? '', tags?.variant ?? ''].join('~');
@@ -76,6 +86,10 @@ export class CanvasPanel {
     private currentDocument: vscode.TextDocument | undefined;
     private currentReadonly = false;
     private readonlyPath: string | undefined;
+    /** Host-owned drill stack: webview `drillUp` selects by index and cannot supply arbitrary paths. */
+    private drillStack: Array<{ filePath: string; readonly: boolean }> = [];
+    private navigation: Promise<void> = Promise.resolve();
+    private navigations = new AbortController();
     private editorViewColumn: vscode.ViewColumn = vscode.ViewColumn.One;
     private syncCoordinator = new SyncCoordinator();
     private selectionSync = new EditorSelectionSync(
@@ -218,7 +232,7 @@ export class CanvasPanel {
     reveal(document: vscode.TextDocument): void {
         this.rootDocument = document;
         this.currentDocument = document;
-        this.currentReadonly = false;
+        this.resetNavigation();
         this.editorViewColumn =
             vscode.window.visibleTextEditors?.find(
                 (e) => e.document.uri.fsPath === document.uri.fsPath
@@ -296,6 +310,7 @@ export class CanvasPanel {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        this.navigations.abort();
         const panel = this.panel;
         // First: the diagnostics report the change to this panel, and a closed panel rejects messages
         this.panel = undefined;
@@ -324,6 +339,25 @@ export class CanvasPanel {
     private async afterCanvasWrite(action: () => unknown): Promise<void> {
         await this.canvasWrite;
         await action();
+    }
+
+    /** Opens one document at a time, in the order of the clicks, so that a slow file does not replace a later choice. */
+    private navigate(action: (signal: AbortSignal) => unknown): Promise<void> {
+        const { signal } = this.navigations;
+        const next = this.navigation.then(() => this.afterCanvasWrite(() => {
+            if (!signal.aborted) return action(signal);
+        }));
+        this.navigation = next.catch(() => {});
+        return next;
+    }
+
+    /** For a new document or a new page: forgets the breadcrumbs, and each click that has not opened its file yet. */
+    private resetNavigation(): void {
+        this.navigations.abort();
+        this.navigations = new AbortController();
+        this.drillStack = [];
+        this.currentReadonly = false;
+        this.readonlyPath = undefined;
     }
 
     private exportBundle(): Thenable<unknown> | undefined {
@@ -402,6 +436,9 @@ export class CanvasPanel {
         switch (message.type) {
             case 'ready':
                 this.webviewReady = true;
+                // A recreated webview (for example after moving the panel to a new window) starts with an empty stack.
+                this.resetNavigation();
+                if (this.rootDocument) this.currentDocument = this.rootDocument;
                 // Only now is the canvas in its editor group
                 void this.arrangeEditorGroups();
                 this.log.appendLine(
@@ -435,17 +472,14 @@ export class CanvasPanel {
                     this.currentDocument?.uri
                 );
             case 'drillInto':
-                return this.afterCanvasWrite(() => this.handleDrillInto(
+                return this.navigate((signal) => this.handleDrillInto(
                     message.label,
                     message.path,
-                    message.calmType
+                    message.calmType,
+                    signal
                 ));
             case 'drillUp':
-                return this.afterCanvasWrite(() => this.handleDrillUp(
-                    message.index,
-                    message.filePath,
-                    message.readonly
-                ));
+                return this.navigate((signal) => this.handleDrillUp(message.index, signal));
             case 'requestGenerateSpec':
                 return this.handleGenerateSpec();
             case 'saveStandardNode':
@@ -563,69 +597,75 @@ export class CanvasPanel {
         return this.editorViewColumn;
     }
 
-    private async handleDrillUp(
-        index: number,
-        filePath?: string,
-        readonly = false
-    ): Promise<void> {
-        if (index <= 0 || !filePath) {
-            const root = this.rootDocument ?? this.currentDocument;
-            if (!root) return;
-            await vscode.window.showTextDocument(root, this.resolveEditorViewColumn());
-            this.currentDocument = root;
-            this.currentReadonly = false;
-            this.log.appendLine(
-                '[CanvasPanel] drillUp — reloading root document'
-            );
-            this.postMessage({
-                type: 'modelUpdated',
-                json: root.getText(),
-                source: 'file',
-            });
-            return;
-        }
+    private async handleDrillUp(index: number, signal: AbortSignal): Promise<void> {
+        const entry = index > 0 && Number.isInteger(index) ? this.drillStack[index - 1] : undefined;
+        if (!entry) return this.showRoot(signal);
 
+        const { filePath, readonly } = entry;
+        this.drillStack = this.drillStack.slice(0, index);
         try {
-            const uri = vscode.Uri.file(filePath);
-            let json: string;
-            if (readonly) {
-                const content = await vscode.workspace.fs.readFile(uri);
-                json = Buffer.from(content).toString('utf-8');
-                this.currentReadonly = true;
-                this.readonlyPath = filePath;
-            } else {
-                const doc = await vscode.workspace.openTextDocument(uri);
-                await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
-                this.currentDocument = doc;
-                this.currentReadonly = false;
-                json = doc.getText();
-            }
+            const json = await this.showFile(filePath, readonly, signal);
+            if (json === undefined) return;
             this.log.appendLine(
                 `[CanvasPanel] drillUp — reloading level ${index}: ${filePath}`
             );
-            this.postMessage({ type: 'modelUpdated', json, source: 'file' });
-        } catch {
-            this.log.appendLine(
-                `[CanvasPanel] drillUp FAILED to reload ${filePath}; falling back to root`
-            );
-            const root = this.rootDocument ?? this.currentDocument;
-            if (root) {
-                await vscode.window.showTextDocument(root, this.resolveEditorViewColumn());
-                this.currentDocument = root;
-                this.currentReadonly = false;
-                this.postMessage({
-                    type: 'modelUpdated',
-                    json: root.getText(),
-                    source: 'file',
-                });
-            }
+            this.postMessage({ type: 'modelUpdated', json, source: 'file', drillLevel: index });
+        } catch (err) {
+            if (signal.aborted) return;
+            void vscode.window.showWarningMessage(`Cannot open ${filePath}: ${describeError(err)}`);
+            return this.showRoot(signal);
         }
+    }
+
+    private async showRoot(signal: AbortSignal): Promise<void> {
+        this.drillStack = [];
+        const root = this.rootDocument ?? this.currentDocument;
+        if (!root) return;
+        await vscode.window.showTextDocument(root, this.resolveEditorViewColumn());
+        if (signal.aborted) return;
+        this.currentDocument = root;
+        this.currentReadonly = false;
+        this.readonlyPath = undefined;
+        this.log.appendLine(
+            '[CanvasPanel] drillUp — reloading root document'
+        );
+        this.postMessage({
+            type: 'modelUpdated',
+            json: root.getText(),
+            source: 'file',
+            drillLevel: 0,
+        });
+    }
+
+    /** Returns the text of the file, or undefined when `signal` stops the navigation first. */
+    private async showFile(filePath: string, readonly: boolean, signal: AbortSignal): Promise<string | undefined> {
+        const uri = vscode.Uri.file(filePath);
+        if (readonly) {
+            const content = await vscode.workspace.fs.readFile(uri);
+            if (signal.aborted) return undefined;
+            this.currentReadonly = true;
+            this.readonlyPath = filePath;
+            return Buffer.from(content).toString('utf-8');
+        }
+        const doc = await vscode.workspace.openTextDocument(uri);
+        if (signal.aborted) return undefined;
+        // The canvas can write to this file, so it must not be, for example, a package.json
+        if (!isCalmFile(doc)) {
+            throw new Error('not a CALM architecture. It must have CALM content, or a name that ends in .calm.json or .architecture.json.');
+        }
+        await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
+        if (signal.aborted) return undefined;
+        this.currentDocument = doc;
+        this.currentReadonly = false;
+        this.readonlyPath = undefined;
+        return doc.getText();
     }
 
     private async handleDrillInto(
         label: string,
         filePath: string,
-        calmType: string
+        calmType: string,
+        signal: AbortSignal
     ): Promise<void> {
         this.log.appendLine(
             `[CanvasPanel] drillInto: label="${label}", path="${filePath}", type="${calmType}"`
@@ -662,36 +702,27 @@ export class CanvasPanel {
                 }
             }
 
+            if (signal.aborted) return;
             if (!fromGlob) {
                 this.log.appendLine(`[CanvasPanel] drillInto FAILED: no safe resolution for "${filePath}"`);
                 vscode.window.showWarningMessage(`Cannot find: ${filePath}`);
                 return;
             }
-            return this.drillIntoFile(fromGlob, label, isReadonly);
+            return this.drillIntoFile(fromGlob, label, isReadonly, signal);
         }
-        return this.drillIntoFile(resolved, label, isReadonly);
+        return this.drillIntoFile(resolved, label, isReadonly, signal);
     }
 
-    private async drillIntoFile(resolvedPath: string, label: string, readonly: boolean): Promise<void> {
+    private async drillIntoFile(resolvedPath: string, label: string, readonly: boolean, signal: AbortSignal): Promise<void> {
         try {
-            const uri = vscode.Uri.file(resolvedPath);
-            let json: string;
-            if (readonly) {
-                const content = await vscode.workspace.fs.readFile(uri);
-                json = Buffer.from(content).toString('utf-8');
-                this.currentReadonly = true;
-                this.readonlyPath = resolvedPath;
-            } else {
-                const doc = await vscode.workspace.openTextDocument(uri);
-                await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
-                this.currentDocument = doc;
-                this.currentReadonly = false;
-                json = doc.getText();
-            }
+            const json = await this.showFile(resolvedPath, readonly, signal);
+            if (json === undefined) return;
+            this.drillStack.push({ filePath: resolvedPath, readonly });
             this.postMessage({ type: 'drillResult', json, label, filePath: resolvedPath, readonly });
             this.log.appendLine(`[CanvasPanel] drillInto resolved: ${resolvedPath} (readonly=${readonly})`);
-        } catch {
-            vscode.window.showWarningMessage(`Cannot read: ${resolvedPath}`);
+        } catch (err) {
+            if (signal.aborted) return;
+            vscode.window.showWarningMessage(`Cannot open ${resolvedPath}: ${describeError(err)}`);
         }
     }
 
@@ -755,20 +786,14 @@ export class CanvasPanel {
         filename: string,
         content: string
     ): Promise<void> {
+        if (!isSafeAssetFilename(filename, SAFE_STANDARD_NODE_FILENAME)) {
+            vscode.window.showErrorMessage(`Invalid standard node filename: ${filename}`);
+            return;
+        }
         const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
         if (!workspaceFolder) {
             vscode.window.showErrorMessage('No workspace folder open.');
             return;
-        }
-
-        const standardNodesDir = vscode.Uri.joinPath(
-            workspaceFolder.uri,
-            'standard-nodes'
-        );
-        try {
-            await vscode.workspace.fs.stat(standardNodesDir);
-        } catch {
-            await vscode.workspace.fs.createDirectory(standardNodesDir);
         }
 
         const writePath = resolveSafeWritePath(`standard-nodes/${filename}`, workspaceFolder.uri.fsPath);
@@ -776,6 +801,7 @@ export class CanvasPanel {
             vscode.window.showErrorMessage(`Invalid standard node filename: ${filename}`);
             return;
         }
+        await vscode.workspace.fs.createDirectory(vscode.Uri.file(nodePath.dirname(writePath)));
         const fileUri = vscode.Uri.file(writePath);
         try {
             await vscode.workspace.fs.stat(fileUri);
@@ -808,20 +834,14 @@ export class CanvasPanel {
         filename: string,
         content: string
     ): Promise<void> {
+        if (!isSafeAssetFilename(filename, SAFE_PATTERN_FILENAME)) {
+            vscode.window.showErrorMessage(`Invalid pattern filename: ${filename}`);
+            return;
+        }
         const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
         if (!workspaceFolder) {
             vscode.window.showErrorMessage('No workspace folder open.');
             return;
-        }
-
-        const patternsDir = vscode.Uri.joinPath(
-            workspaceFolder.uri,
-            'patterns'
-        );
-        try {
-            await vscode.workspace.fs.stat(patternsDir);
-        } catch {
-            await vscode.workspace.fs.createDirectory(patternsDir);
         }
 
         const writePath = resolveSafeWritePath(`patterns/${filename}`, workspaceFolder.uri.fsPath);
@@ -829,6 +849,7 @@ export class CanvasPanel {
             vscode.window.showErrorMessage(`Invalid pattern filename: ${filename}`);
             return;
         }
+        await vscode.workspace.fs.createDirectory(vscode.Uri.file(nodePath.dirname(writePath)));
         const fileUri = vscode.Uri.file(writePath);
         try {
             await vscode.workspace.fs.stat(fileUri);
@@ -921,6 +942,13 @@ export class CanvasPanel {
         }
     }
 
+    /** Returns the answer. Fails if the user disconnects or changes the Hub first. */
+    private async fromHub<T>(hubHash: string, answer: Promise<T>): Promise<T> {
+        const value = await answer;
+        if (this.hubBaseHash !== hubHash) throw new Error('The CALM Hub connection changed');
+        return value;
+    }
+
     private async handleControlVersions(
         requestId: string,
         domain: string,
@@ -937,13 +965,13 @@ export class CanvasPanel {
             return;
         }
         try {
-            const hubReady = this.hubReadyPromise;
-            await hubReady;
+            const hubHash = this.hubBaseHash;
+            await this.fromHub(hubHash, this.hubReadyPromise);
             const tags = tagsFromIdentity(identity);
             const resolved = identity?.hubId
                 ? { id: identity.hubId, domain, tags }
-                : await client.resolveControlId(domain, controlName, tags);
-            const versions = await client.getRequirementVersions(resolved.domain, resolved.id, tags ?? resolved.tags);
+                : await this.fromHub(hubHash, client.resolveControlId(domain, controlName, tags));
+            const versions = await this.fromHub(hubHash, client.getRequirementVersions(resolved.domain, resolved.id, tags ?? resolved.tags));
             this.postMessage({ type: 'controlVersionsResult', requestId, ok: true, versions });
         } catch (err) {
             this.postMessage({ type: 'controlVersionsResult', requestId, ok: false, error: describeError(err) });
@@ -1038,16 +1066,6 @@ export class CanvasPanel {
             }
 
             const subDir = domain ? `controls/${domain}` : 'controls';
-            const controlsDir = vscode.Uri.joinPath(
-                vscode.Uri.file(targetRoot),
-                subDir
-            );
-            try {
-                await vscode.workspace.fs.stat(controlsDir);
-            } catch {
-                await vscode.workspace.fs.createDirectory(controlsDir);
-            }
-
             const writePath = resolveSafeWritePath(
                 `${subDir}/${filename}`,
                 targetRoot
@@ -1056,6 +1074,7 @@ export class CanvasPanel {
                 this.postSaveError(requestId, 'Unsafe control path');
                 return;
             }
+            await vscode.workspace.fs.createDirectory(vscode.Uri.file(nodePath.dirname(writePath)));
             const fileUri = vscode.Uri.file(writePath);
 
             try {
@@ -1151,8 +1170,8 @@ export class CanvasPanel {
             return;
         }
         try {
-            const hubReady = this.hubReadyPromise;
-            await hubReady;
+            const hubHash = this.hubBaseHash;
+            await this.fromHub(hubHash, this.hubReadyPromise);
             const atIdx = curie.lastIndexOf('@');
             if (atIdx === -1) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `CURIE missing version: ${curie}` });
@@ -1178,25 +1197,23 @@ export class CanvasPanel {
             const slug = cacheSlug(resourceId, tags);
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.
-            const cached = await this.shaCache.get(this.hubBaseHash, namespace, 'standards', slug, version);
+            const cached = await this.fromHub(hubHash, this.shaCache.get(hubHash, namespace, 'standards', slug, version));
             if (cached) {
                 this.postMessage({ type: 'definitionResolved', nodeId, controls: cached as Record<string, unknown> });
                 return;
             }
 
-            const doc = await client.getResourceAtVersion(
+            const doc = await this.fromHub(hubHash, client.getResourceAtVersion(
                 namespace,
                 'standards',
                 resourceId,
                 version,
                 tags
-            ) as Record<string, unknown>;
-            const docNodes = (doc.nodes as Array<Record<string, unknown>>) ?? [];
-            const docNode = docNodes[0];
-            const controls = (docNode?.controls as Record<string, unknown>) ?? {};
-            await this.pinControlVersions(controls);
+            )) as Record<string, unknown>;
+            const controls = (nodeTemplateOf(doc)?.controls as Record<string, unknown>) ?? {};
+            await this.fromHub(hubHash, this.pinControlVersions(controls));
             this.postMessage({ type: 'definitionResolved', nodeId, controls });
-            this.shaCache.put(this.hubBaseHash, namespace, 'standards', slug, version, controls).catch(() => {});
+            this.shaCache.put(hubHash, namespace, 'standards', slug, version, controls).catch(() => {});
         } catch (err) {
             this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: describeError(err) });
         }

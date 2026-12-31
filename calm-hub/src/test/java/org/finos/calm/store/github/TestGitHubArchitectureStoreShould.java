@@ -248,7 +248,8 @@ class TestGitHubArchitectureStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "architectures/test.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "architectures/test.json", "abc1234"))
                 .thenReturn("{\"nodes\":[{\"name\":\"old\"}]}");
 
         String stem = "test-arch";

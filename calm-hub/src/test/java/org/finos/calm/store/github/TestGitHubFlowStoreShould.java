@@ -226,7 +226,8 @@ class TestGitHubFlowStoreShould {
         when(registryService.getSnapshot()).thenReturn(snapshot);
 
         when(cloneManager.getRepoForNamespace("finos")).thenReturn("finos/repo");
-        when(versionService.getFileAtVersion("finos/repo", "flows/payment-flow.json", "abc1234"))
+        when(cloneManager.getBranchForNamespace("finos")).thenReturn("main");
+        when(versionService.getFileAtVersion("finos/repo", "main", "flows/payment-flow.json", "abc1234"))
                 .thenReturn("{\"steps\":[{\"name\":\"old\"}]}");
 
         String stem = "payment-flow";

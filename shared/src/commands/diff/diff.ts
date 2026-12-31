@@ -4,6 +4,7 @@ import { mkdirp } from 'mkdirp';
 import type { ArchitectureResolver, TimelineInput } from '@finos/calm-models/diff';
 import { refuseNetworkPath } from '../../document-loader/request-guards.js';
 import { initLogger } from '../../logger.js';
+import { resolveOutputFile } from '../../util/output-links.js';
 import {
     diffDocuments,
     diffTimeline,
@@ -43,9 +44,9 @@ export async function runDiff(docAPath: string, docBPath: string, options: DiffR
         labels: [docAPath, docBPath],
     });
     if (options.outputPath) {
-        const dir = path.dirname(path.resolve(options.outputPath));
-        mkdirp.sync(dir);
-        fs.writeFileSync(options.outputPath, result.formatted);
+        const outputPath = resolveOutputFile(options.outputPath);
+        mkdirp.sync(path.dirname(outputPath));
+        fs.writeFileSync(outputPath, result.formatted);
         logger.info(`Wrote diff to ${options.outputPath}`);
     }
     return result;

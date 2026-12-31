@@ -1,7 +1,8 @@
 import path from 'path';
 import { mkdir, writeFile, readdir, readFile, rm } from 'fs/promises';
 import { existsSync } from 'fs';
-import { MANIFEST_FILENAME, refuseLinks } from './bundle';
+import { refuseLinks } from '@finos/calm-shared';
+import { MANIFEST_FILENAME } from './bundle';
 
 /**
  * Return the absolute path to a named workspace bundle directory.

@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'fs/promises';
-import { CalmHubClient, CalmHubOptions, HubClientError, HubDomainSummary, HubControlSummary, HubDomainCreateResult, DocumentMetadata, extractDocumentMetadata, computeSemVerBump, sortSemVer, latestReleaseVersion, isSnapshotVersion, toReleaseVersion, toSnapshotVersion, ResourceChangeType, ResourceType, updateDocumentMetadata, constructDocumentId, constructControlDocumentId, ControlDocumentMetadata, ControlDocumentKind, extractControlMetadata, updateControlDocumentMetadata, canonicalEqual, HubExtension, HubExtensionCommand, HubExtensionRoute, numberText } from '@finos/calm-shared';
+import { CalmHubClient, CalmHubOptions, HubClientError, HubDomainSummary, HubControlSummary, HubDomainCreateResult, DocumentMetadata, extractDocumentMetadata, computeSemVerBump, sortSemVer, latestReleaseVersion, isSnapshotVersion, toReleaseVersion, toSnapshotVersion, ResourceChangeType, ResourceType, updateDocumentMetadata, constructDocumentId, constructControlDocumentId, ControlDocumentMetadata, ControlDocumentKind, extractControlMetadata, updateControlDocumentMetadata, canonicalEqual, HubExtension, HubExtensionCommand, HubExtensionRoute, numberText, resolveOutputFile } from '@finos/calm-shared';
 import { OutputFormat, parseOutputFormat, printError, printJsonSuccess, printTableSuccess } from './hub-output';
 import * as cliConfig from '../cli-config';
 
@@ -424,7 +424,7 @@ export async function pullDocument(options: PullOptions, resourceType: ResourceT
         const pretty = JSON.stringify(result, null, 2);
 
         if (options.output) {
-            await writeFile(options.output, pretty, 'utf-8');
+            await writeFile(resolveOutputFile(options.output), pretty, 'utf-8');
         } else {
             console.log(pretty);
         }
@@ -1070,7 +1070,7 @@ async function pullControlDocument(options: PullControlOptions, kind: ControlDoc
 
         const pretty = JSON.stringify(result, null, 2);
         if (options.output) {
-            await writeFile(options.output, pretty, 'utf-8');
+            await writeFile(resolveOutputFile(options.output), pretty, 'utf-8');
         } else {
             console.log(pretty);
         }
@@ -1642,7 +1642,7 @@ export async function runPullConvention(options: PullConventionOptions): Promise
 
         const pretty = JSON.stringify(convention, null, 2);
         if (options.output) {
-            await writeFile(options.output, pretty, 'utf-8');
+            await writeFile(resolveOutputFile(options.output), pretty, 'utf-8');
         } else {
             console.log(pretty);
         }

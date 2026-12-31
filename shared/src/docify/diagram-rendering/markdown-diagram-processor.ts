@@ -4,6 +4,8 @@ import { mkdirp } from 'mkdirp';
 import type { Logger } from '../../logger.js';
 import type { DiagramExportFormat } from '../docifier.js';
 import type { MermaidBrowserRenderer } from './mermaid-browser-renderer.js';
+import { LinkedOutputError, refuseLinks } from '../../util/output-links.js';
+import { isInGitFolder } from '../../commands/import/import-core.js';
 
 const MERMAID_BLOCK_REGEX = /```mermaid\r?\n(.*?)\r?\n```/gs;
 
@@ -57,6 +59,7 @@ async function processFile(
 
     const baseName = path.basename(mdFilePath, path.extname(mdFilePath));
     const diagramsDir = path.join(path.dirname(mdFilePath), '_diagrams');
+    refuseLinks(path.dirname(mdFilePath), diagramsDir);
 
     let result = '';
     let lastIndex = 0;
@@ -69,11 +72,16 @@ async function processFile(
         try {
             const { data, extension } = await renderer.render(match[1]);
             const fileName = `${baseName}-${diagramIndex}.${extension}`;
+            const imagePath = path.join(diagramsDir, fileName);
+            refuseLinks(diagramsDir, imagePath);
             await mkdirp(diagramsDir);
-            await writeFile(path.join(diagramsDir, fileName), data);
+            await writeFile(imagePath, data);
             result += `<p align="center">\n  <img src="_diagrams/${fileName}" alt="Diagram ${diagramIndex}" />\n</p>`;
             summary.diagramsRendered++;
         } catch (err) {
+            if (err instanceof LinkedOutputError) {
+                throw err;
+            }
             result += match[0];
             const errorMessage = (err as Error).message;
             logger.warn(`⚠️ Failed to render mermaid diagram #${diagramIndex} in ${fileLabel}: ${errorMessage} — leaving as mermaid code block`);
@@ -87,6 +95,17 @@ async function processFile(
 
     await writeFile(mdFilePath, result, 'utf8');
     return summary;
+}
+
+/** docify never makes a link, so a linked file or folder is not its output. A recursive readdir goes into linked folders. */
+async function findMarkdownFiles(dir: string): Promise<string[]> {
+    const entries = await readdir(dir, { withFileTypes: true });
+    const files = await Promise.all(entries.map(async (entry) => {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) return isInGitFolder(entry.name) ? [] : findMarkdownFiles(entryPath);
+        return entry.isFile() && MARKDOWN_FILE_REGEX.test(entry.name) ? [entryPath] : [];
+    }));
+    return files.flat();
 }
 
 /** Walks outputDir for .md/.mdx files and processes each one via processFile. */
@@ -103,13 +122,10 @@ export async function processDiagramsInDirectory(
         failures: [],
     };
 
-    const allFiles = await readdir(outputDir, { recursive: true });
-    const markdownFiles = allFiles.filter((file) => MARKDOWN_FILE_REGEX.test(file));
-
-    for (const relFile of markdownFiles) {
+    const root = path.resolve(outputDir);
+    for (const mdFilePath of await findMarkdownFiles(root)) {
         summary.filesScanned++;
-        const mdFilePath = path.join(outputDir, relFile);
-        const fileSummary = await processFile(mdFilePath, relFile, renderer, logger);
+        const fileSummary = await processFile(mdFilePath, path.relative(root, mdFilePath), renderer, logger);
         summary.diagramsFound += fileSummary.diagramsFound;
         summary.diagramsRendered += fileSummary.diagramsRendered;
         summary.diagramsFailed += fileSummary.diagramsFailed;
@@ -129,7 +145,7 @@ export async function processDiagramsInFile(
     renderer: MermaidBrowserRenderer,
     logger: Logger
 ): Promise<DiagramProcessingSummary> {
-    const fileSummary = await processFile(mdFilePath, path.basename(mdFilePath), renderer, logger);
+    const fileSummary = await processFile(path.resolve(mdFilePath), path.basename(mdFilePath), renderer, logger);
     return { filesScanned: 1, ...fileSummary };
 }
 

@@ -21,7 +21,7 @@ describe('DiffGraph', () => {
             edgesRenamed: [],
         };
 
-        render(
+        const { container } = render(
             <DiffGraph
                 source={architecture}
                 sourceType="Architectures"
@@ -34,11 +34,8 @@ describe('DiffGraph', () => {
         testArchitectures.baseArchitecture.nodes.forEach(node => {
             expect(screen.getByText(node.name)).toBeInTheDocument();
         });
-
-        // Expect there to be as many edges rendered as in the architecture
-        screen.findAllByRole('edge').then(edges => {
-            expect(edges).toHaveLength(testArchitectures.baseArchitecture.relationships.length);
-        });
+        // jsdom cannot measure nodes, so React Flow draws no edges to check.
+        expect(container.querySelectorAll('.react-flow__node')).toHaveLength(architecture.nodes.length);
     });
 
     it('should handle empty architecture gracefully', () => {
@@ -59,7 +56,7 @@ describe('DiffGraph', () => {
             edgesRenamed: [],
         };
 
-        render(
+        const { container } = render(
             <DiffGraph
                 source={emptyArchitecture}
                 sourceType="Architectures"
@@ -68,12 +65,8 @@ describe('DiffGraph', () => {
             />
         );
 
-        screen.findAllByRole('node').then(nodes => {
-            expect(nodes).toHaveLength(0);
-        });
-        screen.findAllByRole('edge').then(edges => {
-            expect(edges).toHaveLength(0);
-        });
+        expect(container.querySelector('.react-flow')).toBeInTheDocument();
+        expect(container.querySelectorAll('.react-flow__node')).toHaveLength(0);
     });
 
     it('renders a pattern source via the pattern transformer', () => {

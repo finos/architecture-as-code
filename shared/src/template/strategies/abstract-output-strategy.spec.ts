@@ -224,6 +224,14 @@ describe('AbstractOutputStrategy', () => {
                 .toThrow('resolves outside the output directory');
         });
 
+        it.each(['.git/config', 'docs/.GIT/hooks/file.md', 'docs/../.git/config'])('throws for %s, where Git can run a file', (filename) => {
+            expect(() => strategy.testBuildOutputPath('/base/output', filename)).toThrow('is in a .git folder');
+        });
+
+        it.each(['.gitignore', '.github/file.md', 'docs/HEAD'])('allows %s', (filename) => {
+            expect(strategy.testBuildOutputPath('/base/output', filename)).toBe(path.join('/base/output', filename));
+        });
+
         it('throws when a nested filename escapes the output directory', () => {
             expect(() => strategy.testBuildOutputPath('/base/output', 'docs/../../outside.md'))
                 .toThrow('resolves outside the output directory');

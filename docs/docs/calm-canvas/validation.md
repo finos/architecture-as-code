@@ -24,6 +24,8 @@ The extension checks CALM files as you edit. The canvas does not have to be open
 - CALM rules, such as duplicate ids and references to nodes that do not exist.
 - The configuration of [controls](standards-and-controls.md#controls) against their requirements.
 
+If a check takes more than 10 seconds, the extension stops it and shows a warning. A control requirement or a local schema can cause this, for example with a slow regular expression.
+
 The extension does not check the constraints of a pattern. To do that, use [`calm validate`](../calm-cli/validate.md).
 
 ## When the canvas does not make a change
@@ -34,4 +36,6 @@ A file that already fails is not blocked, so that you can repair it.
 
 ## Check against draft or local schemas
 
-Set `calm.schemas.additionalFolders` to folders that hold CALM schemas. A schema replaces the built-in one with the same `$id`.
+Set `calm.schemas.additionalFolders` in your user settings to folders that hold CALM schemas. A schema replaces the built-in one with the same `$id`. A relative folder must be in the workspace folder. Use an absolute path for other folders.
+
+Earlier versions also read `calm.schemas.additionalFolders` and `calm.externalAssetsPath` from project and remote settings. If you have them there, move them to your user settings.

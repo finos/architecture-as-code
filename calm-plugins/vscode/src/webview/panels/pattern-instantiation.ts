@@ -1,3 +1,4 @@
+import { withMetadataKey } from '../transforms/metadata-key';
 import { idPart } from '../transforms/fallback-ids';
 import { identityHash } from '../../extension/services/control-curie';
 import { isObject } from '../transforms/json-text';
@@ -194,7 +195,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
     if (defId.includes('@')) return;
 
     const match = findStandardNode(defId, standardNodes);
-    if (!match || match.behaviour !== 'create-node') return;
+    if (!match) return;
 
     // Deep-copy controls; enrichment seeds the correct identity constants
     const stdControls = JSON.parse(JSON.stringify(match.controls ?? {}));
@@ -212,8 +213,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
         node['definition-id'] = `${match.namespace}:standards:${match.id}@${match.sha}`;
     } else {
         delete node['definition-id'];
-        if (!node.metadata) node.metadata = {};
-        node.metadata['source-standard-node'] = match.id;
+        node.metadata = withMetadataKey(node.metadata, 'source-standard-node', match.id);
     }
 }
 

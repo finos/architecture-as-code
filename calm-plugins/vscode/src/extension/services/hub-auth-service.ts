@@ -13,6 +13,7 @@ export class HubAuthService {
     private token: string | undefined;
     private authConfig: HubAuthConfig | undefined;
     private readonly secretKey: string;
+    private readonly stopping = new AbortController();
 
     constructor(
         private secrets: vscode.SecretStorage,
@@ -31,45 +32,47 @@ export class HubAuthService {
     }
 
     async discoverAndAuthenticate(): Promise<boolean> {
-        try {
-            this.authConfig = await this.client.getAuthConfig();
+        this.authConfig = await this.client.getAuthConfig();
+        if (this.stopping.signal.aborted) return false;
 
-            if (!this.authConfig.authEnabled) {
-                this.client.setAuthHeaders({});
-                return true;
-            }
-
-            // If we have a stored token, try it
-            if (this.token) {
-                this.client.setAuthHeaders({
-                    Authorization: `Bearer ${this.token}`,
-                });
-                try {
-                    await this.client.getNamespaces();
-                    return true;
-                } catch (err: unknown) {
-                    const status = (err as { status?: number })?.status;
-                    if (status !== 401 && status !== 403) throw err;
-                }
-            }
-
-            // Delegate authentication entirely to the Hub
-            const token = await this.loginViaHub();
-            if (token) {
-                this.token = token;
-                await this.secrets.store(this.secretKey, token);
-                this.client.setAuthHeaders({ Authorization: `Bearer ${token}` });
-                return true;
-            }
-
-            return false;
-        } catch (err) {
-            console.error('[HubAuthService] Authentication failed:', err instanceof Error ? err.message : String(err));
-            return false;
+        if (!this.authConfig.authEnabled) {
+            this.client.setAuthHeaders({});
+            return true;
         }
+
+        // If we have a stored token, try it
+        if (this.token) {
+            this.client.setAuthHeaders({
+                Authorization: `Bearer ${this.token}`,
+            });
+            try {
+                await this.client.getNamespaces();
+                return true;
+            } catch (err: unknown) {
+                const status = (err as { status?: number })?.status;
+                if (status !== 401 && status !== 403) throw err;
+            }
+        }
+
+        // Delegate authentication entirely to the Hub
+        const token = await this.loginViaHub();
+        if (token) {
+            this.token = token;
+            await this.secrets.store(this.secretKey, token);
+            this.client.setAuthHeaders({ Authorization: `Bearer ${token}` });
+            return true;
+        }
+
+        return false;
+    }
+
+    /** Ends a sign-in, so that it asks the Hub for nothing more and saves no token. */
+    stop(): void {
+        this.stopping.abort();
     }
 
     async signOut(): Promise<void> {
+        this.stop();
         this.token = undefined;
         this.authConfig = undefined;
         await this.secrets.delete(this.secretKey);
@@ -85,6 +88,8 @@ export class HubAuthService {
 
     private async loginViaHub(): Promise<string | undefined> {
         const port = await this.findFreePort();
+        const { signal } = this.stopping;
+        if (signal.aborted) return undefined;
         const nonce = crypto.randomBytes(16).toString('hex');
 
         const hubBaseUrl = this.client.getBaseUrl();
@@ -97,36 +102,43 @@ export class HubAuthService {
             }, 120_000);
 
             const server = http.createServer((req, res) => {
-                const url = new URL(req.url ?? '', `http://localhost:${port}`);
+                const reply = (status: number, title: string, text: string) => {
+                    res.writeHead(status, { 'Content-Type': 'text/html' });
+                    res.end(`<!DOCTYPE html><html><body><h2>${title}</h2><p>${text}</p></body></html>`);
+                };
+                const base = `http://localhost:${port}`;
+                // Any local process or web page can send a request here, so it must not throw.
+                if (!URL.canParse(req.url ?? '', base)) {
+                    reply(400, 'Bad request', 'Invalid address.');
+                    return;
+                }
+                const url = new URL(req.url ?? '', base);
 
                 if (url.pathname === '/callback') {
                     const receivedToken = url.searchParams.get('token');
                     const receivedNonce = url.searchParams.get('nonce');
                     const error = url.searchParams.get('error');
 
-                    res.writeHead(200, { 'Content-Type': 'text/html' });
+                    if (receivedNonce !== nonce) {
+                        reply(400, 'Bad request', 'Invalid state parameter.');
+                        return;
+                    }
 
                     if (error) {
-                        res.end('<!DOCTYPE html><html><body><h2>Authentication failed</h2><p>An error occurred during authentication.</p></body></html>');
+                        reply(200, 'Authentication failed', 'An error occurred during authentication.');
                         clearTimeout(timeout);
                         server.close();
                         resolve(undefined);
                         return;
                     }
 
-                    if (receivedNonce !== nonce) {
-                        res.writeHead(400, { 'Content-Type': 'text/html' });
-                        res.end('<!DOCTYPE html><html><body><h2>Bad request</h2><p>Invalid state parameter.</p></body></html>');
-                        return;
-                    }
-
                     if (receivedToken) {
-                        res.end('<!DOCTYPE html><html><body><h2>Authentication successful!</h2><p>You can close this tab and return to VS Code.</p></body></html>');
+                        reply(200, 'Authentication successful!', 'You can close this tab and return to VS Code.');
                         clearTimeout(timeout);
                         server.close();
                         resolve(receivedToken);
                     } else {
-                        res.end('<!DOCTYPE html><html><body><h2>Authentication failed</h2><p>No token received.</p></body></html>');
+                        reply(200, 'Authentication failed', 'No token received.');
                         clearTimeout(timeout);
                         server.close();
                         resolve(undefined);
@@ -143,6 +155,12 @@ export class HubAuthService {
 
             server.on('error', () => {
                 clearTimeout(timeout);
+                resolve(undefined);
+            });
+
+            signal.addEventListener('abort', () => {
+                clearTimeout(timeout);
+                server.close();
                 resolve(undefined);
             });
         });

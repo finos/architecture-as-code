@@ -54,6 +54,14 @@ export function calmStatus(document: vscode.TextDocument): boolean | undefined {
     return matchesCalmGlobs(document) || hasCalmContent(document.getText());
 }
 
+/**
+ * True for a file that the canvas can open from another file and then edit. A project can put any file in
+ * `calm.files.globs`, also one that is not its own, so only the default names count.
+ */
+export function isCalmFile(document: vscode.TextDocument): boolean {
+    return /\.(calm|architecture)\.json$/i.test(document.uri.fsPath) || hasCalmContent(document.getText()) === true;
+}
+
 export function isCalmDocument(document: vscode.TextDocument): boolean {
     return calmStatus(document) === true;
 }

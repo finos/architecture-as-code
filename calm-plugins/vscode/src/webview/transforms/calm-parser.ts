@@ -210,6 +210,13 @@ export function parseCALMData(
             containerHeight = CONTAINER_BASE_HEIGHT + Math.ceil(Math.sqrt(desc)) * CONTAINER_CHILD_HEIGHT_INCREMENT;
         }
 
+        // A node can have properties of its own. A new node has no entry in the file to keep them from.
+        const {
+            'unique-id': _id, 'node-type': _type, name: _name, description: _description, 'definition-id': _definition,
+            interfaces: _interfaces, controls: _controls, details: _details, metadata: _metadata,
+            ...otherFields
+        } = n;
+
         return {
             id: instanceId,
             type: resolvedType,
@@ -226,6 +233,7 @@ export function parseCALMData(
                 metadata: n.metadata,
                 'definition-id': n['definition-id'],
                 containmentType: containerVariant.get(id),
+                ...(Object.keys(otherFields).length ? { otherFields } : {}),
                 ...(membershipsOf.has(id) ? { memberships: membershipsOf.get(id) } : {}),
                 ...(otherParentsOf.has(id) ? { otherParents: otherParentsOf.get(id) } : {}),
             },

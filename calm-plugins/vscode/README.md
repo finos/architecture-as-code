@@ -104,7 +104,7 @@ The extension exports the selected document's directory. If the directory has an
 - **Command Palette**: Run **CALM: Import CALM Bundle**
 - **CALM Canvas**: Click the **Import Bundle** button in the toolbar
 
-The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher. The extension refuses a bundle that contains a Git repository, because Git can run commands from its configuration. If an earlier version of the extension made the bundle, export it again.
+The extension prompts for a ZIP file, verifies its manifest file list, sizes, and SHA-256 hashes before extraction, preserves the file structure, and optionally opens the architecture in CALM Canvas. If the bundle has more than one architecture, you select the one to open. These checks detect corruption, not the identity of the bundle's publisher. The extension refuses a bundle that contains a Git repository, because Git can run commands from its configuration. If an earlier version of the extension made the bundle, export it again. A bundle can hold at most 200 MB of extracted files, in 10,000 entries.
 
 The import always makes a new folder, with the name of the ZIP file without `.zip`. If that folder already exists, the extension asks for another name and does not change the folder.
 
@@ -171,13 +171,13 @@ comes from `getDetailNodeVisual`, which `src/webview/canvas/node-drop.ts` and
 ## Configuration
 
 These settings are declared in the extension manifest and can be set in
-workspace or user settings:
+workspace or user settings, unless the table says otherwise:
 
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `calm.files.globs` | `.json` files to treat as CALM architectures. | `**/*.calm.json`, `**/*.architecture.json` |
-| `calm.externalAssetsPath` | Absolute path to an additional shared assets folder. | `""` |
-| `calm.schemas.additionalFolders` | Folders with CALM schemas to validate against. A schema replaces the bundled one with the same `$id`, or adds a release or draft. Read again when a JSON file or a setting changes. | `[]` |
+| `calm.externalAssetsPath` | Absolute path to an additional shared assets folder. Only your user settings can set it, not a project. | `""` |
+| `calm.schemas.additionalFolders` | Folders with CALM schemas to validate against. A schema replaces the bundled one with the same `$id`, or adds a release or draft. Read again when a JSON file or a setting changes. Only your user settings can set it, not a project. A relative folder must be in the workspace folder; use an absolute path for other folders. | `[]` |
 | `calm.packs.enabled` | Palette pack IDs to show; an empty list shows all packs. | `[]` |
 | `calm.packs.excludeNodes` | Node IDs to hide, in `packId:nodeType` format. | `[]` |
 | `calm.canvas.enabledFeatures` | Optional feature IDs to enable. IDs are discovered from bundled feature folders and are not listed in the manifest. | All bundled features |

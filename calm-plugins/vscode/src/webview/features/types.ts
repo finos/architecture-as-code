@@ -51,13 +51,14 @@ export interface CanvasFeatureDropContext {
     readonlyMode: boolean;
     nodes: Node[];
     edges: Edge[];
+    /** Each ID of the file and of the canvas. */
+    usedIds: () => Iterable<string>;
     setNodes: CanvasFeatureRuntime['setNodes'];
     /** Adds a node that is dropped on the canvas, and writes it. It joins the node that it is dropped on. */
     addNode: (node: Node) => void;
     setEdges: CanvasFeatureRuntime['setEdges'];
     getCurrentNodes: CanvasFeatureRuntime['getCurrentNodes'];
     enrichNodeControls: CanvasFeatureRuntime['enrichNodeControls'];
-    enrichAllControls: CanvasFeatureRuntime['enrichAllControls'];
     emitChange: CanvasFeatureRuntime['emitChange'];
     postMessage: CanvasFeatureRuntime['postMessage'];
     clientX: number;

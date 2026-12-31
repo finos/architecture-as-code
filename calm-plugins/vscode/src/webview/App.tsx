@@ -68,7 +68,7 @@ import { addMissingIds } from './transforms/add-ids';
 import { IdProblemsBanner } from './panels/IdProblemsBanner';
 import { createCanvasDocument } from './stores/canvas-document';
 import { fileValue, isComplex } from './transforms/value-text';
-import { withMetadataKey } from './transforms/metadata-key';
+import { metadataValue, withMetadataKey } from './transforms/metadata-key';
 import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
@@ -118,7 +118,7 @@ import { getAbsolutePosition, pointerOf } from './utils/containment';
 import { planDrop, applyDrop, fitIn, keptInside, makeRoom, type DropPlan } from './utils/drag-drop';
 import { ContainerField } from './panels/ContainerField';
 import { dropMarks, type DropMarks, type DropRefusal } from './utils/drop-marks';
-import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME, CALM_CONTROLS_ONLY_MIME } from './canvas/node-drop';
+import { createPaletteNodeFromDrop, resolveFlowNodeType, CALM_NODE_TYPE_MIME } from './canvas/node-drop';
 import { CanvasToolbar } from './features/CanvasToolbar';
 import { dispatchFeatureDrop, getEnabledFeatureDefinitions, getEnabledNodeTypes, notifyRelationshipsDeleted, resolveEnabledFeatures, transformCanvasView } from './features/registry';
 import type { CanvasFeatureDropContext } from './features/types';
@@ -552,7 +552,13 @@ function CanvasApp() {
 
     // --- Bridge setup ---
     useEffect(() => {
-        setModelUpdateCallback((json, source) => {
+        setModelUpdateCallback((json, source, drillLevel) => {
+            if (drillLevel !== undefined) {
+                // Not always the breadcrumb that the user clicked: its file can be missing, or another file opened after the click
+                store.popDrill(drillLevel);
+                store.setReadonlyMode(useCanvasStore.getState().drillStack[drillLevel - 1]?.readonly ?? false);
+                doc.expectFile();
+            }
             if (source !== 'import') {
                 if (source === 'file' && doc.isEcho()) return;
                 if (doc.text !== null && json === doc.text) return;
@@ -599,7 +605,7 @@ function CanvasApp() {
                 // Only set controls if node doesn't already have them (from saved file)
                 const existingControls = data.controls as Record<string, unknown> | undefined;
                 const hasExisting = existingControls && Object.keys(existingControls).length > 0;
-                return { ...n, data: { ...data, controls: hasExisting ? existingControls : controls, _resolvedControls: controls } };
+                return { ...n, data: { ...data, controls: hasExisting ? existingControls : stripResolvedNoise(controls), _resolvedControls: controls } };
             }));
             // Enrich the freshly-resolved controls once React has committed them.
             const generation = loadGeneration.current;
@@ -632,6 +638,12 @@ function CanvasApp() {
         const after = applyCanvasEdit(text, baseline.current, flowToCalm(edit.nodes, edit.edges, documentControls, flows));
         return removal(text, after, 'removed').refusal;
     }, [doc]);
+
+    // The file also has IDs that are not drawn, such as those of containment relationships
+    const allUsedIds = useCallback(
+        () => [...usedIdsOf(nodesRef.current, edgesRef.current), ...idsIn(JSON.parse(doc.text || '{}'))],
+        [doc],
+    );
 
     const unparentNode = useCallback((nodeId: string) => {
         const edit = unparentDrawing(nodes, edges, nodeId);
@@ -695,9 +707,7 @@ function CanvasApp() {
                 const srcData = src.data as Record<string, unknown>;
                 const calmType = isComplex(fileValue(srcData, 'calmType')) ? 'node' : (srcData?.calmType as string) ?? 'system';
                 const newId = `${calmType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
-                // The file also has IDs that are not drawn, such as those of containment relationships
-                const used = [...usedIdsOf(nodes, edges), ...idsIn(JSON.parse(doc.text || '{}'))];
-                const newNode = pastedNode(src, newId, used);
+                const newNode = pastedNode(src, newId, allUsedIds());
                 setNodes((nds) => [...nds, newNode]);
                 selectDrawing(newNode);
                 store.selectNode(newId);
@@ -706,7 +716,7 @@ function CanvasApp() {
         };
         window.addEventListener('keydown', handleKeydown);
         return () => window.removeEventListener('keydown', handleKeydown);
-    }, [doc, pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode]);
+    }, [doc, pendingWrite, loadArchitecture, selectedNode, selectedPlace, selectDrawing, nodes, edges, setNodes, emitChange, store, unparentNode, allUsedIds]);
 
     // --- Node changes (position, dimension, remove) ---
     const onNodesChange = useCallback((changes: NodeChange[]) => {
@@ -913,8 +923,7 @@ function CanvasApp() {
         const details = data?.details as { 'detailed-architecture'?: string } | undefined;
         const calmType = (data?.calmType as string) ?? '';
         const label = (data?.label as string) || node.id;
-        const metadata = data?.metadata as Record<string, unknown> | undefined;
-        const sourceStandardNode = metadata?.['source-standard-node'] as string | undefined;
+        const sourceStandardNode = metadataValue(data?.metadata, 'source-standard-node') as string | undefined;
 
         if (details?.['detailed-architecture'] || sourceStandardNode || calmType.includes(':')) {
             pendingWrite.after(() => {
@@ -1155,7 +1164,7 @@ function CanvasApp() {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
         const { types } = e.dataTransfer;
-        if (store.readonlyMode || !types.includes(CALM_NODE_TYPE_MIME) || types.includes(CALM_CONTROLS_ONLY_MIME)) return;
+        if (store.readonlyMode || !types.includes(CALM_NODE_TYPE_MIME)) return;
         const point = reactFlowInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         const placeholder: Node = { id: '', position: point, data: {} };
         const { nodes, plan } = planNewNode(placeholder, point, e.shiftKey);
@@ -1193,12 +1202,12 @@ function CanvasApp() {
             readonlyMode: store.readonlyMode,
             nodes,
             edges,
+            usedIds: allUsedIds,
             setNodes,
             addNode,
             setEdges,
             getCurrentNodes: () => nodesRef.current,
             enrichNodeControls: (nodeList) => enrichNodeControls(nodeList, loadGeneration.current),
-            enrichAllControls: () => enrichAllControls(originalsOf(reactFlowInstance.getNodes()), loadGeneration.current),
             emitChange,
             postMessage: (message) => postMessage(message as any),
             clientX: e.clientX,
@@ -1213,7 +1222,7 @@ function CanvasApp() {
         const isContainer = e.dataTransfer.getData('application/calm-container') === 'true';
         if (!nodeType) return;
         addNode(createPaletteNodeFromDrop({ nodeType, nodeLabel, isContainer, position: point }));
-    }, [edges, enabledCanvasFeatures, emitChange, enrichAllControls, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
+    }, [allUsedIds, edges, enabledCanvasFeatures, emitChange, enrichNodeControls, nodes, planNewNode, reactFlowInstance, setEdges, setNodes, store.readonlyMode]);
 
     // --- Layout ---
     const handleLayout = useCallback((direction: 'DOWN' | 'RIGHT') => changeAfterWrite(() => {
@@ -1269,7 +1278,7 @@ function CanvasApp() {
             // Clear echo suppression so the returning model update gets through
             doc.expectFile();
             goingUp.current = true;
-            notifyDrillUp(index, target?.filePath, readonly);
+            notifyDrillUp(index);
         });
     }, [doc, pendingWrite, store, setNodes, setEdges]);
 

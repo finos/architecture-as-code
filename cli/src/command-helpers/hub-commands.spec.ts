@@ -14,6 +14,9 @@ import { runCreateNamespace, runListArchitectures, runListNamespaces, runWhoami,
     runPushTimeline, runPullTimeline, runListTimelines,
     runListExtensions, runDescribeExtension, runExtensionCommand,
     runPushConvention, runPullConvention, runListConventions } from './hub-commands';
+import { mkdtempSync, rmSync, symlinkSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
 import { Readable } from 'stream';
 
 // We stub the @finos/calm-shared HTTP client so no real HTTP is made, but keep the
@@ -684,7 +687,23 @@ describe('hub-commands', () => {
 
             await runPullArchitecture({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-arch', version: '1.0.0', output: 'out.json' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.json', expect.any(String), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.json'), expect.any(String), 'utf-8');
+        });
+
+        it('exits without writing when --output is a symbolic link', async () => {
+            const { mockClient } = await getSharedMocks();
+            vi.mocked(mockClient.getMappedResourceByVersion).mockResolvedValue({ id: 1 });
+            const folder = mkdtempSync(path.join(tmpdir(), 'calm-pull-'));
+            const output = path.join(folder, 'out.json');
+            symlinkSync(path.join(folder, 'elsewhere.json'), output);
+
+            try {
+                await expect(runPullArchitecture({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-arch', version: '1.0.0', output }))
+                    .rejects.toThrow('process.exit');
+                expect(fs.writeFile).not.toHaveBeenCalled();
+            } finally {
+                rmSync(folder, { recursive: true, force: true });
+            }
         });
 
         it('exits on HubClientError', async () => {
@@ -1105,7 +1124,7 @@ describe('hub-commands', () => {
             const { runPullPattern } = await import('./hub-commands');
             await runPullPattern({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-pattern', version: '1.0.0', output: 'out.json' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.json', expect.any(String), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.json'), expect.any(String), 'utf-8');
         });
 
         it('exits on HubClientError', async () => {
@@ -1295,7 +1314,7 @@ describe('hub-commands', () => {
             const { runPullStandard } = await import('./hub-commands');
             await runPullStandard({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-standard', version: '1.0.0', output: 'out.txt' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.txt', expect.any(String), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.txt'), expect.any(String), 'utf-8');
         });
 
         it('exits on HubClientError', async () => {
@@ -1472,7 +1491,7 @@ describe('hub-commands', () => {
 
             await runPullInterface({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-interface', version: '1.0.0', output: 'out.txt' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.txt', expect.any(String), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.txt'), expect.any(String), 'utf-8');
         });
 
         it('exits on HubClientError', async () => {
@@ -1739,7 +1758,7 @@ describe('hub-commands', () => {
 
             await runPullFlow({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-flow', version: '1.0.0', output: 'out.json' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.json', expect.stringContaining('"name": "My Flow"'), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.json'), expect.stringContaining('"name": "My Flow"'), 'utf-8');
         });
 
         it('exits on HubClientError', async () => {
@@ -1918,7 +1937,7 @@ describe('hub-commands', () => {
 
             await runPullTimeline({ calmHubOptions: { calmHubUrl: 'http://hub' }, namespace: 'finos', mapping: 'my-timeline', version: '1.0.0', output: 'out.json' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.json', expect.stringContaining('"title": "My Timeline"'), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.json'), expect.stringContaining('"title": "My Timeline"'), 'utf-8');
         });
 
         it('exits on HubClientError', async () => {
@@ -2317,7 +2336,7 @@ describe('hub-commands', () => {
 
             await runPullControlRequirement({ calmHubOptions: { calmHubUrl: 'http://hub' }, domain: 'security', controlName: 'access-control', version: '1.0.0', output: 'out.json' });
 
-            expect(fs.writeFile).toHaveBeenCalledWith('out.json', expect.any(String), 'utf-8');
+            expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.json'), expect.any(String), 'utf-8');
         });
 
         it('exits when there are no versions to pull', async () => {
@@ -3051,7 +3070,7 @@ describe('hub-commands', () => {
 
                 expect(mockClient.getConventionVersion).toHaveBeenCalledWith('org.team', 'c4-mapping', 3, '1.10.0');
                 expect(mockClient.getNamespaceDefaultConvention).not.toHaveBeenCalled();
-                expect(fs.writeFile).toHaveBeenCalledWith('out.json', JSON.stringify(mapping, null, 2), 'utf-8');
+                expect(fs.writeFile).toHaveBeenCalledWith(path.resolve('out.json'), JSON.stringify(mapping, null, 2), 'utf-8');
             });
 
             it('pulls a given version without listing the versions', async () => {

@@ -95,7 +95,12 @@ export function describeHubError(err: unknown): string {
         }
         return base;
     }
-    return err instanceof Error ? err.message : String(err);
+    if (err instanceof Error) {
+        const rawCause = (err as Error & { cause?: unknown }).cause;
+        const cause = rawCause instanceof Error ? rawCause.message : undefined;
+        return cause && cause !== err.message ? `${err.message}: ${cause}` : err.message;
+    }
+    return String(err);
 }
 
 /** Typed HTTP error so callers can branch on `status` (e.g. 403 domain access denied). */
@@ -112,13 +117,26 @@ export class HubApiError extends Error {
 
 export type HubApiErrorListener = (status: number, url: string) => void;
 
+const HUB_FETCH_TIMEOUT_MS = 15_000;
+
+/** Why `url` cannot be the address of a CALM Hub, or undefined if it can. Does not repeat the URL, which can hold a password. */
+export function hubUrlProblem(url: string): string | undefined {
+    if (!URL.canParse(url)) return 'Invalid CALM Hub URL';
+    const { protocol, username, password } = new URL(url);
+    if (protocol !== 'https:' && protocol !== 'http:') return 'CALM Hub URL must use http or https';
+    if (username || password || /[?#]/.test(url)) return 'CALM Hub URL must not contain credentials, query or fragment';
+    return undefined;
+}
+
 export class HubClient {
     private baseUrl: string;
     private authHeaders: Record<string, string> = {};
     private errorListeners: HubApiErrorListener[] = [];
 
     constructor(baseUrl: string) {
-        this.baseUrl = baseUrl.replace(/\/$/, '');
+        const problem = hubUrlProblem(baseUrl);
+        if (problem) throw new Error(problem);
+        this.baseUrl = baseUrl.trim().replace(/\/+$/, '');
     }
 
     onApiError(listener: HubApiErrorListener): void {
@@ -134,7 +152,10 @@ export class HubClient {
     }
 
     async getAuthConfig(): Promise<HubAuthConfig> {
-        const res = await fetch(`${this.baseUrl}/api/calm/auth/config`);
+        const res = await fetch(`${this.baseUrl}/api/calm/auth/config`, {
+            redirect: 'error',
+            signal: AbortSignal.timeout(HUB_FETCH_TIMEOUT_MS),
+        });
         if (!res.ok) throw new Error(`Auth config failed: ${res.status}`);
         const raw = (await res.json()) as RawAuthConfigResponse;
         return {
@@ -352,6 +373,8 @@ export class HubClient {
         }
         const res = await fetch(url, {
             headers: { ...this.authHeaders, Accept: 'application/json' },
+            redirect: 'error',
+            signal: AbortSignal.timeout(HUB_FETCH_TIMEOUT_MS),
         });
         if (!res.ok)
             throw new HubApiError(

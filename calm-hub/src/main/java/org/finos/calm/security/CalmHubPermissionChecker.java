@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 
 @ApplicationScoped
@@ -24,6 +25,7 @@ public class CalmHubPermissionChecker {
 
     private final UserAccessStore userAccessStore;
     private final GroupGrants groupGrants;
+    private final AtomicBoolean warnedAboutWildcardAdmin = new AtomicBoolean();
 
     @Inject
     @ConfigProperty(name = "calm.auth.enabled", defaultValue = "false")
@@ -111,7 +113,7 @@ public class CalmHubPermissionChecker {
         }
         String username = identity.getPrincipal().getName();
         logger.debug("Checking global admin access for user [{}]", username);
-        List<UserAccess> grants = userAccessStore.getGrantsForUser(username);
+        List<UserAccess> grants = grantsForUser(username);
         boolean granted = isGlobalAdminFromGrants(username, grants)
                 || isGlobalAdminFromGrants(username, groupGrants.withMemberGrants(username, grants,
                         userAccessStore.getGroupGrantsForNamespaces(List.of(GLOBAL_ACCESS))));
@@ -123,12 +125,25 @@ public class CalmHubPermissionChecker {
         return granted;
     }
 
+    /** The user's own and {@code *} grants. Warns once about an admin grant for {@code *}, which has no effect. */
+    private List<UserAccess> grantsForUser(String username) {
+        List<UserAccess> grants = userAccessStore.getGrantsForUser(username);
+        List<String> ignored = grants.stream()
+                .filter(UserAccess::wildcardAdmin)
+                .map(g -> g.getNamespace() != null ? g.getNamespace() : g.getDomain())
+                .toList();
+        if (!ignored.isEmpty() && warnedAboutWildcardAdmin.compareAndSet(false, true)) {
+            logger.warn("The admin grants for * on {} have no effect. Delete them, and grant admin to named users or groups.", ignored);
+        }
+        return grants;
+    }
+
     private boolean hasNamespaceAccess(SecurityIdentity identity, String namespace, UserAction action) {
         if (namespace == null) return false;
         String username = identity.getPrincipal().getName();
         logger.debug("Checking namespace access for user [{}] on namespace [{}] action=[{}]", username, namespace, action);
 
-        List<UserAccess> grants = userAccessStore.getGrantsForUser(username);
+        List<UserAccess> grants = grantsForUser(username);
         List<String> ancestors = ancestorChain(namespace);
         boolean result = namespaceGrantsAllow(username, namespace, ancestors, grants, action);
 
@@ -196,7 +211,7 @@ public class CalmHubPermissionChecker {
         String username = identity.getPrincipal().getName();
         logger.debug("Checking domain access for user [{}] on domain [{}] action=[{}]", username, domain, action);
 
-        List<UserAccess> grants = userAccessStore.getGrantsForUser(username);
+        List<UserAccess> grants = grantsForUser(username);
         boolean result = domainGrantsAllow(username, domain, grants, action);
 
         if (!result) {
@@ -220,8 +235,7 @@ public class CalmHubPermissionChecker {
         }
         return grants.stream().anyMatch(g ->
                 domain.equals(g.getDomain())
-                        && permissionSufficient(g, action)
-                        && !(action == UserAction.ADMIN && "*".equals(g.getUsername())));
+                        && permissionSufficient(g, action));
     }
 
     private boolean permissionSufficient(UserAccess grant, UserAction action) {
@@ -230,7 +244,7 @@ public class CalmHubPermissionChecker {
         return switch (grant.getPermission()) {
             case read -> action == UserAction.READ;
             case write -> action == UserAction.READ || action == UserAction.WRITE;
-            case admin -> true;
+            case admin -> !grant.wildcardAdmin();
         };
     }
 }

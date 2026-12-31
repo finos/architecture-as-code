@@ -46,6 +46,41 @@ describe('TemplateProcessor E2E', () => {
         });
     });
 
+    describe('when the output goes through a symbolic link', () => {
+        const REPO_DIR = path.join(OUTPUT_DIR, 'repo');
+        const OUTSIDE_FILE = path.join(OUTPUT_DIR, 'outside/site/users.txt');
+
+        beforeEach(() => {
+            fs.mkdirSync(path.dirname(OUTSIDE_FILE), { recursive: true });
+            fs.writeFileSync(OUTSIDE_FILE, 'original');
+            fs.mkdirSync(path.join(REPO_DIR, 'site'), { recursive: true });
+        });
+
+        const generateInto = (output: string, clearOutputDirectory: boolean) => new TemplateProcessor(
+            path.join(DATA_DIR, 'simple-nodes.json'),
+            path.join(FIXTURES_DIR, 'bundles/single-file'),
+            output,
+            new Map<string, string>(),
+            'bundle',
+            false,
+            clearOutputDirectory
+        ).processTemplate();
+
+        it('does not write through a linked file in the output folder', async () => {
+            fs.symlinkSync(OUTSIDE_FILE, path.join(REPO_DIR, 'site/users.txt'));
+
+            await expect(generateInto(path.join(REPO_DIR, 'site'), false)).rejects.toThrow('is a symbolic link');
+            expect(fs.readFileSync(OUTSIDE_FILE, 'utf8')).toBe('original');
+        });
+
+        it.each([false, true])('does not write or clear through a linked folder above the output (clear: %s)', async (clear) => {
+            fs.symlinkSync(path.join(OUTPUT_DIR, 'outside'), path.join(REPO_DIR, 'docs'));
+
+            await expect(generateInto(path.join(REPO_DIR, 'docs/site'), clear)).rejects.toThrow('is a symbolic link');
+            expect(fs.readFileSync(OUTSIDE_FILE, 'utf8')).toBe('original');
+        });
+    });
+
     it('should throw an error if input JSON is missing', async () => {
         const processor = new TemplateProcessor(
             path.join(DATA_DIR, 'missing.json'),

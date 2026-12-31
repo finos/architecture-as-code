@@ -15,7 +15,7 @@ Depending on the authentication/authorization requirements for the non-CALM Hub 
 - Requires authenticated access: 
   - **`directUrlAuthModule`**: Path to the local JavaScript authentication plugin used for protected direct URLs.
   - **`directUrlAuthConfigPath`**: Optional path passed to the plugin constructor for its own configuration.
-  - **`directUrlAuthAuthenticatedHosts`**: List of hostnames that require authentication headers.
+  - **`directUrlAuthAuthenticatedHosts`**: List of hostnames that require authentication headers. The CLI sends the headers only over `https`, and refuses an `http` URL on these hosts.
 
 :::note
 The `DirectUrlDocumentLoader` may access any host in the union of `allowedRemoteHosts` and `directUrlAuthAuthenticatedHosts`.

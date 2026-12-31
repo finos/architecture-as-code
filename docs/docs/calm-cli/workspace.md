@@ -216,7 +216,7 @@ calm workspace new [type] [name] [template]
 - **`name`**: The title of the document. A flow gets it as its `name`.
 - **`template`**: The template to use. `pattern` has `empty` and `with-structure`. Other types have `empty`.
 
-The command asks for each argument that you do not supply. It always [asks for the parts of the `$id`](#building-a-id). The file name is `<slug>.<type>.json`. The slug is the mapping ID, or the control or configuration name.
+The command asks for each argument that you do not supply. It always [asks for the parts of the `$id`](#building-a-id). The file name is `<slug>.<type>.json`. The slug is the mapping ID, or the control or configuration name. The command stops with an error if a file or a symbolic link with that name exists.
 
 #### Building a `$id`
 

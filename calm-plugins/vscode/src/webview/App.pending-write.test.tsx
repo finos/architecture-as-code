@@ -97,6 +97,65 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe('App: going back from a detailed architecture', () => {
+    const crumbs = () => [...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => ['Root', 'one', 'two'].includes(t!));
+    const open = (label: string, readonly: boolean) => {
+        send({ type: 'drillResult', json: text, label, filePath: `/${label}.calm.json`, readonly });
+        settle();
+    };
+
+    it('shows the root, which can be edited, when the chosen file is missing', () => {
+        open('one', true);
+        open('two', false);
+        click('one');
+        settle();
+        send({ type: 'modelUpdated', json: text, source: 'file', drillLevel: 0 });
+        settle();
+
+        expect(crumbs()).toEqual([]);
+        expect(useCanvasStore.getState().readonlyMode).toBe(false);
+        expect(flow.nodes).toHaveLength(2);
+    });
+
+    it('stays read-only when it goes back to a standard node', () => {
+        open('one', true);
+        open('two', false);
+        click('one');
+        settle();
+        send({ type: 'modelUpdated', json: text, source: 'file', drillLevel: 1 });
+        settle();
+
+        expect(crumbs()).toEqual(['Root', 'one']);
+        expect(useCanvasStore.getState().readonlyMode).toBe(true);
+    });
+
+    it('drops a file that opens after the click', () => {
+        open('one', false);
+        click('Root');
+        settle();
+        open('two', true);
+        send({ type: 'modelUpdated', json: text, source: 'file', drillLevel: 0 });
+        settle();
+
+        expect(crumbs()).toEqual([]);
+        expect(useCanvasStore.getState().readonlyMode).toBe(false);
+    });
+
+    it('shows the root straight after an edit of the file that it leaves', () => {
+        open('one', false);
+        select('a');
+        const name = inputWith('a');
+        type(name, 'Edited');
+        blur(name);
+        act(() => vi.advanceTimersByTime(300));
+        expect(types()).toEqual(['canvasChanged']);
+        send({ type: 'modelUpdated', json: text.replace('"name": "a"', '"name": "Root node"'), source: 'file', drillLevel: 0 });
+        settle();
+
+        expect(flow.nodes.find((n) => n.id === 'a')!.data.label).toBe('Root node');
+    });
+});
+
 describe('App: an edit that is not yet written', () => {
     it('writes a detailed architecture before it goes back to Root (#4273)', () => {
         send({ type: 'drillResult', json: text, label: 'child', filePath: '/child.calm.json', readonly: false });

@@ -20,7 +20,7 @@ import { finalizeContext, gitIn, isRepoWide, listedCommits, parserOpts, SECTIONS
 export const EXTENSION_PATH = 'calm-plugins/vscode';
 export const PACKS_PATH = 'calm-diagram/src/packs';
 export const TAG_PREFIX = 'vscode-v';
-const REPOSITORY = { host: 'https://github.com', owner: 'finos', repository: 'architecture-as-code' };
+const REPOSITORY = { host: 'https://github.com', owner: 'finos', repository: 'architecture-as-code', commit: 'commit' };
 const HIDDEN_SCOPES = new Set(['deps', 'deps-dev']);
 const NO_CHANGES = '* No user-facing changes to the extension.';
 

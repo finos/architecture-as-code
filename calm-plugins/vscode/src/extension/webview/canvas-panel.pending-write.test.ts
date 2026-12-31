@@ -17,6 +17,8 @@ describe('CanvasPanel: a canvas edit that is still being written', () => {
         const harness = Object.assign(Object.create(CanvasPanel.prototype), {
             currentDocument: { uri: vscode.Uri.file('/w/a.calm.json') },
             canvasWrite: new Promise<void>((resolve) => { written = resolve; }),
+            navigation: Promise.resolve(),
+            navigations: new AbortController(),
             log: { appendLine: () => {} },
             handleImportSvg: acted,
             handleDrillInto: acted,

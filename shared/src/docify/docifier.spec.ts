@@ -7,6 +7,7 @@ import { MermaidBrowserRenderer } from './diagram-rendering/mermaid-browser-rend
 import { BrowserLaunchError, BrowserOverrideError } from './diagram-rendering/errors';
 import type { Browser } from 'playwright-core';
 import { createMockLogger } from '../test/test-utils';
+import { LinkedOutputError } from '../util/output-links';
 
 vi.mock('../template/template-processor');
 vi.mock('../template/url-mapping');
@@ -379,7 +380,7 @@ describe('Docifier', () => {
             expect(diagramProcessor.processDiagramsInFile).not.toHaveBeenCalled();
         });
 
-        it('warns and disposes the renderer when the markdown processing pass throws', async () => {
+        it('warns and disposes the renderer when the markdown processing pass throws, unless it refuses a link', async () => {
             vi.mocked(browserLaunch.launchBrowser).mockResolvedValue({
                 browser: {} as unknown as Browser,
                 displayName: 'Google Chrome'
@@ -399,6 +400,9 @@ describe('Docifier', () => {
 
             expect(mockLogger.warn).toHaveBeenCalledWith('⚠️ Diagram export failed: disk full. Markdown output is unchanged.');
             expect(disposeMock).toHaveBeenCalled();
+
+            vi.mocked(diagramProcessor.processDiagramsInDirectory).mockRejectedValue(new LinkedOutputError('_diagrams'));
+            await expect(docifier.docify()).rejects.toThrow('is a symbolic link');
         });
     });
 });

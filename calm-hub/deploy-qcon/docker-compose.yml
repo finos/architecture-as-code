@@ -3,7 +3,8 @@ services:
     image: mongo:latest
     container_name: calm_mongodb
     ports:
-      - "27017:27017"
+      # MongoDB has no password here, so only this computer can connect.
+      - "127.0.0.1:27017:27017"
     volumes:
       - ../mongo/init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
       - ../mongo/controls:/controls:ro

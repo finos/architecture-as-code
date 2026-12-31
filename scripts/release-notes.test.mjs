@@ -82,18 +82,6 @@ describe('releaseRules', () => {
 });
 
 describe('releaseConfig', () => {
-    const plugins = config => config.plugins.map(([name]) => name);
-
-    it('updates package.json by default', () => {
-        assert.ok(plugins(releaseConfig({ product: 'P', tagFormat: 'p-v${version}', scopes: ['p'] })).includes('@semantic-release/npm'));
-    });
-
-    it('leaves out the npm plugin for a product with no package.json', () => {
-        const config = releaseConfig({ product: 'P', tagFormat: 'p-v${version}', scopes: ['p'], npmPackage: false });
-        assert.ok(!plugins(config).includes('@semantic-release/npm'));
-        assert.ok(plugins(config).includes('@semantic-release/changelog'));
-    });
-
     it('gives the paths to the analyzer', () => {
         const [, analyzerConfig] = releaseConfig({ product: 'P', tagFormat: 'p-v${version}', scopes: ['p'], paths: ['p'] }).plugins[0];
         assert.deepEqual(analyzerConfig.paths, ['p']);

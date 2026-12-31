@@ -86,7 +86,9 @@ The editor title, context menus, keybinding, and CodeLens open the same canvas.
 - `ValidationDiagnostics` (`src/extension/services/validation-diagnostics.ts`)
   validates the file text and fills the Problems panel. Give each new issue a
   `path` (a JSON pointer) that it can underline. The canvas does not validate: it
-  gets `canvasProblems` for its badges and totals.
+  gets `canvasProblems` for its badges and totals. The checks run in another thread
+  (`validation-runner.ts`), because a project's schema can take hours: do not run them, or any
+  other schema that comes from a project, in the extension host.
   Never validate the canvas's rebuilt document, which can drop errors.
 - The extension host also bundles `src/core/calm-schemas.ts`.
   `esbuild-calm-schemas.mjs` replaces its Vite glob there.
@@ -189,7 +191,8 @@ host; rebuild the webview after changes to React components.
 The extension also starts for any JSON file, so that a single open CALM file is
 validated. Do not add work to `activate()` that a non-CALM file must not start.
 
-`esbuild.mjs` bundles `src/extension/extension.ts` into `dist/extension.js`.
+`esbuild.mjs` bundles `src/extension/extension.ts` into `dist/extension.js`, and the validation
+thread into `dist/validation-worker.js`. The thread cannot use the VS Code API.
 `vite.webview.config.mts` bundles `src/webview/main.tsx` into `dist/webview/`.
 Tests use `vitest.config.ts`, discover `*.test.ts` and `*.test.tsx`, and mock
 the VS Code API. Add focused tests beside the affected source file.

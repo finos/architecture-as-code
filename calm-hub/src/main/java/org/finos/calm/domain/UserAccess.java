@@ -73,6 +73,15 @@ public class UserAccess {
         return permission;
     }
 
+    /**
+     * True for an {@code admin} grant to {@code *}. The API refuses to create one, and one that is
+     * in the store has no effect, so a mistake in the data cannot make every user an admin.
+     * The name has no "is", so that the value is not in the JSON.
+     */
+    public boolean wildcardAdmin() {
+        return permission == Permission.admin && "*".equals(username);
+    }
+
     public String getNamespace() {
         return namespace;
     }

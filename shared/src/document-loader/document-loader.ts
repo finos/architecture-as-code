@@ -46,7 +46,7 @@ export function assertJsonObject(data: unknown, source: string): asserts data is
     }
 }
 
-type ErrorName = 'OPERATION_NOT_IMPLEMENTED' | 'UNKNOWN' | 'AUTHENTICATION_FAILED';
+type ErrorName = 'OPERATION_NOT_IMPLEMENTED' | 'UNKNOWN' | 'AUTHENTICATION_FAILED' | 'INSECURE_URL';
 
 export class DocumentLoadError extends Error {
     name: ErrorName;
