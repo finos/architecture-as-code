@@ -265,4 +265,10 @@ describe('requirements that are not objects', () => {
         expect(setPropertyValue(control, 'p', 1)).toBe(control);
         expect(requirementsOf({ requirements: {} })).toEqual([]);
     });
+
+    it('keep the config of a first requirement with a requirement-url that is not a string', () => {
+        const control = { description: 'd', requirements: [{ 'requirement-url': 5, config: { provider: 'AWS' } }] } as never;
+
+        expect(setPropertyValue(control, 'p', 1)).toBe(control);
+    });
 });

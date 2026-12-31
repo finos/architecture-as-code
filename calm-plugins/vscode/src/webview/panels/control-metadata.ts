@@ -62,8 +62,13 @@ export function requirementsOf(control: { requirements?: unknown }): ControlRequ
 /** Whether a value can be written to the first requirement without replacing what the file has. */
 export function canSetValue(control: { requirements?: unknown }): boolean {
     const { requirements } = control;
-    return requirements === undefined
-        || (Array.isArray(requirements) && (requirements.length === 0 || isEntry(requirements[0])));
+    if (requirements === undefined) return true;
+    if (!Array.isArray(requirements)) return false;
+    if (requirements.length === 0) return true;
+    const first: unknown = requirements[0];
+    if (!isEntry(first)) return false;
+    const { 'requirement-url': url, 'config-url': configUrl } = first as Record<string, unknown>;
+    return [url, configUrl].every((value) => value === undefined || typeof value === 'string');
 }
 
 /** The first requirement's `requirement-url`, if any. */

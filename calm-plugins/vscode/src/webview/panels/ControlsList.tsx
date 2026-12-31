@@ -207,7 +207,7 @@ export function ControlsList({ controls, onUpdate, readonly = false, expandContr
                                             <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>Requirement not resolved. Its fields appear once it loads.</p>
                                         ) : !canSetValue(control) ? (
                                             <p style={{ fontSize: '11px', color: 'var(--calm-fg-muted)', margin: 0, fontStyle: 'italic' }}>The requirements of this control are not valid. Edit them in the text editor.</p>
-                                        ) : (
+                                        ) : configUrlLocked ? null : (
                                             <div>
                                                 <span style={fieldLabelStyle}>Value</span>
                                                 {readonly ? (

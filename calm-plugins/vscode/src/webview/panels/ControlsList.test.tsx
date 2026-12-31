@@ -713,6 +713,25 @@ describe('ControlsList with requirements that are not objects', () => {
         expect(html).not.toContain('>Requirement<');
     });
 
+    it.each([
+        [{ 'requirement-url': 5, config: { provider: 'AWS' } }],
+        [{ 'requirement-url': 5, 'config-url': './c.json' }],
+        [{ 'config-url': 5 }],
+    ])('offers no value box for %j, which a value would change', (requirement) => {
+        const html = show([requirement]);
+
+        expect(html).toContain('The requirements of this control are not valid.');
+        expect(html).not.toContain('Enter value...');
+    });
+
+    it('offers no value box for a config-url, and says why', () => {
+        const html = show([{ 'config-url': './c.json' }]);
+
+        expect(html).toContain('remove it to edit inline values');
+        expect(html).not.toContain('Enter value...');
+        expect(html).not.toContain('are not valid');
+    });
+
     it('lists the requirement-url of the entries that are objects', () => {
         expect(show([null, { 'requirement-url': './a.requirement.json' }])).toContain('./a.requirement.json');
     });
