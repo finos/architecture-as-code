@@ -55,6 +55,20 @@ describe('ControlsList', () => {
         expect(html).not.toContain('max-rps');
     });
 
+    it('locks the resolved fields of a requirement that cannot be written, and says why', () => {
+        const html = render('rate-limit', {
+            'rate-limit': {
+                description: 'd',
+                requirements: [{ 'requirement-url': REF, 'config-url': 5 as never, config: { 'max-rps': 10 } }],
+            },
+        });
+
+        expect(html).toContain('The requirements of this control are not valid.');
+        expect(html).toContain('max-rps');
+        expect(html).toContain('>10</p>');
+        expect(html).not.toContain('type="number"');
+    });
+
     it('reads properties from the resolved requirement, not a metadata.validation copy', () => {
         useCanvasStore.setState({ resolvedRequirements: {} });
         const html = render('rate-limit', {

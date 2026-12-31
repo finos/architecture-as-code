@@ -1,3 +1,4 @@
+import { requirementsOf } from '../../webview/panels/control-metadata';
 import { HubClient, tagsFromIdentity, type NamespaceSummary, type Tags } from './hub-client';
 import { nodeTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, PatternEntry } from '../../core/asset-types';
@@ -202,9 +203,7 @@ export class HubAssetService {
         for (const ctrl of Object.values(controls)) {
             if (!ctrl || typeof ctrl !== 'object') continue;
             const c = ctrl as Record<string, unknown>;
-            const reqs = c.requirements as Array<Record<string, unknown>> | undefined;
-            if (!reqs) continue;
-            for (const req of reqs) {
+            for (const req of requirementsOf(c) as unknown as Array<Record<string, unknown>>) {
                 const url = req['requirement-url'];
                 if (typeof url !== 'string' || !url.includes(':controls:') || url.includes('@')) continue;
                 const parts = url.split(':');

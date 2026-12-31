@@ -687,3 +687,52 @@ describe('ControlsList - Regression Tests (Real Fixtures)', () => {
         expect(html).toContain('30.5');
     });
 });
+
+describe('ControlsList with requirements that are not objects', () => {
+    afterEach(() => useCanvasStore.setState({ resolvedRequirements: {} }));
+
+    const show = (requirements: unknown) => renderList(
+        <ControlsList controls={{ c: { description: 'd', requirements } as ControlEntry }} onUpdate={vi.fn()} expandControl="c" />
+    );
+
+    it.each([[[null]], [['text']], [{}], ['text'], [null]])('draws the panel for %j', (requirements) => {
+        expect(show(requirements)).toContain('>1<');
+    });
+
+    it.each([[[null]], [['text']], [{}], ['text'], [null]])('offers no value box for %j, which it would replace', (requirements) => {
+        const html = show(requirements);
+
+        expect(html).toContain('The requirements of this control are not valid.');
+        expect(html).not.toContain('Enter value...');
+    });
+
+    it.each([5, true, {}, ['u']])('draws the panel for the requirement-url %j, and does not list it', (url) => {
+        const html = show([{ 'requirement-url': url }]);
+
+        expect(html).toContain('>1<');
+        expect(html).not.toContain('>Requirement<');
+    });
+
+    it.each([
+        [{ 'requirement-url': 5, config: { provider: 'AWS' } }],
+        [{ 'requirement-url': 5, 'config-url': './c.json' }],
+        [{ 'config-url': 5 }],
+    ])('offers no value box for %j, which a value would change', (requirement) => {
+        const html = show([requirement]);
+
+        expect(html).toContain('The requirements of this control are not valid.');
+        expect(html).not.toContain('Enter value...');
+    });
+
+    it('offers no value box for a config-url, and says why', () => {
+        const html = show([{ 'config-url': './c.json' }]);
+
+        expect(html).toContain('remove it to edit inline values');
+        expect(html).not.toContain('Enter value...');
+        expect(html).not.toContain('are not valid');
+    });
+
+    it('lists the requirement-url of the entries that are objects', () => {
+        expect(show([null, { 'requirement-url': './a.requirement.json' }])).toContain('./a.requirement.json');
+    });
+});

@@ -52,9 +52,29 @@ export function newControl(): ControlEntry {
     return { description: '', requirements: [] };
 }
 
+export const isEntry = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** The requirements that are objects. A file can hold any JSON, and the schema check reports the rest. */
+export function requirementsOf(control: { requirements?: unknown }): ControlRequirement[] {
+    return Array.isArray(control.requirements) ? (control.requirements.filter(isEntry) as ControlRequirement[]) : [];
+}
+
+/** Whether a value can be written to the first requirement without replacing what the file has. */
+export function canSetValue(control: { requirements?: unknown }): boolean {
+    const { requirements } = control;
+    if (requirements === undefined) return true;
+    if (!Array.isArray(requirements)) return false;
+    if (requirements.length === 0) return true;
+    const first: unknown = requirements[0];
+    if (!isEntry(first)) return false;
+    const { 'requirement-url': url, 'config-url': configUrl } = first as Record<string, unknown>;
+    return [url, configUrl].every((value) => value === undefined || typeof value === 'string');
+}
+
 /** The first requirement's `requirement-url`, if any. */
 export function getRequirementUrl(control: ControlEntry): string | undefined {
-    return control?.requirements?.[0]?.['requirement-url'];
+    const url: unknown = control?.requirements?.[0]?.['requirement-url'];
+    return typeof url === 'string' ? url : undefined;
 }
 
 /**
@@ -100,6 +120,7 @@ export function setPropertyValue(
     propName: string,
     value: unknown
 ): ControlEntry {
+    if (!canSetValue(control)) return control;
     const reqs = [...(control.requirements ?? [])];
     if (reqs.length === 0) reqs.push({ 'requirement-url': '' });
     const config = { ...(reqs[0].config ?? {}) };
