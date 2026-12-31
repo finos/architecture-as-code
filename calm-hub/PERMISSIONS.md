@@ -90,7 +90,7 @@ canWrite(username, namespace):
 
 ## Permission reference
 
-`read` and `write` grants may use either a named username or the `*` wildcard. **`admin` grants must always use a named username** — attempts to create a wildcard admin grant on any namespace, domain, or GLOBAL are rejected with `400 Bad Request`. The permission checker additionally ignores any wildcard admin grant that exists in the store (e.g. from hand-edited data), so `*` can never confer administrative access at runtime.
+`read` and `write` grants may use a named user, a group or the `*` wildcard. **Grant `admin` only to named users or groups** — attempts to create a wildcard admin grant on any namespace, domain, or GLOBAL are rejected with `400 Bad Request`. A wildcard admin grant that exists in the store (e.g. from hand-edited data) has no effect: it gives no `admin`, `write` or `read` access. `CalmHubPermissionChecker` logs one warning, the first time that it finds one.
 
 | Permission | Scope | Capabilities | Evaluation rule |
 |------------|-------|--------------|-----------------|

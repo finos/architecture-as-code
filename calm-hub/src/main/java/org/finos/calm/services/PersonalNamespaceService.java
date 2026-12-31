@@ -126,7 +126,7 @@ public class PersonalNamespaceService {
     private boolean hasPublicRead(String namespace) {
         try {
             return userAccessStore.getUserAccessForNamespace(namespace).stream()
-                    .anyMatch(g -> PUBLIC_USER.equals(g.getUsername()));
+                    .anyMatch(g -> PUBLIC_USER.equals(g.getUsername()) && !g.wildcardAdmin());
         } catch (NamespaceNotFoundException e) {
             return false;
         }

@@ -2,7 +2,9 @@ package org.finos.calm.security;
 
 import io.quarkus.security.identity.SecurityIdentity;
 import org.finos.calm.domain.UserAccess;
+import org.finos.calm.testutil.LogCapture;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.finos.calm.store.UserAccessStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,7 @@ import java.security.Principal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -500,14 +503,17 @@ class TestCalmHubPermissionCheckerShould {
         assertTrue(checker.allowDomainAdmin(mockIdentity, "payments"));
     }
 
-    @Test
-    void wildcard_admin_grant_for_domain_does_not_grant_domain_admin() {
-        givenAuthenticatedUser("alice");
+    @ParameterizedTest
+    @ValueSource(strings = {"alice", "*"})
+    void wildcard_admin_grant_for_domain_has_no_effect(String username) {
+        givenAuthenticatedUser(username);
         UserAccess wildcardGrant = new UserAccess.UserAccessBuilder()
                 .setUsername("*").setPermission(UserAccess.Permission.admin).setDomain("payments").build();
-        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(wildcardGrant));
+        when(mockUserAccessStore.getGrantsForUser(username)).thenReturn(List.of(wildcardGrant));
 
         assertFalse(checker.allowDomainAdmin(mockIdentity, "payments"));
+        assertFalse(checker.canWriteByDomain(mockIdentity, "payments"));
+        assertFalse(checker.canReadByDomain(mockIdentity, "payments"));
     }
 
     @Test
@@ -542,6 +548,82 @@ class TestCalmHubPermissionCheckerShould {
         checker.authEnabled = false;
 
         assertTrue(checker.allowDomainAdmin(mockIdentity, "payments"));
+    }
+
+    // --- Admin grants for * ---
+
+    // "*" is also a possible principal name, because the identity provider or the proxy sets it.
+    @ParameterizedTest
+    @ValueSource(strings = {"alice", "*"})
+    void wildcard_admin_grant_on_global_has_no_effect(String username) {
+        givenAuthenticatedUser(username);
+        when(mockUserAccessStore.getGrantsForUser(username))
+                .thenReturn(List.of(grant("*", UserAccess.Permission.admin, "GLOBAL")));
+
+        assertFalse(checker.hasGlobalAdmin(mockIdentity));
+        assertFalse(checker.allowNamespaceAdmin(mockIdentity, "GLOBAL"));
+        assertFalse(checker.allowNamespaceAdmin(mockIdentity, "org"));
+        assertFalse(checker.canWrite(mockIdentity, "org"));
+        assertFalse(checker.canRead(mockIdentity, "org"));
+        assertFalse(checker.allowDomainAdmin(mockIdentity, "payments"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"alice, org", "alice, org.ab", "*, org", "*, org.ab"})
+    void wildcard_admin_grant_on_a_namespace_has_no_effect(String username, String namespace) {
+        givenAuthenticatedUser(username);
+        when(mockUserAccessStore.getGrantsForUser(username))
+                .thenReturn(List.of(grant("*", UserAccess.Permission.admin, "org")));
+
+        assertFalse(checker.allowNamespaceAdmin(mockIdentity, namespace));
+        assertFalse(checker.canWrite(mockIdentity, namespace));
+        assertFalse(checker.canRead(mockIdentity, namespace));
+    }
+
+    @Test
+    void wildcard_admin_grant_does_not_cancel_other_grants() {
+        givenAuthenticatedUser("alice");
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                grant("*", UserAccess.Permission.admin, "org"),
+                grant("*", UserAccess.Permission.read, "org"),
+                grant("alice", UserAccess.Permission.admin, "org.ab")));
+
+        assertTrue(checker.canRead(mockIdentity, "org"));
+        assertFalse(checker.canWrite(mockIdentity, "org"));
+        assertTrue(checker.allowNamespaceAdmin(mockIdentity, "org.ab"));
+    }
+
+    @Test
+    void wildcard_admin_grant_does_not_cancel_a_wildcard_write_or_group_admin_grant() {
+        givenAuthenticatedUser("alice");
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                grant("*", UserAccess.Permission.admin, "org"),
+                grant("*", UserAccess.Permission.write, "org")));
+        when(mockUserAccessStore.getGroupGrantsForNamespaces(List.of("org", "GLOBAL"))).thenReturn(List.of());
+        when(mockUserAccessStore.getGroupGrantsForNamespaces(List.of("org", "org.ab", "GLOBAL")))
+                .thenReturn(List.of(groupGrant("architects", UserAccess.Permission.admin, "org.ab")));
+        when(mockGroupMembershipResolver.memberGroups("alice", Set.of("architects"))).thenReturn(Set.of("architects"));
+
+        assertTrue(checker.canWrite(mockIdentity, "org"));
+        assertFalse(checker.allowNamespaceAdmin(mockIdentity, "org"));
+        assertTrue(checker.allowNamespaceAdmin(mockIdentity, "org.ab"));
+    }
+
+    @Test
+    void warn_once_about_wildcard_admin_grants() {
+        givenAuthenticatedUser("alice");
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                grant("*", UserAccess.Permission.read, "open"),
+                grant("*", UserAccess.Permission.admin, "GLOBAL"),
+                domainGrant("*", UserAccess.Permission.admin, "payments")));
+
+        List<String> warnings = LogCapture.messages(CalmHubPermissionChecker.class, Level.WARNING, () -> {
+            checker.canRead(mockIdentity, "open");
+            checker.hasGlobalAdmin(mockIdentity);
+        });
+
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.getFirst().contains("[GLOBAL, payments]"), warnings.toString());
     }
 
     // --- authEnabled=false (no-auth mode) ---

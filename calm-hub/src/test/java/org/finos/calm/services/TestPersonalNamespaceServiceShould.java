@@ -113,7 +113,8 @@ class TestPersonalNamespaceServiceShould {
     @Test
     void be_inactive_when_the_root_has_no_public_read_grant() throws Exception {
         when(mockUserAccessStore.getUserAccessForNamespace(ROOT))
-                .thenReturn(List.of(new UserAccess("admin", UserAccess.Permission.admin, ROOT)));
+                .thenReturn(List.of(new UserAccess("admin", UserAccess.Permission.admin, ROOT),
+                        new UserAccess("*", UserAccess.Permission.admin, ROOT)));
 
         assertThat(activeService().isActive(), is(false));
     }

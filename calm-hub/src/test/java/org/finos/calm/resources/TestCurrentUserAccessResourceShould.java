@@ -13,9 +13,12 @@ import java.util.List;
 import java.util.Set;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -93,6 +96,26 @@ public class TestCurrentUserAccessResourceShould {
                 .body(containsString("finos.open"));
 
         verify(mockUserAccessStore, times(1)).getGrantsForUser("alice");
+    }
+
+    @Test
+    @TestSecurity(user = "alice")
+    void leave_out_a_wildcard_admin_grant_because_it_gives_no_access() {
+        when(mockUserAccessStore.getGrantsForUser("alice")).thenReturn(List.of(
+                new UserAccess("*", UserAccess.Permission.admin, "GLOBAL", 1),
+                new UserAccess("*", UserAccess.Permission.admin, "finos", 2),
+                new UserAccess.UserAccessBuilder().setUsername("*").setPermission(UserAccess.Permission.admin)
+                        .setDomain("payments").setUserAccessId(3).build(),
+                new UserAccess("*", UserAccess.Permission.write, "finos.open", 4),
+                new UserAccess("alice", UserAccess.Permission.admin, "finos", 5)));
+
+        given()
+                .when()
+                .get("/api/calm/user-access/current")
+                .then()
+                .statusCode(200)
+                .body("userAccessId", contains(4, 5))
+                .body("[0].keySet()", not(hasItem("wildcardAdmin")));
     }
 
     @Test

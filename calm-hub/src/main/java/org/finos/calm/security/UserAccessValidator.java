@@ -184,8 +184,7 @@ public class UserAccessValidator {
 
     private boolean isGlobalAdmin(List<UserAccess> grants) {
         return grants.stream().anyMatch(g ->
-                GLOBAL_ACCESS.equals(g.getNamespace())
-                        && g.getPermission() == UserAccess.Permission.admin);
+                GLOBAL_ACCESS.equals(g.getNamespace()) && isAdmin(g));
     }
 
     private boolean isReadSufficient(UserAccess grant) {
@@ -193,7 +192,10 @@ public class UserAccessValidator {
     }
 
     private boolean isWriteSufficient(UserAccess grant) {
-        return grant.getPermission() == UserAccess.Permission.write
-                || grant.getPermission() == UserAccess.Permission.admin;
+        return grant.getPermission() == UserAccess.Permission.write || isAdmin(grant);
+    }
+
+    private boolean isAdmin(UserAccess grant) {
+        return grant.getPermission() == UserAccess.Permission.admin && !grant.wildcardAdmin();
     }
 }
