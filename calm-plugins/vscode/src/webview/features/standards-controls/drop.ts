@@ -1,9 +1,8 @@
 import type { Node } from 'reactflow';
-import { useCanvasStore } from '../../stores/canvas-store';
+import { refuseEdit, useCanvasStore } from '../../stores/canvas-store';
 import { resolveFlowNodeType } from '../../canvas/node-drop';
-import { findStandardNode, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
+import { findDraggedStandardNode, standardIdentity, standardSource, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../../core/asset-types';
-import type { StandardIdentity } from '../../../extension/types/messages';
 import type { CanvasFeatureDropContext } from '../types';
 import { parseCALMData } from '../../transforms/calm-parser';
 import { newInterfaceIds } from '../../transforms/canvas-edits';
@@ -28,24 +27,22 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
     // Return false for ordinary palette entries so the core drop handler can create them.
     if (!standardNodeId) return false;
 
-    const rawIdentity = context.dataTransfer.getData('application/standard-node-identity');
-    let identity: StandardIdentity | undefined;
-    if (rawIdentity) {
-        try {
-            const parsed = JSON.parse(rawIdentity) as StandardIdentity;
-            if (!parsed || typeof parsed !== 'object'
-                || (parsed.hubId !== undefined && typeof parsed.hubId !== 'string')
-                || (parsed.path !== undefined && typeof parsed.path !== 'string')
-                || (parsed.variant !== undefined && typeof parsed.variant !== 'string')) return true;
-            identity = parsed;
-        } catch {
-            return true;
-        }
+    let source: ReturnType<typeof standardSource>;
+    try {
+        const parsed: unknown = JSON.parse(context.dataTransfer.getData('application/standard-node-source'));
+        if (!isObject(parsed)) return true;
+        source = parsed as ReturnType<typeof standardSource>;
+    } catch {
+        return true;
     }
 
     const standardNodes = useCanvasStore.getState().standardNodes as StandardNodeDef[];
-    const standardNode = findStandardNode(standardNodes, standardNodeId, identity);
-    if (!standardNode) return true;
+    const standardNode = findDraggedStandardNode(standardNodes, standardNodeId, source);
+    if (!standardNode) {
+        refuseEdit('the dragged standard node is no longer in the palette, so drag it again');
+        return true;
+    }
+    const identity = standardIdentity(standardNode);
 
     const isHubSourced = !!standardNode.namespace;
     const controlsCopy = JSON.parse(JSON.stringify(standardNode.controls ?? {})) as Record<string, unknown>;

@@ -26,6 +26,24 @@ export function standardIdentity(
     return { hubId: node.hubId, path: node.tags.path, variant: node.tags.variant };
 }
 
+/** Where a palette entry is from. A drag carries it, as other entries can have the same `id`. */
+export function standardSource(node: Pick<StandardNodeDef, 'namespace' | 'hubId' | 'tags'>) {
+    return { namespace: node.namespace, hubId: node.hubId, path: node.tags?.path, variant: node.tags?.variant };
+}
+
+/** The entry that a drag is of. No other entry takes its place. */
+export function findDraggedStandardNode(
+    nodes: readonly StandardNodeDef[],
+    id: string,
+    source: ReturnType<typeof standardSource>
+): StandardNodeDef | undefined {
+    return nodes.find((n) => n.id === id
+        && n.namespace === source.namespace
+        && n.hubId === source.hubId
+        && n.tags?.path === source.path
+        && n.tags?.variant === source.variant);
+}
+
 /** React key that keeps same-stem standards in different folders apart. */
 export function standardKey(
     node: Pick<StandardNodeDef, 'namespace' | 'id' | 'hubId' | 'tags'>

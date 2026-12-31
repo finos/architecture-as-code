@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Node } from 'reactflow';
 import { handleStandardNodeDrop } from './drop';
+import { standardSource } from '../../../extension/services/standard-identity';
 import { useCanvasStore } from '../../stores/canvas-store';
 import { flowToCalm, setLastParsedArch } from '../../transforms/calm-editor-transformer';
 import type { StandardNodeDef } from '../../../core/asset-types';
@@ -14,6 +15,7 @@ function drop(standard: Partial<StandardNodeDef>, used: string[] = []) {
     const postMessage = vi.fn();
     const data: Record<string, string> = {
         'application/standard-node-id': definition.id,
+        'application/standard-node-source': JSON.stringify(standardSource(definition)),
     };
     handleStandardNodeDrop({
         dataTransfer: { getData: (type: string) => data[type] ?? '' },
@@ -87,5 +89,41 @@ describe('handleStandardNodeDrop', () => {
             interfaces: [],
             metadata: { 'source-standard-node': 'payments' },
         });
+    });
+});
+
+describe('a drag of one of several standards with the same file name', () => {
+    const entry = (name: string, namespace?: string): StandardNodeDef =>
+        ({ id: 'api', name, controls: {}, nodeType: 'service', namespace, hubId: namespace && '1' });
+    const catalogue = [entry('Local'), entry('Team A', 'team-a'), entry('Team B', 'team-b')];
+
+    const dropped = (source: string) => {
+        useCanvasStore.setState({ standardNodes: catalogue });
+        const addNode = vi.fn<(node: Node) => void>();
+        const data: Record<string, string> = { 'application/standard-node-id': 'api', 'application/standard-node-source': source };
+        handleStandardNodeDrop({
+            dataTransfer: { getData: (type: string) => data[type] ?? '' },
+            screenToFlowPosition: (position: { x: number; y: number }) => position,
+            usedIds: () => [],
+            addNode,
+            postMessage: vi.fn(),
+            enrichNodeControls: vi.fn(),
+            getCurrentNodes: () => [],
+        } as unknown as CanvasFeatureDropContext);
+        return addNode.mock.calls[0]?.[0].data.label as string | undefined;
+    };
+
+    it.each(catalogue)('adds $name', (standard) => {
+        expect(dropped(JSON.stringify(standardSource(standard)))).toBe(standard.name);
+    });
+
+    it.each(['', 'text', 'null', JSON.stringify({ namespace: 'gone', hubId: '1' })])('adds nothing for the source %j', (source) => {
+        expect(dropped(source)).toBeUndefined();
+    });
+
+    it('says why when the dragged entry has gone', () => {
+        dropped(JSON.stringify({ namespace: 'gone', hubId: '1' }));
+        expect(useCanvasStore.getState().rejectedEdit).toEqual([expect.stringContaining('no longer in the palette')]);
+        useCanvasStore.setState({ rejectedEdit: null });
     });
 });
