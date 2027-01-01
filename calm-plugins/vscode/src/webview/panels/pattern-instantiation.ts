@@ -4,7 +4,7 @@ import { identityHash } from '../../extension/services/control-curie';
 import { isObject } from '../transforms/json-text';
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../core/asset-types';
-import { definitionLink, isLocalDefinition } from '../../core/definition-link';
+import { definitionLink, hubReference, isLocalDefinition, splitReference } from '../../core/definition-link';
 
 export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[], patternId = ''): any {
     const p = schema as any;
@@ -199,7 +199,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
     }
 
     // If the pattern pins a version, let loadArchitecture → resolveDefinitionId handle it
-    if (!isLocalDefinition(defId) && defId.includes('@')) return;
+    if (!isLocalDefinition(defId) && splitReference(defId).reference.includes('@')) return;
 
     const match = findStandardNode(defId, standardNodes);
     if (!match) return;
@@ -210,7 +210,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
     const hasCustomId = !!match.id && /[a-zA-Z]/.test(match.id);
 
     if (isHubSourced && hasCustomId && match.sha) {
-        node['definition-id'] = `${match.namespace}:standards:${match.id}@${match.sha}`;
+        node['definition-id'] = hubReference(match.namespace!, match.id, match.sha, match.tags);
     } else if (!isHubSourced && isLocalDefinition(match.id)) {
         node['definition-id'] = match.id;
     } else {
@@ -234,10 +234,12 @@ function findStandardNode(defId: string, standardNodes: StandardNodeDef[]): Stan
     if (isLocalDefinition(defId)) return standardNodes.find((n) => !n.namespace && n.id === defId);
 
     // CURIE: parse {namespace}:standards:{id} and match both namespace and id.
-    const parts = defId.split(':');
+    const { reference, qualifiers } = splitReference(defId);
+    const parts = reference.split(':');
     if (parts.length < 3 || parts[1] !== 'standards') return undefined;
     return findCataloguedStandard(
         standardNodes.filter((n) => n.namespace === parts[0]),
-        parts[2]
+        parts[2],
+        qualifiers
     );
 }

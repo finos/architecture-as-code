@@ -106,6 +106,18 @@ describe('handleStandardNodeDrop', () => {
         expect(message).not.toHaveProperty('variant');
     });
 
+    it('names the folder and variant of a Hub Standard in the definition-id, not in hub-identity', () => {
+        const { saved, postMessage } = drop({
+            template: { ...template, metadata: { 'hub-identity': { hubId: 'old' } } },
+            namespace: 'acme', sha: 'abc', hubId: 'team/payments', tags: { path: 'team', variant: 'dev' },
+        });
+
+        const id = 'acme:standards:payments@abc?path=team&variant=dev';
+        expect(saved['definition-id']).toBe(id);
+        expect(saved).not.toHaveProperty('metadata');
+        expect(postMessage).toHaveBeenCalledWith({ type: 'resolveDefinitionId', nodeId: saved['unique-id'], curie: id });
+    });
+
     it('ignores a Hub template that is not an object', () => {
         const { saved } = drop({ template: 'text' as never, namespace: 'acme', sha: 'abc' });
 

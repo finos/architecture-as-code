@@ -56,15 +56,15 @@ export function standardKey(
 export function findStandardNode(
     nodes: readonly StandardNodeDef[],
     id: string,
-    identity?: StandardIdentity,
+    identity?: Partial<StandardIdentity>,
     version?: string
 ): StandardNodeDef | undefined {
     const candidates = nodes.filter((n) => n.id === id);
     if (candidates.length < 2) return candidates[0];
 
-    if (identity?.hubId) {
+    if (identity?.hubId || identity?.path || identity?.variant) {
         const exact = candidates.find((n) =>
-            n.hubId === identity.hubId
+            (!identity.hubId || n.hubId === identity.hubId)
             && (n.tags?.path ?? '') === (identity.path ?? '')
             && (n.tags?.variant ?? '') === (identity.variant ?? ''));
         if (exact) return exact;

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { splitReference } from '../../core/definition-link';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
 import { isCalmFile } from '../services/calm-document';
@@ -1208,13 +1209,16 @@ export class CanvasPanel {
         try {
             const hubHash = this.hubBaseHash;
             await this.fromHub(hubHash, this.hubReadyPromise);
-            const atIdx = curie.lastIndexOf('@');
+            const { reference, qualifiers } = splitReference(curie);
+            // The query of the reference wins over the `hub-identity` of an older file
+            const known: Partial<StandardIdentity> | undefined = qualifiers ?? identity;
+            const atIdx = reference.lastIndexOf('@');
             if (atIdx === -1) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `CURIE missing version: ${curie}` });
                 return;
             }
-            const version = curie.slice(atIdx + 1);
-            const head = curie.slice(0, atIdx);
+            const version = reference.slice(atIdx + 1);
+            const head = reference.slice(0, atIdx);
             const segments = head.split(':');
             if (segments.length < 3) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Invalid CURIE: ${curie}` });
@@ -1225,11 +1229,11 @@ export class CanvasPanel {
             const match = findStandardNode(
                 this.hubAssetService?.getNamespaces().find(n => n.name === namespace)?.standardNodes ?? [],
                 resourceName,
-                identity,
+                known,
                 version
             );
-            const resourceId = identity?.hubId ?? match?.hubId ?? resourceName;
-            const tags = tagsFromIdentity(identity) ?? match?.tags;
+            const resourceId = known?.hubId ?? match?.hubId ?? resourceName;
+            const tags = tagsFromIdentity(known) ?? match?.tags;
             const slug = cacheSlug(resourceId, tags);
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.

@@ -275,6 +275,34 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
         });
 
+        const dev = { ...hubStdNode, hubId: 'team/service.dev', tags: { path: 'team', variant: 'dev' }, sha: 'dev-sha', controls: { 'Dev Control': { description: 'dev', requirements: [] } } };
+
+        it.each([
+            ['OSS-NY-Demo:standards:service?path=team&variant=dev', 'Dev Control'],
+            ['OSS-NY-Demo:standards:service', 'Resiliency Tier'],
+        ])('takes the Standard that %s names, and writes its query', (defId, control) => {
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', defId)] } } },
+                [dev, hubStdNode],
+            );
+
+            expect(Object.keys(arch.nodes[0].controls)).toEqual([control]);
+            expect(arch.nodes[0]['definition-id']).toBe(control === 'Dev Control'
+                ? 'OSS-NY-Demo:standards:service@dev-sha?path=team&variant=dev'
+                : 'OSS-NY-Demo:standards:service@ecab061');
+            expect(arch.nodes[0].metadata).toBeUndefined();
+        });
+
+        it('leaves a pinned version that has a query', () => {
+            const id = 'OSS-NY-Demo:standards:service@v1?path=team';
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', id)] } } },
+                [hubStdNode],
+            );
+
+            expect(arch.nodes[0]['definition-id']).toBe(id);
+        });
+
         it('does not match a CURIE from a different namespace', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'TeamB:standards:service')] } } },

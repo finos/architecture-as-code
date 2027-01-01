@@ -455,14 +455,13 @@ describe('App: edits on a canvas with copies', () => {
         act(() => vi.runAllTimers());
 
         const created = flow.nodes[flow.nodes.length - 1];
-        expect(created.data['definition-id']).toBe('finos:standards:api@sha2');
+        expect(created.data['definition-id']).toBe('finos:standards:api@sha2?path=standards/team');
         expect(Object.keys(created.data.controls ?? {})).toEqual(['two']);
-        expect(created.data.metadata[STANDARD_IDENTITY_METADATA_KEY]).toEqual({ hubId: 'standards/team/api', path: 'standards/team' });
+        expect(created.data.metadata).toBeUndefined();
         const savedNode = lastSave().nodes.find((n: { 'unique-id': string }) => n['unique-id'] === created.data.calmId);
-        expect(savedNode.metadata[STANDARD_IDENTITY_METADATA_KEY]).toEqual({ hubId: 'standards/team/api', path: 'standards/team' });
+        expect(savedNode['definition-id']).toBe('finos:standards:api@sha2?path=standards/team');
         const resolve = posted.find((m) => m.type === 'resolveDefinitionId') as Record<string, string>;
-        expect(resolve.hubId).toBe('standards/team/api');
-        expect(resolve.path).toBe('standards/team');
+        expect(resolve.curie).toBe('finos:standards:api@sha2?path=standards/team');
     });
 
     it('drops an untagged standard without an identity, not a tagged one of the same stem', () => {

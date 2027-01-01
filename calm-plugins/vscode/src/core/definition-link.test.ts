@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { definitionLink, isHubDefinition, isLocalDefinition } from './definition-link';
+import { definitionLink, hubReference, isHubDefinition, isLocalDefinition, splitReference } from './definition-link';
 
 describe('definition-id forms', () => {
     it.each([
@@ -35,5 +35,32 @@ describe('definitionLink', () => {
 
     it.each([undefined, {}, { 'source-standard-node': 5 }, { 'source-standard-node': '' }])('gives nothing for the metadata %j', (metadata) => {
         expect(definitionLink(undefined, metadata)).toBeUndefined();
+    });
+});
+
+describe('the query of a CALM Reference', () => {
+    it('is absent for a file with no folder or variant', () => {
+        expect(hubReference('acme', 'api', 'abc', {})).toBe('acme:standards:api@abc');
+        expect(splitReference('acme:standards:api@abc')).toEqual({ reference: 'acme:standards:api@abc' });
+    });
+
+    it('names the folder and variant, and keeps a folder path readable', () => {
+        expect(hubReference('acme', 'api', 'abc', { path: 'team/a', variant: 'dev' }))
+            .toBe('acme:standards:api@abc?path=team/a&variant=dev');
+    });
+
+    it.each([
+        { path: 'team' },
+        { variant: 'calm' },
+        { path: 'a b/x@y:z', variant: 'p+q&r=s?t%u#v' },
+    ])('reads back %j, and stays a Hub definition-id', (qualifiers) => {
+        const id = hubReference('acme', 'api', 'abc', qualifiers);
+
+        expect(isHubDefinition(id)).toBe(true);
+        expect(splitReference(id)).toEqual({ reference: 'acme:standards:api@abc', qualifiers });
+    });
+
+    it.each(['a:standards:b@1?', 'a:standards:b@1?other=x', 'a:standards:b@1?path='])('ignores the query of %s', (id) => {
+        expect(splitReference(id)).toEqual({ reference: 'a:standards:b@1' });
     });
 });

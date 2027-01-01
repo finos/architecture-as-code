@@ -1172,6 +1172,25 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             return client;
         }
 
+        it.each([
+            ['the query of the reference', {}],
+            ['the query, over a `hub-identity` that disagrees', { hubId: 'standards/api', path: 'standards' }],
+        ])('reads the same-stem standard that %s names', async (_name, identity) => {
+            const client = await sameStemClient();
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1',
+                curie: 'finos:standards:api@sha1?path=standards/team',
+                ...identity,
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
+                'finos', 'standards', 'standards/team/api', 'sha1', { path: 'standards/team' }
+            );
+        });
+
         it('reads the same-stem standard identified by the drag payload', async () => {
             const client = await sameStemClient();
 
