@@ -1296,7 +1296,8 @@ export class CanvasPanel {
             await this.fromHub(hubHash, this.hubReadyPromise);
             const found = this.locateStandard(client, curie, identity);
             if (typeof found === 'string') {
-                vscode.window.showWarningMessage(found);
+                this.log.appendLine(`[CanvasPanel] ${found}`);
+                vscode.window.showWarningMessage('Cannot open this definition-id. It needs a version and the connected CALM Hub. See the CALM Canvas output.');
                 return;
             }
             const { namespace, name, version, slug, read } = found;
@@ -1308,7 +1309,8 @@ export class CanvasPanel {
                 this.resolveEditorViewColumn()
             );
         } catch (err) {
-            vscode.window.showWarningMessage(`Cannot open ${curie}: ${describeError(err)}`);
+            this.log.appendLine(`[CanvasPanel] Cannot open ${curie}: ${describeError(err)}`);
+            vscode.window.showWarningMessage('Cannot open the Standard. See the CALM Canvas output.');
         }
     }
 

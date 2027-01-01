@@ -1264,14 +1264,15 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
             expect(register).toHaveBeenCalledTimes(1);
             expect(register.mock.calls[0]![0]).toBe('calm-standard');
-            expect(opened[0]!.toString()).toMatch(/^calm-standard:\/.*\/api\.json$/);
+            expect(opened[0]!.toString()).toMatch(/^calm-standard:\/[0-9a-f]{16}\/api\.json$/);
+            expect(opened[1]!.toString()).toBe(opened[0]!.toString());
             expect(String(await provider!.provideTextDocumentContent(opened[0]!, {} as never))).toContain('"node-type": "service"');
             expect(client.getStandardByName).toHaveBeenLastCalledWith('finos', 'api', 'sha1', { path: 'standards/team' });
         });
 
         it.each([
             ['https://evil.test/calm/namespaces/finos/standards/api/versions/1', 'connected CALM Hub'],
-            ['finos:standards:api', 'missing version'],
+            ['finos:standards:api', 'needs a version'],
         ])('warns, and opens nothing, for %s', async (curie, warning) => {
             const warn = vi.spyOn(vscode.window, 'showWarningMessage');
             const client = await sameStemClient();
@@ -1280,9 +1281,41 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             messageHandler!({ type: 'openDefinition', curie });
 
             await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining(warning)));
+            // The value is from the file, so it stays out of the notification
+            expect(warn).not.toHaveBeenCalledWith(expect.stringContaining(curie));
             expect(client.getResourceAtVersion).not.toHaveBeenCalled();
             expect(client.getStandardByName).not.toHaveBeenCalled();
             expect(shownDocs).toEqual([]);
+        });
+
+        it('gives each Standard its own document, and reads an older hub-identity', async () => {
+            const client = await sameStemClient();
+            (vscode.workspace as any).registerTextDocumentContentProvider = () => ({ dispose: () => {} });
+            const opened: string[] = [];
+            vscode.workspace.openTextDocument = (async (uri: vscode.Uri) => {
+                opened.push(uri.toString());
+                return makeDoc(uri.fsPath, '');
+            }) as never;
+
+            messageHandler!({ type: 'openDefinition', curie: 'finos:standards:api@sha1', hubId: 'standards/team/api', path: 'standards/team' });
+            await vi.waitFor(() => expect(opened).toHaveLength(1));
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
+                'finos', 'standards', 'standards/team/api', 'sha1', { path: 'standards/team' }
+            );
+            messageHandler!({ type: 'openDefinition', curie: 'finos:standards:api@sha1?path=standards' });
+            await vi.waitFor(() => expect(opened).toHaveLength(2));
+            messageHandler!({ type: 'openDefinition', curie: 'finos:standards:api@sha2?path=standards' });
+            await vi.waitFor(() => expect(opened).toHaveLength(3));
+
+            expect(new Set(opened).size).toBe(3);
+        });
+
+        it('warns when no Hub is connected', async () => {
+            const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+
+            messageHandler!({ type: 'openDefinition', curie: 'finos:standards:api@sha1' });
+
+            await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('Connect to CALM Hub')));
         });
 
         it('warns when the Hub cannot give the Standard', async () => {

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createHash } from 'crypto';
 
 const SCHEME = 'calm-standard';
 
@@ -10,7 +11,8 @@ export class StandardViewer implements vscode.TextDocumentContentProvider {
     constructor(private readonly subscriptions: vscode.Disposable[]) {}
 
     provideTextDocumentContent(uri: vscode.Uri): string {
-        return this.contents.get(uri.toString()) ?? '';
+        // A tab that was restored, for example
+        return this.contents.get(uri.toString()) ?? 'Double-click the node in CALM Canvas to load its Standard again.';
     }
 
     /** `key` tells Standards apart: its parts are the Hub, the names and the version. */
@@ -19,7 +21,9 @@ export class StandardViewer implements vscode.TextDocumentContentProvider {
             this.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(SCHEME, this));
             this.registered = true;
         }
-        const uri = vscode.Uri.parse(`${SCHEME}:/${key.map(encodeURIComponent).join('/')}/${encodeURIComponent(title)}.json`);
+        // `Uri` decodes `%2F`, so encoded parts could give two Standards one URI
+        const id = createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0, 16);
+        const uri = vscode.Uri.parse(`${SCHEME}:/${id}/${encodeURIComponent(title)}.json`);
         this.contents.set(uri.toString(), JSON.stringify(content, null, 2));
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), column);
     }

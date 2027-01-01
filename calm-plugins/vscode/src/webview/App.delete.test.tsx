@@ -498,6 +498,16 @@ describe('App: edits on a canvas with copies', () => {
         expect(posted.filter((m) => m.type === 'drillInto')).toHaveLength(0);
     });
 
+    it('follows a detailed architecture rather than a Hub definition-id', () => {
+        open({ nodes: [{ ...node('svc'), 'definition-id': 'acme:standards:api@1', details: { 'detailed-architecture': 'child.json' } }], relationships: [] });
+
+        act(() => flow.onNodeDoubleClick({}, flow.nodes[0]!));
+        act(() => vi.runAllTimers());
+
+        expect(posted).toContainEqual(expect.objectContaining({ type: 'drillInto', path: 'child.json' }));
+        expect(posted.filter((m) => m.type === 'openDefinition')).toHaveLength(0);
+    });
+
     it('asks the extension for the Standard of a URL definition-id', () => {
         const url = 'https://hub.example.com/calm/namespaces/acme/standards/api/versions/1';
         open({ nodes: [node('svc')], relationships: [] });
