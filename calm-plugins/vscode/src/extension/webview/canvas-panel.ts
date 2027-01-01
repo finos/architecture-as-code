@@ -1215,12 +1215,12 @@ export class CanvasPanel {
             await this.fromHub(hubHash, this.hubReadyPromise);
             const link = isHubUrl(curie) ? referenceOfHubUrl(curie, client.getBaseUrl()) : curie;
             if (link === undefined) {
-                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Not a Standard on the connected CALM Hub: ${curie}` });
+                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Not a versioned Standard URL of the connected CALM Hub: ${curie}` });
                 return;
             }
             const { reference, qualifiers } = splitReference(link);
             // The query of the reference wins over the `hub-identity` of an older file
-            const known: Partial<StandardIdentity> | undefined = qualifiers ?? identity;
+            const known: Partial<StandardIdentity> | undefined = qualifiers ?? (isHubUrl(curie) ? undefined : identity);
             const atIdx = reference.lastIndexOf('@');
             if (atIdx === -1) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `CURIE missing version: ${curie}` });

@@ -1226,6 +1226,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             messageHandler!({
                 type: 'resolveDefinitionId', nodeId: 'n1',
                 curie: 'https://hub.example.com/calm/namespaces/finos/standards/api/versions/sha1?path=standards/team',
+                hubId: 'standards/api', path: 'standards',
             });
             await vi.waitFor(() => {
                 expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
@@ -1242,10 +1243,14 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
             messageHandler!({
                 type: 'resolveDefinitionId', nodeId: 'n1',
-                curie: 'https://evil.test/calm/namespaces/finos/standards/api/versions/sha1',
+                // Would read as a CALM Reference, if the refusal let it through
+                curie: 'https://evil.test:1/x@v',
             });
             await vi.waitFor(() => {
-                expect(postedMessages).toContainEqual(expect.objectContaining({ type: 'definitionResolutionFailed' }));
+                expect(postedMessages).toContainEqual(expect.objectContaining({
+                    type: 'definitionResolutionFailed',
+                    error: expect.stringContaining('connected CALM Hub'),
+                }));
             });
             expect(client.getResourceAtVersion).not.toHaveBeenCalled();
         });

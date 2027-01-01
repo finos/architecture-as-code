@@ -30,6 +30,10 @@ describe('definitionLink', () => {
         expect(definitionLink('acme:standards:api@1', old)).toBeUndefined();
     });
 
+    it('gives no name for a URL, whatever the older key says', () => {
+        expect(definitionLink('https://hub.example.com/x', old)).toBeUndefined();
+    });
+
     it.each([undefined, '', 'a/b', 5])('reads the older key when the definition-id is %j', (id) => {
         expect(definitionLink(id, [old])).toEqual({ name: 'old', localOnly: false });
     });
@@ -84,7 +88,7 @@ describe('referenceOfHubUrl', () => {
     it.each([
         ['calm/namespaces/acme/standards/api/versions/1.0.0', 'acme:standards:api@1.0.0'],
         ['api/calm/namespaces/acme/standards/my_api/versions/abc?path=team&variant=dev', 'acme:standards:my_api@abc?path=team&variant=dev'],
-        ['calm/namespaces/acme/standards/api', 'acme:standards:api'],
+        ['calm/namespaces/acme/standards/api/versions/1/', 'acme:standards:api@1'],
         ['calm/namespaces/acme/standards/data%40eu/versions/1', 'acme:standards:data@eu@1'],
     ])('reads %s', (route, reference) => {
         expect(referenceOfHubUrl(`${hub}/${route}`, hub)).toBe(reference);
@@ -103,6 +107,14 @@ describe('referenceOfHubUrl', () => {
         `${hub}/calm/namespaces/acme/standards/a%3Ab/versions/1`,
         `${hub}/calm/namespaces/acme/standards/%zz/versions/1`,
         `${hub}/#/acme/standards/api/1`,
+        `${hub}/calm/namespaces/acme/standards/api`,
+        `${hub}/proxy/calm/namespaces/acme/standards/api/versions/1`,
+        'https://hub.example.com/calm-xyz/calm/namespaces/acme/standards/api/versions/1',
+        `${hub}/../calm-xyz/calm/namespaces/acme/standards/api/versions/1`,
+        `${hub}/calm/namespaces/a%3Ab/standards/api/versions/1`,
+        `${hub}/calm/namespaces/acme/standards/a%3Fpath%3Dx/versions/1`,
+        `${hub}/calm/namespaces/acme/standards/api/versions/1%40x`,
+        `${hub}/calm/namespaces/acme/standards/api/versions/1%3Fpath%3Dx`,
         'https://[',
     ])('refuses %s', (url) => {
         expect(referenceOfHubUrl(url, hub)).toBeUndefined();
