@@ -370,7 +370,9 @@ export class CanvasPanel {
         if (this.currentDocument) {
             // The bundle is of the last document that can be edited, not of what the canvas shows
             if (this.currentReadonly) {
-                void vscode.window.showInformationMessage('The bundle has the architecture that you can edit, not the node definition on the canvas.');
+                // VS Code makes a command link from `[label](command:...)` in a message, so the file name loses its brackets
+                const name = nodePath.basename(this.currentDocument.uri.fsPath).replace(/[[\]]/g, '');
+                void vscode.window.showInformationMessage(`The bundle has ${name}, not the node definition on the canvas.`);
             }
             return vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
         } else {

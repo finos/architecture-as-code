@@ -661,7 +661,19 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({ type: 'requestExportBundle' });
 
         await vi.waitFor(() => expect(execute).toHaveBeenCalledWith('calm.exportBundle', docs.get(parentPath)!.uri));
-        expect(inform).toHaveBeenCalledWith(expect.stringContaining('not the node definition'));
+        expect(inform).toHaveBeenCalledWith(`The bundle has ${path.basename(parentPath)}, not the node definition on the canvas.`);
+    });
+
+    it('leaves no link in the Export Bundle message when the file name has brackets', async () => {
+        const inform = vi.spyOn(vscode.window, 'showInformationMessage');
+        const document = { ...docs.get(parentPath)!, uri: vscode.Uri.file('/workspace/[a](b).calm.json') };
+        panel.reveal(document as unknown as vscode.TextDocument);
+        messageHandler!({ type: 'drillInto', label: 'Std', path: 'standard-nodes/std-svc.calm.json', calmType: 'standard-node:std-svc' });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+
+        messageHandler!({ type: 'requestExportBundle' });
+
+        await vi.waitFor(() => expect(inform).toHaveBeenCalledWith('The bundle has a(b).calm.json, not the node definition on the canvas.'));
     });
 
     it('reuses the root editor viewColumn when drilling in and back up', async () => {
