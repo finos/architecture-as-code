@@ -675,6 +675,13 @@ export class CanvasPanel {
             calmType.startsWith('standard-node:') ||
             filePath.includes('standard-nodes/');
 
+        // A node from the palette opens the file that the palette has for its name
+        const name = calmType.replace(/^standard-node:/, '');
+        const definition = calmType.includes(':') && filePath === `standard-nodes/${name}.calm.json`
+            ? this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath
+            : undefined;
+        if (definition) return this.openDefinition(definition, label, signal);
+
         const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath);
         const externalPath = vscode.workspace
             .getConfiguration('calm')
@@ -711,6 +718,26 @@ export class CanvasPanel {
             return this.drillIntoFile(fromGlob, label, isReadonly, signal);
         }
         return this.drillIntoFile(resolved, label, isReadonly, signal);
+    }
+
+    /** The canvas cannot draw the `default` of a Standard, so the editor shows the file. */
+    private async openDefinition(filePath: string, label: string, signal: AbortSignal): Promise<void> {
+        try {
+            const uri = vscode.Uri.file(filePath);
+            const content: unknown = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf-8'));
+            if (signal.aborted) return;
+            const isStandard = !!content && typeof content === 'object' && nodeTemplateOf(content) === (content as { default?: unknown }).default;
+            if (!isStandard) {
+                return this.drillIntoFile(filePath, label, true, signal);
+            }
+            const doc = await vscode.workspace.openTextDocument(uri);
+            if (signal.aborted) return;
+            await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
+        } catch (err) {
+            if (signal.aborted) return;
+            this.log.appendLine(`[CanvasPanel] Cannot open ${filePath}: ${describeError(err)}`);
+            vscode.window.showWarningMessage('Cannot open the node definition. See the CALM Canvas output.');
+        }
     }
 
     private async drillIntoFile(resolvedPath: string, label: string, readonly: boolean, signal: AbortSignal): Promise<void> {
@@ -828,6 +855,12 @@ export class CanvasPanel {
 
         await this.assetService?.scanAll();
         this.sendAssets();
+        const name = filename.replace(/(\.calm|\.architecture)?\.json$/, '');
+        const used = this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath;
+        if (used && used !== writePath) {
+            this.log.appendLine(`[CanvasPanel] The palette does not use ${filename}, because ${used} has the same name`);
+            vscode.window.showWarningMessage('The palette does not use the saved file, because another file has the same name. See the CALM Canvas output.');
+        }
     }
 
     private async handleSavePattern(

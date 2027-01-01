@@ -1,13 +1,17 @@
 import { requirementsOf } from '../../webview/panels/control-metadata';
 import { HubClient, tagsFromIdentity, type NamespaceSummary, type Tags } from './hub-client';
-import { nodeTemplateOf } from '../../core/node-template';
+import { paletteTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, PatternEntry } from '../../core/asset-types';
 
 export interface HubNamespace {
     name: string;
     standardNodes: StandardNodeDef[];
     patterns: PatternEntry[];
+    /** The `TEMPLATE_RULES` that chose the templates. A cache with others is read again. */
+    rules?: number;
 }
+
+const TEMPLATE_RULES = 2;
 
 /** Distinguishes same-stem resources held in different folders or variants. */
 function resourceKey(id: string, tags?: Tags): string {
@@ -61,7 +65,7 @@ export class HubAssetService {
                 const oldShaMap = new Map(old.standardNodes.map(n => [resourceKey(n.id, n.tags), n.sha]));
                 // An older cache, or a failed read, has no template
                 const incomplete = old.standardNodes.some(n => n.sha && n.template === undefined);
-                if (incomplete || blocks.length !== old.standardNodes.length) {
+                if (incomplete || old.rules !== TEMPLATE_RULES || blocks.length !== old.standardNodes.length) {
                     needsStandardRefresh = true;
                 } else {
                     const versionChecks = await Promise.all(
@@ -104,7 +108,7 @@ export class HubAssetService {
     }
 
     private async fetchNamespace(nsName: string): Promise<HubNamespace> {
-        const namespace: HubNamespace = { name: nsName, standardNodes: [], patterns: [] };
+        const namespace: HubNamespace = { name: nsName, standardNodes: [], patterns: [], rules: TEMPLATE_RULES };
 
         try {
             const blocks = await this.client.getResources(nsName, 'standards');
@@ -127,7 +131,7 @@ export class HubAssetService {
                             const content = await this.client.getResourceAtVersion(
                                 nsName, 'standards', block.id, latestSha, block.tags
                             ) as Record<string, unknown>;
-                            const node = nodeTemplateOf(content);
+                            const node = paletteTemplateOf(content);
                             template = node ?? null;
                             nodeType = text(node?.['node-type']) ?? nodeType;
                             displayName = text(node?.name) ?? text(content?.title) ?? displayName;
@@ -186,7 +190,8 @@ export class HubAssetService {
 
     getAllStandardNodes(selectedNamespaces: string[]): StandardNodeDef[] {
         const filtered = this.namespaces.filter((ns) => selectedNamespaces.includes(ns.name));
-        return filtered.flatMap((ns) => ns.standardNodes);
+        // The cache keeps every Standard, to see which ones change. Only node definitions leave it.
+        return filtered.flatMap((ns) => ns.standardNodes.filter((n) => n.template));
     }
 
     getAllPatterns(selectedNamespaces: string[]): PatternEntry[] {

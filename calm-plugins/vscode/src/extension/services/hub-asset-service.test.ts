@@ -173,6 +173,56 @@ describe('HubAssetService', () => {
     });
 
     describe('getAllStandardNodes', () => {
+        const one = () => {
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(async (_ns: string, type: string) =>
+                type === 'standards' ? [{ uniqueId: 'a', name: 'A', id: '1' }] : []);
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+        };
+
+        it('does not list a Standard that it cannot read', async () => {
+            one();
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('offline'));
+
+            await service.refresh();
+
+            expect(service.getAllStandardNodes(['ns1'])).toEqual([]);
+        });
+
+        it('reads a cache that other rules made again', async () => {
+            one();
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ properties: {} });
+            service.loadFromCache([{
+                name: 'ns1',
+                patterns: [],
+                standardNodes: [{ id: 'a', name: 'A', controls: {}, sha: 'v1', namespace: 'ns1', template: { 'node-type': 'service' } }],
+            }]);
+
+            await service.deltaRefresh();
+
+            expect(service.getAllStandardNodes(['ns1'])).toEqual([]);
+        });
+
+        it.each([
+            ['a node Standard', { default: { 'node-type': 'service' } }, 1],
+            ['a one-node architecture', { nodes: [{ 'node-type': 'database' }] }, 1],
+            ['a schema without a default', { properties: {} }, 0],
+            ['a one-node architecture without a node-type', { nodes: [{ name: 'x' }] }, 0],
+            ['a default without a node-type', { default: { decorators: [] } }, 0],
+            ['an architecture of two nodes', { nodes: [{ 'node-type': 'a' }, { 'node-type': 'b' }] }, 0],
+        ])('lists %s %#', async (_name, content, count) => {
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(async (_ns: string, type: string) =>
+                type === 'standards' ? [{ uniqueId: 'a', name: 'A', id: '1' }] : []);
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue(content);
+
+            await service.refresh();
+
+            expect(service.getAllStandardNodes(['ns1'])).toHaveLength(count);
+            expect(service.getNamespaces()[0].standardNodes).toHaveLength(1);
+        });
+
         it('returns flattened blocks from all namespaces', async () => {
             (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([
                 { name: 'ns1' },
@@ -189,6 +239,7 @@ describe('HubAssetService', () => {
                 }
             );
             (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ default: { 'node-type': 'service' } });
 
             await service.refresh();
 
@@ -214,6 +265,7 @@ describe('HubAssetService', () => {
                 }
             );
             (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ default: { 'node-type': 'service' } });
 
             await service.refresh();
 
@@ -437,6 +489,7 @@ describe('HubAssetService', () => {
             service.loadFromCache([{
                 name: 'ns1',
                 standardNodes: [{ id: 'svc', name: 'Svc', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'sha1', hubId: '1' }],
+                rules: 2,
                 patterns: [],
             }]);
 
@@ -537,6 +590,7 @@ describe('HubAssetService', () => {
                     { id: 'api-gateway', name: 'Gateway', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'prod-sha', hubId: 'aws/prod/gw', tags: { path: 'aws/prod' } },
                     { id: 'api-gateway', name: 'Gateway', controls: {}, nodeType: 'service', namespace: 'ns1', template: null, sha: 'dev-sha', hubId: 'aws/dev/gw', tags: { path: 'aws/dev' } },
                 ],
+                rules: 2,
                 patterns: [],
             }]);
 

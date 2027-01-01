@@ -153,7 +153,7 @@
           "type": "string",
           "scope": "application",
           "default": "",
-          "markdownDescription": "Absolute path to an external folder containing shared `nodes/`, `standards/`, `patterns/`, and `templates/` folders."
+          "markdownDescription": "Absolute path to an external folder containing shared `standards/`, `standard-nodes/`, `patterns/` and `controls/` folders."
         },
         "calm.schemas.additionalFolders": {
           "type": "array",

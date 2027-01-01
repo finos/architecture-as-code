@@ -13,3 +13,15 @@ export function nodeTemplateOf(content: unknown): Item | undefined {
     const first: unknown = Array.isArray(content.nodes) ? content.nodes[0] : undefined;
     return isItem(first) ? first : undefined;
 }
+
+/**
+ * The template of a palette entry: that of a node Standard, or of a one-node architecture. Other
+ * files and Hub Standards are not node definitions.
+ */
+export function paletteTemplateOf(content: unknown): Item | undefined {
+    const template = nodeTemplateOf(content);
+    if (!template) return undefined;
+    const { default: standard, nodes } = content as Item;
+    if (template === standard) return template;
+    return (nodes as unknown[]).length === 1 && typeof template['node-type'] === 'string' ? template : undefined;
+}

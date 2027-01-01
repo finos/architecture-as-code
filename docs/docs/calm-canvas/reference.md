@@ -53,7 +53,8 @@ These are in the workspace, or in `calm.externalAssetsPath`.
 
 | Folder | Content |
 | --- | --- |
-| `standard-nodes/` | `*.calm.json` and `*.architecture.json` node definitions |
+| `standards/` | `*.json` node Standards |
+| `standard-nodes/` | `*.json` node definitions in the older form |
 | `patterns/` | `*.pattern.json` patterns |
 | `controls/` | Control requirement schemas |
 

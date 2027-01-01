@@ -2,10 +2,14 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { isRealPathInside } from './path-resolver';
 import { parseRequirementSchema } from './requirement-parser';
-import { nodeTemplateOf } from '../../core/node-template';
+import { nodeTemplateOf, paletteTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, LocalControlDef, PatternEntry } from '../../core/asset-types';
 
 export type { StandardNodeDef, LocalControlDef, PatternEntry };
+
+/** Where node definitions are, first one first: a file in `standards/` wins over one of the same name. */
+const NODE_FOLDERS = ['standards', 'standard-nodes'] as const;
+const nodeGlob = (folder: string) => `${folder}/**/*.json`;
 
 // A file can hold any JSON, and the palettes call string methods on these fields
 function textOr(value: unknown, fallback: string): string {
@@ -66,7 +70,7 @@ export class WorkspaceAssetService {
         onRescan: () => void
     ): void {
         const globs = [
-            'standard-nodes/**/*.{calm.json,architecture.json}',
+            ...NODE_FOLDERS.map(nodeGlob),
             'patterns/**/*.pattern.json',
             'controls/**/*.json',
         ];
@@ -144,44 +148,46 @@ export class WorkspaceAssetService {
     }
 
     private async scanStandardNodes(): Promise<void> {
-        const nodes: StandardNodeDef[] = [];
-        const seen = new Set<string>();
-        const roots = this.getRoots();
+        const nodes = new Map<string, { node: StandardNodeDef; folder: string; root: vscode.Uri }>();
 
-        for (const root of roots) {
-            const globs = ['standard-nodes/**/*.{calm.json,architecture.json}'];
-
-            for (const pattern of globs) {
-                const files = await this.findFiles(root, pattern);
-                for (const file of files) {
+        for (const root of this.getRoots()) {
+            for (const folder of NODE_FOLDERS) {
+                const files = await this.findFiles(root, nodeGlob(folder));
+                for (const file of files.sort((a, b) => a.fsPath.localeCompare(b.fsPath))) {
                     try {
-                        const content =
-                            await vscode.workspace.fs.readFile(file);
-                        const json = JSON.parse(
-                            Buffer.from(content).toString('utf-8')
-                        );
-                        const node = nodeTemplateOf(json);
-                        if (node) {
-                            const id = this.stem(file);
-                            if (seen.has(id)) continue;
-                            seen.add(id);
+                        const content = await vscode.workspace.fs.readFile(file);
+                        const json = JSON.parse(Buffer.from(content).toString('utf-8'));
+                        // An old file in `standard-nodes/` can hold more than one node
+                        const node = folder === 'standards' ? paletteTemplateOf(json) : nodeTemplateOf(json);
+                        if (!node) continue;
+                        const id = this.stem(file);
+                        // A file with no name before its extension cannot be linked to
+                        if (!id) continue;
+                        const winner = nodes.get(id);
+                        if (winner) {
+                            if (winner.folder !== folder) {
+                                // A path in another root is not one that the user would look for in this one
+                                (winner.node.hides ??= []).push(root === winner.root ? this.toRelativeUrl(root, file) : file.fsPath);
+                            }
+                            continue;
+                        }
 
-                            const category =
-                                this.extractCategoryPath(file, 'standard-nodes')[0] ||
-                                'General';
-                            const categoryPath = this.extractCategoryPath(file, 'standard-nodes');
-
-                            nodes.push({
+                        const categoryPath = this.extractCategoryPath(this.toRelativeUrl(root, file));
+                        nodes.set(id, {
+                            folder,
+                            root,
+                            node: {
                                 id,
-                                name: textOr(node.name, id),
+                                name: textOr(node.name, textOr(json.title, id)),
                                 controls: (node.controls ?? {}) as Record<string, unknown>,
-                                category,
+                                category: categoryPath[0] ?? 'General',
                                 categoryPath: categoryPath.length > 0 ? categoryPath : undefined,
                                 nodeType: textOr(node['node-type'], 'system'),
                                 description: typeof node.description === 'string' ? node.description : undefined,
+                                filePath: file.fsPath,
                                 template: node,
-                            });
-                        }
+                            },
+                        });
                     } catch {
                         /* skip invalid files */
                     }
@@ -189,7 +195,7 @@ export class WorkspaceAssetService {
             }
         }
 
-        this.standardNodes = nodes;
+        this.standardNodes = [...nodes.values()].map(({ node }) => node);
     }
 
     private toRelativeUrl(root: vscode.Uri, file: vscode.Uri): string {
@@ -200,20 +206,15 @@ export class WorkspaceAssetService {
     }
 
     private stem(uri: vscode.Uri): string {
-        const base = path.basename(uri.fsPath);
-        return base.replace(/\.(calm|architecture)\.json$/, '');
+        return path.basename(uri.fsPath).replace(/(\.calm|\.architecture)?\.json$/, '');
     }
 
-    private extractCategoryPath(uri: vscode.Uri, baseFolder: string): string[] {
-        const parts = uri.path.split('/');
-        const baseIdx = parts.findIndex((p) => p === baseFolder);
-        if (baseIdx >= 0 && baseIdx + 1 < parts.length - 1) {
-            const pathParts = parts.slice(baseIdx + 1, -1);
-            return pathParts
-                .filter((p) => p.length > 0)
-                .map((p) => p.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
-        }
-        return [];
+    /** The folders between the node folder and the file, as headings. */
+    private extractCategoryPath(relativePath: string): string[] {
+        return relativePath
+            .split('/')
+            .slice(1, -1)
+            .map((p) => p.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
     }
 
     private async scanPatterns(): Promise<void> {
