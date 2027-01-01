@@ -68,4 +68,11 @@ These are in the workspace, or in `calm.externalAssetsPath`.
 
 If `metadata` is a list, the canvas keeps it a list.
 
-The canvas also writes `definition-id` on a node that comes from CALM Hub. This property is not in the CALM schema ([#3540](https://github.com/finos/architecture-as-code/issues/3540)).
+The canvas also writes `definition-id` on a node that comes from a node definition. This property is not in the CALM schema ([#3540](https://github.com/finos/architecture-as-code/issues/3540)).
+
+| `definition-id` | Refers to |
+| --- | --- |
+| `payments` | The workspace file of that name, without its extension. Never a CALM Hub Standard |
+| `namespace:standards:name@version` | A CALM Hub Standard |
+
+The canvas still reads the older metadata key `source-standard-node`. `definition-id` wins over it.

@@ -1,4 +1,5 @@
 import { CALM_META_SCHEMA_BASE_URL } from '../../core/calm-schema-release';
+import { isLocalDefinition } from '../../core/definition-link';
 
 // Builds the pattern that "Export as Pattern" saves. Kept apart from CanvasPanel
 // so that it can be unit-tested without the VS Code API.
@@ -22,6 +23,8 @@ function toSchema(value: unknown): unknown {
 
 // How CALM tools draw an element (#3194), with the older names. A pattern gives these no meaning.
 const NODE_STYLE_KEYS = ['_style', 'standard-node-style'];
+// A name of a local file means nothing to another user of the pattern
+const NODE_OMITTED_KEYS = [...NODE_STYLE_KEYS, 'source-standard-node'];
 const OLD_RELATIONSHIP_STYLE_KEYS = ['line-style', 'routing', 'source-handle', 'target-handle'];
 const RELATIONSHIP_STYLE_KEYS = ['_style', ...OLD_RELATIONSHIP_STYLE_KEYS];
 
@@ -47,6 +50,12 @@ function withoutStyle(entry: Record<string, unknown>, keys: string[]): Record<st
     if (!found) return entry;
     if (items.every((item) => JSON.stringify(item) === '{}')) return rest;
     return { ...rest, metadata: Array.isArray(metadata) ? items : items[0] };
+}
+
+function withoutLocalLink(node: Record<string, unknown>): Record<string, unknown> {
+    if (!isLocalDefinition(node['definition-id'])) return node;
+    const { 'definition-id': _definition, ...rest } = node;
+    return rest;
 }
 
 function itemSchema(entry: Record<string, unknown>, ref: string): Record<string, unknown> {
@@ -97,7 +106,7 @@ export function buildArchitecturePattern(
                 type: 'array',
                 minItems: nodes.length,
                 prefixItems: nodes.map((n) =>
-                    itemSchema(withoutStyle(n, NODE_STYLE_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
+                    itemSchema(withoutStyle(withoutLocalLink(n), NODE_OMITTED_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
                 ),
             },
             relationships: {

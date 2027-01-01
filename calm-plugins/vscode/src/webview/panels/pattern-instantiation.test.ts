@@ -211,7 +211,7 @@ describe('instantiateFromPattern', () => {
 
         it('copies controls from a Hub standard node and upgrades definition-id to a versioned CURIE', () => {
             const arch = instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service')] } } },
                 [hubStdNode],
             );
 
@@ -222,7 +222,7 @@ describe('instantiateFromPattern', () => {
 
         it('does not seed config — enrichment handles that', () => {
             const arch = instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service')] } } },
                 [hubStdNode],
             );
 
@@ -230,25 +230,25 @@ describe('instantiateFromPattern', () => {
             expect(req.config).toBeUndefined();
         });
 
-        it('removes definition-id and sets metadata for a local standard node', () => {
+        it('keeps the file name as definition-id for a local node definition', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('db', 'database')] } } },
                 [localStdNode],
             );
 
-            expect(arch.nodes[0]['definition-id']).toBeUndefined();
-            expect(arch.nodes[0].metadata).toEqual({ 'source-standard-node': 'database' });
+            expect(arch.nodes[0]['definition-id']).toBe('database');
+            expect(arch.nodes[0].metadata).toBeUndefined();
             expect(arch.nodes[0].controls).toHaveProperty('Data Classification');
         });
 
         it('writes the key into a list of metadata, so that a save keeps it', () => {
-            const schema = nodeWithDefId('db', 'database');
+            const schema = nodeWithDefId('db', 'OSS-NY-Demo:standards:42');
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [{ ...schema, properties: { ...schema.properties, metadata: { const: [{ cost: 'x' }] } } }] } } },
-                [localStdNode],
+                [{ ...hubStdNode, id: '42' }],
             );
 
-            expect(JSON.parse(JSON.stringify(arch)).nodes[0].metadata).toEqual([{ cost: 'x', 'source-standard-node': 'database' }]);
+            expect(JSON.parse(JSON.stringify(arch)).nodes[0].metadata).toEqual([{ cost: 'x', 'source-standard-node': '42' }]);
         });
 
         it('matches a CURIE definition-id using namespace and id', () => {
@@ -259,20 +259,6 @@ describe('instantiateFromPattern', () => {
 
             expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
             expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
-        });
-
-        it('prefers the untagged standard when a bare id is shared', () => {
-            const dev = { ...hubStdNode, tags: { variant: 'dev' }, sha: 'dev-sha', controls: { 'Dev Control': { description: 'dev', requirements: [] } } };
-            const plain = { ...hubStdNode, tags: undefined };
-
-            const arch = instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
-                [dev, plain],
-            );
-
-            expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
-            expect(arch.nodes[0].controls).not.toHaveProperty('Dev Control');
-            expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
         });
 
         it('prefers the untagged standard when a CURIE is shared', () => {
@@ -341,7 +327,7 @@ describe('instantiateFromPattern', () => {
         it('skips Hub standard nodes with numeric-only ids', () => {
             const numericNode: StandardNodeDef = { ...hubStdNode, id: '42' };
             const arch = instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', '42')] } } },
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:42')] } } },
                 [numericNode],
             );
 
@@ -356,7 +342,7 @@ describe('instantiateFromPattern', () => {
                     'unique-id': { const: 'gw' },
                     'node-type': { const: 'service' },
                     name: { const: 'Gateway' },
-                    'definition-id': { const: 'service' },
+                    'definition-id': { const: 'OSS-NY-Demo:standards:service' },
                     controls: {
                         const: {
                             'Custom Control': {
@@ -379,7 +365,7 @@ describe('instantiateFromPattern', () => {
 
         it('pattern const values for name take precedence over standard node name', () => {
             const arch = instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service')] } } },
                 [hubStdNode],
             );
 
@@ -387,22 +373,40 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0]['node-type']).toBe('service');
         });
 
-        it('prefers a Hub-sourced standard node over a local one with the same bare id', () => {
+        it('resolves a bare id to the local file, never to a Hub Standard of that name', () => {
             const localDup: StandardNodeDef = { ...localStdNode, id: 'service', controls: { 'Local Only': { description: 'local' } } };
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
                 [localDup, hubStdNode],
             );
 
-            expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
-            expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
-            expect(arch.nodes[0].controls).not.toHaveProperty('Local Only');
+            expect(arch.nodes[0]['definition-id']).toBe('service');
+            expect(arch.nodes[0].controls).toEqual({ 'Local Only': { description: 'local' } });
+        });
+
+        it('leaves a bare id that only a Hub Standard has', () => {
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
+                [hubStdNode],
+            );
+
+            expect(arch.nodes[0]['definition-id']).toBe('service');
+            expect(arch.nodes[0].controls).toBeUndefined();
+        });
+
+        it('takes a file name with an @ as a local name, not as a pinned version', () => {
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('db', 'data@eu')] } } },
+                [{ ...localStdNode, id: 'data@eu' }],
+            );
+
+            expect(arch.nodes[0].controls).toHaveProperty('Data Classification');
         });
 
         it('does not mutate the original standard node controls', () => {
             const controlsBefore = JSON.stringify(hubStdNode.controls);
             instantiateFromPattern(
-                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'service')] } } },
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service')] } } },
                 [hubStdNode],
             );
 
@@ -415,7 +419,7 @@ describe('instantiateFromPattern', () => {
                     properties: {
                         nodes: {
                             prefixItems: [
-                                nodeWithDefId('gw', 'service'),
+                                nodeWithDefId('gw', 'OSS-NY-Demo:standards:service'),
                                 nodeWithDefId('db', 'database'),
                             ],
                         },
@@ -426,7 +430,7 @@ describe('instantiateFromPattern', () => {
 
             expect(arch.nodes[0]['definition-id']).toBe('OSS-NY-Demo:standards:service@ecab061');
             expect(arch.nodes[0].controls).toHaveProperty('Resiliency Tier');
-            expect(arch.nodes[1]['definition-id']).toBeUndefined();
+            expect(arch.nodes[1]['definition-id']).toBe('database');
             expect(arch.nodes[1].controls).toHaveProperty('Data Classification');
         });
     });

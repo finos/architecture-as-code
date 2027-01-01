@@ -52,7 +52,8 @@ describe('handleStandardNodeDrop', () => {
         expect(saved).toEqual({
             ...template,
             'unique-id': expect.stringMatching(/^service-\d+$/),
-            metadata: { cost: 'x', 'source-standard-node': 'payments' },
+            metadata: { cost: 'x' },
+            'definition-id': 'payments',
         });
         expect(postMessage).not.toHaveBeenCalled();
     });
@@ -71,6 +72,27 @@ describe('handleStandardNodeDrop', () => {
         expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ curie: 'acme:standards:payments@abc' }));
     });
 
+    it.each(['acme:standards:other@1', 'other'])('overwrites the definition-id %s and the older link of a workspace file', (id) => {
+        const { saved, postMessage } = drop({ template: { ...template, 'definition-id': id, metadata: { 'source-standard-node': 'other' } } });
+
+        expect(saved['definition-id']).toBe('payments');
+        expect(saved).not.toHaveProperty('metadata');
+        expect(postMessage).not.toHaveBeenCalled();
+    });
+
+    it('writes the older key for a file name that cannot be a definition-id', () => {
+        const { saved } = drop({ template, id: 'a:b' });
+
+        expect(saved).not.toHaveProperty('definition-id');
+        expect(saved.metadata).toMatchObject({ 'source-standard-node': 'a:b' });
+    });
+
+    it('does not let a Hub Standard name a local file', () => {
+        const { saved } = drop({ template: { ...template, 'definition-id': 'local' }, namespace: 'acme', id: '42', sha: 'abc' });
+
+        expect(saved).not.toHaveProperty('definition-id');
+    });
+
     it('ignores a Hub template that is not an object', () => {
         const { saved } = drop({ template: 'text' as never, namespace: 'acme', sha: 'abc' });
 
@@ -87,7 +109,7 @@ describe('handleStandardNodeDrop', () => {
             name: 'Payments',
             description: 'From the palette',
             interfaces: [],
-            metadata: { 'source-standard-node': 'payments' },
+            'definition-id': 'payments',
         });
     });
 });

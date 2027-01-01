@@ -1,6 +1,7 @@
 import { metadataValue, withMetadataKey } from '../transforms/metadata-key';
+import { definitionLink } from '../../core/definition-link';
 export function isStandardNode(data: Record<string, unknown>): boolean {
-    return !!metadataValue(data.metadata, 'source-standard-node');
+    return !!definitionLink(data['definition-id'], data.metadata);
 }
 
 /** User-defined per-node appearance overrides, persisted under `metadata._style` (#3194). */

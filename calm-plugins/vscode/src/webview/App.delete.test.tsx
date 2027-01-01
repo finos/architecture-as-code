@@ -502,7 +502,7 @@ describe('App: edits on a canvas with copies', () => {
             ...sharedNamespace,
             nodes: sharedNamespace.nodes.map((n) => (n['unique-id'] === 'svc' ? {
                 ...n,
-                'definition-id': 'finos:standard-nodes:svc@1',
+                'definition-id': 'finos:standards:svc@1',
                 metadata: { [STANDARD_IDENTITY_METADATA_KEY]: { hubId: 'svc', path: 'standards/team' } },
             } : n)),
         };

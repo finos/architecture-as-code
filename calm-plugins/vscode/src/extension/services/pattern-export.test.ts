@@ -283,3 +283,22 @@ describe('buildArchitecturePattern with a long name (#4337)', () => {
         expect(JSON.parse(buildArchitecturePattern({}, name).json).title).toBe(name);
     });
 });
+
+describe('buildArchitecturePattern, links to a node definition', () => {
+    const nodeOf = (node: Record<string, unknown>) =>
+        JSON.parse(buildArchitecturePattern({ nodes: [node] }, 'x').json).properties.nodes.prefixItems[0].properties;
+
+    it('leaves out the names of local files', () => {
+        const node = nodeOf({ 'unique-id': 'a', 'definition-id': 'api', metadata: { 'source-standard-node': 'api' } });
+
+        expect(Object.keys(node)).toEqual(['unique-id']);
+    });
+
+    it('keeps a CALM Reference and other metadata', () => {
+        const node = nodeOf({ 'definition-id': 'acme:standards:api@1', metadata: [{ 'source-standard-node': 'api', cost: 1 }] });
+
+        expect(node['definition-id']).toEqual({ const: 'acme:standards:api@1' });
+        expect(JSON.stringify(node.metadata)).not.toContain('source-standard-node');
+        expect(JSON.stringify(node.metadata)).toContain('cost');
+    });
+});

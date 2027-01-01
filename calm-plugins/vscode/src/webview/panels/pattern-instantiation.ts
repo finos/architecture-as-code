@@ -4,6 +4,7 @@ import { identityHash } from '../../extension/services/control-curie';
 import { isObject } from '../transforms/json-text';
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../core/asset-types';
+import { isLocalDefinition } from '../../core/definition-link';
 
 export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[], patternId = ''): any {
     const p = schema as any;
@@ -192,7 +193,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
     if (!defId || typeof defId !== 'string') return;
 
     // If the pattern pins a version, let loadArchitecture → resolveDefinitionId handle it
-    if (defId.includes('@')) return;
+    if (!isLocalDefinition(defId) && defId.includes('@')) return;
 
     const match = findStandardNode(defId, standardNodes);
     if (!match) return;
@@ -211,6 +212,8 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
 
     if (isHubSourced && hasCustomId && match.sha) {
         node['definition-id'] = `${match.namespace}:standards:${match.id}@${match.sha}`;
+    } else if (!isHubSourced && isLocalDefinition(match.id)) {
+        node['definition-id'] = match.id;
     } else {
         delete node['definition-id'];
         node.metadata = withMetadataKey(node.metadata, 'source-standard-node', match.id);
@@ -218,12 +221,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
 }
 
 function findStandardNode(defId: string, standardNodes: StandardNodeDef[]): StandardNodeDef | undefined {
-    // Bare id (no colon): a Hub standard still wins over a local file with the same stem.
-    if (!defId.includes(':')) {
-        const matches = standardNodes.filter((n) => n.id === defId);
-        const hubMatches = matches.filter((n) => n.namespace);
-        return findCataloguedStandard(hubMatches.length > 0 ? hubMatches : matches, defId);
-    }
+    if (isLocalDefinition(defId)) return standardNodes.find((n) => !n.namespace && n.id === defId);
 
     // CURIE: parse {namespace}:standards:{id} and match both namespace and id.
     const parts = defId.split(':');
