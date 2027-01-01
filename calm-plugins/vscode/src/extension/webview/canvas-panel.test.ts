@@ -1290,13 +1290,14 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             // The real cache, in a folder of this test
             vi.mocked(ShaCacheService.prototype.get).mockRestore();
             vi.mocked(ShaCacheService.prototype.put).mockRestore();
+            const put = vi.spyOn(ShaCacheService.prototype, 'put');
             const read = async (folder: string) => {
                 postedMessages.length = 0;
                 messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: `finos:standards:api@sha1?path=${folder}` });
                 await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
                 const found = postedMessages.find((m) => m.type === 'definitionResolved') as unknown as { controls: object };
-                // The write to the cache is not awaited by the panel
-                await new Promise((resolve) => setTimeout(resolve, 20));
+                // The panel does not await its write to the cache, so the next read must
+                await Promise.all(put.mock.results.map((result) => result.value));
                 return Object.keys(found.controls);
             };
 
