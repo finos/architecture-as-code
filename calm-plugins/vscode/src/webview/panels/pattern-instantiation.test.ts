@@ -307,6 +307,16 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0].controls).toBeUndefined();
         });
 
+        it('leaves a root-only link as it is when only a file in a folder, with a variant, has the name', () => {
+            const id = 'OSS-NY-Demo:standards:service?path=&variant=';
+            const result = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', id)] } } },
+                [dev],
+            );
+            expect(result.nodes[0]['definition-id']).toBe(id);
+            expect(result.nodes[0].controls).toBeUndefined();
+        });
+
         it('takes a file that a variant alone names', () => {
             const variant = { ...dev, tags: { variant: 'dev' } };
             const arch = instantiateFromPattern(

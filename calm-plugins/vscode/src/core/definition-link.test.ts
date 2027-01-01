@@ -44,6 +44,14 @@ describe('the query of a CALM Reference', () => {
         expect(splitReference('acme:standards:api@abc')).toEqual({ reference: 'acme:standards:api@abc' });
     });
 
+    it.each([
+        ['?path=&variant=', { path: '', variant: '' }],
+        ['?path=', { path: '', variant: undefined }],
+        ['?variant=', { path: undefined, variant: '' }],
+    ])('keeps an empty selector apart from an absent one: %s', (query, qualifiers) => {
+        expect(splitReference(`acme:standards:api@abc${query}`).qualifiers).toEqual(qualifiers);
+    });
+
     it('names the folder and variant, and keeps a folder path readable', () => {
         expect(hubReference('acme', 'api', 'abc', { path: 'team/a', variant: 'dev' }))
             .toBe('acme:standards:api@abc?path=team/a&variant=dev');
@@ -64,7 +72,7 @@ describe('the query of a CALM Reference', () => {
         expect(() => hubReference('acme', 'api', 'abc', { path: '\ud800' })).not.toThrow();
     });
 
-    it.each(['a:standards:b@1?', 'a:standards:b@1?other=x', 'a:standards:b@1?path='])('ignores the query of %s', (id) => {
+    it.each(['a:standards:b@1?', 'a:standards:b@1?other=x'])('ignores the query of %s', (id) => {
         expect(splitReference(id)).toEqual({ reference: 'a:standards:b@1' });
     });
 });

@@ -1206,6 +1206,18 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             );
         });
 
+        it('sends empty selectors to the Hub, and takes no file in a folder for them', async () => {
+            const client = await sameStemClient();
+
+            messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha1?path=&variant=' });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
+                'finos', 'standards', 'api', 'sha1', { path: '', variant: '' }
+            );
+        });
+
         it('reads the same-stem standard identified by the drag payload', async () => {
             const client = await sameStemClient();
 

@@ -82,9 +82,38 @@ describe('findStandardNode', () => {
         expect(findStandardNode(candidates, 'api', undefined, 'sha2')?.hubId).toBe('standards/api');
     });
 
-    it('keeps the first match when neither identity nor version is available', () => {
+    it('is ambiguous, as on the Hub, when several files fit and none is plain', () => {
         const candidates = [tagged(), tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha2' })];
-        expect(findStandardNode(candidates, 'api')?.hubId).toBe('standards/api');
+        expect(findStandardNode(candidates, 'api')).toBeUndefined();
+    });
+
+    it('takes the only file of a name, wherever it is', () => {
+        const dev = tagged({ tags: { path: 'team', variant: 'dev' } });
+        expect(findStandardNode([dev], 'api')).toBe(dev);
+        expect(findStandardNode([dev], 'api', { path: 'team' })).toBe(dev);
+    });
+
+    it.each([
+        { path: '', variant: '' },
+        { path: '' },
+        { variant: '' },
+    ])('does not take a file in a folder, with a variant, for the selectors %j', (selectors) => {
+        const dev = tagged({ tags: { path: 'team', variant: 'dev' } });
+        expect(findStandardNode([dev], 'api', selectors)).toBeUndefined();
+    });
+
+    it('takes the plain file of the folder that the reference names', () => {
+        const plain = tagged({ tags: { path: 'team' } });
+        const dev = tagged({ hubId: 'dev', tags: { path: 'team', variant: 'dev' } });
+        const root = tagged({ hubId: 'root', tags: undefined });
+        expect(findStandardNode([dev, plain, root], 'api', { path: 'team' })).toBe(plain);
+        expect(findStandardNode([dev, plain, root], 'api', { path: '', variant: '' })).toBe(root);
+    });
+
+    it('takes a workspace entry before one of the same name on the Hub', () => {
+        const local = tagged({ namespace: undefined, hubId: undefined, tags: undefined });
+        const hub = tagged({ tags: undefined });
+        expect(findStandardNode([local, hub], 'api')).toBe(local);
     });
 
     it('prefers the untagged standard when no identity is available', () => {

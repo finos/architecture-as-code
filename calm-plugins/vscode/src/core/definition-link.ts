@@ -36,12 +36,16 @@ export function hubReference(namespace: string, name: string, version: string, q
     return `${namespace}:standards:${name}@${version}${query ? `?${query}` : ''}`;
 }
 
-/** Takes the query off a CALM Reference first, because a folder name can contain `@` or `:`. */
+/**
+ * Takes the query off a CALM Reference first, because a folder name can contain `@` or `:`. As on CALM
+ * Hub, an empty `path` is the root folder and an empty `variant` is no variant. An absent one is any.
+ */
 export function splitReference(id: string): { reference: string; qualifiers?: Qualifiers } {
     const at = id.indexOf('?');
     if (at === -1) return { reference: id };
     const query = new URLSearchParams(id.slice(at + 1));
-    const path = query.get('path') || undefined;
-    const variant = query.get('variant') || undefined;
-    return { reference: id.slice(0, at), ...(path || variant ? { qualifiers: { path, variant } } : {}) };
+    const path = query.get('path') ?? undefined;
+    const variant = query.get('variant') ?? undefined;
+    const named = path !== undefined || variant !== undefined;
+    return { reference: id.slice(0, at), ...(named ? { qualifiers: { path, variant } } : {}) };
 }

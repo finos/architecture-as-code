@@ -76,7 +76,9 @@ function isSafeAssetFilename(filename: string, pattern: RegExp): boolean {
 
 /** Cache key that keeps same-stem files in different folders apart. */
 function cacheSlug(id: string, tags?: Tags): string {
-    return [id, tags?.path ?? '', tags?.variant ?? ''].join('~');
+    // An empty selector can resolve to another file than an absent one
+    const strict = `${tags?.path === '' ? '~root' : ''}${tags?.variant === '' ? '~plain' : ''}`;
+    return [id, tags?.path ?? '', tags?.variant ?? ''].join('~') + strict;
 }
 
 export class CanvasPanel {
@@ -1233,7 +1235,8 @@ export class CanvasPanel {
                 version
             );
             const resourceId = known?.hubId ?? match?.hubId ?? resourceName;
-            const tags = tagsFromIdentity(known) ?? match?.tags;
+            // The selectors of the reference go to the Hub as they are, also the empty ones
+            const tags = qualifiers ?? tagsFromIdentity(known) ?? match?.tags;
             const slug = cacheSlug(resourceId, tags);
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.
