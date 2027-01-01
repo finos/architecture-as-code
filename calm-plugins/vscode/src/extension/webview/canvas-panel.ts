@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { splitReference } from '../../core/definition-link';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
 import { isCalmFile } from '../services/calm-document';
@@ -73,9 +74,13 @@ function isSafeAssetFilename(filename: string, pattern: RegExp): boolean {
     return typeof filename === 'string' && filename.length > 0 && !filename.includes('..') && pattern.test(filename);
 }
 
-/** Cache key that keeps same-stem files in different folders apart. */
+/**
+ * Cache key of one file of a name. It is a hash, as the cache writes some characters as `_`. An empty
+ * selector is not an absent one.
+ */
 function cacheSlug(id: string, tags?: Tags): string {
-    return [id, tags?.path ?? '', tags?.variant ?? ''].join('~');
+    const file = JSON.stringify([id, tags?.path ?? null, tags?.variant ?? null]);
+    return crypto.createHash('sha256').update(file).digest('hex');
 }
 
 export class CanvasPanel {
@@ -1208,13 +1213,16 @@ export class CanvasPanel {
         try {
             const hubHash = this.hubBaseHash;
             await this.fromHub(hubHash, this.hubReadyPromise);
-            const atIdx = curie.lastIndexOf('@');
+            const { reference, qualifiers } = splitReference(curie);
+            // The query of the reference wins over the `hub-identity` of an older file
+            const known: Partial<StandardIdentity> | undefined = qualifiers ?? identity;
+            const atIdx = reference.lastIndexOf('@');
             if (atIdx === -1) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `CURIE missing version: ${curie}` });
                 return;
             }
-            const version = curie.slice(atIdx + 1);
-            const head = curie.slice(0, atIdx);
+            const version = reference.slice(atIdx + 1);
+            const head = reference.slice(0, atIdx);
             const segments = head.split(':');
             if (segments.length < 3) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Invalid CURIE: ${curie}` });
@@ -1225,11 +1233,11 @@ export class CanvasPanel {
             const match = findStandardNode(
                 this.hubAssetService?.getNamespaces().find(n => n.name === namespace)?.standardNodes ?? [],
                 resourceName,
-                identity,
-                version
+                known
             );
-            const resourceId = identity?.hubId ?? match?.hubId ?? resourceName;
-            const tags = tagsFromIdentity(identity) ?? match?.tags;
+            const resourceId = known?.hubId ?? match?.hubId ?? resourceName;
+            // The selectors of the reference go to the Hub as they are, also the empty ones
+            const tags = qualifiers ?? tagsFromIdentity(known) ?? match?.tags;
             const slug = cacheSlug(resourceId, tags);
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.

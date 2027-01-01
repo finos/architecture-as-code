@@ -52,15 +52,16 @@ export function standardKey(
     return [node.namespace ?? '', node.id, identity?.hubId ?? '', identity?.path ?? '', identity?.variant ?? ''].join('~');
 }
 
-/** Pick the standard a drag or a versioned CURIE refers to when stems collide. */
+/**
+ * The file that a drag or a reference names. As on CALM Hub, the name, folder and variant choose the
+ * file, and the version is then read from that file. Thus the version cannot choose between files.
+ */
 export function findStandardNode(
     nodes: readonly StandardNodeDef[],
     id: string,
-    identity?: StandardIdentity,
-    version?: string
+    identity?: Partial<StandardIdentity>
 ): StandardNodeDef | undefined {
     const candidates = nodes.filter((n) => n.id === id);
-    if (candidates.length < 2) return candidates[0];
 
     if (identity?.hubId) {
         const exact = candidates.find((n) =>
@@ -68,19 +69,26 @@ export function findStandardNode(
             && (n.tags?.path ?? '') === (identity.path ?? '')
             && (n.tags?.variant ?? '') === (identity.variant ?? ''));
         if (exact) return exact;
+    } else if (identity?.path !== undefined || identity?.variant !== undefined) {
+        return asOnHub(candidates.filter((n) =>
+            (identity.path === undefined || (n.tags?.path ?? '') === identity.path)
+            && (identity.variant === undefined || (n.tags?.variant ?? '') === identity.variant)), identity);
     }
 
-    if (version) {
-        const byVersion = candidates.filter((n) =>
-            n.versions ? n.versions.includes(version) : n.sha === version
-        );
-        if (byVersion.length > 0) return byVersion.find(untagged) ?? byVersion[0];
-    }
-
-    return candidates.find(untagged) ?? candidates[0];
+    // A workspace entry comes first in the list, and one of its name stands before any on CALM Hub
+    return asOnHub(candidates.filter((n) => n.namespace === candidates[0]?.namespace));
 }
 
-/** A missing tag means the unqualified file, as it does on the Hub. */
-function untagged(node: StandardNodeDef): boolean {
-    return !node.tags?.path && !node.tags?.variant;
+/**
+ * The one entry that CALM Hub would take: the only one, else the only one with no folder and no
+ * variant where the reference names none. Several files that fit are ambiguous.
+ */
+function asOnHub(
+    matches: readonly StandardNodeDef[],
+    named?: Partial<StandardIdentity>
+): StandardNodeDef | undefined {
+    if (matches.length < 2) return matches[0];
+    const plain = matches.filter((n) =>
+        (named?.path !== undefined || !n.tags?.path) && (named?.variant !== undefined || !n.tags?.variant));
+    return plain.length === 1 ? plain[0] : undefined;
 }

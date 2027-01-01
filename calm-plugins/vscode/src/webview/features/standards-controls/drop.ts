@@ -1,10 +1,10 @@
 import type { Node } from 'reactflow';
 import { refuseEdit, useCanvasStore } from '../../stores/canvas-store';
 import { resolveFlowNodeType } from '../../canvas/node-drop';
-import { findDraggedStandardNode, standardIdentity, standardSource, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
+import { findDraggedStandardNode, standardSource } from '../../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../../core/asset-types';
 import type { CanvasFeatureDropContext } from '../types';
-import { isHubDefinition, isLocalDefinition } from '../../../core/definition-link';
+import { hubReference, isHubDefinition, isLocalDefinition } from '../../../core/definition-link';
 import { parseCALMData } from '../../transforms/calm-parser';
 import { newInterfaceIds } from '../../transforms/canvas-edits';
 import { isObject } from '../../transforms/json-text';
@@ -15,7 +15,7 @@ import { migrateNodeStyle } from '../../utils/standard-node-style';
 function withoutTemplateKeys(metadata: unknown): unknown {
     const strip = (item: unknown) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-        const { 'standard-node-behaviour': _behaviour, 'standard-node-type': _type, 'source-standard-node': _source, ...rest } = item as Record<string, unknown>;
+        const { 'standard-node-behaviour': _behaviour, 'standard-node-type': _type, 'source-standard-node': _source, 'hub-identity': _identity, ...rest } = item as Record<string, unknown>;
         return rest;
     };
     if (Array.isArray(metadata)) return metadata.map(strip);
@@ -43,8 +43,6 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
         refuseEdit('the dragged standard node is no longer in the palette, so drag it again');
         return true;
     }
-    const identity = standardIdentity(standardNode);
-
     const isHubSourced = !!standardNode.namespace;
     const controlsCopy = JSON.parse(JSON.stringify(standardNode.controls ?? {})) as Record<string, unknown>;
     const position = context.screenToFlowPosition({ x: context.clientX, y: context.clientY });
@@ -53,7 +51,7 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
     const id = `${nodeType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
     const hasCustomId = standardNode.id && /[a-zA-Z]/.test(standardNode.id);
     const hubDefinitionId = isHubSourced && hasCustomId && standardNode.sha
-        ? `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}`
+        ? hubReference(standardNode.namespace!, standardNode.id, standardNode.sha, standardNode.tags)
         : undefined;
     // The whole node of the Standard, read as a node of a file is
     const template = {
@@ -72,7 +70,6 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
     const localName = !isHubSourced && isLocalDefinition(standardNode.id) ? standardNode.id : undefined;
     // A name with `:` cannot be a `definition-id`
     if (!isHubSourced && !localName) metadata = withMetadataKey(metadata, 'source-standard-node', standardNode.id);
-    else if (identity) metadata = withMetadataKey(metadata, STANDARD_IDENTITY_METADATA_KEY, identity);
     const newNode: Node = {
         id,
         type: resolveFlowNodeType(nodeType),
@@ -92,8 +89,6 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
             type: 'resolveDefinitionId',
             nodeId: id,
             curie: newNode.data['definition-id'] as string,
-            // The identity is of the dropped Standard, not of a `definition-id` that its node has
-            ...(hubDefinitionId ? identity : {}),
         });
     }
     setTimeout(() => context.enrichNodeControls(context.getCurrentNodes()), 0);
