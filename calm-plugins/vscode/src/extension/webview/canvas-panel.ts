@@ -677,7 +677,8 @@ export class CanvasPanel {
 
         // A node from the palette opens the file that the palette has for its name
         const name = calmType.replace(/^standard-node:/, '');
-        const definition = calmType.includes(':') && filePath === `standard-nodes/${name}.calm.json`
+        const linked = calmType.includes(':') && filePath === `standard-nodes/${name}.calm.json`;
+        const definition = linked
             ? this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath
             : undefined;
         if (definition) return this.openDefinition(definition, label, signal);
@@ -712,7 +713,9 @@ export class CanvasPanel {
             if (signal.aborted) return;
             if (!fromGlob) {
                 this.log.appendLine(`[CanvasPanel] drillInto FAILED: no safe resolution for "${filePath}"`);
-                vscode.window.showWarningMessage(`Cannot find: ${filePath}`);
+                vscode.window.showWarningMessage(linked
+                    ? `No node definition named ${name} in standards/ or standard-nodes/`
+                    : `Cannot find: ${filePath}`);
                 return;
             }
             return this.drillIntoFile(fromGlob, label, isReadonly, signal);

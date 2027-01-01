@@ -36,4 +36,4 @@ calm validate -p my.pattern.json -a my.architecture.json
 
 ## Make a pattern
 
-Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`, in a file named after it. A long name is cut to the 255 bytes that a file name can have, and the pattern's title keeps the whole name. It does not include colours, line styles or links to workspace node files. A link to a CALM Hub Standard stays. If the file cannot be written, an error message says why.
+Select **⋮ → Export as Pattern** and give a name. The pattern goes into `patterns/`, in a file named after it. A long name is cut to the 255 bytes that a file name can have, and the pattern's title keeps the whole name. It does not include colours, line styles or links to workspace node files. A `definition-id` that names a CALM Hub Standard stays. If the file cannot be written, an error message says why.

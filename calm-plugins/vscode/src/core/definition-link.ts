@@ -5,7 +5,7 @@ export function isLocalDefinition(id: unknown): boolean {
     return typeof id === 'string' && id !== '' && !/[:/]/.test(id);
 }
 
-/** A `definition-id` of the form `namespace:standards:name@version`, with an optional query. */
+/** A `definition-id` of the form `namespace:standards:name@version`. A pattern can leave out the version. */
 export function isHubDefinition(id: unknown): id is string {
     return typeof id === 'string' && /^[^:/?]+:standards:[^/?]+(\?.*)?$/.test(id);
 }

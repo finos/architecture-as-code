@@ -348,6 +348,21 @@ describe('ValidationDiagnostics', () => {
         await vi.waitFor(async () => expect(await messages(document)).toEqual(expected));
     });
 
+    it('takes the controls of the older key from a Hub Standard', async () => {
+        const standard = {
+            id: 'std',
+            namespace: 'acme',
+            controls: { tls: { description: 'd', requirements: [{ 'requirement-url': 'tls.requirement.json' }] } },
+        };
+        fs.writeFileSync(path.join(folder, 'tls.requirement.json'), JSON.stringify({ type: 'object', title: 'TLS', properties: { version: {} }, required: ['version'] }));
+        service.dispose();
+        start(() => [standard]);
+
+        const document = open(JSON.stringify({ nodes: [{ ...node, metadata: { 'source-standard-node': 'std' } }, other], relationships: [link('db')] }));
+
+        await vi.waitFor(async () => expect(await messages(document)).toHaveLength(1));
+    });
+
     it('puts the problems of a relationship on the nodes it connects, and counts those with no node', async () => {
         const typo = { 'unique-id': 'typo', 'relationship-type': { conects: {} } };
         const document = open(JSON.stringify({ nodes: [node, other], relationships: [link('nope'), { ...link('api'), 'unique-id': 'self' }, { ...link('db'), 'unique-id': 'ok' }, typo] }));

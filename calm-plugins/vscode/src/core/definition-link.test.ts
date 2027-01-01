@@ -7,6 +7,7 @@ describe('definition-id forms', () => {
         ['data@eu 2.1', true, false],
         ['acme:standards:my_api@abc', false, true],
         ['acme:standards:api@abc?path=a/b&variant=dev', false, true],
+        ['acme:standards:api', false, true],
         ['acme:controls:api@1', false, false],
         ['https://hub.example.com/calm/namespaces/acme/standards/api', false, false],
         ['a/b', false, false],

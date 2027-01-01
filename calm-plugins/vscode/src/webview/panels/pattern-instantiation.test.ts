@@ -394,6 +394,19 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0].controls).toBeUndefined();
         });
 
+        it('copies the controls of a node that has only the older key, and keeps the key', () => {
+            const schema = nodeWithDefId('db', 'unused');
+            const { 'definition-id': _unused, ...properties } = schema.properties;
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [{ ...schema, properties: { ...properties, metadata: { const: { 'source-standard-node': 'database' } } } }] } } },
+                [localStdNode],
+            );
+
+            expect(arch.nodes[0].controls).toHaveProperty('Data Classification');
+            expect(arch.nodes[0].metadata).toEqual({ 'source-standard-node': 'database' });
+            expect(arch.nodes[0]).not.toHaveProperty('definition-id');
+        });
+
         it('takes a file name with an @ as a local name, not as a pinned version', () => {
             const arch = instantiateFromPattern(
                 { properties: { nodes: { prefixItems: [nodeWithDefId('db', 'data@eu')] } } },

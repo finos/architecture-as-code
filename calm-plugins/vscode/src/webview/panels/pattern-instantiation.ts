@@ -4,7 +4,7 @@ import { identityHash } from '../../extension/services/control-curie';
 import { isObject } from '../transforms/json-text';
 import { findStandardNode as findCataloguedStandard } from '../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../core/asset-types';
-import { isLocalDefinition } from '../../core/definition-link';
+import { definitionLink, isLocalDefinition } from '../../core/definition-link';
 
 export function instantiateFromPattern(schema: unknown, standardNodes?: StandardNodeDef[], patternId = ''): any {
     const p = schema as any;
@@ -190,7 +190,13 @@ function extractValue(schema: any): unknown {
 
 function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void {
     const defId = node['definition-id'];
-    if (!defId || typeof defId !== 'string') return;
+    if (!defId || typeof defId !== 'string') {
+        // The older key names a definition too. The node keeps it, and gets the controls.
+        const source = definitionLink(defId, node.metadata)?.name;
+        const match = source ? findCataloguedStandard(standardNodes, source) : undefined;
+        if (match) copyControls(node, match);
+        return;
+    }
 
     // If the pattern pins a version, let loadArchitecture → resolveDefinitionId handle it
     if (!isLocalDefinition(defId) && defId.includes('@')) return;
@@ -198,14 +204,7 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
     const match = findStandardNode(defId, standardNodes);
     if (!match) return;
 
-    // Deep-copy controls; enrichment seeds the correct identity constants
-    const stdControls = JSON.parse(JSON.stringify(match.controls ?? {}));
-
-    const patternControls = node.controls;
-    if (patternControls && typeof patternControls === 'object') {
-        Object.assign(stdControls, patternControls);
-    }
-    node.controls = stdControls;
+    copyControls(node, match);
 
     const isHubSourced = !!match.namespace;
     const hasCustomId = !!match.id && /[a-zA-Z]/.test(match.id);
@@ -218,6 +217,17 @@ function resolveStandardNode(node: any, standardNodes: StandardNodeDef[]): void 
         delete node['definition-id'];
         node.metadata = withMetadataKey(node.metadata, 'source-standard-node', match.id);
     }
+}
+
+function copyControls(node: any, match: StandardNodeDef): void {
+    // Deep-copy controls; enrichment seeds the correct identity constants
+    const stdControls = JSON.parse(JSON.stringify(match.controls ?? {}));
+
+    const patternControls = node.controls;
+    if (patternControls && typeof patternControls === 'object') {
+        Object.assign(stdControls, patternControls);
+    }
+    node.controls = stdControls;
 }
 
 function findStandardNode(defId: string, standardNodes: StandardNodeDef[]): StandardNodeDef | undefined {

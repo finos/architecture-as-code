@@ -488,6 +488,19 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.variant).toBeUndefined();
     });
 
+    it('opens the file of a local definition-id on a double-click, and does not ask the Hub for it', () => {
+        open({ nodes: [{ ...node('svc'), 'definition-id': 'std' }], relationships: [] });
+
+        act(() => flow.onNodeDoubleClick({}, flow.nodes[0]!));
+        act(() => vi.runAllTimers());
+
+        expect(posted).toContainEqual(expect.objectContaining({ type: 'drillInto', path: 'standard-nodes/std.calm.json', calmType: 'standard-node:std' }));
+        act(() => root.unmount());
+        posted.length = 0;
+        open({ nodes: [{ ...node('svc'), 'definition-id': 'std' }], relationships: [] });
+        expect(posted.filter((m) => m.type === 'resolveDefinitionId')).toHaveLength(0);
+    });
+
     it('opens the standard of a node whose metadata is a list on a double-click', () => {
         open({ nodes: [{ ...node('svc'), metadata: [{ cost: 'x' }, { 'source-standard-node': 'std' }] }], relationships: [] });
 

@@ -93,6 +93,19 @@ describe('handleStandardNodeDrop', () => {
         expect(saved).not.toHaveProperty('definition-id');
     });
 
+    it('keeps the Hub definition-id of a Hub Standard that has none of its own, without its identity', () => {
+        const { saved, postMessage } = drop({
+            template: { ...template, 'definition-id': 'acme:standards:other@1' },
+            namespace: 'acme', id: '42', sha: 'abc', hubId: '42', tags: { variant: 'dev' },
+        });
+
+        expect(saved['definition-id']).toBe('acme:standards:other@1');
+        const message = postMessage.mock.calls[0]![0] as Record<string, unknown>;
+        expect(message.curie).toBe('acme:standards:other@1');
+        expect(message).not.toHaveProperty('hubId');
+        expect(message).not.toHaveProperty('variant');
+    });
+
     it('ignores a Hub template that is not an object', () => {
         const { saved } = drop({ template: 'text' as never, namespace: 'acme', sha: 'abc' });
 
