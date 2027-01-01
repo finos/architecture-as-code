@@ -564,6 +564,45 @@ describe('App: Apply Pattern (#4274)', () => {
     });
 });
 
+describe('App: a pattern that names a Standard', () => {
+    const url = 'https://hub.example.com/calm/namespaces/acme/standards/pay/versions/1.0.0';
+    const choose = async () => {
+        await open({ nodes: [node('a')] });
+        act(() => useCanvasStore.setState({ loadedPatterns: [{ id: 'p', name: 'Pat', description: '', category: 'general',
+            schema: { properties: { nodes: { prefixItems: [{ $ref: url }] } } } }] }));
+        act(() => openPatternPicker.emit('apply'));
+        act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Pat'))!.click());
+        return (posted.find((m) => m.type === 'requestStandards') as unknown as { requestId: string }).requestId;
+    };
+    const answer = async (requestId: string) => {
+        send({ type: 'standardsResult', requestId, standards: [{ url, definitionId: 'acme:standards:pay@1.0.0', node: node('pay') }] });
+        await settle();
+    };
+
+    it('adds the node when the Standard arrives', async () => {
+        await answer(await choose());
+        expect(saved().nodes).toHaveLength(2);
+    });
+
+    it('adds nothing to a file that changed while the Standard was read', async () => {
+        const requestId = await choose();
+        send({ type: 'modelUpdated', json: JSON.stringify({ nodes: [node('b')] }), source: 'text-editor' });
+
+        await answer(requestId);
+
+        expect(saves()).toEqual([]);
+    });
+
+    it('adds nothing after the canvas opens another level', async () => {
+        const requestId = await choose();
+        send({ type: 'drillResult', json: JSON.stringify({ nodes: [node('b')] }), label: 'b', filePath: '/b.json', readonly: false });
+
+        await answer(requestId);
+
+        expect(saves()).toEqual([]);
+    });
+});
+
 describe('App: several writes in a row', () => {
     const link = (from: string, to: string) => ({ 'unique-id': `${from}-${to}`, 'relationship-type': { connects: { source: { node: from }, destination: { node: to } } } });
     const start = { nodes: [node('a'), node('b'), node('first'), node('second')], relationships: [link('a', 'b')] };

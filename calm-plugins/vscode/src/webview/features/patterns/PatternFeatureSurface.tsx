@@ -42,6 +42,7 @@ export function PatternFeatureSurface({ runtime }: { runtime: CanvasFeatureRunti
             patterns={patterns as any[]}
             onApply={handleApply}
             onClose={() => setMode(null)}
+            holdDocument={runtime.holdDocument}
         />
     );
 }

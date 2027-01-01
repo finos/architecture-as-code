@@ -264,6 +264,13 @@ function CanvasApp() {
         });
     }, [pendingWrite]);
 
+    /** Says later whether the canvas still shows the document that it shows now. */
+    const holdDocument = useCallback(() => {
+        const loads = hostLoads.current;
+        const { drillStack } = useCanvasStore.getState();
+        return () => loads === hostLoads.current && drillStack === useCanvasStore.getState().drillStack;
+    }, []);
+
     // --- Core: emit change ---
     /** Writes the canvas to the file: at once, or after a pause for an edit that the user can still be making. */
     const emitChange = useCallback((immediate = false, forReload = false, delayMs = 300) => {
@@ -1142,6 +1149,7 @@ function CanvasApp() {
         emitChange,
         afterWrite: pendingWrite.after,
         afterSchemas,
+        holdDocument,
         postMessage: (message: unknown) => postMessage(message as any),
         changeDocument: (json: string) => {
             if (!doc.changeDocument(json, { check: true })) return;

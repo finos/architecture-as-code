@@ -37,6 +37,8 @@ export interface CanvasFeatureRuntime {
     /** Runs `action` once the edits made before it are written. */
     afterWrite: (action: () => void) => void;
     afterSchemas: (task: () => void) => void;
+    /** Call it before a slow step. The result says whether the canvas still shows the same document. */
+    holdDocument: () => () => boolean;
     postMessage: (message: unknown) => void;
     /** Replaces the document as one undo step, unless the schema guard refuses it. */
     changeDocument: (json: string) => void;

@@ -15,6 +15,7 @@ import {
     initBridge,
     setHubLoadingCallback, setSaveRequestedCallback,
     requestControlBrowse,
+    requestStandards,
     requestControlsForDomain,
     requestControlVersions,
     requestControlResolve,
@@ -199,5 +200,27 @@ describe('save request', () => {
 
         expect(field.focus).toHaveBeenCalled();
         expect(cb).toHaveBeenCalledWith(3);
+    });
+});
+
+describe('requestStandards', () => {
+    const reply = (data: unknown) => listeners.forEach((listener) => listener({ data } as MessageEvent));
+
+    it('asks the host, and gives its answer by URL', async () => {
+        const result = requestStandards(['u']);
+        const sent = posted[posted.length - 1] as { type: string; requestId: string; urls: string[] };
+        expect(sent).toMatchObject({ type: 'requestStandards', urls: ['u'] });
+
+        reply({ type: 'standardsResult', requestId: sent.requestId, standards: [{ url: 'u', node: {}, definitionId: 'd' }] });
+
+        expect((await result).get('u')?.definitionId).toBe('d');
+    });
+
+    it('gives nothing when the host does not answer', async () => {
+        vi.useFakeTimers();
+        const result = requestStandards(['u']);
+        await vi.advanceTimersByTimeAsync(15000);
+        expect((await result).size).toBe(0);
+        vi.useRealTimers();
     });
 });

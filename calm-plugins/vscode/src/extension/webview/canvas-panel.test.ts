@@ -1084,6 +1084,106 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         expect(writeFile.mock.calls.map(([uri]) => uri.fsPath).sort()).toEqual([patFile, stdFile]);
     });
 
+    describe('reading the Standards of a pattern', () => {
+        const base = 'https://hub.example.com';
+        const url = `${base}/calm/namespaces/finos/standards/gw/versions/1.0.0`;
+        const results = () => postedMessages.filter((m) => m.type === 'standardsResult') as unknown as { standards: unknown[] }[];
+        const ask = (urls: unknown) => messageHandler!({ type: 'requestStandards', requestId: 'r1', urls } as never);
+        const connect = async (getStandardByName: ReturnType<typeof vi.fn>, getResourceAtVersion = vi.fn()) => {
+            panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+            await panel.setHubConnection({
+                getBaseUrl: () => base,
+                getNamespaces: vi.fn().mockResolvedValue([]),
+                getResources: vi.fn().mockResolvedValue([]),
+                getStandardByName,
+                getResourceAtVersion,
+            } as unknown as HubClient);
+        };
+
+        it('returns the default of a node Standard with its reference', async () => {
+            const get = vi.fn().mockResolvedValue({ default: { 'node-type': 'service', name: 'GW' } });
+            await connect(get);
+            ask([url]);
+
+            await vi.waitFor(() => expect(results()).toHaveLength(1));
+            expect(results()[0]!.standards).toEqual([
+                { url, node: { 'node-type': 'service', name: 'GW' }, definitionId: 'finos:standards:gw@1.0.0' },
+            ]);
+        });
+
+        it('keeps the folder and variant of a `/calm/` URL in the definition-id', async () => {
+            const byName = vi.fn().mockResolvedValue({ default: { 'node-type': 'service' } });
+            await connect(byName);
+            ask([`${url}?path=team&variant=dev`]);
+
+            await vi.waitFor(() => expect(results()).toHaveLength(1));
+            expect(results()[0]!.standards).toEqual([
+                expect.objectContaining({ definitionId: 'finos:standards:gw@1.0.0?path=team&variant=dev' }),
+            ]);
+            expect(byName).toHaveBeenCalledWith('finos', 'gw', '1.0.0', { path: 'team', variant: 'dev' });
+        });
+
+        it('reads an `/api/calm/` URL by storage ID, and keeps the URL as the definition-id', async () => {
+            const byName = vi.fn();
+            const byId = vi.fn().mockResolvedValue({ default: { 'node-type': 'service' } });
+            await connect(byName, byId);
+            const idUrl = `${base}/api/calm/namespaces/finos/standards/7/versions/1.0.0`;
+            ask([idUrl]);
+
+            await vi.waitFor(() => expect(results()).toHaveLength(1));
+            expect(results()[0]!.standards).toEqual([{ url: idUrl, node: { 'node-type': 'service' }, definitionId: idUrl }]);
+            expect(byId).toHaveBeenCalledWith('finos', 'standards', '7', '1.0.0', undefined);
+            expect(byName).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['another host', 'https://other.example.com/calm/namespaces/finos/standards/gw/versions/1.0.0', {}],
+            ['no version', `${base}/calm/namespaces/finos/standards/gw`, {}],
+            ['not a node Standard', url, { properties: {} }],
+        ])('returns nothing and warns for %s', async (_case, asked, content) => {
+            const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+            warn.mockClear();
+            const get = vi.fn().mockResolvedValue({ default: { 'node-type': 'service' }, ...content });
+            if ('properties' in content) get.mockResolvedValue(content);
+            await connect(get);
+            ask([asked]);
+
+            await vi.waitFor(() => expect(results()).toHaveLength(1));
+            expect(results()[0]!.standards).toEqual([]);
+            if (!('properties' in content)) expect(get).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledWith('Cannot read a Standard that the pattern names. See the CALM Canvas output.');
+        });
+
+        it('returns the Standards that it can read when another fails', async () => {
+            const get = vi.fn((_ns: string, name: string) => (name === 'gw'
+                ? Promise.resolve({ default: { 'node-type': 'service' } })
+                : Promise.reject(new Error('404'))));
+            await connect(get as never);
+            ask([url, url.replace('/gw/', '/gone/')]);
+
+            await vi.waitFor(() => expect(results()).toHaveLength(1));
+            expect(results()[0]!.standards).toHaveLength(1);
+            expect(get).toHaveBeenCalledWith('finos', 'gw', '1.0.0', undefined);
+        });
+
+        it('answers without a CALM Hub, and with input that is not a list', async () => {
+            panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+            ask([url]);
+            ask('x');
+
+            await vi.waitFor(() => expect(results()).toHaveLength(2));
+        });
+
+        it('limits the number of requests', async () => {
+            const get = vi.fn().mockResolvedValue({ default: { 'node-type': 'service' } });
+            await connect(get);
+            ask(Array.from({ length: 80 }, (_, i) => `${base}/calm/namespaces/finos/standards/s${i}/versions/1.0.0`));
+
+            await vi.waitFor(() => expect(results()).toHaveLength(1));
+            expect(get).toHaveBeenCalledTimes(50);
+        });
+    });
+
     describe('saving a node Standard', () => {
         let writeFile: ReturnType<typeof vi.spyOn>;
         const written = () => path.join(fs.realpathSync(tmpDir), 'standards', 'gateway.json');
