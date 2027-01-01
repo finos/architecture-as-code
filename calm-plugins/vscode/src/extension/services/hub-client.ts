@@ -219,6 +219,14 @@ export class HubClient {
         return res.json();
     }
 
+    /** CALM Hub maps the name to its storage ID, which `getResourceAtVersion` takes. */
+    async getStandardByName(namespace: string, name: string, version: string, tags?: Tags): Promise<unknown> {
+        const res = await this.authenticatedFetch(
+            `/calm/namespaces/${encodeURIComponent(namespace)}/standards/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}${this.idQuery(tags)}`
+        );
+        return res.json();
+    }
+
     // --- Domains & controls (name-mapped `/calm/domains` API) ---
 
     async getDomains(): Promise<string[]> {

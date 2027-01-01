@@ -13,7 +13,6 @@ import { HubClient, describeHubError, tagsFromIdentity, type Tags } from '../ser
 import { HubAssetService, type HubNamespace } from '../services/hub-asset-service';
 import { ControlAssetService, LOCAL_DOMAIN } from '../services/control-asset-service';
 import { resolveSelectedNamespaces } from '../services/namespace-selection';
-import { findStandardNode } from '../services/standard-identity';
 import { ShaCacheService } from '../services/sha-cache-service';
 import { SvgImportService } from '../services/svg-import';
 import {
@@ -75,11 +74,11 @@ function isSafeAssetFilename(filename: string, pattern: RegExp): boolean {
 }
 
 /**
- * Cache key of one file of a name. It is a hash, as the cache writes some characters as `_`. An empty
- * selector is not an absent one.
+ * Cache key of one file of a name or of a storage ID. It is a hash, as the cache writes some
+ * characters as `_`. An empty selector is not an absent one.
  */
-function cacheSlug(id: string, tags?: Tags): string {
-    const file = JSON.stringify([id, tags?.path ?? null, tags?.variant ?? null]);
+function cacheSlug(by: 'name' | 'id', value: string, tags?: Tags): string {
+    const file = JSON.stringify([by, value, tags?.path ?? null, tags?.variant ?? null]);
     return crypto.createHash('sha256').update(file).digest('hex');
 }
 
@@ -1213,12 +1212,14 @@ export class CanvasPanel {
         try {
             const hubHash = this.hubBaseHash;
             await this.fromHub(hubHash, this.hubReadyPromise);
-            const link = isHubUrl(curie) ? referenceOfHubUrl(curie, client.getBaseUrl()) : curie;
+            const link = isHubUrl(curie)
+                ? referenceOfHubUrl(curie, client.getBaseUrl())
+                : { reference: curie, byStorageId: false };
             if (link === undefined) {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Not a versioned Standard URL of the connected CALM Hub: ${curie}` });
                 return;
             }
-            const { reference, qualifiers } = splitReference(link);
+            const { reference, qualifiers } = splitReference(link.reference);
             // The query of the reference wins over the `hub-identity` of an older file
             const known: Partial<StandardIdentity> | undefined = qualifiers ?? (isHubUrl(curie) ? undefined : identity);
             const atIdx = reference.lastIndexOf('@');
@@ -1233,17 +1234,15 @@ export class CanvasPanel {
                 this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Invalid CURIE: ${curie}` });
                 return;
             }
-            const [namespace, , resourceName] = segments;
+            const [namespace, , name] = segments;
 
-            const match = findStandardNode(
-                this.hubAssetService?.getNamespaces().find(n => n.name === namespace)?.standardNodes ?? [],
-                resourceName,
-                known
-            );
-            const resourceId = known?.hubId ?? match?.hubId ?? resourceName;
+            // A name on CALM Hub starts with a letter, so digits are the storage ID of a Standard with
+            // no name. A `hub-identity` of an older file holds a storage ID too.
+            const storageId = known?.hubId
+                ?? (link.byStorageId || (!isHubUrl(curie) && /^\d+$/.test(name)) ? name : undefined);
             // The selectors of the reference go to the Hub as they are, also the empty ones
-            const tags = qualifiers ?? tagsFromIdentity(known) ?? match?.tags;
-            const slug = cacheSlug(resourceId, tags);
+            const tags = qualifiers ?? tagsFromIdentity(known);
+            const slug = cacheSlug(storageId === undefined ? 'name' : 'id', storageId ?? name, tags);
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.
             const cached = await this.fromHub(hubHash, this.shaCache.get(hubHash, namespace, 'standards', slug, version));
@@ -1252,13 +1251,9 @@ export class CanvasPanel {
                 return;
             }
 
-            const doc = await this.fromHub(hubHash, client.getResourceAtVersion(
-                namespace,
-                'standards',
-                resourceId,
-                version,
-                tags
-            )) as Record<string, unknown>;
+            const doc = await this.fromHub(hubHash, storageId === undefined
+                ? client.getStandardByName(namespace, name, version, tags)
+                : client.getResourceAtVersion(namespace, 'standards', storageId, version, tags)) as Record<string, unknown>;
             const controls = (nodeTemplateOf(doc)?.controls as Record<string, unknown>) ?? {};
             await this.fromHub(hubHash, this.pinControlVersions(controls));
             this.postMessage({ type: 'definitionResolved', nodeId, controls });

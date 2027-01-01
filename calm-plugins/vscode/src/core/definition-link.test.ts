@@ -86,12 +86,12 @@ describe('referenceOfHubUrl', () => {
     const hub = 'https://hub.example.com/calm-hub';
 
     it.each([
-        ['calm/namespaces/acme/standards/api/versions/1.0.0', 'acme:standards:api@1.0.0'],
-        ['api/calm/namespaces/acme/standards/my_api/versions/abc?path=team&variant=dev', 'acme:standards:my_api@abc?path=team&variant=dev'],
-        ['calm/namespaces/acme/standards/api/versions/1/', 'acme:standards:api@1'],
-        ['calm/namespaces/acme/standards/data%40eu/versions/1', 'acme:standards:data@eu@1'],
-    ])('reads %s', (route, reference) => {
-        expect(referenceOfHubUrl(`${hub}/${route}`, hub)).toBe(reference);
+        ['calm/namespaces/acme/standards/api/versions/1.0.0', 'acme:standards:api@1.0.0', false],
+        ['api/calm/namespaces/acme/standards/my_api/versions/abc?path=team&variant=dev', 'acme:standards:my_api@abc?path=team&variant=dev', true],
+        ['calm/namespaces/acme/standards/api/versions/1/', 'acme:standards:api@1', false],
+        ['calm/namespaces/acme/standards/data%40eu/versions/1', 'acme:standards:data@eu@1', false],
+    ])('reads %s', (route, reference, byStorageId) => {
+        expect(referenceOfHubUrl(`${hub}/${route}`, hub)).toEqual({ reference, byStorageId });
     });
 
     it.each([

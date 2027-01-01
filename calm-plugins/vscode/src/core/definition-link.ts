@@ -55,22 +55,23 @@ export function splitReference(id: string): { reference: string; qualifiers?: Qu
 }
 
 /**
- * The CALM Reference of a Standard's versioned URL, if the URL is on the CALM Hub at `hubUrl`.
- * Only the names in the URL are used, and the URL itself is never requested.
+ * The CALM Reference of a Standard's versioned URL, if the URL is on the CALM Hub at `hubUrl`. As on
+ * CALM Hub, an `/api/calm/` URL gives a storage ID and a `/calm/` URL a name. Only the parts of the
+ * URL are used, and the URL itself is never requested.
  */
-export function referenceOfHubUrl(url: string, hubUrl: string): string | undefined {
+export function referenceOfHubUrl(url: string, hubUrl: string): { reference: string; byStorageId: boolean } | undefined {
     try {
         const target = new URL(url);
         const hub = new URL(`${hubUrl}/`);
         if (!target.href.startsWith(hub.href)) return undefined;
-        const route = /^(?:api\/)?calm\/namespaces\/([^/]+)\/standards\/([^/]+)\/versions\/([^/]+)\/?$/
+        const route = /^(api\/)?calm\/namespaces\/([^/]+)\/standards\/([^/]+)\/versions\/([^/]+)\/?$/
             .exec(target.pathname.slice(hub.pathname.length));
         if (!route) return undefined;
-        const [namespace, name, version] = route.slice(1).map((part) => decodeURIComponent(part));
+        const [namespace, name, version] = route.slice(2).map((part) => decodeURIComponent(part));
         // These would change the meaning of the reference. `URL` has already resolved `.` and `..` segments.
         const unsafe = (part: string) => /[:/?]/.test(part);
         if (unsafe(namespace!) || unsafe(name!) || unsafe(version!) || version!.includes('@')) return undefined;
-        return `${namespace}:standards:${name}@${version}${target.search}`;
+        return { reference: `${namespace}:standards:${name}@${version}${target.search}`, byStorageId: route[1] !== undefined };
     } catch {
         return undefined;
     }
