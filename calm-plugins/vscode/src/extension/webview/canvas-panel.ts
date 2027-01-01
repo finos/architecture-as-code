@@ -74,11 +74,13 @@ function isSafeAssetFilename(filename: string, pattern: RegExp): boolean {
     return typeof filename === 'string' && filename.length > 0 && !filename.includes('..') && pattern.test(filename);
 }
 
-/** Cache key that keeps same-stem files in different folders apart. */
+/**
+ * Cache key of one file of a name. It is a hash, as the cache writes some characters as `_`. An empty
+ * selector is not an absent one.
+ */
 function cacheSlug(id: string, tags?: Tags): string {
-    // An empty selector can resolve to another file than an absent one
-    const strict = `${tags?.path === '' ? '~root' : ''}${tags?.variant === '' ? '~plain' : ''}`;
-    return [id, tags?.path ?? '', tags?.variant ?? ''].join('~') + strict;
+    const file = JSON.stringify([id, tags?.path ?? null, tags?.variant ?? null]);
+    return crypto.createHash('sha256').update(file).digest('hex');
 }
 
 export class CanvasPanel {
@@ -1231,8 +1233,7 @@ export class CanvasPanel {
             const match = findStandardNode(
                 this.hubAssetService?.getNamespaces().find(n => n.name === namespace)?.standardNodes ?? [],
                 resourceName,
-                known,
-                version
+                known
             );
             const resourceId = known?.hubId ?? match?.hubId ?? resourceName;
             // The selectors of the reference go to the Hub as they are, also the empty ones

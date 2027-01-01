@@ -69,17 +69,10 @@ describe('findStandardNode', () => {
         expect(match?.sha).toBe('sha2');
     });
 
-    it('uses the CURIE version when a reopened document carries no identity', () => {
-        const candidates = [tagged(), tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha2' })];
-        expect(findStandardNode(candidates, 'api', undefined, 'sha2')?.hubId).toBe('standards/team/api');
-    });
-
-    it('matches a pinned version that is no longer the latest', () => {
-        const candidates = [
-            tagged({ sha: 'sha3', versions: ['sha1', 'sha2', 'sha3'] }),
-            tagged({ hubId: 'standards/team/api', tags: { path: 'standards/team' }, sha: 'sha3', versions: ['sha3'] }),
-        ];
-        expect(findStandardNode(candidates, 'api', undefined, 'sha2')?.hubId).toBe('standards/api');
+    it('does not let a version choose between two files of a name, as the Hub does not', () => {
+        const team = tagged({ tags: { path: 'team' }, sha: 'sha1', versions: ['sha1'] });
+        const other = tagged({ hubId: 'other', tags: { path: 'other' }, sha: 'sha2', versions: ['sha2'] });
+        expect(findStandardNode([team, other], 'api')).toBeUndefined();
     });
 
     it('is ambiguous, as on the Hub, when several files fit and none is plain', () => {
@@ -120,12 +113,6 @@ describe('findStandardNode', () => {
         const dev = tagged({ tags: { variant: 'dev' } });
         const plain = tagged({ hubId: 'standards/api-plain', tags: undefined });
         expect(findStandardNode([dev, plain], 'api')).toBe(plain);
-    });
-
-    it('prefers the untagged standard among version matches', () => {
-        const dev = tagged({ tags: { variant: 'dev' }, versions: ['shared'] });
-        const plain = tagged({ hubId: 'standards/api-plain', tags: undefined, versions: ['shared'] });
-        expect(findStandardNode([dev, plain], 'api', undefined, 'shared')).toBe(plain);
     });
 
     it('keeps an exact identity match over the untagged default', () => {

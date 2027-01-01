@@ -52,12 +52,14 @@ export function standardKey(
     return [node.namespace ?? '', node.id, identity?.hubId ?? '', identity?.path ?? '', identity?.variant ?? ''].join('~');
 }
 
-/** Pick the standard a drag or a versioned CURIE refers to when stems collide. */
+/**
+ * The file that a drag or a reference names. As on CALM Hub, the name, folder and variant choose the
+ * file, and the version is then read from that file. Thus the version cannot choose between files.
+ */
 export function findStandardNode(
     nodes: readonly StandardNodeDef[],
     id: string,
-    identity?: Partial<StandardIdentity>,
-    version?: string
+    identity?: Partial<StandardIdentity>
 ): StandardNodeDef | undefined {
     const candidates = nodes.filter((n) => n.id === id);
 
@@ -74,14 +76,7 @@ export function findStandardNode(
     }
 
     // A workspace entry comes first in the list, and one of its name stands before any on CALM Hub
-    let pool = candidates.filter((n) => n.namespace === candidates[0]?.namespace);
-    if (version) {
-        const byVersion = pool.filter((n) =>
-            n.versions ? n.versions.includes(version) : n.sha === version
-        );
-        if (byVersion.length > 0) pool = byVersion;
-    }
-    return asOnHub(pool);
+    return asOnHub(candidates.filter((n) => n.namespace === candidates[0]?.namespace));
 }
 
 /**

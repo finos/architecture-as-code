@@ -1104,8 +1104,9 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             expect(client.getResourceAtVersion).toHaveBeenCalledWith(
                 'finos', 'standards', 'aws/prod/gw', 'v1', { path: 'aws/prod' }
             );
-            expect(cacheGet.mock.calls[0][3]).toBe('aws/prod/gw~aws/prod~');
-            expect(cachePut.mock.calls[0][3]).toBe('aws/prod/gw~aws/prod~');
+            // A hash of the id, folder and variant
+            expect(cacheGet.mock.calls[0][3]).toMatch(/^[0-9a-f]{64}$/);
+            expect(cachePut.mock.calls[0][3]).toBe(cacheGet.mock.calls[0][3]);
         });
 
         it.each(['before the Hub is ready', 'while the cache answers', 'while the Hub answers'])('drops a definition when the user disconnects %s', async (moment) => {
@@ -1234,18 +1235,37 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             );
         });
 
-        it('resolves a reopened CURIE by its version when stems collide', async () => {
+        it('asks the Hub by name only when the version is all that tells two files apart', async () => {
             const client = await sameStemClient();
 
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2',
+            messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2' });
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
+
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith('finos', 'standards', 'api', 'sha2', undefined);
+        });
+
+        it('keeps apart the cached controls of folders that differ in a `/` and a `_`', async () => {
+            const client = await sameStemClient();
+            vi.mocked(client.getResourceAtVersion).mockImplementation(async (...args: unknown[]) => {
+                const folder = (args[4] as { path: string }).path;
+                return { default: { 'node-type': 'service', controls: { [folder]: { description: folder, requirements: [] } } } };
             });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
-                'finos', 'standards', 'standards/team/api', 'sha2', { path: 'standards/team' }
-            );
+            (panel as unknown as { shaCache: ShaCacheService }).shaCache = new ShaCacheService(path.join(tmpDir, 'cache'));
+            // The real cache, in a folder of this test
+            vi.mocked(ShaCacheService.prototype.get).mockRestore();
+            vi.mocked(ShaCacheService.prototype.put).mockRestore();
+            const read = async (folder: string) => {
+                postedMessages.length = 0;
+                messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: `finos:standards:api@sha1?path=${folder}` });
+                await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
+                const found = postedMessages.find((m) => m.type === 'definitionResolved') as unknown as { controls: object };
+                // The write to the cache is not awaited by the panel
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                return Object.keys(found.controls);
+            };
+
+            expect(await read('team/a')).toEqual(['team/a']);
+            expect(await read('team_a')).toEqual(['team_a']);
         });
 
         it('resolves a pinned version that is no longer the palette latest', async () => {
@@ -1265,7 +1285,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             await panel.setHubConnection(client);
 
             messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2',
+                type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2?path=standards/team',
             });
             await vi.waitFor(() => {
                 expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
