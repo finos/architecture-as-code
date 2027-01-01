@@ -469,6 +469,23 @@ describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
         expect(watched).toEqual(expect.arrayContaining(globs));
     });
 
+    it('does not mark a file that is found twice, because the shared folder is the workspace', async () => {
+        const nodes = await scan({ '/ws/standards/a.json': standard('A') }, '/ws');
+
+        expect(nodes).toHaveLength(1);
+        expect(nodes[0].hides).toBeUndefined();
+    });
+
+    it('records each other file of the name, of each root', async () => {
+        const nodes = await scan({
+            '/ws/standards/a.json': standard('A'),
+            '/ws/standard-nodes/a.calm.json': old('B'),
+            '/ext/standards/a.json': standard('C'),
+        }, '/ext');
+
+        expect(nodes[0].hides).toEqual(['standard-nodes/a.calm.json', '/ext/standards/a.json']);
+    });
+
     it('takes the title when the node has no name', async () => {
         const nodes = await scan({ '/ws/standards/a.json': { title: 'Titled', default: { 'node-type': 'service' } } });
 

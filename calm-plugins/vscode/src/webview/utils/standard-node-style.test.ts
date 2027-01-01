@@ -36,6 +36,11 @@ describe('withNodeStyle', () => {
             .toEqual([{ _style: { text: '#000000' } }, { _style: { other: 'retained' } }]);
     });
 
+    it('sets colours in a later item that had them', () => {
+        expect(withNodeStyle([{ a: 1 }, { _style: old }], { text: '#000000' }))
+            .toEqual([{ a: 1 }, { _style: { text: '#000000' } }]);
+    });
+
     it('removes both keys, and empty metadata with them', () => {
         expect(withNodeStyle({ a: 1, _style: old, 'standard-node-style': old }, undefined)).toEqual({ a: 1 });
         expect(withNodeStyle({ 'standard-node-style': old }, undefined)).toBeUndefined();

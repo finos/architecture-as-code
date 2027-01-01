@@ -639,6 +639,18 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(false);
     });
 
+    it('says nothing about the document of Export Bundle when the canvas shows it', async () => {
+        const inform = vi.spyOn(vscode.window, 'showInformationMessage');
+        inform.mockClear();
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!({ type: 'requestExportBundle' });
+
+        await vi.waitFor(() => expect(execute).toHaveBeenCalledWith('calm.exportBundle', docs.get(parentPath)!.uri));
+        expect(inform).not.toHaveBeenCalled();
+    });
+
     it('says which document Export Bundle takes while the canvas shows a node definition', async () => {
         const inform = vi.spyOn(vscode.window, 'showInformationMessage');
         const execute = vi.spyOn(vscode.commands, 'executeCommand');

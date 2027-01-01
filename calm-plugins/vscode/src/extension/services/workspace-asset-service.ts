@@ -165,6 +165,8 @@ export class WorkspaceAssetService {
                         if (!id) continue;
                         const winner = nodes.get(id);
                         if (winner) {
+                            // The shared folder can also be a folder of the workspace
+                            if (winner.node.filePath === file.fsPath) continue;
                             // A path in another root is not one that the user would look for in this one
                             (winner.node.hides ??= []).push(root === winner.root ? this.toRelativeUrl(root, file) : file.fsPath);
                             continue;

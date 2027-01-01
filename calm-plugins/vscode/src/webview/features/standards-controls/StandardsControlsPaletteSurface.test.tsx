@@ -40,7 +40,7 @@ describe('StandardsControlsPaletteSurface', () => {
         );
 
         expect(html).toContain('A ⚠');
-        expect(html).toContain('Also in standard-nodes/a.calm.json, which is not used');
+        expect(html).toContain('Other files of this name are not used: standard-nodes/a.calm.json');
     });
 
     it('guides users when the workspace and Hub have no node assets', () => {

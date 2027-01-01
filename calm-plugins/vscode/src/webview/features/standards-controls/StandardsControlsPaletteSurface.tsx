@@ -76,7 +76,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
                     {infrastructure.map((group) => (
                         <React.Fragment key={group.name}>
                             <div style={subgroupStyle}>{group.name}</div>
-                            {group.items.map((node) => <PaletteItem key={node.id} icon="⬡" label={node.hides ? `${node.name} ⚠` : node.name} onDragStart={(event) => onDragStart(event, node)} title={node.hides ? `Also in ${node.hides.join(', ')}, which is not used` : node.description} />)}
+                            {group.items.map((node) => <PaletteItem key={node.id} icon="⬡" label={node.hides ? `${node.name} ⚠` : node.name} onDragStart={(event) => onDragStart(event, node)} title={node.hides ? `Other files of this name are not used: ${node.hides.join(', ')}` : node.description} />)}
                         </React.Fragment>
                     ))}
                 </Section>
