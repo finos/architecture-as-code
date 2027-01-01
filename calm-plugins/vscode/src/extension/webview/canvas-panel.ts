@@ -735,7 +735,8 @@ export class CanvasPanel {
             await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
         } catch (err) {
             if (signal.aborted) return;
-            vscode.window.showWarningMessage(`Cannot open ${filePath}: ${describeError(err)}`);
+            this.log.appendLine(`[CanvasPanel] Cannot open ${filePath}: ${describeError(err)}`);
+            vscode.window.showWarningMessage('Cannot open the node definition. See the CALM Canvas output.');
         }
     }
 
@@ -857,7 +858,8 @@ export class CanvasPanel {
         const name = filename.replace(/(\.calm|\.architecture)?\.json$/, '');
         const used = this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath;
         if (used && used !== writePath) {
-            vscode.window.showWarningMessage(`The palette does not use ${filename}, because ${used} has the same name.`);
+            this.log.appendLine(`[CanvasPanel] The palette does not use ${filename}, because ${used} has the same name`);
+            vscode.window.showWarningMessage('The palette does not use the saved file, because another file has the same name. See the CALM Canvas output.');
         }
     }
 
