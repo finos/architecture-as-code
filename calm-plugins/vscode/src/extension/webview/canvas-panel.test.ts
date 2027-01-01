@@ -1273,27 +1273,35 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
         it('asks the Hub by name only when the version is all that tells two files apart', async () => {
             const client = await sameStemClient();
+            // CALM Hub answers so when more than one file fits
+            vi.mocked(client.getResourceAtVersion).mockRejectedValue(new Error('ambiguous'));
 
             messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2' });
-            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolutionFailed')).toBe(true));
 
             expect(client.getResourceAtVersion).toHaveBeenLastCalledWith('finos', 'standards', 'api', 'sha2', undefined);
         });
 
-        it('keeps apart the cached controls of folders that differ in a `/` and a `_`', async () => {
+        it.each([
+            ['folders that differ in a `/` and a `_`', 'api@sha1?path=team/a', 'api@sha1?path=team_a'],
+            ['names', 'api@sha1?path=team', 'gateway@sha1?path=team'],
+            ['variants', 'api@sha1?path=team&variant=dev', 'api@sha1?path=team&variant=test'],
+            ['an empty folder and none', 'api@sha1', 'api@sha1?path='],
+        ])('keeps apart the cached controls of %s, and reads them back', async (_difference, first, second) => {
             const client = await sameStemClient();
-            vi.mocked(client.getResourceAtVersion).mockImplementation(async (...args: unknown[]) => {
-                const folder = (args[4] as { path: string }).path;
-                return { default: { 'node-type': 'service', controls: { [folder]: { description: folder, requirements: [] } } } };
+            let reads = 0;
+            vi.mocked(client.getResourceAtVersion).mockClear().mockImplementation(async () => {
+                const control = `read ${++reads}`;
+                return { default: { 'node-type': 'service', controls: { [control]: { description: control, requirements: [] } } } };
             });
-            (panel as unknown as { shaCache: ShaCacheService }).shaCache = new ShaCacheService(path.join(tmpDir, 'cache'));
             // The real cache, in a folder of this test
+            (panel as unknown as { shaCache: ShaCacheService }).shaCache = new ShaCacheService(path.join(tmpDir, 'cache'));
             vi.mocked(ShaCacheService.prototype.get).mockRestore();
             vi.mocked(ShaCacheService.prototype.put).mockRestore();
             const put = vi.spyOn(ShaCacheService.prototype, 'put');
-            const read = async (folder: string) => {
+            const read = async (reference: string) => {
                 postedMessages.length = 0;
-                messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: `finos:standards:api@sha1?path=${folder}` });
+                messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: `finos:standards:${reference}` });
                 await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
                 const found = postedMessages.find((m) => m.type === 'definitionResolved') as unknown as { controls: object };
                 // The panel does not await its write to the cache, so the next read must
@@ -1301,8 +1309,10 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
                 return Object.keys(found.controls);
             };
 
-            expect(await read('team/a')).toEqual(['team/a']);
-            expect(await read('team_a')).toEqual(['team_a']);
+            expect(await read(first)).toEqual(['read 1']);
+            expect(await read(second)).toEqual(['read 2']);
+            expect(await read(first)).toEqual(['read 1']);
+            expect(client.getResourceAtVersion).toHaveBeenCalledTimes(2);
         });
 
         it('resolves a pinned version that is no longer the palette latest', async () => {
