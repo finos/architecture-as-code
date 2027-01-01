@@ -1185,6 +1185,8 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
         it.each([
             ['a name', 'finos:standards:api@sha1', {}, 'api', undefined],
+            ['a name that ends in digits', 'finos:standards:iso-27001@sha1', {}, 'iso-27001', undefined],
+            ['a name with digits in it', 'finos:standards:oauth2-client@sha1', {}, 'oauth2-client', undefined],
             ['a name and a query', 'finos:standards:api@sha1?path=standards/team', {}, 'api', { path: 'standards/team' }],
             ['empty selectors', 'finos:standards:api@sha1?path=&variant=', {}, 'api', { path: '', variant: '' }],
             ['a query, over a `hub-identity` that disagrees', 'finos:standards:api@sha1?path=standards/team',
@@ -1203,7 +1205,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             ['an `/api/calm/` URL', `${hubUrl}/api/calm/namespaces/finos/standards/7/versions/sha9`, {}, '7', undefined],
             ['an `/api/calm/` URL with a query', `${hubUrl}/api/calm/namespaces/finos/standards/api/versions/sha9?path=standards/team`,
                 {}, 'api', { path: 'standards/team' }],
-            ['a reference of digits, as a drop writes for a Standard with no name', 'finos:standards:7@sha9', {}, '7', undefined],
+            ['a reference of digits, as a person can write for a Standard with no name', 'finos:standards:7@sha9', {}, '7', undefined],
             ['the `hub-identity` of an older file', 'finos:standards:api@sha9',
                 { hubId: 'standards/team/api', path: 'standards/team' }, 'standards/team/api', { path: 'standards/team' }],
         ])('asks the Hub by storage ID for %s', async (_case, curie, identity, id, tags) => {
@@ -1219,7 +1221,10 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
             await resolve('finos:standards:api@sha2', {}, client);
 
-            expect(postedMessages).toContainEqual(expect.objectContaining({ type: 'definitionResolutionFailed' }));
+            expect(postedMessages).toContainEqual(expect.objectContaining({
+                type: 'definitionResolutionFailed',
+                error: expect.stringContaining('ambiguous'),
+            }));
         });
 
         it('fetches nothing for a URL that is not on the connected Hub', async () => {

@@ -269,6 +269,16 @@ describe('HubClient', () => {
             );
         });
 
+        it('encodes each part, so that a name cannot change the request', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({}));
+
+            await client.getStandardByName('a#b', 'c?d', 'e/f');
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://hub.example.com/calm/namespaces/a%23b/standards/c%3Fd/versions/e%2Ff',
+                expect.any(Object)
+            );
+        });
+
         it('fails when CALM Hub does not have the name', async () => {
             mockFetch.mockResolvedValueOnce(new Response('', { status: 404 }));
 

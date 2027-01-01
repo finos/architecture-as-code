@@ -1236,8 +1236,8 @@ export class CanvasPanel {
             }
             const [namespace, , name] = segments;
 
-            // A name on CALM Hub starts with a letter, so digits are the storage ID of a Standard with
-            // no name. A `hub-identity` of an older file holds a storage ID too.
+            // A name on CALM Hub starts with a letter, so a reference of digits, which a person can
+            // write, is a storage ID. A `hub-identity` of an older file holds a storage ID too.
             const storageId = known?.hubId
                 ?? (link.byStorageId || (!isHubUrl(curie) && /^\d+$/.test(name)) ? name : undefined);
             // The selectors of the reference go to the Hub as they are, also the empty ones
