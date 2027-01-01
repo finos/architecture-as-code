@@ -12,9 +12,8 @@ describe('StandardNodeCreator integration', () => {
         });
         const doc = JSON.parse(json);
         expect(fileName).toContain('api-gateway');
-        expect(doc.nodes).toHaveLength(1);
-        expect(doc.nodes[0].name).toBe('API Gateway');
-        expect(doc.nodes[0]['node-type']).toBe('service');
+        expect(doc.default.name).toBe('API Gateway');
+        expect(doc.default['node-type']).toBe('service');
     });
 
     it('includes controls in standard node', () => {
@@ -27,8 +26,7 @@ describe('StandardNodeCreator integration', () => {
             ],
         });
         const doc = JSON.parse(json);
-        const node = doc.nodes[0];
-        expect(node.controls).toBeDefined();
+        expect(doc.default.controls).toHaveProperty('platform--encryption');
     });
 
     it('deduplicates controls by makeControlMapKey', () => {
