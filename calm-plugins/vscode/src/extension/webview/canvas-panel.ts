@@ -714,7 +714,7 @@ export class CanvasPanel {
             if (!fromGlob) {
                 this.log.appendLine(`[CanvasPanel] drillInto FAILED: no safe resolution for "${filePath}"`);
                 vscode.window.showWarningMessage(linked
-                    ? `No node definition named ${name} in standards/ or standard-nodes/`
+                    ? 'No node definition in standards/ or standard-nodes/ has the name that this node links to'
                     : `Cannot find: ${filePath}`);
                 return;
             }
