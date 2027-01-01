@@ -1219,6 +1219,37 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             );
         });
 
+        it('fetches the Standard of a URL on the connected Hub through the client', async () => {
+            const client = await sameStemClient();
+            client.getBaseUrl = () => 'https://hub.example.com';
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1',
+                curie: 'https://hub.example.com/calm/namespaces/finos/standards/api/versions/sha1?path=standards/team',
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
+                'finos', 'standards', 'standards/team/api', 'sha1', { path: 'standards/team' }
+            );
+        });
+
+        it('fetches nothing for a URL that is not on the connected Hub', async () => {
+            const client = await sameStemClient();
+            client.getBaseUrl = () => 'https://hub.example.com';
+            vi.mocked(client.getResourceAtVersion).mockClear();
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1',
+                curie: 'https://evil.test/calm/namespaces/finos/standards/api/versions/sha1',
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages).toContainEqual(expect.objectContaining({ type: 'definitionResolutionFailed' }));
+            });
+            expect(client.getResourceAtVersion).not.toHaveBeenCalled();
+        });
+
         it('reads the same-stem standard identified by the drag payload', async () => {
             const client = await sameStemClient();
 

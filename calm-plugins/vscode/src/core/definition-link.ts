@@ -5,9 +5,13 @@ export function isLocalDefinition(id: unknown): boolean {
     return typeof id === 'string' && id !== '' && !/[:/]/.test(id);
 }
 
-/** A `definition-id` of the form `namespace:standards:name@version`. A pattern can leave out the version. */
+export function isHubUrl(id: unknown): id is string {
+    return typeof id === 'string' && /^https?:\/\//i.test(id);
+}
+
+/** A CALM Reference of the form `namespace:standards:name@version`, whose version a pattern can leave out, or a URL. */
 export function isHubDefinition(id: unknown): id is string {
-    return typeof id === 'string' && /^[^:/?]+:standards:[^/?]+(\?.*)?$/.test(id);
+    return isHubUrl(id) || (typeof id === 'string' && /^[^:/?]+:standards:[^/?]+(\?.*)?$/.test(id));
 }
 
 /**
@@ -48,4 +52,26 @@ export function splitReference(id: string): { reference: string; qualifiers?: Qu
     const variant = query.get('variant') ?? undefined;
     const named = path !== undefined || variant !== undefined;
     return { reference: id.slice(0, at), ...(named ? { qualifiers: { path, variant } } : {}) };
+}
+
+/**
+ * The CALM Reference of a Standard's URL, if the URL is on the CALM Hub at `hubUrl`. Only the
+ * names in the URL are used, so a document cannot choose what is requested.
+ */
+export function referenceOfHubUrl(url: string, hubUrl: string): string | undefined {
+    try {
+        const target = new URL(url);
+        const hub = new URL(`${hubUrl}/`);
+        if (!target.href.startsWith(hub.href)) return undefined;
+        const route = /^(?:api\/)?calm\/namespaces\/([^/]+)\/standards\/([^/]+)(?:\/versions\/([^/]+))?\/?$/
+            .exec(target.pathname.slice(hub.pathname.length));
+        if (!route) return undefined;
+        const [namespace, name, version] = route.slice(1).map((part) => part === undefined ? undefined : decodeURIComponent(part));
+        // These would change the meaning of the reference. `URL` has already resolved `.` and `..` segments.
+        const unsafe = (part: string) => /[:/?]/.test(part);
+        if (unsafe(namespace!) || unsafe(name!) || (version !== undefined && (unsafe(version) || version.includes('@')))) return undefined;
+        return `${namespace}:standards:${name}${version === undefined ? '' : `@${version}`}${target.search}`;
+    } catch {
+        return undefined;
+    }
 }

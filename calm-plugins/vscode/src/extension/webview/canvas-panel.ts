@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { splitReference } from '../../core/definition-link';
+import { isHubUrl, referenceOfHubUrl, splitReference } from '../../core/definition-link';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
 import { isCalmFile } from '../services/calm-document';
@@ -1213,7 +1213,12 @@ export class CanvasPanel {
         try {
             const hubHash = this.hubBaseHash;
             await this.fromHub(hubHash, this.hubReadyPromise);
-            const { reference, qualifiers } = splitReference(curie);
+            const link = isHubUrl(curie) ? referenceOfHubUrl(curie, client.getBaseUrl()) : curie;
+            if (link === undefined) {
+                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Not a Standard on the connected CALM Hub: ${curie}` });
+                return;
+            }
+            const { reference, qualifiers } = splitReference(link);
             // The query of the reference wins over the `hub-identity` of an older file
             const known: Partial<StandardIdentity> | undefined = qualifiers ?? identity;
             const atIdx = reference.lastIndexOf('@');
