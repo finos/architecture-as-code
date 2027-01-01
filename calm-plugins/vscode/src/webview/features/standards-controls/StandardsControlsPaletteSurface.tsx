@@ -76,7 +76,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
                     {infrastructure.map((group) => (
                         <React.Fragment key={group.name}>
                             <div style={subgroupStyle}>{group.name}</div>
-                            {group.items.map((node) => <PaletteItem key={node.id} icon="⬡" label={node.name} onDragStart={(event) => onDragStart(event, node)} title={node.description} />)}
+                            {group.items.map((node) => <PaletteItem key={node.id} icon="⬡" label={node.hides ? `${node.name} ⚠` : node.name} onDragStart={(event) => onDragStart(event, node)} title={node.hides ? `Also in ${node.hides.join(', ')}, which is not used` : node.description} />)}
                         </React.Fragment>
                     ))}
                 </Section>
@@ -107,7 +107,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
             )}
             {infrastructure.length === 0 && namespaces.length === 0 && !hubLoading && !isSearching && (
                 <div style={{ padding: '12px', fontSize: '11px', color: 'var(--calm-fg-muted)', lineHeight: 1.4 }}>
-                    No workspace or Hub standard nodes found. Add standard-node definitions under <code>standard-nodes/</code> as <code>.calm.json</code> files.
+                    No node Standards found. Add them to <code>standards/</code> in your workspace as <code>.json</code> files.
                 </div>
             )}
         </>

@@ -675,6 +675,13 @@ export class CanvasPanel {
             calmType.startsWith('standard-node:') ||
             filePath.includes('standard-nodes/');
 
+        // A node from the palette opens the file that the palette has for its name
+        const name = calmType.replace(/^standard-node:/, '');
+        const definition = filePath === `standard-nodes/${name}.calm.json`
+            ? this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath
+            : undefined;
+        if (definition) return this.openDefinition(definition, label, signal);
+
         const workspaceRoots = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath);
         const externalPath = vscode.workspace
             .getConfiguration('calm')
@@ -711,6 +718,24 @@ export class CanvasPanel {
             return this.drillIntoFile(fromGlob, label, isReadonly, signal);
         }
         return this.drillIntoFile(resolved, label, isReadonly, signal);
+    }
+
+    /** The canvas cannot draw a Standard, which has no `nodes`, so the editor shows it. */
+    private async openDefinition(filePath: string, label: string, signal: AbortSignal): Promise<void> {
+        try {
+            const uri = vscode.Uri.file(filePath);
+            const content: unknown = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf-8'));
+            if (signal.aborted) return;
+            if (content && typeof content === 'object' && 'nodes' in content) {
+                return this.drillIntoFile(filePath, label, true, signal);
+            }
+            const doc = await vscode.workspace.openTextDocument(uri);
+            if (signal.aborted) return;
+            await vscode.window.showTextDocument(doc, this.resolveEditorViewColumn());
+        } catch (err) {
+            if (signal.aborted) return;
+            vscode.window.showWarningMessage(`Cannot open ${filePath}: ${describeError(err)}`);
+        }
     }
 
     private async drillIntoFile(resolvedPath: string, label: string, readonly: boolean, signal: AbortSignal): Promise<void> {

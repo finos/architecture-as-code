@@ -8,14 +8,18 @@ sidebar_label: Standards and controls
 
 ## Reusable nodes
 
-A standard node is a node definition that you can use again. It is a CALM architecture file with one node, or a node [Standard](../core-concepts/standards.md): a JSON Schema whose `default` holds the node. **Create Node** writes the first form ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
+A node [Standard](../core-concepts/standards.md) is a node definition that you can use again: a JSON Schema whose `default` holds the node, with a `node-type`. The canvas also reads the older form, a CALM architecture file with one node. **Create Node** writes the older form ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
 
 The **Components** pane lists them:
 
 | List | Source |
 | --- | --- |
-| **Nodes** (`WS`) | `standard-nodes/` in your workspace, or in the shared folder |
+| **Nodes** (`WS`) | `standards/` and `standard-nodes/` in your workspace, or in the shared folder |
 | **Hub** | Namespaces in [CALM Hub](calm-hub.md) |
+
+Other Standards are not in the list. The name of a workspace entry comes from the node, and its file name without the extension identifies it. If `standards/` and `standard-nodes/` of one project both have a file of the same name, the canvas uses the one in `standards/` and marks the entry with ⚠.
+
+Double-click a node that came from a file to open that file.
 
 Drag one onto the canvas. The new node gets a copy of all the properties of the node in the file, and you can edit it. An interface gets a new `unique-id` if the architecture already uses its ID.
 
@@ -38,4 +42,4 @@ Select **⋮ → Create Control**. Give a domain, a name and the properties. The
 
 ## Share assets between projects
 
-Set `calm.externalAssetsPath` to a folder that holds `standard-nodes/`, `patterns/` and `controls/`.
+Set `calm.externalAssetsPath` to a folder that holds `standards/`, `standard-nodes/`, `patterns/` and `controls/`.

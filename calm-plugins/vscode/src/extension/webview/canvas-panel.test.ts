@@ -535,6 +535,36 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         expect(editRanges).toHaveLength(2);
     });
 
+    it.each([
+        ['a node Standard in the editor', { default: { 'node-type': 'service' } }, 'editor'],
+        ['a one-node file on the canvas', { nodes: [{ 'node-type': 'service' }] }, 'canvas'],
+    ])('opens the file that the palette has: %s', async (_name, content, where) => {
+        const folder = path.join(fs.realpathSync(tmpDir), 'standards');
+        fs.mkdirSync(folder);
+        const file = path.join(folder, 'std-svc.json');
+        fs.writeFileSync(file, JSON.stringify(content));
+        docs.set(file, makeDoc(file, JSON.stringify(content)));
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+        const { assetService } = panel as unknown as { assetService: { getStandardNodes: () => unknown[] } };
+        assetService.getStandardNodes = () => [{ id: 'std-svc', filePath: file }];
+
+        messageHandler!({
+            type: 'drillInto',
+            label: 'Standard Service',
+            path: 'standard-nodes/std-svc.calm.json',
+            calmType: 'standard-node:std-svc',
+        });
+
+        if (where === 'editor') {
+            await vi.waitFor(() => expect(shownDocs.map((d) => d.uri)).toEqual([file]));
+            expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(false);
+        } else {
+            await vi.waitFor(() => expect(postedMessages.find((m) => m.type === 'drillResult'))
+                .toMatchObject({ filePath: file, readonly: true }));
+            expect(shownDocs).toEqual([]);
+        }
+    });
+
     it('keeps standard-node drill-in read-only and blocks canvasChanged writes', async () => {
         const parentDoc = docs.get(parentPath)!;
         panel.reveal(parentDoc as unknown as vscode.TextDocument);

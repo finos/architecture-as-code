@@ -27,7 +27,20 @@ describe('StandardsControlsPaletteSurface', () => {
         );
 
         expect(html).toContain('Loading Standard Nodes from Hub...');
-        expect(html).not.toContain('No workspace or Hub standard nodes found.');
+        expect(html).not.toContain('No node Standards found.');
+    });
+
+    it('marks a node whose file takes the place of another', () => {
+        const html = renderToStaticMarkup(
+            <StandardsControlsPaletteView
+                standardNodes={[{ id: 'a', name: 'A', controls: {}, hides: ['standard-nodes/a.calm.json'] }]}
+                hubLoading={false}
+                searchQuery="a"
+            />,
+        );
+
+        expect(html).toContain('A ⚠');
+        expect(html).toContain('Also in standard-nodes/a.calm.json, which is not used');
     });
 
     it('guides users when the workspace and Hub have no node assets', () => {
@@ -35,9 +48,9 @@ describe('StandardsControlsPaletteSurface', () => {
             <StandardsControlsPaletteView standardNodes={[]} hubLoading={false} searchQuery="" />,
         );
 
-        expect(html).toContain('No workspace or Hub standard nodes found.');
-        expect(html).toContain('standard-nodes/');
-        expect(html).toContain('.calm.json');
+        expect(html).toContain('No node Standards found.');
+        expect(html).toContain('standards/');
+        expect(html).toContain('.json');
     });
 
     it('does not show the empty state while searching', () => {
@@ -45,6 +58,6 @@ describe('StandardsControlsPaletteSurface', () => {
             <StandardsControlsPaletteView standardNodes={[]} hubLoading={false} searchQuery="missing" />,
         );
 
-        expect(html).not.toContain('No workspace or Hub standard nodes found.');
+        expect(html).not.toContain('No node Standards found.');
     });
 });

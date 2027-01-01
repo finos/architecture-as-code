@@ -1,6 +1,6 @@
 import { requirementsOf } from '../../webview/panels/control-metadata';
 import { HubClient, tagsFromIdentity, type NamespaceSummary, type Tags } from './hub-client';
-import { nodeTemplateOf } from '../../core/node-template';
+import { paletteTemplateOf } from '../../core/node-template';
 import type { StandardNodeDef, PatternEntry } from '../../core/asset-types';
 
 export interface HubNamespace {
@@ -127,7 +127,7 @@ export class HubAssetService {
                             const content = await this.client.getResourceAtVersion(
                                 nsName, 'standards', block.id, latestSha, block.tags
                             ) as Record<string, unknown>;
-                            const node = nodeTemplateOf(content);
+                            const node = paletteTemplateOf(content);
                             template = node ?? null;
                             nodeType = text(node?.['node-type']) ?? nodeType;
                             displayName = text(node?.name) ?? text(content?.title) ?? displayName;
@@ -186,7 +186,8 @@ export class HubAssetService {
 
     getAllStandardNodes(selectedNamespaces: string[]): StandardNodeDef[] {
         const filtered = this.namespaces.filter((ns) => selectedNamespaces.includes(ns.name));
-        return filtered.flatMap((ns) => ns.standardNodes);
+        // The cache keeps every Standard, to see which ones change. Only node definitions leave it.
+        return filtered.flatMap((ns) => ns.standardNodes.filter((n) => n.template));
     }
 
     getAllPatterns(selectedNamespaces: string[]): PatternEntry[] {

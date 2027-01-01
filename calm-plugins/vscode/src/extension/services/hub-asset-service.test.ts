@@ -173,6 +173,25 @@ describe('HubAssetService', () => {
     });
 
     describe('getAllStandardNodes', () => {
+        it.each([
+            ['a node Standard', { default: { 'node-type': 'service' } }, 1],
+            ['a one-node architecture', { nodes: [{ 'node-type': 'database' }] }, 1],
+            ['a schema without a default', { properties: {} }, 0],
+            ['a default without a node-type', { default: { decorators: [] } }, 0],
+            ['an architecture of two nodes', { nodes: [{ 'node-type': 'a' }, { 'node-type': 'b' }] }, 0],
+        ])('lists %s %#', async (_name, content, count) => {
+            (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ name: 'ns1' }]);
+            (mockClient.getResources as ReturnType<typeof vi.fn>).mockImplementation(async (_ns: string, type: string) =>
+                type === 'standards' ? [{ uniqueId: 'a', name: 'A', id: '1' }] : []);
+            (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue(content);
+
+            await service.refresh();
+
+            expect(service.getAllStandardNodes(['ns1'])).toHaveLength(count);
+            expect(service.getNamespaces()[0].standardNodes).toHaveLength(1);
+        });
+
         it('returns flattened blocks from all namespaces', async () => {
             (mockClient.getNamespaces as ReturnType<typeof vi.fn>).mockResolvedValue([
                 { name: 'ns1' },
@@ -189,6 +208,7 @@ describe('HubAssetService', () => {
                 }
             );
             (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ default: { 'node-type': 'service' } });
 
             await service.refresh();
 
@@ -214,6 +234,7 @@ describe('HubAssetService', () => {
                 }
             );
             (mockClient.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['v1']);
+            (mockClient.getResourceAtVersion as ReturnType<typeof vi.fn>).mockResolvedValue({ default: { 'node-type': 'service' } });
 
             await service.refresh();
 

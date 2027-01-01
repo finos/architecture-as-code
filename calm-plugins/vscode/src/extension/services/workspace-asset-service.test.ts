@@ -343,11 +343,10 @@ describe('WorkspaceAssetService.stem', () => {
         expect(stem('/ws/standard-nodes/checkout.architecture.json')).toBe('checkout');
     });
 
-    it('does not strip removed legacy suffixes or .md', () => {
-        expect(stem('/ws/standard-nodes/legacy.template.json')).toBe('legacy.template.json');
-        expect(stem('/ws/standard-nodes/legacy.solution.json')).toBe('legacy.solution.json');
-        expect(stem('/ws/standard-nodes/legacy.standard.json')).toBe('legacy.standard.json');
-        expect(stem('/ws/standard-nodes/legacy.guideline.json')).toBe('legacy.guideline.json');
+    it('strips .json, and keeps other parts of the name and other extensions', () => {
+        expect(stem('/ws/standards/payments.json')).toBe('payments');
+        expect(stem('/ws/standards/payments.dev.json')).toBe('payments.dev');
+        expect(stem('/ws/standard-nodes/legacy.standard.json')).toBe('legacy.standard');
         expect(stem('/ws/standard-nodes/readme.md')).toBe('readme.md');
     });
 });
@@ -371,5 +370,74 @@ describe('WorkspaceAssetService.scanAll, a file that is a link', () => {
 
         expect(await read('/ws/shared')).toEqual(files.map((file) => `/ws/${file}`).sort());
         expect(await read('/ws-other')).toEqual([]);
+    });
+});
+
+describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
+    const standard = (name: string) => ({ default: { 'node-type': 'service', name } });
+    const old = (...names: string[]) => ({ nodes: names.map((name) => ({ 'node-type': 'service', name })) });
+
+    const scan = async (files: Record<string, unknown>, external?: string) => {
+        (vscode.workspace as any).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
+        (vscode.workspace as any).getConfiguration = () => ({ get: () => external });
+        (vscode.workspace as any).findFiles = vi.fn(async (glob: { base: { fsPath: string }; pattern: string }) =>
+            Object.keys(files)
+                .filter((file) => file.startsWith(`${glob.base.fsPath}/${glob.pattern.split('/')[0]}/`))
+                .map((file) => vscode.Uri.file(file)));
+        (vscode.workspace as any).fs = {
+            readFile: vi.fn(async (uri: { fsPath: string }) => encode(JSON.stringify(files[uri.fsPath]))),
+        };
+        const svc = new WorkspaceAssetService('/ws');
+        await (svc as any).scanStandardNodes();
+        return svc.getStandardNodes();
+    };
+
+    it('reads node Standards and one-node files from standards/, and no other file', async () => {
+        const nodes = await scan({
+            '/ws/standards/a.json': standard('A'),
+            '/ws/standards/team-one/b.json': old('B'),
+            '/ws/standards/two.json': old('C', 'D'),
+            '/ws/standards/schema.json': { properties: {} },
+            '/ws/standards/decorator.json': { default: { decorators: [] } },
+        });
+
+        expect(nodes.map((n) => [n.id, n.category, n.filePath])).toEqual([
+            ['a', 'General', '/ws/standards/a.json'],
+            ['b', 'Team One', '/ws/standards/team-one/b.json'],
+        ]);
+    });
+
+    it('uses the file in standards/ and records the other one', async () => {
+        const nodes = await scan({
+            '/ws/standard-nodes/a.calm.json': old('Old'),
+            '/ws/standards/a.json': standard('New'),
+        });
+
+        expect(nodes).toEqual([expect.objectContaining({ name: 'New', hides: ['standard-nodes/a.calm.json'] })]);
+    });
+
+    it('does not let a file that is not a node definition hide one', async () => {
+        const nodes = await scan({
+            '/ws/standard-nodes/a.calm.json': old('Old'),
+            '/ws/standards/a.json': { properties: {} },
+        });
+
+        expect(nodes).toEqual([expect.objectContaining({ name: 'Old' })]);
+        expect(nodes[0].hides).toBeUndefined();
+    });
+
+    it('prefers the workspace to the shared folder', async () => {
+        const nodes = await scan({
+            '/ws/standard-nodes/a.calm.json': old('Workspace'),
+            '/ext/standards/a.json': standard('Shared'),
+        }, '/ext');
+
+        expect(nodes).toEqual([expect.objectContaining({ name: 'Workspace', hides: ['standards/a.json'] })]);
+    });
+
+    it('takes the title when the node has no name', async () => {
+        const nodes = await scan({ '/ws/standards/a.json': { title: 'Titled', default: { 'node-type': 'service' } } });
+
+        expect(nodes[0].name).toBe('Titled');
     });
 });
