@@ -148,7 +148,7 @@ export class WorkspaceAssetService {
     }
 
     private async scanStandardNodes(): Promise<void> {
-        const nodes = new Map<string, { node: StandardNodeDef; folder: string; root: vscode.Uri }>();
+        const nodes = new Map<string, { node: StandardNodeDef; root: vscode.Uri }>();
 
         for (const root of this.getRoots()) {
             for (const folder of NODE_FOLDERS) {
@@ -165,16 +165,13 @@ export class WorkspaceAssetService {
                         if (!id) continue;
                         const winner = nodes.get(id);
                         if (winner) {
-                            if (winner.folder !== folder) {
-                                // A path in another root is not one that the user would look for in this one
-                                (winner.node.hides ??= []).push(root === winner.root ? this.toRelativeUrl(root, file) : file.fsPath);
-                            }
+                            // A path in another root is not one that the user would look for in this one
+                            (winner.node.hides ??= []).push(root === winner.root ? this.toRelativeUrl(root, file) : file.fsPath);
                             continue;
                         }
 
                         const categoryPath = this.extractCategoryPath(this.toRelativeUrl(root, file));
                         nodes.set(id, {
-                            folder,
                             root,
                             node: {
                                 id,

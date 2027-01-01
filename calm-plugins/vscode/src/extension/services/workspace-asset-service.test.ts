@@ -435,14 +435,14 @@ describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
         expect(nodes).toEqual([expect.objectContaining({ name: 'Workspace', hides: ['/ext/standards/a.json'] })]);
     });
 
-    it('takes the first path of one folder, in any search order, without a mark', async () => {
+    it('takes the first path of one folder, in any search order, and records the other', async () => {
         const nodes = await scan({
             '/ws/standards/x/a.json': standard('Second'),
             '/ws/standards/a.json': standard('First'),
         });
 
         expect(nodes).toEqual([expect.objectContaining({ name: 'First' })]);
-        expect(nodes[0].hides).toBeUndefined();
+        expect(nodes[0].hides).toEqual(['standards/x/a.json']);
     });
 
     it('ignores a file with no name before its extension, and a title that is not a string', async () => {
