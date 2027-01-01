@@ -293,6 +293,40 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[0].metadata).toBeUndefined();
         });
 
+        it.each([
+            ['only the untagged file', [hubStdNode]],
+            ['other files', [hubStdNode, dev]],
+        ])('leaves a reference whose query names no listed file, with %s', (_name, listed) => {
+            const id = 'OSS-NY-Demo:standards:service?path=gone';
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', id)] } } },
+                listed,
+            );
+
+            expect(arch.nodes[0]['definition-id']).toBe(id);
+            expect(arch.nodes[0].controls).toBeUndefined();
+        });
+
+        it('takes a file that a variant alone names', () => {
+            const variant = { ...dev, tags: { variant: 'dev' } };
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service?variant=dev')] } } },
+                [hubStdNode, variant],
+            );
+
+            expect(Object.keys(arch.nodes[0].controls)).toEqual(['Dev Control']);
+        });
+
+        it('reads an @ in the query of a reference with no version', () => {
+            const odd = { ...dev, tags: { path: 'a@b' } };
+            const arch = instantiateFromPattern(
+                { properties: { nodes: { prefixItems: [nodeWithDefId('gw', 'OSS-NY-Demo:standards:service?path=a@b')] } } },
+                [odd],
+            );
+
+            expect(Object.keys(arch.nodes[0].controls)).toEqual(['Dev Control']);
+        });
+
         it('leaves a pinned version that has a query', () => {
             const id = 'OSS-NY-Demo:standards:service@v1?path=team';
             const arch = instantiateFromPattern(

@@ -1191,6 +1191,21 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             );
         });
 
+        it('fetches a Standard that the palette does not have by its name and the query', async () => {
+            const client = await sameStemClient();
+
+            messageHandler!({
+                type: 'resolveDefinitionId', nodeId: 'n1',
+                curie: 'finos:standards:api@sha1?path=gone&variant=dev',
+            });
+            await vi.waitFor(() => {
+                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
+            });
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
+                'finos', 'standards', 'api', 'sha1', { path: 'gone', variant: 'dev' }
+            );
+        });
+
         it('reads the same-stem standard identified by the drag payload', async () => {
             const client = await sameStemClient();
 

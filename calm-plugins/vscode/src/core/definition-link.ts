@@ -28,10 +28,11 @@ interface Qualifiers {
 
 /** The CALM Reference of a Standard. A query names the folder and variant of a file that has them. */
 export function hubReference(namespace: string, name: string, version: string, qualifiers?: Qualifiers): string {
-    const query = (['path', 'variant'] as const)
-        .filter((key) => qualifiers?.[key])
-        .map((key) => `${key}=${encodeURIComponent(qualifiers![key]!).replace(/%2F/g, '/')}`)
-        .join('&');
+    // A tag comes from CALM Hub. Unlike `encodeURIComponent`, this cannot throw on one.
+    const parameters = new URLSearchParams();
+    if (qualifiers?.path) parameters.set('path', qualifiers.path);
+    if (qualifiers?.variant) parameters.set('variant', qualifiers.variant);
+    const query = parameters.toString().replace(/%2F/g, '/');
     return `${namespace}:standards:${name}@${version}${query ? `?${query}` : ''}`;
 }
 

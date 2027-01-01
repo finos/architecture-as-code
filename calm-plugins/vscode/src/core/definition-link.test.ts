@@ -60,6 +60,10 @@ describe('the query of a CALM Reference', () => {
         expect(splitReference(id)).toEqual({ reference: 'acme:standards:api@abc', qualifiers });
     });
 
+    it('does not fail on a folder name that is not valid text', () => {
+        expect(() => hubReference('acme', 'api', 'abc', { path: '\ud800' })).not.toThrow();
+    });
+
     it.each(['a:standards:b@1?', 'a:standards:b@1?other=x', 'a:standards:b@1?path='])('ignores the query of %s', (id) => {
         expect(splitReference(id)).toEqual({ reference: 'a:standards:b@1' });
     });

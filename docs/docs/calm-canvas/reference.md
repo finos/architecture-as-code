@@ -74,6 +74,6 @@ The canvas also writes `definition-id` on a node that comes from a node definiti
 | --- | --- |
 | `payments` | The workspace file of that name, without its extension. Never a CALM Hub Standard |
 | `namespace:standards:name@version` | A CALM Hub Standard |
-| `namespace:standards:name@version?path=folder&variant=tag` | A CALM Hub Standard that has a folder or a variant |
+| `namespace:standards:name@version?path=team&variant=dev` | A CALM Hub Standard in a folder or with a variant, such as `standards/team/name.dev.json`. `path` is the folder below `standards/`. Each part appears only if the file has it |
 
 The canvas still reads the older metadata key `source-standard-node`. `definition-id` wins over it. The canvas also reads the older key `hub-identity`, which held the folder and variant. The query wins over it.

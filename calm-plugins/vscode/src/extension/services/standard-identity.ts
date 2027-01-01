@@ -60,11 +60,16 @@ export function findStandardNode(
     version?: string
 ): StandardNodeDef | undefined {
     const candidates = nodes.filter((n) => n.id === id);
+    // The query of a reference names one folder and variant, so no other file stands in for it
+    if (!identity?.hubId && (identity?.path || identity?.variant)) {
+        return candidates.find((n) =>
+            (n.tags?.path ?? '') === (identity.path ?? '') && (n.tags?.variant ?? '') === (identity.variant ?? ''));
+    }
     if (candidates.length < 2) return candidates[0];
 
-    if (identity?.hubId || identity?.path || identity?.variant) {
+    if (identity?.hubId) {
         const exact = candidates.find((n) =>
-            (!identity.hubId || n.hubId === identity.hubId)
+            n.hubId === identity.hubId
             && (n.tags?.path ?? '') === (identity.path ?? '')
             && (n.tags?.variant ?? '') === (identity.variant ?? ''));
         if (exact) return exact;
