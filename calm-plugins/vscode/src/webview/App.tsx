@@ -924,14 +924,17 @@ function CanvasApp() {
         const details = data?.details as { 'detailed-architecture'?: string } | undefined;
         const calmType = (data?.calmType as string) ?? '';
         const label = (data?.label as string) || node.id;
-        const definitionName = definitionLink(data?.['definition-id'], data?.metadata)?.name;
+        const definitionId = data?.['definition-id'];
+        const definitionName = definitionLink(definitionId, data?.metadata)?.name;
 
-        if (details?.['detailed-architecture'] || definitionName || calmType.includes(':')) {
+        if (details?.['detailed-architecture'] || definitionName || isHubDefinition(definitionId) || calmType.includes(':')) {
             pendingWrite.after(() => {
                 if (details?.['detailed-architecture']) {
                     notifyDrillInto(label, details['detailed-architecture'], calmType);
                 } else if (definitionName) {
                     notifyDrillInto(label, `standard-nodes/${definitionName}.calm.json`, `standard-node:${definitionName}`);
+                } else if (isHubDefinition(definitionId)) {
+                    postMessage({ type: 'openDefinition', curie: definitionId, ...(persistedStandardIdentity(data) ?? {}) });
                 } else {
                     const safeName = calmType.replace(/^standard-node:/, '');
                     notifyDrillInto(label, `standard-nodes/${safeName}.calm.json`, calmType);

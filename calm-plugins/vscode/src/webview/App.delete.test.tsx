@@ -487,6 +487,17 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.variant).toBeUndefined();
     });
 
+    it('asks the extension to open the Standard of a Hub definition-id on a double-click', () => {
+        const id = 'acme:standards:api@1';
+        open({ nodes: [{ ...node('svc'), 'definition-id': id, metadata: { [STANDARD_IDENTITY_METADATA_KEY]: { hubId: 'api' } } }], relationships: [] });
+
+        act(() => flow.onNodeDoubleClick({}, flow.nodes[0]!));
+        act(() => vi.runAllTimers());
+
+        expect(posted).toContainEqual({ type: 'openDefinition', curie: id, hubId: 'api' });
+        expect(posted.filter((m) => m.type === 'drillInto')).toHaveLength(0);
+    });
+
     it('asks the extension for the Standard of a URL definition-id', () => {
         const url = 'https://hub.example.com/calm/namespaces/acme/standards/api/versions/1';
         open({ nodes: [node('svc')], relationships: [] });

@@ -1242,6 +1242,71 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             expect(client.getStandardByName).not.toHaveBeenCalled();
         });
 
+        it('shows the Standard of a definition-id in a read-only document', async () => {
+            const client = await sameStemClient();
+            let provider: vscode.TextDocumentContentProvider | undefined;
+            const register = vi.fn((_scheme: string, value: vscode.TextDocumentContentProvider) => {
+                provider = value;
+                return { dispose: () => {} };
+            });
+            (vscode.workspace as any).registerTextDocumentContentProvider = register;
+            const opened: vscode.Uri[] = [];
+            vscode.workspace.openTextDocument = (async (uri: vscode.Uri) => {
+                opened.push(uri);
+                return makeDoc(uri.fsPath, '');
+            }) as never;
+
+            const message = { type: 'openDefinition', curie: 'finos:standards:api@sha1?path=standards/team' };
+            messageHandler!(message);
+            await vi.waitFor(() => expect(shownDocs).toHaveLength(1));
+            messageHandler!(message);
+            await vi.waitFor(() => expect(shownDocs).toHaveLength(2));
+
+            expect(register).toHaveBeenCalledTimes(1);
+            expect(register.mock.calls[0]![0]).toBe('calm-standard');
+            expect(opened[0]!.toString()).toMatch(/^calm-standard:\/.*\/api\.json$/);
+            expect(String(await provider!.provideTextDocumentContent(opened[0]!, {} as never))).toContain('"node-type": "service"');
+            expect(client.getStandardByName).toHaveBeenLastCalledWith('finos', 'api', 'sha1', { path: 'standards/team' });
+        });
+
+        it.each([
+            ['https://evil.test/calm/namespaces/finos/standards/api/versions/1', 'connected CALM Hub'],
+            ['finos:standards:api', 'missing version'],
+        ])('warns, and opens nothing, for %s', async (curie, warning) => {
+            const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+            const client = await sameStemClient();
+            vi.mocked(client.getResourceAtVersion).mockClear();
+
+            messageHandler!({ type: 'openDefinition', curie });
+
+            await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining(warning)));
+            expect(client.getResourceAtVersion).not.toHaveBeenCalled();
+            expect(client.getStandardByName).not.toHaveBeenCalled();
+            expect(shownDocs).toEqual([]);
+        });
+
+        it('warns when the Hub cannot give the Standard', async () => {
+            const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+            const client = await sameStemClient();
+            vi.mocked(client.getStandardByName).mockRejectedValue(new Error('offline'));
+
+            messageHandler!({ type: 'openDefinition', curie: 'finos:standards:api@sha1' });
+
+            await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('Cannot open')));
+            expect(shownDocs).toEqual([]);
+        });
+
+        it('opens by storage ID what an `/api/calm/` URL names', async () => {
+            const client = await sameStemClient();
+
+            messageHandler!({ type: 'openDefinition', curie: `${hubUrl}/api/calm/namespaces/finos/standards/7/versions/sha9` });
+
+            await vi.waitFor(() => expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
+                'finos', 'standards', '7', 'sha9', undefined
+            ));
+            expect(client.getStandardByName).not.toHaveBeenCalled();
+        });
+
         it.each([
             ['folders that differ in a `/` and a `_`', 'finos:standards:api@sha1?path=team/a', 'finos:standards:api@sha1?path=team_a'],
             ['names', 'finos:standards:api@sha1?path=team', 'finos:standards:gateway@sha1?path=team'],
