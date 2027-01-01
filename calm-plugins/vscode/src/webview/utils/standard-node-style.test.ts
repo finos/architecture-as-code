@@ -35,4 +35,9 @@ describe('isStandardNode', () => {
         expect(isStandardNode({ metadata: [{ a: 1 }, { 'source-standard-node': 'std' }] })).toBe(true);
         expect(isStandardNode({ metadata: [{ a: 1 }] })).toBe(false);
     });
+
+    it('takes a local definition-id, and not a Hub one', () => {
+        expect(isStandardNode({ 'definition-id': 'std' })).toBe(true);
+        expect(isStandardNode({ 'definition-id': 'acme:standards:std@1', metadata: { 'source-standard-node': 'std' } })).toBe(false);
+    });
 });

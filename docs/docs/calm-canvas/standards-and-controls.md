@@ -21,7 +21,7 @@ Other Standards are not in the list. The name of a workspace entry comes from th
 
 Double-click a node that came from a file to open that file.
 
-Drag one onto the canvas. The new node gets a copy of all the properties of the node in the file, and you can edit it. An interface gets a new `unique-id` if the architecture already uses its ID.
+Drag one onto the canvas. The new node gets a copy of all the properties of the node in the file, and you can edit it. An interface gets a new `unique-id` if the architecture already uses its ID. The node records its source in `definition-id` (see [Reference](reference.md#metadata-keys-that-the-canvas-writes)).
 
 To make one, select **⋮ → Create Node**, fill in the form, and select **Save Standard Node**. The file goes into `standard-nodes/`.
 

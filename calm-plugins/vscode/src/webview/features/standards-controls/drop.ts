@@ -4,17 +4,18 @@ import { resolveFlowNodeType } from '../../canvas/node-drop';
 import { findDraggedStandardNode, standardIdentity, standardSource, STANDARD_IDENTITY_METADATA_KEY } from '../../../extension/services/standard-identity';
 import type { StandardNodeDef } from '../../../core/asset-types';
 import type { CanvasFeatureDropContext } from '../types';
+import { isHubDefinition, isLocalDefinition } from '../../../core/definition-link';
 import { parseCALMData } from '../../transforms/calm-parser';
 import { newInterfaceIds } from '../../transforms/canvas-edits';
 import { isObject } from '../../transforms/json-text';
 import { withMetadataKey } from '../../transforms/metadata-key';
 import { migrateNodeStyle } from '../../utils/standard-node-style';
 
-/** The `standard-node-*` keys are old keys of a template file. They are not part of the node. */
+/** The `standard-node-*` keys and the link of a template file are old keys. They are not part of the node. */
 function withoutTemplateKeys(metadata: unknown): unknown {
     const strip = (item: unknown) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-        const { 'standard-node-behaviour': _behaviour, 'standard-node-type': _type, ...rest } = item as Record<string, unknown>;
+        const { 'standard-node-behaviour': _behaviour, 'standard-node-type': _type, 'source-standard-node': _source, ...rest } = item as Record<string, unknown>;
         return rest;
     };
     if (Array.isArray(metadata)) return metadata.map(strip);
@@ -51,7 +52,7 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
 
     const id = `${nodeType.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now()}`;
     const hasCustomId = standardNode.id && /[a-zA-Z]/.test(standardNode.id);
-    const definitionId = isHubSourced && hasCustomId && standardNode.sha
+    const hubDefinitionId = isHubSourced && hasCustomId && standardNode.sha
         ? `${standardNode.namespace}:standards:${standardNode.id}@${standardNode.sha}`
         : undefined;
     // The whole node of the Standard, read as a node of a file is
@@ -68,7 +69,9 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
         ? newInterfaceIds(data.interfaces, id, new Set([...context.usedIds(), id]), true)
         : data.interfaces ?? [];
     let metadata = migrateNodeStyle(withoutTemplateKeys(data.metadata));
-    if (!isHubSourced) metadata = withMetadataKey(metadata, 'source-standard-node', standardNode.id);
+    const localName = !isHubSourced && isLocalDefinition(standardNode.id) ? standardNode.id : undefined;
+    // A name with `:` cannot be a `definition-id`
+    if (!isHubSourced && !localName) metadata = withMetadataKey(metadata, 'source-standard-node', standardNode.id);
     else if (identity) metadata = withMetadataKey(metadata, STANDARD_IDENTITY_METADATA_KEY, identity);
     const newNode: Node = {
         id,
@@ -79,17 +82,18 @@ export function handleStandardNodeDrop(context: CanvasFeatureDropContext): boole
             interfaces,
             controls: controlsCopy,
             metadata,
-            ...(definitionId ? { 'definition-id': definitionId } : {}),
+            // A workspace file has no say in where the node came from. A Hub Standard cannot name a local file.
+            'definition-id': localName ?? hubDefinitionId ?? (isHubSourced && isHubDefinition(data['definition-id']) ? data['definition-id'] : undefined),
         },
     };
     context.addNode(newNode);
-    if (newNode.data['definition-id']) {
+    if (isHubDefinition(newNode.data['definition-id'])) {
         context.postMessage({
             type: 'resolveDefinitionId',
             nodeId: id,
             curie: newNode.data['definition-id'] as string,
             // The identity is of the dropped Standard, not of a `definition-id` that its node has
-            ...(definitionId ? identity : {}),
+            ...(hubDefinitionId ? identity : {}),
         });
     }
     setTimeout(() => context.enrichNodeControls(context.getCurrentNodes()), 0);

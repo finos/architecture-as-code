@@ -1,4 +1,4 @@
-import { metadataValue } from '../../webview/transforms/metadata-key';
+import { definitionLink } from '../../core/definition-link';
 import * as vscode from 'vscode';
 import * as nodePath from 'path';
 import { calmStatus } from './calm-document';
@@ -37,6 +37,8 @@ export interface ValidationResult {
 /** A standard node, as far as validation needs it. */
 export interface StandardControls {
     id?: string;
+    /** Set for a Standard from CALM Hub. */
+    namespace?: string;
     controls?: Record<string, unknown>;
 }
 
@@ -55,18 +57,14 @@ const nodesOf = (architecture: CalmArchitecture): unknown[] =>
 const ownControls = (owner: unknown): ControlEntry[] =>
     isObject(owner) && isObject(owner.controls) ? (Object.values(owner.controls) as ControlEntry[]) : [];
 
-const sourceOf = (node: unknown): string | undefined => {
-    const metadata = isObject(node) ? node.metadata : undefined;
-    const source = metadataValue(metadata, 'source-standard-node');
-    return typeof source === 'string' ? source : undefined;
-};
+const linkOf = (node: unknown) => isObject(node) ? definitionLink(node['definition-id'], node.metadata) : undefined;
 
 function inheritingNodes(architecture: CalmArchitecture, standardNodes: StandardControls[]): Inherited[] {
     return nodesOf(architecture).flatMap((node, index) => {
-        const source = sourceOf(node);
-        if (!source || !isObject(node) || ownControls(node).length > 0) return [];
-        const controls = standardNodes.find((standard) => standard.id === source)?.controls;
-        return controls ? [{ index, source, node: { ...node, controls } }] : [];
+        const link = linkOf(node);
+        if (!link || !isObject(node) || ownControls(node).length > 0) return [];
+        const controls = standardNodes.find((standard) => standard.id === link.name && !(link.localOnly && standard.namespace))?.controls;
+        return controls ? [{ index, source: link.name, node: { ...node, controls } }] : [];
     });
 }
 
@@ -371,7 +369,7 @@ export class ValidationDiagnostics implements vscode.Disposable {
     }
 
     private async loadStandardNodes(architecture: CalmArchitecture): Promise<StandardControls[]> {
-        if (!nodesOf(architecture).some(sourceOf)) return [];
+        if (!nodesOf(architecture).some(linkOf)) return [];
         const assets = await this.loadAssets();
         return [...(assets.getStandardNodes() as StandardControls[]), ...this.hubStandardNodes()];
     }

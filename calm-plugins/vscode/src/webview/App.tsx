@@ -1,4 +1,5 @@
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
+import { definitionLink, isHubDefinition } from '../core/definition-link';
 import { flushSync } from 'react-dom';
 import ReactFlow, {
     Panel,
@@ -68,7 +69,7 @@ import { addMissingIds } from './transforms/add-ids';
 import { IdProblemsBanner } from './panels/IdProblemsBanner';
 import { createCanvasDocument } from './stores/canvas-document';
 import { fileValue, isComplex } from './transforms/value-text';
-import { metadataValue, withMetadataKey } from './transforms/metadata-key';
+import { withMetadataKey } from './transforms/metadata-key';
 import { migrateNodeStyle, withNodeStyle, type NodeStyleOverride } from './utils/standard-node-style';
 import { RejectedEditNotice } from './panels/RejectedEditNotice';
 import { ProblemSummary } from './canvas/ProblemSummary';
@@ -462,8 +463,8 @@ function CanvasApp() {
             const originals = originalsOf(layoutedNodes);
             for (const node of originals) {
                 const data = node.data as Record<string, unknown>;
-                const defId = data['definition-id'] as string | undefined;
-                if (defId) {
+                const defId = data['definition-id'];
+                if (isHubDefinition(defId)) {
                     postMessage({
                         type: 'resolveDefinitionId',
                         nodeId: node.id,
@@ -923,14 +924,14 @@ function CanvasApp() {
         const details = data?.details as { 'detailed-architecture'?: string } | undefined;
         const calmType = (data?.calmType as string) ?? '';
         const label = (data?.label as string) || node.id;
-        const sourceStandardNode = metadataValue(data?.metadata, 'source-standard-node') as string | undefined;
+        const definitionName = definitionLink(data?.['definition-id'], data?.metadata)?.name;
 
-        if (details?.['detailed-architecture'] || sourceStandardNode || calmType.includes(':')) {
+        if (details?.['detailed-architecture'] || definitionName || calmType.includes(':')) {
             pendingWrite.after(() => {
                 if (details?.['detailed-architecture']) {
                     notifyDrillInto(label, details['detailed-architecture'], calmType);
-                } else if (sourceStandardNode) {
-                    notifyDrillInto(label, `standard-nodes/${sourceStandardNode}.calm.json`, `standard-node:${sourceStandardNode}`);
+                } else if (definitionName) {
+                    notifyDrillInto(label, `standard-nodes/${definitionName}.calm.json`, `standard-node:${definitionName}`);
                 } else {
                     const safeName = calmType.replace(/^standard-node:/, '');
                     notifyDrillInto(label, `standard-nodes/${safeName}.calm.json`, calmType);
