@@ -7,7 +7,11 @@ export interface HubNamespace {
     name: string;
     standardNodes: StandardNodeDef[];
     patterns: PatternEntry[];
+    /** The `TEMPLATE_RULES` that chose the templates. A cache with others is read again. */
+    rules?: number;
 }
+
+const TEMPLATE_RULES = 2;
 
 /** Distinguishes same-stem resources held in different folders or variants. */
 function resourceKey(id: string, tags?: Tags): string {
@@ -61,7 +65,7 @@ export class HubAssetService {
                 const oldShaMap = new Map(old.standardNodes.map(n => [resourceKey(n.id, n.tags), n.sha]));
                 // An older cache, or a failed read, has no template
                 const incomplete = old.standardNodes.some(n => n.sha && n.template === undefined);
-                if (incomplete || blocks.length !== old.standardNodes.length) {
+                if (incomplete || old.rules !== TEMPLATE_RULES || blocks.length !== old.standardNodes.length) {
                     needsStandardRefresh = true;
                 } else {
                     const versionChecks = await Promise.all(
@@ -104,7 +108,7 @@ export class HubAssetService {
     }
 
     private async fetchNamespace(nsName: string): Promise<HubNamespace> {
-        const namespace: HubNamespace = { name: nsName, standardNodes: [], patterns: [] };
+        const namespace: HubNamespace = { name: nsName, standardNodes: [], patterns: [], rules: TEMPLATE_RULES };
 
         try {
             const blocks = await this.client.getResources(nsName, 'standards');

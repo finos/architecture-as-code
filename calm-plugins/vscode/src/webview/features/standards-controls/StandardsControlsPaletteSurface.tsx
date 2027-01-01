@@ -84,7 +84,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
             {hubLoading && (
                 <div style={{ padding: '6px 12px', fontSize: '11px', color: theme.green, display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid var(--calm-border)' }}>
                     <span style={{ display: 'inline-block', width: '10px', height: '10px', border: `2px solid ${theme.green}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite', flexShrink: 0 }} />
-                    Loading Standard Nodes from Hub...
+                    Loading node Standards from Hub...
                 </div>
             )}
             {namespaces.length > 0 && (
@@ -95,7 +95,7 @@ export function StandardsControlsPaletteView({ standardNodes, hubLoading, search
                     badge="Hub"
                 >
                     {namespaces.map((group) => (
-                        <CollapsibleSub key={group.name} label={`${humanizeNs(group.name)} — Standard Nodes (${group.items.length})`} color={theme.green}>
+                        <CollapsibleSub key={group.name} label={`${humanizeNs(group.name)} — Node Standards (${group.items.length})`} color={theme.green}>
                             {group.items.map((node) => {
                                 const qualifiers = [node.tags?.path, node.tags?.variant].filter(Boolean);
                                 const label = qualifiers.length > 0 ? `${node.name} (${qualifiers.join(' · ')})` : node.name;

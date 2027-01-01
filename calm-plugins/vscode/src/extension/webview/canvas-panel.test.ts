@@ -537,6 +537,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
     it.each([
         ['a node Standard in the editor', { default: { 'node-type': 'service' } }, 'editor'],
+        ['a file with both forms in the editor', { default: { 'node-type': 'service' }, nodes: [{ 'node-type': 'service' }] }, 'editor'],
         ['a one-node file on the canvas', { nodes: [{ 'node-type': 'service' }] }, 'canvas'],
     ])('opens the file that the palette has: %s', async (_name, content, where) => {
         const folder = path.join(fs.realpathSync(tmpDir), 'standards');
@@ -563,6 +564,32 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
                 .toMatchObject({ filePath: file, readonly: true }));
             expect(shownDocs).toEqual([]);
         }
+    });
+
+    const withPalette = (entry: { id: string; filePath: string }) => {
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+        const { assetService } = panel as unknown as { assetService: { getStandardNodes: () => unknown[] } };
+        assetService.getStandardNodes = () => [entry];
+    };
+
+    it('warns when the file of a palette entry cannot be opened', async () => {
+        const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+        withPalette({ id: 'gone', filePath: path.join(tmpDir, 'standards', 'gone.json') });
+
+        messageHandler!({ type: 'drillInto', label: 'Gone', path: 'standard-nodes/gone.calm.json', calmType: 'standard-node:gone' });
+
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('Cannot open')));
+        expect(shownDocs).toEqual([]);
+        expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(false);
+    });
+
+    it('follows a detailed-architecture link, whatever the palette has', async () => {
+        withPalette({ id: 'service', filePath: standardNodePath });
+
+        messageHandler!({ type: 'drillInto', label: 'Child', path: 'standard-nodes/service.calm.json', calmType: 'service' });
+        messageHandler!({ type: 'drillInto', label: 'Child', path: 'calm-hub-detail.architecture.json', calmType: 'service' });
+
+        await vi.waitFor(() => expect(postedMessages.find((m) => m.type === 'drillResult')).toMatchObject({ filePath: childPath }));
     });
 
     it('keeps standard-node drill-in read-only and blocks canvasChanged writes', async () => {

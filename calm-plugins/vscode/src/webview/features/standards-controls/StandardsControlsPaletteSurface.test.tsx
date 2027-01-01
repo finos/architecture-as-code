@@ -17,7 +17,7 @@ describe('StandardsControlsPaletteSurface', () => {
         );
 
         expect(html).toContain('NODES (1)');
-        expect(html).toContain('Fae Calm — Standard Nodes (1)');
+        expect(html).toContain('Fae Calm — Node Standards (1)');
         expect(html).toContain('Gateway');
     });
 
@@ -26,7 +26,7 @@ describe('StandardsControlsPaletteSurface', () => {
             <StandardsControlsPaletteView standardNodes={[]} hubLoading searchQuery="" />,
         );
 
-        expect(html).toContain('Loading Standard Nodes from Hub...');
+        expect(html).toContain('Loading node Standards from Hub...');
         expect(html).not.toContain('No node Standards found.');
     });
 

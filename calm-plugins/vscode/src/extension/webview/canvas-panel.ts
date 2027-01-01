@@ -677,7 +677,7 @@ export class CanvasPanel {
 
         // A node from the palette opens the file that the palette has for its name
         const name = calmType.replace(/^standard-node:/, '');
-        const definition = filePath === `standard-nodes/${name}.calm.json`
+        const definition = calmType.includes(':') && filePath === `standard-nodes/${name}.calm.json`
             ? this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath
             : undefined;
         if (definition) return this.openDefinition(definition, label, signal);
@@ -720,13 +720,14 @@ export class CanvasPanel {
         return this.drillIntoFile(resolved, label, isReadonly, signal);
     }
 
-    /** The canvas cannot draw a Standard, which has no `nodes`, so the editor shows it. */
+    /** The canvas cannot draw the `default` of a Standard, so the editor shows the file. */
     private async openDefinition(filePath: string, label: string, signal: AbortSignal): Promise<void> {
         try {
             const uri = vscode.Uri.file(filePath);
             const content: unknown = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf-8'));
             if (signal.aborted) return;
-            if (content && typeof content === 'object' && 'nodes' in content) {
+            const isStandard = !!content && typeof content === 'object' && nodeTemplateOf(content) === (content as { default?: unknown }).default;
+            if (!isStandard) {
                 return this.drillIntoFile(filePath, label, true, signal);
             }
             const doc = await vscode.workspace.openTextDocument(uri);
@@ -853,6 +854,11 @@ export class CanvasPanel {
 
         await this.assetService?.scanAll();
         this.sendAssets();
+        const name = filename.replace(/(\.calm|\.architecture)?\.json$/, '');
+        const used = this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath;
+        if (used && used !== writePath) {
+            vscode.window.showWarningMessage(`The palette does not use ${filename}, because ${used} has the same name.`);
+        }
     }
 
     private async handleSavePattern(

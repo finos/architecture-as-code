@@ -148,7 +148,7 @@ export class WorkspaceAssetService {
     }
 
     private async scanStandardNodes(): Promise<void> {
-        const nodes = new Map<string, { node: StandardNodeDef; folder: string }>();
+        const nodes = new Map<string, { node: StandardNodeDef; folder: string; root: vscode.Uri }>();
 
         for (const root of this.getRoots()) {
             for (const folder of NODE_FOLDERS) {
@@ -161,10 +161,13 @@ export class WorkspaceAssetService {
                         const node = folder === 'standards' ? paletteTemplateOf(json) : nodeTemplateOf(json);
                         if (!node) continue;
                         const id = this.stem(file);
+                        // A file with no name before its extension cannot be linked to
+                        if (!id) continue;
                         const winner = nodes.get(id);
                         if (winner) {
                             if (winner.folder !== folder) {
-                                (winner.node.hides ??= []).push(this.toRelativeUrl(root, file));
+                                // A path in another root is not one that the user would look for in this one
+                                (winner.node.hides ??= []).push(root === winner.root ? this.toRelativeUrl(root, file) : file.fsPath);
                             }
                             continue;
                         }
@@ -172,6 +175,7 @@ export class WorkspaceAssetService {
                         const categoryPath = this.extractCategoryPath(this.toRelativeUrl(root, file));
                         nodes.set(id, {
                             folder,
+                            root,
                             node: {
                                 id,
                                 name: textOr(node.name, textOr(json.title, id)),

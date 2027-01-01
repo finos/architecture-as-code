@@ -432,7 +432,41 @@ describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
             '/ext/standards/a.json': standard('Shared'),
         }, '/ext');
 
-        expect(nodes).toEqual([expect.objectContaining({ name: 'Workspace', hides: ['standards/a.json'] })]);
+        expect(nodes).toEqual([expect.objectContaining({ name: 'Workspace', hides: ['/ext/standards/a.json'] })]);
+    });
+
+    it('takes the first path of one folder, in any search order, without a mark', async () => {
+        const nodes = await scan({
+            '/ws/standards/x/a.json': standard('Second'),
+            '/ws/standards/a.json': standard('First'),
+        });
+
+        expect(nodes).toEqual([expect.objectContaining({ name: 'First' })]);
+        expect(nodes[0].hides).toBeUndefined();
+    });
+
+    it('ignores a file with no name before its extension, and a title that is not a string', async () => {
+        const nodes = await scan({
+            '/ws/standards/.json': standard('No name'),
+            '/ws/standards/a.json': { title: 5, default: { 'node-type': 'service' } },
+        });
+
+        expect(nodes.map((n) => [n.id, n.name])).toEqual([['a', 'a']]);
+    });
+
+    it('searches and watches all JSON files of both folders', async () => {
+        await scan({});
+        const globs = ['standards/**/*.json', 'standard-nodes/**/*.json'];
+        const searched = vi.mocked(vscode.workspace.findFiles).mock.calls.map(([glob]) => (glob as unknown as { pattern: string }).pattern);
+        expect(searched).toEqual(globs);
+
+        const watched: string[] = [];
+        (vscode.workspace as any).createFileSystemWatcher = (glob: { pattern: string }) => {
+            watched.push(glob.pattern);
+            return { onDidChange() {}, onDidCreate() {}, onDidDelete() {}, dispose() {} };
+        };
+        new WorkspaceAssetService('/ws').registerWatchers({ subscriptions: [] } as never, () => {});
+        expect(watched).toEqual(expect.arrayContaining(globs));
     });
 
     it('takes the title when the node has no name', async () => {
