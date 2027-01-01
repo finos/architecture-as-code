@@ -368,6 +368,10 @@ export class CanvasPanel {
 
     private exportBundle(): Thenable<unknown> | undefined {
         if (this.currentDocument) {
+            // The bundle is of the last document that can be edited, not of what the canvas shows
+            if (this.currentReadonly) {
+                void vscode.window.showInformationMessage('The bundle has the architecture that you can edit, not the node definition on the canvas.');
+            }
             return vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
         } else {
             void vscode.window.showWarningMessage('Open a CALM architecture before exporting a bundle.');
