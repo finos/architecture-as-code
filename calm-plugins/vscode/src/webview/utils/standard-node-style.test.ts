@@ -22,6 +22,20 @@ describe('withNodeStyle', () => {
         expect(withNodeStyle([{ a: 1 }, { 'standard-node-style': old }], old)).toEqual([{ a: 1, _style: old }, {}]);
     });
 
+    it('resets the colours of each item of a list, and keeps their other style keys', () => {
+        const metadata = [{ _style: old }, { owner: 'Operations', _style: { other: 'retained' } }];
+
+        expect(withNodeStyle(metadata, undefined)).toEqual([{}, { owner: 'Operations', _style: { other: 'retained' } }]);
+        expect(withNodeStyle([{ _style: old }, { _style: { ...old, other: 'x' } }], undefined)).toEqual([{}, { _style: { other: 'x' } }]);
+    });
+
+    it('sets colours in the item that had them, and leaves the other items', () => {
+        const metadata = [{ _style: old }, { _style: { other: 'retained' } }];
+
+        expect(withNodeStyle(metadata, { text: '#000000' }))
+            .toEqual([{ _style: { text: '#000000' } }, { _style: { other: 'retained' } }]);
+    });
+
     it('removes both keys, and empty metadata with them', () => {
         expect(withNodeStyle({ a: 1, _style: old, 'standard-node-style': old }, undefined)).toEqual({ a: 1 });
         expect(withNodeStyle({ 'standard-node-style': old }, undefined)).toBeUndefined();
