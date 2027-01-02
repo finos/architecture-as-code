@@ -37,4 +37,7 @@ assuming anything here reflects current behaviour.
 | [0018](0018-personal-namespaces.md) | Personal namespaces | Accepted |
 | [0019](0019-convention-type-registry-and-namespace-defaults.md) | Convention type registry and namespace defaults | Implemented |
 | [0020](0020-decorator-storage-one-document-per-decorator.md) | Decorator storage — one document per decorator | Implemented |
+| [0021](0021-login-providers-are-extensions-that-issue-the-oidc-token.md) | Login providers are extensions that issue the OIDC token | Proposed |
+| [0022](0022-a-hub-sign-in-page-comes-before-any-redirect.md) | A Hub sign-in page comes before any redirect | Proposed |
+| [0023](0023-user-records-and-registration.md) | User records and registration | Proposed |
 | [0024](0024-whole-target-decorators-have-no-applies-to.md) | A decorator for the whole target has no `applies-to` | Accepted |
