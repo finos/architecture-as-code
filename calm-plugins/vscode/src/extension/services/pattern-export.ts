@@ -6,9 +6,16 @@ import { isLocalDefinition } from '../../core/definition-link';
 
 const SKIP_KEYS = new Set(['$schema', '$id', 'type']);
 
+/** JSON Schema does not allow an empty `prefixItems`. */
+const prefixItems = (items: unknown[]) => (items.length > 0 ? { prefixItems: items } : {});
+
+/** `calm validate` does not allow a zero in a pattern, and no `minItems` means the same. */
+const minItems = (items: unknown[]) => (items.length > 0 ? { minItems: items.length } : {});
+
 function toSchema(value: unknown): unknown {
     if (value === null || value === undefined) return undefined;
-    if (Array.isArray(value)) return { type: 'array', prefixItems: value.map(toSchema) };
+    // A pattern matches a list by position, so a null keeps its place with a schema that allows any value
+    if (Array.isArray(value)) return { type: 'array', ...prefixItems(value.map((item) => toSchema(item) ?? {})) };
     if (typeof value === 'object') {
         const props: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
@@ -104,17 +111,17 @@ export function buildArchitecturePattern(
         properties: {
             nodes: {
                 type: 'array',
-                minItems: nodes.length,
-                prefixItems: nodes.map((n) =>
+                ...minItems(nodes),
+                ...prefixItems(nodes.map((n) =>
                     itemSchema(withoutStyle(withoutLocalLink(n), NODE_OMITTED_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/node`)
-                ),
+                )),
             },
             relationships: {
                 type: 'array',
-                minItems: rels.length,
-                prefixItems: rels.map((r) =>
+                ...minItems(rels),
+                ...prefixItems(rels.map((r) =>
                     itemSchema(withoutStyle(r, RELATIONSHIP_STYLE_KEYS), `${CALM_META_SCHEMA_BASE_URL}/core.json#/defs/relationship`)
-                ),
+                )),
             },
             ...(flows.length > 0 ? {
                 flows: {

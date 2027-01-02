@@ -1,3 +1,4 @@
+import Ajv2020 from 'ajv/dist/2020';
 import { describe, it, expect } from 'vitest';
 import { buildArchitecturePattern } from './pattern-export';
 import { CALM_META_SCHEMA_BASE_URL } from '../../core/calm-schema-release';
@@ -185,10 +186,34 @@ describe('buildArchitecturePattern', () => {
         expect(fileName).toBe('empty.pattern.json');
         expect(pattern.$schema).toBe(`${CALM_META_SCHEMA_BASE_URL}/calm.json`);
         expect(pattern.properties).toEqual({
-            nodes: { type: 'array', minItems: 0, prefixItems: [] },
-            relationships: { type: 'array', minItems: 0, prefixItems: [] },
+            nodes: { type: 'array' },
+            relationships: { type: 'array' },
         });
         expect(pattern.required).toEqual(['nodes', 'relationships']);
+    });
+
+    it.each([
+        ['no relationships', { nodes: [{ 'unique-id': 'n' }], relationships: [] }],
+        ['an empty list in a node', { nodes: [{ 'unique-id': 'n', interfaces: [] }], relationships: [] }],
+        ['a null in a list', { nodes: [{ 'unique-id': 'n', metadata: [null, { tags: ['a', null] }] }], relationships: [] }],
+    ])('writes a valid JSON Schema for an architecture with %s', (_name, doc) => {
+        const { $schema: _schema, $id: _id, ...pattern } = JSON.parse(buildArchitecturePattern(doc, 'p').json);
+        const ajv = new Ajv2020({ strict: false });
+        ajv.addSchema({ $id: `${CALM_META_SCHEMA_BASE_URL}/core.json`, defs: { node: {}, relationship: {} } });
+
+        expect(ajv.validateSchema(pattern), ajv.errorsText()).toBe(true);
+        expect(ajv.validate(pattern, doc), ajv.errorsText()).toBe(true);
+    });
+
+    it('keeps the position of the items after a null in a list', () => {
+        const doc = { nodes: [{ 'unique-id': 'n', metadata: [null, { owner: 'x' }] }] };
+
+        const { properties } = JSON.parse(buildArchitecturePattern(doc, 'p').json);
+
+        expect(properties.nodes.prefixItems[0].properties.metadata.prefixItems).toEqual([
+            {},
+            { type: 'object', properties: { owner: { const: 'x' } } },
+        ]);
     });
 
     it('writes the pattern as JSON indented by two spaces', () => {
@@ -242,7 +267,7 @@ describe('buildArchitecturePattern', () => {
             { type: 'object', properties: { owner: { const: 'x' }, routing: { const: 'north' } } },
             { type: 'object', properties: {} },
         ]);
-        expect(b.properties.metadata).toEqual({ type: 'array', prefixItems: [] });
+        expect(b.properties.metadata).toEqual({ type: 'array' });
     });
 });
 
