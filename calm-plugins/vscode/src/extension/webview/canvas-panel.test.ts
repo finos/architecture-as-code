@@ -651,7 +651,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         expect(inform).not.toHaveBeenCalled();
     });
 
-    it('says which document Export Bundle takes while the canvas shows a node definition', async () => {
+    it('says which folder Export Bundle starts from while the canvas shows a node definition', async () => {
         const inform = vi.spyOn(vscode.window, 'showInformationMessage');
         const execute = vi.spyOn(vscode.commands, 'executeCommand');
         panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
@@ -661,7 +661,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         messageHandler!({ type: 'requestExportBundle' });
 
         await vi.waitFor(() => expect(execute).toHaveBeenCalledWith('calm.exportBundle', docs.get(parentPath)!.uri));
-        expect(inform).toHaveBeenCalledWith(`The bundle has ${path.basename(parentPath)}, not the node definition on the canvas.`);
+        expect(inform).toHaveBeenCalledWith(`Export Bundle starts from the folder of ${path.basename(parentPath)}.`);
     });
 
     it('leaves no link in the Export Bundle message when the file name has brackets', async () => {
@@ -673,7 +673,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
         messageHandler!({ type: 'requestExportBundle' });
 
-        await vi.waitFor(() => expect(inform).toHaveBeenCalledWith('The bundle has a(b).calm.json, not the node definition on the canvas.'));
+        await vi.waitFor(() => expect(inform).toHaveBeenCalledWith('Export Bundle starts from the folder of a(b).calm.json.'));
     });
 
     it('reuses the root editor viewColumn when drilling in and back up', async () => {
