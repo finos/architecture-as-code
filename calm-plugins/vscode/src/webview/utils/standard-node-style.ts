@@ -35,22 +35,17 @@ export function withNodeStyle(metadata: unknown, override: NodeStyleOverride | u
     const { background, text, ...others } = styleIn(metadata, '_style');
     const style = { ...others, ...override };
     const keep = Object.keys(style).length > 0;
-    // Only the two colours are this control's to remove, from whichever item has them
+    // A reset removes the two colours from each item. A change leaves the items that it does not write.
     const strip = (item: unknown) => {
         if (!isItem(item)) return item;
         const { [OLD_KEY]: _old, _style, ...rest } = item;
+        if (override) return '_style' in item ? { ...rest, _style } : rest;
         if (!isItem(_style)) return rest;
         const { background: _background, text: _text, ...kept } = _style;
         return Object.keys(kept).length > 0 ? { ...rest, _style: kept } : rest;
     };
     const stripped = Array.isArray(metadata) ? metadata.map(strip) : metadata === undefined ? undefined : strip(metadata);
-    if (keep) {
-        // Back into the item that it came from: stripping can leave `_style` in a later one only
-        const from = Array.isArray(metadata) ? metadata.findIndex((item) => isItem(item) && '_style' in item) : -1;
-        return from < 0
-            ? withMetadataKey(stripped, '_style', style)
-            : (stripped as unknown[]).map((item, index) => (index === from ? { ...(item as Item), _style: style } : item));
-    }
+    if (keep) return withMetadataKey(stripped, '_style', style);
     return isItem(stripped) && Object.keys(stripped).length === 0 ? undefined : stripped;
 }
 

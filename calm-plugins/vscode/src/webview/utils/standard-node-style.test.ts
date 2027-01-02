@@ -36,6 +36,12 @@ describe('withNodeStyle', () => {
             .toEqual([{ _style: { text: '#000000' } }, { _style: { other: 'retained' } }]);
     });
 
+    it('leaves the colours of the other items when it sets colours', () => {
+        const other = { _style: { background: 'c', text: 'd' } };
+        const result = withNodeStyle([{ _style: { background: 'a', text: 'b' } }, other], { background: 'a', text: 'new' });
+        expect(result).toEqual([{ _style: { background: 'a', text: 'new' } }, other]);
+    });
+
     it('sets colours in a later item that had them', () => {
         expect(withNodeStyle([{ a: 1 }, { _style: old }], { text: '#000000' }))
             .toEqual([{ a: 1 }, { _style: { text: '#000000' } }]);
