@@ -17,7 +17,7 @@ The **Components** pane lists them:
 | **Nodes** (`WS`) | `standards/` and `standard-nodes/` in your workspace, or in the shared folder |
 | **Hub** | Namespaces in [CALM Hub](calm-hub.md) |
 
-Other Standards are not in the list. The name of a workspace entry comes from the node, and its file name without the extension identifies it. If `standards/` and `standard-nodes/` both have a file of the same name, the canvas uses one and marks the entry with ⚠. Your project wins over the shared folder. In one folder tree, `standards/` wins.
+Other Standards are not in the list. The name of a workspace entry comes from the node, and its file name without the extension identifies it. Give each file a different name. If two have the same name, the canvas uses one and marks the entry with ⚠. Your project wins over the shared folder. In one folder tree, `standards/` wins over `standard-nodes/`, and then the first path in alphabetical order wins.
 
 Double-click a node that came from a file to open that file.
 

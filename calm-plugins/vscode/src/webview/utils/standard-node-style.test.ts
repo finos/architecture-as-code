@@ -22,6 +22,36 @@ describe('withNodeStyle', () => {
         expect(withNodeStyle([{ a: 1 }, { 'standard-node-style': old }], old)).toEqual([{ a: 1, _style: old }, {}]);
     });
 
+    it('resets the colours of each item of a list, and keeps their other style keys', () => {
+        const metadata = [{ _style: old }, { owner: 'Operations', _style: { other: 'retained' } }];
+
+        expect(withNodeStyle(metadata, undefined)).toEqual([{}, { owner: 'Operations', _style: { other: 'retained' } }]);
+        expect(withNodeStyle([{ _style: old }, { _style: { ...old, other: 'x' } }], undefined)).toEqual([{}, { _style: { other: 'x' } }]);
+    });
+
+    it('sets colours in the item that had them, and leaves the other items', () => {
+        const metadata = [{ _style: old }, { _style: { other: 'retained' } }];
+
+        expect(withNodeStyle(metadata, { text: '#000000' }))
+            .toEqual([{ _style: { text: '#000000' } }, { _style: { other: 'retained' } }]);
+    });
+
+    it('leaves the colours of the other items when it sets colours', () => {
+        const other = { _style: { background: 'c', text: 'd' } };
+        const result = withNodeStyle([{ _style: { background: 'a', text: 'b' } }, other], { background: 'a', text: 'new' });
+        expect(result).toEqual([{ _style: { background: 'a', text: 'new' } }, other]);
+    });
+
+    it('sets colours in a later item that had them', () => {
+        expect(withNodeStyle([{ a: 1 }, { _style: old }], { text: '#000000' }))
+            .toEqual([{ a: 1 }, { _style: { text: '#000000' } }]);
+    });
+
+    it('drops the older key when it sets colours, so that a cleared colour does not come back', () => {
+        expect(withNodeStyle({ _style: old, 'standard-node-style': old }, { background: '#222222' }))
+            .toEqual({ _style: { background: '#222222' } });
+    });
+
     it('removes both keys, and empty metadata with them', () => {
         expect(withNodeStyle({ a: 1, _style: old, 'standard-node-style': old }, undefined)).toEqual({ a: 1 });
         expect(withNodeStyle({ 'standard-node-style': old }, undefined)).toBeUndefined();

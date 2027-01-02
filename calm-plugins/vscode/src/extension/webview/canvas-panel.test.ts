@@ -639,6 +639,43 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(false);
     });
 
+    it('says nothing about the document of Export Bundle when the canvas shows it', async () => {
+        const inform = vi.spyOn(vscode.window, 'showInformationMessage');
+        inform.mockClear();
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+
+        messageHandler!({ type: 'requestExportBundle' });
+
+        await vi.waitFor(() => expect(execute).toHaveBeenCalledWith('calm.exportBundle', docs.get(parentPath)!.uri));
+        expect(inform).not.toHaveBeenCalled();
+    });
+
+    it('says which folder Export Bundle starts from while the canvas shows a node definition', async () => {
+        const inform = vi.spyOn(vscode.window, 'showInformationMessage');
+        const execute = vi.spyOn(vscode.commands, 'executeCommand');
+        panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+        messageHandler!({ type: 'drillInto', label: 'Std', path: 'standard-nodes/std-svc.calm.json', calmType: 'standard-node:std-svc' });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+
+        messageHandler!({ type: 'requestExportBundle' });
+
+        await vi.waitFor(() => expect(execute).toHaveBeenCalledWith('calm.exportBundle', docs.get(parentPath)!.uri));
+        expect(inform).toHaveBeenCalledWith(`Export Bundle starts from the folder of ${path.basename(parentPath)}.`);
+    });
+
+    it('leaves no link in the Export Bundle message when the file name has brackets', async () => {
+        const inform = vi.spyOn(vscode.window, 'showInformationMessage');
+        const document = { ...docs.get(parentPath)!, uri: vscode.Uri.file('/workspace/[a](b).calm.json') };
+        panel.reveal(document as unknown as vscode.TextDocument);
+        messageHandler!({ type: 'drillInto', label: 'Std', path: 'standard-nodes/std-svc.calm.json', calmType: 'standard-node:std-svc' });
+        await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+
+        messageHandler!({ type: 'requestExportBundle' });
+
+        await vi.waitFor(() => expect(inform).toHaveBeenCalledWith('Export Bundle starts from the folder of a(b).calm.json.'));
+    });
+
     it('reuses the root editor viewColumn when drilling in and back up', async () => {
         const parentDoc = docs.get(parentPath)!;
         vscode.window.visibleTextEditors = [

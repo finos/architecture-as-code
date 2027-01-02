@@ -368,6 +368,12 @@ export class CanvasPanel {
 
     private exportBundle(): Thenable<unknown> | undefined {
         if (this.currentDocument) {
+            // The export starts at the last document that can be edited, not at what the canvas shows
+            if (this.currentReadonly) {
+                // VS Code makes a command link from `[label](command:...)` in a message, so the file name loses its brackets
+                const name = nodePath.basename(this.currentDocument.uri.fsPath).replace(/[[\]]/g, '');
+                void vscode.window.showInformationMessage(`Export Bundle starts from the folder of ${name}.`);
+            }
             return vscode.commands.executeCommand('calm.exportBundle', this.currentDocument.uri);
         } else {
             void vscode.window.showWarningMessage('Open a CALM architecture before exporting a bundle.');

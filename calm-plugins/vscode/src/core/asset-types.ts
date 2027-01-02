@@ -8,7 +8,7 @@ export interface StandardNodeDef {
     description?: string;
     /** Absolute path of the workspace file. */
     filePath?: string;
-    /** Files of the same name in the other folder, which this entry takes the place of. */
+    /** Other files of the same name, which this entry takes the place of. */
     hides?: string[];
     /** The whole node that a drop copies. `null` when a Hub Standard holds none. */
     template?: Record<string, unknown> | null;

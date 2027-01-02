@@ -435,14 +435,14 @@ describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
         expect(nodes).toEqual([expect.objectContaining({ name: 'Workspace', hides: ['/ext/standards/a.json'] })]);
     });
 
-    it('takes the first path of one folder, in any search order, without a mark', async () => {
+    it('takes the first path of one folder, in any search order, and records the other', async () => {
         const nodes = await scan({
             '/ws/standards/x/a.json': standard('Second'),
             '/ws/standards/a.json': standard('First'),
         });
 
         expect(nodes).toEqual([expect.objectContaining({ name: 'First' })]);
-        expect(nodes[0].hides).toBeUndefined();
+        expect(nodes[0].hides).toEqual(['standards/x/a.json']);
     });
 
     it('ignores a file with no name before its extension, and a title that is not a string', async () => {
@@ -467,6 +467,32 @@ describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
         };
         new WorkspaceAssetService('/ws').registerWatchers({ subscriptions: [] } as never, () => {});
         expect(watched).toEqual(expect.arrayContaining(globs));
+    });
+
+    it('does not mark a file that is found twice, because the shared folder is the workspace', async () => {
+        const nodes = await scan({ '/ws/standards/a.json': standard('A') }, '/ws');
+
+        expect(nodes).toHaveLength(1);
+        expect(nodes[0].hides).toBeUndefined();
+    });
+
+    it('records a file that lost the name once, when the shared folder is the workspace', async () => {
+        const nodes = await scan({
+            '/ws/standards/a.json': standard('A'),
+            '/ws/standards/x/a.json': standard('B'),
+        }, '/ws');
+
+        expect(nodes[0].hides).toEqual(['standards/x/a.json']);
+    });
+
+    it('records each other file of the name, of each root', async () => {
+        const nodes = await scan({
+            '/ws/standards/a.json': standard('A'),
+            '/ws/standard-nodes/a.calm.json': old('B'),
+            '/ext/standards/a.json': standard('C'),
+        }, '/ext');
+
+        expect(nodes[0].hides).toEqual(['standard-nodes/a.calm.json', '/ext/standards/a.json']);
     });
 
     it('takes the title when the node has no name', async () => {

@@ -35,10 +35,14 @@ export function withNodeStyle(metadata: unknown, override: NodeStyleOverride | u
     const { background, text, ...others } = styleIn(metadata, '_style');
     const style = { ...others, ...override };
     const keep = Object.keys(style).length > 0;
+    // A reset removes the two colours from each item. A change leaves the items that it does not write.
     const strip = (item: unknown) => {
         if (!isItem(item)) return item;
         const { [OLD_KEY]: _old, _style, ...rest } = item;
-        return keep && '_style' in item ? { ...rest, _style } : rest;
+        if (override) return '_style' in item ? { ...rest, _style } : rest;
+        if (!isItem(_style)) return rest;
+        const { background: _background, text: _text, ...kept } = _style;
+        return Object.keys(kept).length > 0 ? { ...rest, _style: kept } : rest;
     };
     const stripped = Array.isArray(metadata) ? metadata.map(strip) : metadata === undefined ? undefined : strip(metadata);
     if (keep) return withMetadataKey(stripped, '_style', style);
