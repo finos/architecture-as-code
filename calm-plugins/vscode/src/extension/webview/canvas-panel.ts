@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { StandardViewer } from '../services/standard-viewer';
 import { isHubUrl, referenceOfHubUrl, splitReference } from '../../core/definition-link';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
@@ -132,6 +133,7 @@ export class CanvasPanel {
     constructor(
         private readonly context: vscode.ExtensionContext,
         outputChannel: vscode.OutputChannel,
+        private readonly standardViewer: StandardViewer,
         private readonly diagnostics?: ValidationDiagnostics
     ) {
         const listener = diagnostics?.onDidValidate((uri) => {
@@ -541,6 +543,12 @@ export class CanvasPanel {
                 );
             case 'openControlInHub':
                 return this.handleOpenControlInHub(message.ref, message);
+            case 'openDefinition':
+                return this.handleOpenDefinition(message.curie, {
+                    hubId: message.hubId,
+                    path: message.path,
+                    variant: message.variant,
+                });
             case 'resolveDefinitionId':
                 return this.handleResolveDefinitionId(message.nodeId, message.curie, {
                     hubId: message.hubId,
@@ -1217,37 +1225,12 @@ export class CanvasPanel {
         try {
             const hubHash = this.hubBaseHash;
             await this.fromHub(hubHash, this.hubReadyPromise);
-            const link = isHubUrl(curie)
-                ? referenceOfHubUrl(curie, client.getBaseUrl())
-                : { reference: curie, byStorageId: false };
-            if (link === undefined) {
-                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Not a versioned Standard URL of the connected CALM Hub: ${curie}` });
+            const found = this.locateStandard(client, curie, identity);
+            if (typeof found === 'string') {
+                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: found });
                 return;
             }
-            const { reference, qualifiers } = splitReference(link.reference);
-            // The query of the reference wins over the `hub-identity` of an older file
-            const known: Partial<StandardIdentity> | undefined = qualifiers ?? (isHubUrl(curie) ? undefined : identity);
-            const atIdx = reference.lastIndexOf('@');
-            if (atIdx === -1) {
-                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `CURIE missing version: ${curie}` });
-                return;
-            }
-            const version = reference.slice(atIdx + 1);
-            const head = reference.slice(0, atIdx);
-            const segments = head.split(':');
-            if (segments.length < 3) {
-                this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: `Invalid CURIE: ${curie}` });
-                return;
-            }
-            const [namespace, , name] = segments;
-
-            // A name on CALM Hub starts with a letter, so a reference of digits, which a person can
-            // write, is a storage ID. A `hub-identity` of an older file holds a storage ID too.
-            const storageId = known?.hubId
-                ?? (link.byStorageId || (!isHubUrl(curie) && /^\d+$/.test(name)) ? name : undefined);
-            // The selectors of the reference go to the Hub as they are, also the empty ones
-            const tags = qualifiers ?? tagsFromIdentity(known);
-            const slug = cacheSlug(storageId === undefined ? 'name' : 'id', storageId ?? name, tags);
+            const { namespace, version, slug, read } = found;
 
             // Cache first — SHA-based versions are immutable, so cached data is always valid.
             const cached = await this.fromHub(hubHash, this.shaCache.get(hubHash, namespace, 'standards', slug, version));
@@ -1256,15 +1239,82 @@ export class CanvasPanel {
                 return;
             }
 
-            const doc = await this.fromHub(hubHash, storageId === undefined
-                ? client.getStandardByName(namespace, name, version, tags)
-                : client.getResourceAtVersion(namespace, 'standards', storageId, version, tags)) as Record<string, unknown>;
+            const doc = await this.fromHub(hubHash, read()) as Record<string, unknown>;
             const controls = (nodeTemplateOf(doc)?.controls as Record<string, unknown>) ?? {};
             await this.fromHub(hubHash, this.pinControlVersions(controls));
             this.postMessage({ type: 'definitionResolved', nodeId, controls });
             this.shaCache.put(hubHash, namespace, 'standards', slug, version, controls).catch(() => {});
         } catch (err) {
             this.postMessage({ type: 'definitionResolutionFailed', nodeId, error: describeError(err) });
+        }
+    }
+
+    /** How to read the Standard of a `definition-id` and cache it, or why there is nothing to read. */
+    private locateStandard(client: HubClient, curie: string, identity?: StandardIdentity) {
+        const link = isHubUrl(curie)
+            ? referenceOfHubUrl(curie, client.getBaseUrl())
+            : { reference: curie, byStorageId: false };
+        if (link === undefined) {
+            return `Not a versioned Standard URL of the connected CALM Hub: ${curie}`;
+        }
+        const { reference, qualifiers } = splitReference(link.reference);
+        // The query of the reference wins over the `hub-identity` of an older file
+        const known: Partial<StandardIdentity> | undefined = qualifiers ?? (isHubUrl(curie) ? undefined : identity);
+        const atIdx = reference.lastIndexOf('@');
+        if (atIdx === -1) {
+            return `CURIE missing version: ${curie}`;
+        }
+        const version = reference.slice(atIdx + 1);
+        const head = reference.slice(0, atIdx);
+        const segments = head.split(':');
+        if (segments.length < 3) {
+            return `Invalid CURIE: ${curie}`;
+        }
+        const [namespace, , name] = segments;
+
+        // A name on CALM Hub starts with a letter, so a reference of digits, which a person can
+        // write, is a storage ID. A `hub-identity` of an older file holds a storage ID too.
+        const storageId = known?.hubId
+            ?? (link.byStorageId || (!isHubUrl(curie) && /^\d+$/.test(name)) ? name : undefined);
+        // The selectors of the reference go to the Hub as they are, also the empty ones
+        const tags = qualifiers ?? tagsFromIdentity(known);
+        return {
+            namespace,
+            name,
+            version,
+            slug: cacheSlug(storageId === undefined ? 'name' : 'id', storageId ?? name, tags),
+            read: () => storageId === undefined
+                ? client.getStandardByName(namespace, name, version, tags)
+                : client.getResourceAtVersion(namespace, 'standards', storageId, version, tags),
+        };
+    }
+
+    private async handleOpenDefinition(curie: string, identity?: StandardIdentity): Promise<void> {
+        const client = this.hubClient;
+        if (!client) {
+            vscode.window.showWarningMessage('Connect to CALM Hub to open the Standard');
+            return;
+        }
+        try {
+            const hubHash = this.hubBaseHash;
+            await this.fromHub(hubHash, this.hubReadyPromise);
+            const found = this.locateStandard(client, curie, identity);
+            if (typeof found === 'string') {
+                this.log.appendLine(`[CanvasPanel] ${found}`);
+                vscode.window.showWarningMessage('Cannot open this definition-id. It needs a version and the connected CALM Hub. See the CALM Canvas output.');
+                return;
+            }
+            const { namespace, name, version, slug, read } = found;
+            const content = await this.fromHub(hubHash, read());
+            await this.standardViewer.show(
+                [hubHash, namespace, slug, version],
+                name,
+                content,
+                this.resolveEditorViewColumn()
+            );
+        } catch (err) {
+            this.log.appendLine(`[CanvasPanel] Cannot open ${curie}: ${describeError(err)}`);
+            vscode.window.showWarningMessage('Cannot open the Standard. See the CALM Canvas output.');
         }
     }
 

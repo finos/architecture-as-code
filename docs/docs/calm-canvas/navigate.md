@@ -26,7 +26,7 @@ A node can name a file that describes it in more detail, in `details.detailed-ar
 
 The canvas opens relative paths. It does not open URLs yet ([#3672](https://github.com/finos/architecture-as-code/issues/3672)).
 
-Double-click a node that you made from a workspace [node Standard](standards-and-controls.md#reusable-nodes) to open its file. A node Standard opens in the text editor. A file in the older form opens on the canvas, read-only. The node in your architecture stays editable.
+Double-click a node that you made from a workspace [node Standard](standards-and-controls.md#reusable-nodes) to open its file. A node Standard opens in the text editor. A file in the older form opens on the canvas, read-only. The node in your architecture stays editable. For a node from CALM Hub, double-click opens its Standard, at the version that the node records, in a read-only editor. This needs a connection to that CALM Hub. A node with `details.detailed-architecture` opens that file instead.
 
 ## In the JSON editor
 

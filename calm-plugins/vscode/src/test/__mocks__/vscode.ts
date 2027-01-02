@@ -155,6 +155,7 @@ export const workspace: {
     onDidChangeWorkspaceFolders: (listener: () => void) => { dispose: () => void };
     onDidRenameFiles: (listener: () => void) => { dispose: () => void };
     onDidChangeTextDocument: (listener: (event: { document: unknown }) => void) => { dispose: () => void };
+    registerTextDocumentContentProvider: (scheme: string, provider: unknown) => { dispose: () => void };
 } = {
     workspaceFolders: [],
     fs: {
@@ -189,6 +190,7 @@ export const workspace: {
     onDidChangeWorkspaceFolders: () => ({ dispose: () => {} }),
     onDidRenameFiles: () => ({ dispose: () => {} }),
     onDidChangeTextDocument: () => ({ dispose: () => {} }),
+    registerTextDocumentContentProvider: () => ({ dispose: () => {} }),
 };
 
 export interface StatusBarItem {
@@ -278,6 +280,9 @@ export class EventEmitter<T> {
     };
     fire(value: T): void {
         this.listeners.forEach((listener) => listener(value));
+    }
+    dispose(): void {
+        this.listeners = [];
     }
 }
 

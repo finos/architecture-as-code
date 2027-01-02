@@ -132,6 +132,7 @@ export type WebviewToExtMessage =
     | { type: 'saveStandardNode'; filename: string; content: string }
     | { type: 'exportDiagram'; format: 'svg' | 'png'; data: string }
     | { type: 'resolveDefinitionId'; nodeId: string; curie: string; hubId?: string; path?: string; variant?: string }
+    | { type: 'openDefinition'; curie: string; hubId?: string; path?: string; variant?: string }
     | { type: 'requestImportSvg' }
     | { type: 'requestExportBundle' }
     | { type: 'requestImportBundle' }
