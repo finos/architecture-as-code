@@ -109,8 +109,8 @@ describe('exportAsPattern', () => {
     it('handles an empty document', () => {
         const { json } = exportAsPattern({}, 'Empty');
         const pattern = JSON.parse(json);
-        expect(pattern.properties.nodes.prefixItems).toEqual([]);
-        expect(pattern.properties.relationships.prefixItems).toEqual([]);
+        expect(pattern.properties.nodes).not.toHaveProperty('prefixItems');
+        expect(pattern.properties.relationships).not.toHaveProperty('prefixItems');
     });
 
     it('preserves flows in exported pattern', () => {
