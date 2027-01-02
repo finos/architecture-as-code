@@ -8,7 +8,7 @@ sidebar_label: Standards and controls
 
 ## Reusable nodes
 
-A node [Standard](../core-concepts/standards.md) is a node definition that you can use again: a JSON Schema whose `default` holds the node, with a `node-type`. The canvas also reads the older form, a CALM architecture file with one node. **Create Node** writes the older form ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
+A node [Standard](../core-concepts/standards.md) is a node definition that you can use again: a JSON Schema whose `default` holds the node, with a `node-type`. The canvas also reads the older form, a CALM architecture file with one node. **Create Node** writes a node Standard.
 
 The **Components** pane lists them:
 
@@ -23,7 +23,7 @@ Double-click a node that came from a file to open that file.
 
 Drag one onto the canvas. The new node gets a copy of all the properties of the node in the file, and you can edit it. An interface gets a new `unique-id` if the architecture already uses its ID. The node records its source in `definition-id` (see [Reference](reference.md#metadata-keys-that-the-canvas-writes)).
 
-To make one, select **⋮ → Create Node**, fill in the form, and select **Save Standard Node**. The file goes into `standard-nodes/`.
+To make one, select **⋮ → Create Node**, fill in the form, and select **Save Standard Node**. The file goes into `standards/`. Its schema requires the node type and each control that you attach. It has no `$id`: add one when you publish the file. To add other properties, edit `default` in a text editor.
 
 ## Controls
 

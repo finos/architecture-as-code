@@ -122,7 +122,7 @@ This node Standard is `standards/company-node-standard.json`:
 
 The `default` of a node Standard is an example node that is ready to use.
 JSON Schema does not validate `default`, so make sure that it conforms to its own Standard.
-CALM Canvas does not read `default` yet ([#3541](https://github.com/finos/architecture-as-code/issues/3541)).
+CALM Canvas copies `default` when you drag a node Standard onto the canvas.
 
 ## Standards and Controls Integration
 

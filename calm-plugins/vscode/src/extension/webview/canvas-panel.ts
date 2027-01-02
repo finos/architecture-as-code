@@ -66,8 +66,8 @@ function selectedNamespaces(service: HubAssetService | undefined) {
     return resolveSelectedNamespaces(all, selection);
 }
 
-/** A single-folder `.json` filename for `saveStandardNode` and `savePattern` messages. */
-const SAFE_STANDARD_NODE_FILENAME = /^[^/\\]+\.(?:calm|architecture)\.json$/i;
+/** A single-folder `.json` filename for `saveStandardNode` and `savePattern` messages. A node Standard has a CALM Hub name. */
+const SAFE_STANDARD_NODE_FILENAME = /^[a-z][a-z0-9-]*\.json$/;
 const SAFE_PATTERN_FILENAME = /^[^/\\]+\.pattern\.json$/i;
 
 function isSafeAssetFilename(filename: string, pattern: RegExp): boolean {
@@ -840,7 +840,7 @@ export class CanvasPanel {
         content: string
     ): Promise<void> {
         if (!isSafeAssetFilename(filename, SAFE_STANDARD_NODE_FILENAME)) {
-            vscode.window.showErrorMessage(`Invalid standard node filename: ${filename}`);
+            vscode.window.showErrorMessage('Invalid standard node filename.');
             return;
         }
         const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
@@ -849,9 +849,9 @@ export class CanvasPanel {
             return;
         }
 
-        const writePath = resolveSafeWritePath(`standard-nodes/${filename}`, workspaceFolder.uri.fsPath);
+        const writePath = resolveSafeWritePath(`standards/${filename}`, workspaceFolder.uri.fsPath);
         if (!writePath) {
-            vscode.window.showErrorMessage(`Invalid standard node filename: ${filename}`);
+            vscode.window.showErrorMessage('Invalid standard node filename.');
             return;
         }
         await vscode.workspace.fs.createDirectory(vscode.Uri.file(nodePath.dirname(writePath)));
@@ -859,7 +859,7 @@ export class CanvasPanel {
         try {
             await vscode.workspace.fs.stat(fileUri);
             const overwrite = await vscode.window.showWarningMessage(
-                `${filename} already exists. Overwrite?`,
+                `standards/${filename} already exists. Overwrite the whole file?`,
                 'Overwrite',
                 'Cancel'
             );
@@ -873,7 +873,7 @@ export class CanvasPanel {
             Buffer.from(content, 'utf-8')
         );
         vscode.window.showInformationMessage(
-            `Standard node saved: standard-nodes/${filename}`
+            `Standard node saved: standards/${filename}`
         );
 
         const doc = await vscode.workspace.openTextDocument(fileUri);
@@ -881,11 +881,14 @@ export class CanvasPanel {
 
         await this.assetService?.scanAll();
         this.sendAssets();
-        const name = filename.replace(/(\.calm|\.architecture)?\.json$/, '');
-        const used = this.assetService?.getStandardNodes().find((node) => node.id === name)?.filePath;
-        if (used && used !== writePath) {
-            this.log.appendLine(`[CanvasPanel] The palette does not use ${filename}, because ${used} has the same name`);
+        const name = filename.replace(/\.json$/, '');
+        const used = this.assetService?.getStandardNodes().find((node) => node.id === name);
+        if (used?.filePath && used.filePath !== writePath) {
+            this.log.appendLine(`[CanvasPanel] The palette does not use ${filename}, because ${used.filePath} has the same name`);
             vscode.window.showWarningMessage('The palette does not use the saved file, because another file has the same name. See the CALM Canvas output.');
+        } else if (used?.hides?.length) {
+            this.log.appendLine(`[CanvasPanel] ${filename} takes the place of ${used.hides.join(', ')}`);
+            vscode.window.showWarningMessage('The palette uses the saved file in place of another file with the same name. See the CALM Canvas output.');
         }
     }
 

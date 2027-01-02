@@ -771,7 +771,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         });
 
         it.each([
-            { type: 'saveStandardNode' as const, folder: 'standard-nodes', filename: 'gateway.calm.json' },
+            { type: 'saveStandardNode' as const, folder: 'standards', filename: 'gateway.json' },
             { type: 'savePattern' as const, folder: 'patterns', filename: 'web.pattern.json' },
         ])('opens the file of $type beside the canvas', async ({ type, folder, filename }) => {
             openCanvasOnly();
@@ -1061,14 +1061,14 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
 
         messageHandler!({ type: 'saveStandardNode', filename: 'hook.sh', content: '#!/bin/sh' });
-        messageHandler!({ type: 'saveStandardNode', filename: 'sub/node.calm.json', content: '{}' });
+        messageHandler!({ type: 'saveStandardNode', filename: 'sub/node.json', content: '{}' });
         messageHandler!({ type: 'savePattern', filename: 'script.js', content: 'console.log(1)' });
         messageHandler!({ type: 'savePattern', filename: 'sub/p.pattern.json', content: '{}' });
 
         await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(4));
         expect(writeFile).not.toHaveBeenCalled();
 
-        const stdFile = path.join(fs.realpathSync(tmpDir), 'standard-nodes', 'gateway.calm.json');
+        const stdFile = path.join(fs.realpathSync(tmpDir), 'standards', 'gateway.json');
         const patFile = path.join(fs.realpathSync(tmpDir), 'patterns', 'web.pattern.json');
         docs.set(stdFile, makeDoc(stdFile, '{}'));
         docs.set(patFile, makeDoc(patFile, '{}'));
@@ -1077,11 +1077,65 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             stat: async () => { throw new Error('ENOENT'); },
         });
 
-        messageHandler!({ type: 'saveStandardNode', filename: 'gateway.calm.json', content: '{}' });
+        messageHandler!({ type: 'saveStandardNode', filename: 'gateway.json', content: '{}' });
         messageHandler!({ type: 'savePattern', filename: 'web.pattern.json', content: '{}' });
 
         await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(2));
         expect(writeFile.mock.calls.map(([uri]) => uri.fsPath).sort()).toEqual([patFile, stdFile]);
+    });
+
+    describe('saving a node Standard', () => {
+        let writeFile: ReturnType<typeof vi.spyOn>;
+        const written = () => path.join(fs.realpathSync(tmpDir), 'standards', 'gateway.json');
+        const save = (filename = 'gateway.json') => messageHandler!({ type: 'saveStandardNode', filename, content: '{}' });
+
+        beforeEach(() => {
+            writeFile = vi.spyOn(vscode.workspace.fs, 'writeFile').mockResolvedValue(undefined);
+            panel.reveal(docs.get(parentPath)! as unknown as vscode.TextDocument);
+            docs.set(written(), makeDoc(written(), '{}'));
+            Object.assign(vscode.workspace.fs, { createDirectory: async () => {}, stat: async () => ({}) });
+        });
+
+        it.each(['Gateway.json', '3scale.json', 'gateway.calm.json', 'a b.json', '[a](b).json'])('rejects the name %s', async (filename) => {
+            const error = vi.spyOn(vscode.window, 'showErrorMessage');
+            error.mockClear();
+            save(filename);
+            await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Invalid standard node filename.'));
+            expect(writeFile).not.toHaveBeenCalled();
+        });
+
+        it.each(['Cancel', undefined])('keeps the existing file when the answer is %s', async (answer) => {
+            const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(answer as never);
+            save();
+            await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(
+                'standards/gateway.json already exists. Overwrite the whole file?', 'Overwrite', 'Cancel'));
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(writeFile).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['takes the place of', () => written(), ['/old/gateway.calm.json'], 'in place of another file'],
+            ['loses to', () => '/other/gateway.json', undefined, 'does not use the saved file'],
+        ])('says so when the saved file %s another file', async (_case, filePath, hides, message) => {
+            Object.assign(vscode.workspace.fs, { stat: async () => { throw new Error('ENOENT'); } });
+            (panel as unknown as { assetService: object }).assetService = {
+                scanAll: async () => {},
+                getStandardNodes: () => [{ id: 'gateway', filePath: filePath(), hides }],
+                getPatterns: () => [],
+                getControls: () => [],
+                dispose: () => {},
+            };
+            const warn = vi.spyOn(vscode.window, 'showWarningMessage');
+            warn.mockClear();
+            save();
+            await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining(message)));
+        });
+
+        it('replaces the file when the user agrees', async () => {
+            vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue('Overwrite' as never);
+            save();
+            await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(1));
+        });
     });
 
     describe('Hub string resource ids', () => {
