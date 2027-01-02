@@ -1,0 +1,44 @@
+{
+  "$schema": "https://calm.finos.org/standards/threat-model/1.0/stride.threat-model.decorator.standard.json",
+  "unique-id": "record-audit-event-applicability-threat-model",
+  "type": "threat-model",
+  "target-type": ["architecture"],
+  "target": ["../architecture/4017-compliance-example-applicability.architecture.json"],
+  "applies-to": [
+    "flow-record-audit-event",
+    "customer-api-to-audit-api", "audit-api-to-audit-db", "customer-api-to-customer-db",
+    "audit-api-to-reporting-db", "audit-api-to-scratch-db",
+    "audit-db", "customer-db", "reporting-db", "scratch-db"
+  ],
+  "data": {
+    "flow": "flow-record-audit-event",
+    "methodology": "STRIDE",
+    "assessed-on": "2026-12-19",
+    "threats": [
+      {
+        "unique-id": "audit-records-exposed-in-transit",
+        "name": "Audit records are exposed in transit",
+        "classification": [{"scheme": "STRIDE", "value": "information-disclosure"}],
+        "applies-to": [
+          "customer-api-to-audit-api", "audit-api-to-audit-db", "customer-api-to-customer-db",
+          "audit-api-to-reporting-db", "audit-api-to-scratch-db"
+        ],
+        "status": "identified"
+      },
+      {
+        "unique-id": "audit-records-exposed-in-storage",
+        "name": "Audit records are exposed in storage",
+        "classification": [{"scheme": "STRIDE", "value": "information-disclosure"}],
+        "applies-to": ["audit-db", "customer-db", "reporting-db", "scratch-db"],
+        "status": "identified"
+      },
+      {
+        "unique-id": "scratch-data-retained",
+        "name": "Temporary audit data is retained after processing",
+        "classification": [{"scheme": "STRIDE", "value": "information-disclosure"}],
+        "applies-to": ["scratch-db"],
+        "status": "identified"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "control-id": "administrative-audit-logging",
+  "name": "Administrative audit logging",
+  "description": "Administrative audit logging",
+  "log-administrative-access-attempts": true,
+  "log-configuration-change-attempts": true,
+  "logged-fields": [
+    "client-identity",
+    "time",
+    "result"
+  ]
+}

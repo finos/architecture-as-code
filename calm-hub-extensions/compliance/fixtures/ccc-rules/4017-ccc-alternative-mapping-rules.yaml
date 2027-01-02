@@ -1,0 +1,41 @@
+# Example rule set for mapping declared CALM controls to FINOS CCC requirements.
+# A missing applicability field means applicability is undetermined.
+framework: FINOS CCC
+catalog-release: v2026.11
+rule-set-version: '1.0.0'
+
+rules:
+  - id: restricted-database-encryption
+    ccc-requirement-id: CCC.Core.CN02.AR01
+    applies-to:
+      scope: node
+      node-type: database
+      metadata:
+        data-classification: restricted
+    required-control:
+      scope: same-node
+      accepted-requirement-urls:
+        - https://controls.example.com/encryption-at-rest.requirement.json
+
+  - id: exposed-connection-encryption-in-transit
+    ccc-requirement-id: CCC.Core.CN01.AR01
+    applies-to:
+      scope: relationship
+      relationship-type: connects
+      metadata:
+        port-exposed: true
+        traffic-type: non-ssh
+    required-control:
+      scope: same-relationship
+      accepted-requirement-urls:
+        - https://controls.example.com/encryption-in-transit.requirement.json
+
+  - id: service-administrative-audit-logging
+    ccc-requirement-id: CCC.Core.CN04.AR01
+    applies-to:
+      scope: node
+      node-type: service
+    required-control:
+      scope: same-node
+      accepted-requirement-urls:
+        - https://controls.example.com/administrative-audit-logging.requirement.json

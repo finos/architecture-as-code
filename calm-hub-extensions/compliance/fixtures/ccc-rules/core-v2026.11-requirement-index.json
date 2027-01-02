@@ -1,0 +1,87 @@
+{
+  "catalog": {
+    "release": "core/core/v2026.11",
+    "commit": "56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac",
+    "url": "https://github.com/finos/common-cloud-controls/blob/56a388a18a6f2fdf13d933a0f9eddb16c8c9ccac/catalogs/core/core/controls.yaml"
+  },
+  "objectives": {
+    "CCC.Core.CN01": [
+      "CCC.Core.CN01.AR01",
+      "CCC.Core.CN01.AR02",
+      "CCC.Core.CN01.AR03",
+      "CCC.Core.CN01.AR07",
+      "CCC.Core.CN01.AR08"
+    ],
+    "CCC.Core.CN13": [
+      "CCC.Core.CN13.AR01",
+      "CCC.Core.CN13.AR02",
+      "CCC.Core.CN13.AR03"
+    ],
+    "CCC.Core.CN06": [
+      "CCC.Core.CN06.AR01",
+      "CCC.Core.CN06.AR02"
+    ],
+    "CCC.Core.CN08": [
+      "CCC.Core.CN08.AR01",
+      "CCC.Core.CN08.AR02"
+    ],
+    "CCC.Core.CN09": [
+      "CCC.Core.CN09.AR01",
+      "CCC.Core.CN09.AR02",
+      "CCC.Core.CN09.AR03",
+      "CCC.Core.CN09.AR04"
+    ],
+    "CCC.Core.CN10": [
+      "CCC.Core.CN10.AR01"
+    ],
+    "CCC.Core.CN02": [
+      "CCC.Core.CN02.AR01"
+    ],
+    "CCC.Core.CN11": [
+      "CCC.Core.CN11.AR01",
+      "CCC.Core.CN11.AR02",
+      "CCC.Core.CN11.AR03",
+      "CCC.Core.CN11.AR04",
+      "CCC.Core.CN11.AR05",
+      "CCC.Core.CN11.AR06"
+    ],
+    "CCC.Core.CN14": [
+      "CCC.Core.CN14.AR01",
+      "CCC.Core.CN14.AR02",
+      "CCC.Core.CN14.AR03"
+    ],
+    "CCC.Core.CN03": [
+      "CCC.Core.CN03.AR01",
+      "CCC.Core.CN03.AR02",
+      "CCC.Core.CN03.AR03",
+      "CCC.Core.CN03.AR04"
+    ],
+    "CCC.Core.CN05": [
+      "CCC.Core.CN05.AR01",
+      "CCC.Core.CN05.AR02",
+      "CCC.Core.CN05.AR03",
+      "CCC.Core.CN05.AR04",
+      "CCC.Core.CN05.AR05",
+      "CCC.Core.CN05.AR06",
+      "CCC.Core.CN05.AR07",
+      "CCC.Core.CN05.AR08"
+    ],
+    "CCC.Core.CN04": [
+      "CCC.Core.CN04.AR01",
+      "CCC.Core.CN04.AR02",
+      "CCC.Core.CN04.AR03"
+    ],
+    "CCC.Core.CN07": [
+      "CCC.Core.CN07.AR01",
+      "CCC.Core.CN07.AR02"
+    ],
+    "CCC.Core.CN15": [
+      "CCC.Core.CN15.AR01",
+      "CCC.Core.CN15.AR02",
+      "CCC.Core.CN15.AR03"
+    ],
+    "CCC.Core.CN16": [
+      "CCC.Core.CN16.AR01"
+    ]
+  }
+}

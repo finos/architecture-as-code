@@ -1,0 +1,132 @@
+{
+    "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+    "title": "Payments API",
+    "description": "A mobile app submits card payments through an API gateway to a payments service that stores them in a database. Used to demonstrate threat modelling on a flow.",
+    "nodes": [
+        {
+            "unique-id": "customer",
+            "node-type": "actor",
+            "name": "Customer",
+            "description": "Bank customer who pays from the mobile app"
+        },
+        {
+            "unique-id": "mobile-app",
+            "node-type": "webclient",
+            "name": "Mobile App",
+            "description": "Customer mobile banking app on an untrusted device"
+        },
+        {
+            "unique-id": "api-gateway",
+            "node-type": "service",
+            "name": "API Gateway",
+            "description": "Public entry point that authenticates callers and validates requests before routing them"
+        },
+        {
+            "unique-id": "payments-api",
+            "node-type": "service",
+            "name": "Payments API",
+            "description": "Service that validates, records and settles payments"
+        },
+        {
+            "unique-id": "payments-db",
+            "node-type": "database",
+            "name": "Payments DB",
+            "description": "Relational database that holds payment records"
+        }
+    ],
+    "relationships": [
+        {
+            "unique-id": "customer-uses-mobile-app",
+            "description": "Customer authenticates and pays with the mobile app",
+            "relationship-type": {
+                "interacts": {
+                    "actor": "customer",
+                    "nodes": [
+                        "mobile-app"
+                    ]
+                }
+            }
+        },
+        {
+            "unique-id": "mobile-app-to-api-gateway",
+            "description": "App submits payment requests to the gateway over the internet",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "mobile-app"
+                    },
+                    "destination": {
+                        "node": "api-gateway"
+                    }
+                }
+            },
+            "protocol": "HTTPS"
+        },
+        {
+            "unique-id": "api-gateway-to-payments-api",
+            "description": "Gateway forwards validated requests to the payments service",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "api-gateway"
+                    },
+                    "destination": {
+                        "node": "payments-api"
+                    }
+                }
+            },
+            "protocol": "mTLS"
+        },
+        {
+            "unique-id": "payments-api-to-payments-db",
+            "description": "Payments service stores payment records",
+            "relationship-type": {
+                "connects": {
+                    "source": {
+                        "node": "payments-api"
+                    },
+                    "destination": {
+                        "node": "payments-db"
+                    }
+                }
+            },
+            "protocol": "JDBC"
+        }
+    ],
+    "flows": [
+        {
+            "unique-id": "flow-submit-payment",
+            "name": "Submit Payment",
+            "description": "A customer submits a payment in the mobile app. The gateway forwards it to the payments service, which stores it and returns the result.",
+            "transitions": [
+                {
+                    "relationship-unique-id": "mobile-app-to-api-gateway",
+                    "sequence-number": 1,
+                    "description": "Submit payment request"
+                },
+                {
+                    "relationship-unique-id": "api-gateway-to-payments-api",
+                    "sequence-number": 2,
+                    "description": "Forward validated request"
+                },
+                {
+                    "relationship-unique-id": "payments-api-to-payments-db",
+                    "sequence-number": 3,
+                    "description": "Persist the payment"
+                },
+                {
+                    "relationship-unique-id": "api-gateway-to-payments-api",
+                    "sequence-number": 4,
+                    "description": "Return payment result",
+                    "direction": "destination-to-source"
+                },
+                {
+                    "relationship-unique-id": "mobile-app-to-api-gateway",
+                    "sequence-number": 5,
+                    "description": "Return payment confirmation",
+                    "direction": "destination-to-source"
+                }
+            ]
+        }
+    ]
+}
