@@ -4,10 +4,17 @@ import manifest from '../../package.json';
 
 const revealed: string[] = [];
 const canvasHubs: unknown[] = [];
+const canvases: { viewer: unknown; close: () => void }[] = [];
 
 vi.mock('./webview/canvas-panel', () => ({
     CanvasPanel: class {
-        onDispose(): void {}
+        private close = () => {};
+        constructor(_context: unknown, _log: unknown, viewer: unknown) {
+            canvases.push({ viewer, close: () => this.close() });
+        }
+        onDispose(callback: () => void): void {
+            this.close = callback;
+        }
         reveal(document: vscode.TextDocument): void {
             revealed.push(document.uri.fsPath);
         }
@@ -77,6 +84,27 @@ beforeEach(() => {
     });
 
     activate(context());
+});
+
+describe('the Standard viewer', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('has one provider for the extension, also when you open Canvas again', async () => {
+        const register = vi.spyOn(vscode.workspace, 'registerTextDocumentContentProvider');
+        const file = { uri: vscode.Uri.file('/w/a.calm.json'), getText: () => '{}' };
+        vi.spyOn(vscode.workspace, 'openTextDocument').mockResolvedValue(file as never);
+        activate(context());
+        const openCanvas = () => registeredCommands.get('calm.openCanvas')!(file.uri);
+        canvases.length = 0;
+
+        await openCanvas();
+        canvases[0]!.close();
+        await openCanvas();
+
+        expect(register).toHaveBeenCalledTimes(1);
+        expect(canvases).toHaveLength(2);
+        expect(canvases[1]!.viewer).toBe(canvases[0]!.viewer);
+    });
 });
 
 describe('disconnecting from CALM Hub', () => {

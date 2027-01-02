@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { CanvasPanel } from './canvas-panel';
+import { StandardViewer } from '../services/standard-viewer';
 import type { HubClient } from '../services/hub-client';
 import { ShaCacheService } from '../services/sha-cache-service';
 import type { ExtToWebviewMessage, WebviewToExtMessage } from '../types/messages';
@@ -175,6 +176,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
     let messageHandler: ((msg: WebviewToExtMessage) => void) | undefined;
     let saveListeners: Array<(doc: { uri: vscode.Uri }) => void>;
     let panel: CanvasPanel;
+    let standardViewer: StandardViewer;
 
     const parentContent = JSON.stringify({
         nodes: [
@@ -314,9 +316,11 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             extensionUri: vscode.Uri.file('/tmp/ext'),
         } as unknown as vscode.ExtensionContext;
 
+        standardViewer = new StandardViewer(context.subscriptions);
         panel = new CanvasPanel(
             context,
-            vscode.window.createOutputChannel('test')
+            vscode.window.createOutputChannel('test'),
+            standardViewer
         );
     });
 
@@ -1244,12 +1248,6 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
         it('shows the Standard of a definition-id in a read-only document', async () => {
             const client = await sameStemClient();
-            let provider: vscode.TextDocumentContentProvider | undefined;
-            const register = vi.fn((_scheme: string, value: vscode.TextDocumentContentProvider) => {
-                provider = value;
-                return { dispose: () => {} };
-            });
-            (vscode.workspace as any).registerTextDocumentContentProvider = register;
             const opened: vscode.Uri[] = [];
             vscode.workspace.openTextDocument = (async (uri: vscode.Uri) => {
                 opened.push(uri);
@@ -1262,11 +1260,9 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             messageHandler!(message);
             await vi.waitFor(() => expect(shownDocs).toHaveLength(2));
 
-            expect(register).toHaveBeenCalledTimes(1);
-            expect(register.mock.calls[0]![0]).toBe('calm-standard');
             expect(opened[0]!.toString()).toMatch(/^calm-standard:\/[0-9a-f]{16}\/api\.json$/);
             expect(opened[1]!.toString()).toBe(opened[0]!.toString());
-            expect(String(await provider!.provideTextDocumentContent(opened[0]!, {} as never))).toContain('"node-type": "service"');
+            expect(standardViewer.provideTextDocumentContent(opened[0]!)).toContain('"node-type": "service"');
             expect(client.getStandardByName).toHaveBeenLastCalledWith('finos', 'api', 'sha1', { path: 'standards/team' });
         });
 
@@ -1290,7 +1286,6 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
 
         it('gives each Standard its own document, and reads an older hub-identity', async () => {
             const client = await sameStemClient();
-            (vscode.workspace as any).registerTextDocumentContentProvider = () => ({ dispose: () => {} });
             const opened: string[] = [];
             vscode.workspace.openTextDocument = (async (uri: vscode.Uri) => {
                 opened.push(uri.toString());

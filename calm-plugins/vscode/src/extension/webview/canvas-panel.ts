@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { StandardViewer } from '../services/standard-viewer';
+import type { StandardViewer } from '../services/standard-viewer';
 import { isHubUrl, referenceOfHubUrl, splitReference } from '../../core/definition-link';
 import * as crypto from 'crypto';
 import * as nodePath from 'path';
@@ -84,7 +84,6 @@ function cacheSlug(by: 'name' | 'id', value: string, tags?: Tags): string {
 }
 
 export class CanvasPanel {
-    private readonly standardViewer: StandardViewer;
     private panel: vscode.WebviewPanel | undefined;
     private disposables: vscode.Disposable[] = [];
     private disposeCallbacks: Array<() => void> = [];
@@ -134,9 +133,9 @@ export class CanvasPanel {
     constructor(
         private readonly context: vscode.ExtensionContext,
         outputChannel: vscode.OutputChannel,
+        private readonly standardViewer: StandardViewer,
         private readonly diagnostics?: ValidationDiagnostics
     ) {
-        this.standardViewer = new StandardViewer(context.subscriptions);
         const listener = diagnostics?.onDidValidate((uri) => {
             if (uri.toString() === this.shownUri()?.toString()) this.sendProblems();
         });

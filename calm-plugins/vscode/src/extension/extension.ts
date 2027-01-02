@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { CanvasPanel } from './webview/canvas-panel';
+import { StandardViewer } from './services/standard-viewer';
 import { CalmCanvasCodeLensProvider } from './services/codelens-provider';
 import { HubClient, describeHubError, hubUrlProblem } from './services/hub-client';
 import { HubAuthService } from './services/hub-auth-service';
@@ -37,6 +38,7 @@ export function activate(context: vscode.ExtensionContext): void {
         );
     }
 
+    const standardViewer = new StandardViewer(context.subscriptions);
     const openCanvas = vscode.commands.registerCommand(
         'calm.openCanvas',
         async (uri?: vscode.Uri) => {
@@ -52,7 +54,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
 
             if (!canvasPanel) {
-                canvasPanel = new CanvasPanel(context, outputChannel, diagnostics);
+                canvasPanel = new CanvasPanel(context, outputChannel, standardViewer, diagnostics);
                 canvasPanel.onDispose(() => {
                     canvasPanel = undefined;
                 });
