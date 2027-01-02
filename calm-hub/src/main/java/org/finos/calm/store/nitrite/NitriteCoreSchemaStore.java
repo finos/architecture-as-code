@@ -8,6 +8,7 @@ import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.collection.NitriteCollection;
 import org.dizitart.no2.filters.Filter;
 import org.finos.calm.config.StandaloneQualifier;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.store.CoreSchemaStore;
 import org.finos.calm.store.util.TypeSafeNitriteDocument;
@@ -77,7 +78,7 @@ public class NitriteCoreSchemaStore implements CoreSchemaStore {
     }
 
     @Override
-    public void createSchemaVersion(String version, Map<String, Object> schemas) {
+    public void createSchemaVersion(String version, Map<String, Object> schemas) throws SchemaVersionExistsException {
         requireDepthWithinLimit(schemas, 0);
         lock.lock();
         try {
@@ -85,15 +86,15 @@ public class NitriteCoreSchemaStore implements CoreSchemaStore {
             Filter filter = where(VERSION_FIELD).eq(version);
             Document existingDoc = schemaCollection.find(filter).firstOrNull();
 
-            if (existingDoc == null) {
-                Document schemaDoc = Document.createDocument()
-                        .put(VERSION_FIELD, version)
-                        .put(SCHEMAS_FIELD, schemas);
-                schemaCollection.insert(schemaDoc);
-                LOG.info("Created schema version: {}", version);
-            } else {
-                LOG.debug("Schema version '{}' already exists, skipping creation", version);
+            if (existingDoc != null) {
+                throw new SchemaVersionExistsException();
             }
+
+            Document schemaDoc = Document.createDocument()
+                    .put(VERSION_FIELD, version)
+                    .put(SCHEMAS_FIELD, schemas);
+            schemaCollection.insert(schemaDoc);
+            LOG.info("Created schema version: {}", version);
         } finally {
             lock.unlock();
         }

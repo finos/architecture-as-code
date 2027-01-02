@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.finos.calm.store.CoreSchemaStore;
 
 import java.util.ArrayList;
@@ -20,17 +21,11 @@ import io.quarkus.arc.lookup.LookupIfProperty;
 /**
  * MongoDB-backed implementation of {@link CoreSchemaStore}.
  *
- * <h2>Concurrency strategy — idempotent create</h2>
+ * <h2>Concurrency strategy — insert and report the duplicate</h2>
  * A unique index on {@code schemas.version} (created by {@code MongoIndexInitializationStep})
- * prevents duplicate schema versions. Unlike the namespace and domain stores, this class
- * treats a {@code DUPLICATE_KEY} error as a <em>no-op</em> rather than an error:
- * if a schema version already exists, the insert is silently ignored. This makes
- * {@link #createSchemaVersion} idempotent — calling it twice with the same version
- * has no additional effect and does not throw an exception.
- *
- * <p>This is intentional because core schemas are typically loaded during application
- * bootstrap and may be re-applied on restart.
- *
+ * prevents duplicate schema versions. When two requests create the same version at the same
+ * time, one insert succeeds and the other gets a {@code DUPLICATE_KEY} error, which
+ * {@link #createSchemaVersion} reports as a {@link SchemaVersionExistsException}.
  */
 @LookupIfProperty(name = "calm.database.mode", stringValue = "mongo", lookupIfMissing = true)
 @ApplicationScoped
@@ -78,13 +73,8 @@ public class MongoCoreSchemaStore implements CoreSchemaStore {
         return null;
     }
 
-    /**
-     * Creates a new schema version document. If the version already exists (detected via
-     * the unique index on {@code schemas.version}), the {@code DUPLICATE_KEY} error is
-     * silently ignored, making this operation idempotent.
-     */
     @Override
-    public void createSchemaVersion(String version, Map<String, Object> schemas) {
+    public void createSchemaVersion(String version, Map<String, Object> schemas) throws SchemaVersionExistsException {
         try {
             Document schemaDoc = new Document()
                     .append("version", version)
@@ -92,8 +82,7 @@ public class MongoCoreSchemaStore implements CoreSchemaStore {
             schemaCollection.insertOne(schemaDoc);
         } catch (MongoWriteException e) {
             if (ErrorCategory.fromErrorCode(e.getError().getCode()) == ErrorCategory.DUPLICATE_KEY) {
-                // Schema version already exists, silently ignore (idempotent create)
-                return;
+                throw new SchemaVersionExistsException();
             }
             throw e;
         }

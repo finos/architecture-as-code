@@ -3,6 +3,7 @@ package org.finos.calm.resources;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.store.CoreSchemaStore;
 import org.junit.jupiter.api.Test;
@@ -133,7 +134,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void create_schema_version_successfully() {
+    void create_schema_version_successfully() throws SchemaVersionExistsException {
         when(mockCoreSchemaStore.getSchemasForVersion("2024-10")).thenReturn(null);
         given()
                 .contentType("application/json")
@@ -148,7 +149,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_the_store_refuses_a_schema_version_that_is_too_deep() {
+    void return_400_when_the_store_refuses_a_schema_version_that_is_too_deep() throws SchemaVersionExistsException {
         when(mockCoreSchemaStore.getSchemasForVersion("2024-10")).thenReturn(null);
         doThrow(SchemaVersionRefusedException.tooDeep(100))
                 .when(mockCoreSchemaStore).createSchemaVersion(eq("2024-10"), ArgumentMatchers.any());
@@ -167,7 +168,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_version_is_null() {
+    void return_400_when_version_is_null() throws SchemaVersionExistsException {
         given()
                 .contentType("application/json")
                 .body("{\"schemas\":{\"calm.json\":{}}}")
@@ -182,7 +183,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_version_is_empty() {
+    void return_400_when_version_is_empty() throws SchemaVersionExistsException {
         given()
                 .contentType("application/json")
                 .body("{\"version\":\"\",\"schemas\":{\"calm.json\":{}}}")
@@ -197,7 +198,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_schemas_are_null() {
+    void return_400_when_schemas_are_null() throws SchemaVersionExistsException {
         given()
                 .contentType("application/json")
                 .body("{\"version\":\"2024-10\"}")
@@ -212,7 +213,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_schemas_are_empty() {
+    void return_400_when_schemas_are_empty() throws SchemaVersionExistsException {
         given()
                 .contentType("application/json")
                 .body("{\"version\":\"2024-10\",\"schemas\":{}}")
@@ -227,7 +228,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_one_of_the_schemas_is_null() {
+    void return_400_when_one_of_the_schemas_is_null() throws SchemaVersionExistsException {
         given()
                 .contentType("application/json")
                 .body("{\"version\":\"2024-10\",\"schemas\":{\"calm.json\":{},\"a.json\":null}}")
@@ -241,7 +242,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_409_when_schema_version_already_exists() {
+    void return_409_when_schema_version_already_exists() throws SchemaVersionExistsException {
         Map<String, Object> existingSchemas = new HashMap<>();
         existingSchemas.put("calm.json", new HashMap<>());
         when(mockCoreSchemaStore.getSchemasForVersion("2024-10")).thenReturn(existingSchemas);
@@ -260,7 +261,26 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void return_400_when_request_body_is_null() {
+    void return_409_when_another_request_creates_the_schema_version_first() throws SchemaVersionExistsException {
+        when(mockCoreSchemaStore.getSchemasForVersion("2024-10")).thenReturn(null);
+        doThrow(new SchemaVersionExistsException())
+                .when(mockCoreSchemaStore).createSchemaVersion(eq("2024-10"), ArgumentMatchers.any());
+
+        given()
+                .contentType("application/json")
+                .body("{\"version\":\"2024-10\",\"schemas\":{\"calm.json\":{}}}")
+                .when()
+                .post("/calm/schemas")
+                .then()
+                .statusCode(409)
+                .contentType("application/json")
+                .body("error", equalTo("Schema version already exists"));
+
+        verify(mockCoreSchemaStore).createSchemaVersion(eq("2024-10"), ArgumentMatchers.any());
+    }
+
+    @Test
+    void return_400_when_request_body_is_null() throws SchemaVersionExistsException {
         given()
                 .contentType("application/json")
                 .when()
@@ -274,7 +294,7 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
-    void trim_whitespace_from_version() {
+    void trim_whitespace_from_version() throws SchemaVersionExistsException {
         when(mockCoreSchemaStore.getSchemasForVersion("2024-10")).thenReturn(null);
 
         given()

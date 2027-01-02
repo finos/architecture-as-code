@@ -5,6 +5,7 @@ import org.dizitart.no2.collection.Document;
 import org.dizitart.no2.collection.DocumentCursor;
 import org.dizitart.no2.collection.NitriteCollection;
 import org.dizitart.no2.filters.Filter;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +19,7 @@ import java.util.Map;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -116,7 +118,7 @@ public class TestNitriteCoreSchemaStoreShould {
     }
 
     @Test
-    public void testCreateSchemaVersion_whenVersionDoesNotExist_createsNewVersion() {
+    public void testCreateSchemaVersion_whenVersionDoesNotExist_createsNewVersion() throws SchemaVersionExistsException {
         // Arrange
         DocumentCursor cursor = mock(DocumentCursor.class);
         when(cursor.firstOrNull()).thenReturn(null);
@@ -135,7 +137,7 @@ public class TestNitriteCoreSchemaStoreShould {
     }
 
     @Test
-    public void testCreateSchemaVersion_whenVersionAlreadyExists_doesNotCreateDuplicate() {
+    public void testCreateSchemaVersion_whenVersionAlreadyExists_throwsException() {
         // Arrange
         Document existingDoc = Document.createDocument()
                 .put("version", "2024-10")
@@ -148,10 +150,9 @@ public class TestNitriteCoreSchemaStoreShould {
         Map<String, Object> schemas = new HashMap<>();
         schemas.put("calm.json", new HashMap<>());
 
-        // Act
-        schemaStore.createSchemaVersion("2024-10", schemas);
-
-        // Assert
+        // Act & Assert
+        assertThrows(SchemaVersionExistsException.class,
+                () -> schemaStore.createSchemaVersion("2024-10", schemas));
         verify(mockCollection).find(any(Filter.class));
         verify(mockCollection, never()).insert(any(Document.class));
     }
