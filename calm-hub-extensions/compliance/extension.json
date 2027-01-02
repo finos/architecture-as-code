@@ -1,0 +1,54 @@
+{
+  "id": "compliance",
+  "version": "0.1.0",
+  "hubApi": 0,
+  "name": "Compliance",
+  "description": "Recommend FINOS Common Cloud Controls for a STRIDE assessment.",
+  "provider": "FINOS CALM",
+  "routes": [
+    {
+      "id": "tab",
+      "method": "GET",
+      "path": "/tab/{namespace}/{resourceType}/{resourceId}/{version}",
+      "scope": "read",
+      "readOnly": true,
+      "callerPermissions": true
+    },
+    {
+      "id": "run",
+      "method": "POST",
+      "path": "/run/{namespace}/{resourceType}/{resourceId}/{version}",
+      "scope": "write",
+      "callerPermissions": true
+    }
+  ],
+  "contributes": {
+    "designer-tab": [
+      { "id": "compliance", "title": "Compliance", "route": "tab" }
+    ],
+    "form": [
+      {
+        "id": "run",
+        "title": "Run compliance analysis",
+        "route": "run",
+        "target": "resource",
+        "submitLabel": "Run analysis",
+        "fields": []
+      }
+    ],
+    "decorator-views": [
+      {
+        "id": "threat-findings",
+        "match": { "type": "compliance-threat-finding" },
+        "label": "Threat findings",
+        "overlay": {
+          "status": "/status",
+          "label": "/label",
+          "key": "/threatId",
+          "map": { "identified": "warn" },
+          "hide": ["retired"]
+        }
+      }
+    ]
+  }
+}

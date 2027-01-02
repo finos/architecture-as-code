@@ -1,0 +1,12 @@
+{
+  "description": "Limits the request rate at the API gateway.",
+  "requirements": [{
+    "requirement-url": "https://controls.example.com/rate-limiting.requirement.json",
+    "config": {
+      "control-id": "payments-rate-limiting",
+      "name": "Payment request rate limit",
+      "description": "Limits requests at the payment gateway.",
+      "requests-per-second": 100
+    }
+  }]
+}

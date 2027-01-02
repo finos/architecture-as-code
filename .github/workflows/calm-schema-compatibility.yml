@@ -118,7 +118,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                tool: [cli, shared, calm-models, calm-server, calm-lab, calm-diagram, calm-widgets, calm-hub-ui, calm-hub-c4, vscode, calm-hub]
+                tool: [cli, shared, calm-models, calm-server, calm-lab, calm-diagram, calm-widgets, calm-hub-ui, calm-hub-c4, calm-hub-compliance, vscode, calm-hub]
 
         steps:
             - name: Checkout
