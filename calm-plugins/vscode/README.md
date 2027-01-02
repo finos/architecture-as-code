@@ -17,7 +17,7 @@ Use VS Code 1.88 or newer and the
 3. You can also use **Ctrl+Shift+K** on Windows/Linux or **Cmd+Shift+K** on macOS,
    or the **View in CALM Canvas** CodeLens in a model document.
 
-The canvas opens beside the JSON editor. With one editor group, it takes 70% of the width. Its editor group is locked, so that the files you open go to another group. Canvas changes update the editor
+The canvas opens beside the JSON editor. With one editor group, it takes 70% of the width. Its editor group is locked, so that the files you open go to another group. If you close the JSON editor, the files that the canvas opens go beside it. Canvas changes update the editor
 document; save it in VS Code to persist those changes to disk. A canvas change
 edits only the parts of the file that it applies to. Changes that you make in the
 editor show in the canvas, also before you save.

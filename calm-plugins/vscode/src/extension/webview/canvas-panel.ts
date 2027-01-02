@@ -599,7 +599,12 @@ export class CanvasPanel {
         if (col !== undefined) {
             this.editorViewColumn = col;
         }
-        return this.editorViewColumn;
+        return this.besideCanvas(this.editorViewColumn);
+    }
+
+    /** A file that opens in the group of the canvas takes its place, as the canvas is a preview tab (#4362). */
+    private besideCanvas(column: vscode.ViewColumn): vscode.ViewColumn {
+        return this.panel?.viewColumn === column ? vscode.ViewColumn.Beside : column;
     }
 
     private async handleDrillUp(index: number, signal: AbortSignal): Promise<void> {
@@ -859,7 +864,7 @@ export class CanvasPanel {
         );
 
         const doc = await vscode.workspace.openTextDocument(fileUri);
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        await vscode.window.showTextDocument(doc, this.besideCanvas(vscode.ViewColumn.One));
 
         await this.assetService?.scanAll();
         this.sendAssets();
@@ -913,7 +918,7 @@ export class CanvasPanel {
         );
 
         const doc = await vscode.workspace.openTextDocument(fileUri);
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        await vscode.window.showTextDocument(doc, this.besideCanvas(vscode.ViewColumn.One));
 
         await this.assetService?.scanAll();
         this.sendAssets();

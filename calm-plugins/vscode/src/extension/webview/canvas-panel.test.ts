@@ -676,6 +676,78 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
         ]);
     });
 
+    describe('when the canvas is the only editor group', () => {
+        /** Opens the canvas beside the file, then closes the tab of the file: the canvas moves to the first column. */
+        function openCanvasOnly() {
+            const create = vscode.window.createWebviewPanel as unknown as () => vscode.WebviewPanel;
+            const webviewPanel = create();
+            vi.spyOn(vscode.window, 'createWebviewPanel').mockReturnValue(webviewPanel);
+            const parentDoc = docs.get(parentPath)!;
+            vscode.window.visibleTextEditors = [
+                { document: { uri: parentDoc.uri }, viewColumn: vscode.ViewColumn.One },
+            ];
+            panel.reveal(parentDoc as unknown as vscode.TextDocument);
+            vscode.window.visibleTextEditors = [];
+            Object.assign(webviewPanel, { viewColumn: vscode.ViewColumn.One });
+        }
+
+        it('opens the files beside the canvas when drilling in and back up', async () => {
+            openCanvasOnly();
+
+            messageHandler!({
+                type: 'drillInto',
+                label: 'CALM Hub API',
+                path: 'calm-hub-detail.architecture.json',
+                calmType: 'service',
+            });
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+            expect(shownDocs).toEqual([{ uri: childPath, column: vscode.ViewColumn.Beside }]);
+
+            // The user closes that tab too
+            shownDocs.length = 0;
+            messageHandler!({ type: 'drillUp', index: 0 });
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true));
+            expect(shownDocs).toEqual([{ uri: parentPath, column: vscode.ViewColumn.Beside }]);
+        });
+
+        it('goes back up in the group that the detailed architecture opened in', async () => {
+            openCanvasOnly();
+            messageHandler!({
+                type: 'drillInto',
+                label: 'CALM Hub API',
+                path: 'calm-hub-detail.architecture.json',
+                calmType: 'service',
+            });
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'drillResult')).toBe(true));
+            vscode.window.visibleTextEditors = [
+                { document: { uri: vscode.Uri.file(childPath) }, viewColumn: vscode.ViewColumn.Two },
+            ];
+
+            shownDocs.length = 0;
+            messageHandler!({ type: 'drillUp', index: 0 });
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'modelUpdated')).toBe(true));
+            expect(shownDocs).toEqual([{ uri: parentPath, column: vscode.ViewColumn.Two }]);
+        });
+
+        it.each([
+            { type: 'saveStandardNode' as const, folder: 'standard-nodes', filename: 'gateway.calm.json' },
+            { type: 'savePattern' as const, folder: 'patterns', filename: 'web.pattern.json' },
+        ])('opens the file of $type beside the canvas', async ({ type, folder, filename }) => {
+            openCanvasOnly();
+            const file = path.join(fs.realpathSync(tmpDir), folder, filename);
+            docs.set(file, makeDoc(file, '{}'));
+            vi.spyOn(vscode.workspace.fs, 'writeFile').mockResolvedValue(undefined);
+            Object.assign(vscode.workspace.fs, {
+                createDirectory: async () => {},
+                stat: async () => { throw new Error('ENOENT'); },
+            });
+
+            messageHandler!({ type, filename, content: '{}' });
+
+            await vi.waitFor(() => expect(shownDocs).toEqual([{ uri: file, column: vscode.ViewColumn.Beside }]));
+        });
+    });
+
     it('restores an intermediate detailed-architecture when drilling up to level > 0, and falls back to root if missing', async () => {
         const parentDoc = docs.get(parentPath)!;
         panel.reveal(parentDoc as unknown as vscode.TextDocument);
