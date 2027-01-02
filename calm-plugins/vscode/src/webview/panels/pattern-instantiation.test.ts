@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { StandardNodeDef } from '../../core/asset-types';
-import { instantiateFromPattern } from './pattern-instantiation';
+import { instantiateFromPattern, UnreadStandardError } from './pattern-instantiation';
 
 const node = (id: string) => ({
     type: 'object',
@@ -518,5 +518,139 @@ describe('instantiateFromPattern', () => {
             expect(arch.nodes[1]['definition-id']).toBe('database');
             expect(arch.nodes[1].controls).toHaveProperty('Data Classification');
         });
+    });
+});
+
+describe('instantiateFromPattern with a Standard', () => {
+    const url = 'https://hub.example.com/calm/namespaces/acme/standards/payments/versions/1.0.0';
+    const definitionId = 'acme:standards:payments@1.0.0';
+    const standard = (extra: Record<string, unknown> = {}) => new Map([[url, {
+        definitionId,
+        node: {
+            'unique-id': 'payments', 'node-type': 'service', name: 'Payments', description: 'Takes payments', owner: 'team',
+            interfaces: [{ 'unique-id': 'https', port: 443 }], ...extra,
+        },
+    }]]);
+    const position = (properties?: Record<string, unknown>) => ({ allOf: [{ $ref: url }], ...(properties ? { properties } : {}) });
+    const apply = (prefixItems: unknown[], options = { standards: standard() }, relationships: unknown[] = []) =>
+        instantiateFromPattern({ properties: { nodes: { prefixItems }, relationships: { prefixItems: relationships } } }, [], 'p', options);
+
+    it.each([[{ $ref: url }], [position()]])('builds the node from the default of the Standard', (entry) => {
+        const [built] = apply([entry]).nodes;
+
+        expect(built).toMatchObject({ 'node-type': 'service', name: 'Payments', owner: 'team', 'definition-id': definitionId });
+        expect(built['unique-id']).toBe('p-node-1');
+    });
+
+    it('puts the values that the pattern fixes on the node, and not the types', () => {
+        const [built] = apply([position({
+            'unique-id': { const: 'pay' }, name: { const: 'Card payments' }, description: { type: 'string' }, tier: { type: 'integer' },
+        })]).nodes;
+
+        expect(built).toMatchObject({ 'unique-id': 'pay', name: 'Card payments', description: 'Takes payments', tier: -1 });
+    });
+
+    it('keeps the controls of the Standard beside those of the pattern', () => {
+        const control = (ref: string) => ({ description: 'd', requirements: [{ 'requirement-url': ref, config: {} }] });
+        const [built] = apply(
+            [position({ controls: { properties: { b: { const: control('b') } } } })],
+            { standards: standard({ controls: { a: control('a') } }) },
+        ).nodes;
+
+        expect(Object.keys(built.controls)).toEqual(['a', 'b']);
+    });
+
+    it('drops the old keys of the default', () => {
+        const [built] = apply([{ $ref: url }], {
+            standards: standard({ 'definition-id': 'x', metadata: { 'standard-node-type': 't', 'source-standard-node': 's' } }),
+        }).nodes;
+
+        expect(built['definition-id']).toBe(definitionId);
+        expect(built).not.toHaveProperty('metadata');
+    });
+
+    it('gives two nodes of one Standard their own interface IDs, and moves the relationship', () => {
+        const end = (node: string) => ({ const: { node, interfaces: ['https'] } });
+        const arch = apply(
+            [position({ 'unique-id': { const: 'a' } }), position({ 'unique-id': { const: 'b' } })],
+            { standards: standard() },
+            [{ properties: { 'unique-id': { const: 'r' }, 'relationship-type': { properties: { connects: { properties: { source: end('a'), destination: end('b') } } } } } }],
+        );
+
+        const [first, second] = arch.nodes.map((n: any) => n.interfaces[0]['unique-id']);
+        expect(first).toBe('https');
+        expect(second).not.toBe('https');
+        const { source, destination } = arch.relationships[0]['relationship-type'].connects;
+        expect([source.interfaces, destination.interfaces]).toEqual([[first], [second]]);
+    });
+
+    it('does not use an interface ID of the document', () => {
+        const document = { nodes: [{ 'unique-id': 'other', interfaces: [{ 'unique-id': 'https' }] }] };
+        const [built] = apply([{ $ref: url }], { standards: standard(), document } as never).nodes;
+        expect(built.interfaces[0]['unique-id']).not.toBe('https');
+    });
+
+    it('refuses a pattern whose Standard cannot be read, also where it has properties', () => {
+        expect(() => apply([position({ 'unique-id': { const: 'pay' } })], { standards: new Map() })).toThrow(UnreadStandardError);
+    });
+
+    it('keeps the values of the Standard that the pattern only types, at any depth', () => {
+        const [built] = apply([position({
+            interfaces: { prefixItems: [{ properties: { 'unique-id': { const: 'https' }, port: { type: 'integer' } } }] },
+            metadata: { properties: { tier: { type: 'integer' }, zone: { const: 'b' } } },
+            controls: { properties: { a: { type: 'object' } } },
+            'definition-id': { type: 'string' },
+        })], { standards: standard({ interfaces: [{ 'unique-id': 'https', port: 443 }, { 'unique-id': 'grpc' }], metadata: { tier: 1, zone: 'a' }, controls: { a: { description: 'd' } } }) }).nodes;
+
+        expect(built.interfaces).toEqual([{ 'unique-id': 'https', port: 443 }, { 'unique-id': 'grpc' }]);
+        expect(built.metadata).toEqual({ tier: 1, zone: 'b' });
+        expect(built.controls).toEqual({ a: { description: 'd' } });
+        expect(built['definition-id']).toBe(definitionId);
+    });
+
+    it('takes what the pattern fixes with default, and adds an interface that the Standard lacks', () => {
+        const [built] = apply([position({
+            owner: { default: 'other' },
+            'definition-id': { const: 'fixed' },
+            interfaces: { prefixItems: [{ properties: { 'unique-id': { const: 'admin' }, port: { const: 9 } } }] },
+        })]).nodes;
+
+        expect(built).toMatchObject({ owner: 'other', 'definition-id': 'fixed' });
+        expect(built.interfaces).toEqual([{ 'unique-id': 'https', port: 443 }, { 'unique-id': 'admin', port: 9 }]);
+    });
+
+    it('moves the style of an old default', () => {
+        const [built] = apply([{ $ref: url }], { standards: standard({ metadata: { 'standard-node-style': { background: '#000000' } } }) }).nodes;
+        expect(built.metadata).toEqual({ _style: { background: '#000000' } });
+    });
+
+    it('does not use an interface ID that another position of the pattern has', () => {
+        const arch = apply([{ properties: { 'unique-id': { const: 'x' }, interfaces: { const: [{ 'unique-id': 'https' }] } } }, position()]);
+        expect(arch.nodes[1].interfaces[0]['unique-id']).not.toBe('https');
+    });
+
+    it.each([{ type: 'object' }, { type: 'integer' }, { const: 5 }])('takes a pattern whose interfaces are %j', (interfaces) => {
+        expect(() => apply([{ properties: { 'unique-id': { const: 'x' }, interfaces } }])).not.toThrow();
+    });
+
+    it('names the interfaces that a node of the document has, when the pattern is applied again', () => {
+        const end = (node: string) => ({ const: { node, interfaces: ['https'] } });
+        const prefixItems = [position({ 'unique-id': { const: 'a' } }), position({ 'unique-id': { const: 'b' } })];
+        const relationships = [{ properties: { 'unique-id': { const: 'r' }, 'relationship-type': { properties: { connects: { properties: { source: end('a'), destination: end('b') } } } } } }];
+        const first = apply(prefixItems, { standards: standard() }, relationships);
+
+        const again = apply(prefixItems, { standards: standard(), document: { nodes: first.nodes } } as never, relationships);
+
+        expect(again.relationships).toEqual(first.relationships);
+        expect(again.nodes.map((n: any) => n.interfaces)).toEqual(first.nodes.map((n: any) => n.interfaces));
+    });
+
+    it('takes the next alternative when a Standard cannot be read', () => {
+        const [built] = apply([{ oneOf: [{ $ref: url }, { properties: { 'unique-id': { const: 'other' } } }] }], { standards: new Map() }).nodes;
+        expect(built['unique-id']).toBe('other');
+    });
+
+    it('refuses a position that exists only in a Standard that cannot be read', () => {
+        expect(() => apply([{ $ref: url }], { standards: new Map() })).toThrow(UnreadStandardError);
     });
 });

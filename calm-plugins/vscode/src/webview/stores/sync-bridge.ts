@@ -1,3 +1,4 @@
+import type { PatternStandard } from '../panels/pattern-instantiation';
 import { useCanvasStore } from './canvas-store';
 import type { ControlIdentity, ExtToWebviewMessage, ModelElement } from '../../extension/types/messages';
 import type { ControlBrowseGroup } from '../../extension/services/control-asset-service';
@@ -185,6 +186,7 @@ export function initBridge(): void {
                 case 'controlResolveResult':
                 case 'saveControlResult':
                 case 'schemasResult':
+                case 'standardsResult':
                     settlePending(msg.requestId, msg);
                     break;
             }
@@ -221,6 +223,19 @@ export function requestSchemas(patternRef?: string, onReply?: (schemas: HostSche
 
 export function showProblems(): void {
     postMessage({ type: 'showProblems' });
+}
+
+/** The Standards that the host can read, by URL. The others are not in the result. */
+export function requestStandards(urls: string[]): Promise<Map<string, PatternStandard>> {
+    const requestId = nextRequestId();
+    return new Promise((resolve) => {
+        registerPending(
+            requestId,
+            (msg) => resolve(new Map((msg.type === 'standardsResult' ? msg.standards : []).map((standard) => [standard.url, standard]))),
+            () => resolve(new Map())
+        );
+        postMessage({ type: 'requestStandards', requestId, urls });
+    });
 }
 
 export function notifySaveDocument(requestId: number): void {

@@ -66,6 +66,13 @@ export interface ModelElement {
     id: string;
 }
 
+/** A Standard that the host read for a pattern. */
+export interface ReadStandard {
+    url: string;
+    node: Record<string, unknown>;
+    definitionId: string;
+}
+
 export type ExtToWebviewMessage =
     | { type: 'selectElement'; element: ModelElement }
     | {
@@ -114,6 +121,7 @@ export type ExtToWebviewMessage =
     | { type: 'saveControlResult'; requestId: string; ok: true }
     | { type: 'saveControlResult'; requestId: string; ok: false; error: string }
     | { type: 'schemasResult'; requestId: string; patternSchema?: string; localSchemas: LocalSchema[] }
+    | { type: 'standardsResult'; requestId: string; standards: ReadStandard[] }
     | { type: 'canvasProblems'; problems: CanvasProblems | null }
     /** The user pressed the save key in the canvas. The canvas answers with `saveDocument`. */
     | { type: 'saveRequested'; requestId: number };
@@ -126,6 +134,8 @@ export type WebviewToExtMessage =
     /** No element removes the highlight. */
     | { type: 'revealElement'; element?: ModelElement }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }
+    /** The Standards that a pattern names with `$ref`. */
+    | { type: 'requestStandards'; requestId: string; urls: string[] }
     | { type: 'drillInto'; label: string; path: string; calmType: string }
     | { type: 'drillUp'; index: number }
     | { type: 'requestGenerateSpec' }

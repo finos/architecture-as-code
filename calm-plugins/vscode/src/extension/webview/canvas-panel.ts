@@ -29,10 +29,11 @@ import { buildArchitecturePattern } from '../services/pattern-export';
 import { loadPatternSchema } from '../services/pattern-schema';
 import { loadLocalSchemas } from '../services/local-schemas';
 import { resolveRequirement } from '../services/requirement-resolver';
-import { nodeTemplateOf } from '../../core/node-template';
+import { nodeTemplateOf, paletteTemplateOf } from '../../core/node-template';
 import type { StandardControls, ValidationDiagnostics } from '../services/validation-diagnostics';
 import type {
     ExtToWebviewMessage,
+    ReadStandard,
     StandardIdentity,
     WebviewToExtMessage,
 } from '../types/messages';
@@ -65,6 +66,9 @@ function selectedNamespaces(service: HubAssetService | undefined) {
     const selection = vscode.workspace.getConfiguration('calm.hub').get<string[]>('selectedNamespaces');
     return resolveSelectedNamespaces(all, selection);
 }
+
+/** A pattern is a file that anyone can write, so it cannot start any number of requests. */
+const MAX_PATTERN_STANDARDS = 50;
 
 /** A single-folder `.json` filename for `saveStandardNode` and `savePattern` messages. A node Standard has a CALM Hub name. */
 const SAFE_STANDARD_NODE_FILENAME = /^[a-z][a-z0-9-]*\.json$/;
@@ -535,6 +539,8 @@ export class CanvasPanel {
                 return vscode.commands.executeCommand('workbench.action.problems.focus');
             case 'requestSchemas':
                 return this.handleSchemas(message.requestId, message.patternRef);
+            case 'requestStandards':
+                return this.handleStandards(message.requestId, message.urls);
             case 'requestControlResolve':
                 return this.handleControlResolve(
                     message.requestId,
@@ -1221,6 +1227,41 @@ export class CanvasPanel {
         }
     }
 
+    /** Reads the node Standards that a pattern names, from the connected CALM Hub only. */
+    private async handleStandards(requestId: string, urls: string[]): Promise<void> {
+        const client = this.hubClient;
+        const standards: ReadStandard[] = [];
+        const failed = (url: string, reason: string) =>
+            this.log.appendLine(`[CanvasPanel] Cannot read the Standard ${url}: ${reason}`);
+        const named = Array.isArray(urls) ? urls.filter(isHubUrl) : [];
+        const asked = named.slice(0, MAX_PATTERN_STANDARDS);
+        if (named.length > asked.length) failed(`and ${named.length - asked.length} more`, `a pattern can name ${MAX_PATTERN_STANDARDS}`);
+        try {
+            if (!client) throw new Error('Hub not connected');
+            const hubHash = this.hubBaseHash;
+            await this.fromHub(hubHash, this.hubReadyPromise);
+            await Promise.all(asked.map(async (url) => {
+                try {
+                    const found = this.locateStandard(client, url);
+                    if (typeof found === 'string') return failed(url, 'it is not a versioned URL of the connected CALM Hub');
+                    const doc = await this.fromHub(hubHash, found.read());
+                    const node = paletteTemplateOf(doc);
+                    if (!node) return failed(url, 'it is not a node Standard');
+                    if (node.controls) await this.fromHub(hubHash, this.pinControlVersions(node.controls as Record<string, unknown>));
+                    standards.push({ url, node, definitionId: found.definitionId });
+                } catch (err) {
+                    failed(url, describeError(err));
+                }
+            }));
+        } catch (err) {
+            failed(asked.join(', '), describeError(err));
+        }
+        this.postMessage({ type: 'standardsResult', requestId, standards });
+        if (standards.length < named.length) {
+            void vscode.window.showWarningMessage('Cannot read a Standard that the pattern names. See the CALM Canvas output.');
+        }
+    }
+
     private async handleResolveDefinitionId(
         nodeId: string,
         curie: string,
@@ -1291,6 +1332,8 @@ export class CanvasPanel {
             namespace,
             name,
             version,
+            // A reference names a Standard, so a URL that gives a storage ID stays as it is
+            definitionId: link.byStorageId ? curie : link.reference,
             slug: cacheSlug(storageId === undefined ? 'name' : 'id', storageId ?? name, tags),
             read: () => storageId === undefined
                 ? client.getStandardByName(namespace, name, version, tags)
