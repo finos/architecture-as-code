@@ -258,6 +258,34 @@ describe('HubClient', () => {
         });
     });
 
+    describe('getStandardByName', () => {
+        it('uses the name route of CALM Hub, and sends empty selectors', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({ title: 'API' }));
+
+            expect(await client.getStandardByName('finos', 'my_api', '1.0.0', { path: '', variant: 'dev' })).toEqual({ title: 'API' });
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://hub.example.com/calm/namespaces/finos/standards/my_api/versions/1.0.0?path=&variant=dev',
+                expect.any(Object)
+            );
+        });
+
+        it('encodes each part, so that a name cannot change the request', async () => {
+            mockFetch.mockResolvedValueOnce(jsonResponse({}));
+
+            await client.getStandardByName('a#b', 'c?d', 'e/f');
+            expect(mockFetch).toHaveBeenCalledWith(
+                'https://hub.example.com/calm/namespaces/a%23b/standards/c%3Fd/versions/e%2Ff',
+                expect.any(Object)
+            );
+        });
+
+        it('fails when CALM Hub does not have the name', async () => {
+            mockFetch.mockResolvedValueOnce(new Response('', { status: 404 }));
+
+            await expect(client.getStandardByName('finos', 'gone', '1.0.0')).rejects.toThrow('404');
+        });
+    });
+
     describe('getDocument', () => {
         it.each([
             ['https://hub.example.com', '/calm/namespaces/a?x=1'],

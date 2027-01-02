@@ -985,6 +985,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
                 ),
                 getVersions: vi.fn().mockResolvedValue(['v1']),
                 getResourceAtVersion: vi.fn().mockResolvedValue({ nodes: [{ 'node-type': 'service', controls: {} }] }),
+                getStandardByName: vi.fn().mockResolvedValue({ nodes: [{ 'node-type': 'service', controls: {} }] }),
                 getDomains: vi.fn().mockResolvedValue([]),
                 getControlsForDomain: vi.fn().mockResolvedValue([]),
                 resolveControlId: vi.fn(),
@@ -1088,7 +1089,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             }
         });
 
-        it('resolves definitions with a string hubId and a tag-aware cache key', async () => {
+        it('asks the Hub by name, and caches under a hash', async () => {
             const client = hubClientFixture();
             await panel.setHubConnection(client);
             const cacheGet = vi.spyOn(ShaCacheService.prototype, 'get');
@@ -1101,10 +1102,8 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             await vi.waitFor(() => {
                 expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
             });
-            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
-                'finos', 'standards', 'aws/prod/gw', 'v1', { path: 'aws/prod' }
-            );
-            // A hash of the id, folder and variant
+            expect(client.getStandardByName).toHaveBeenCalledWith('finos', 'api-gateway', 'v1', undefined);
+            // A hash of the name, folder and variant
             expect(cacheGet.mock.calls[0][3]).toMatch(/^[0-9a-f]{64}$/);
             expect(cachePut.mock.calls[0][3]).toBe(cacheGet.mock.calls[0][3]);
         });
@@ -1119,13 +1118,13 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
                 void panel.setHubConnection(client);
             } else {
                 await panel.setHubConnection(client);
-                vi.mocked(client.getResourceAtVersion).mockClear();
+                vi.mocked(client.getStandardByName).mockClear();
             }
-            if (moment === 'while the Hub answers') vi.mocked(client.getResourceAtVersion).mockReturnValue(answer.promise);
+            if (moment === 'while the Hub answers') vi.mocked(client.getStandardByName).mockReturnValue(answer.promise);
             if (moment === 'while the cache answers') cacheGet.mockClear().mockReturnValue(answer.promise);
 
             messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api-gateway@v1' });
-            if (moment === 'while the Hub answers') await vi.waitFor(() => expect(client.getResourceAtVersion).toHaveBeenCalled());
+            if (moment === 'while the Hub answers') await vi.waitFor(() => expect(client.getStandardByName).toHaveBeenCalled());
             if (moment === 'while the cache answers') await vi.waitFor(() => expect(cacheGet).toHaveBeenCalled());
             await panel.setHubConnection(undefined);
             answer.resolve((moment === 'before the Hub is ready' ? [] : { nodes: [] }) as never);
@@ -1134,7 +1133,7 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
                 type: 'definitionResolutionFailed', nodeId: 'n1', error: 'The CALM Hub connection changed',
             }));
             expect(cachePut).not.toHaveBeenCalled();
-            expect(client.getResourceAtVersion).toHaveBeenCalledTimes(moment === 'while the Hub answers' ? 1 : 0);
+            expect(client.getStandardByName).toHaveBeenCalledTimes(moment === 'while the Hub answers' ? 1 : 0);
         });
 
         it.each(['resolveControlId', 'getRequirementVersions'] as const)('drops the versions of a control when the user disconnects during %s', async (step) => {
@@ -1173,175 +1172,108 @@ describe('CanvasPanel detailed-architecture navigation (#3654)', () => {
             return client;
         }
 
+        /** Resolves a `definition-id` and returns the client, after the reply of the panel. */
+        async function resolve(curie: string, identity: object = {}, client?: HubClient): Promise<HubClient> {
+            const hub = client ?? await sameStemClient();
+            postedMessages.length = 0;
+            messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie, ...identity });
+            await vi.waitFor(() => expect(postedMessages.some((m) => m.type.startsWith('definitionResol'))).toBe(true));
+            return hub;
+        }
+
+        const hubUrl = 'https://hub.example.com';
+
         it.each([
-            ['the query of the reference', {}],
-            ['the query, over a `hub-identity` that disagrees', { hubId: 'standards/api', path: 'standards' }],
-        ])('reads the same-stem standard that %s names', async (_name, identity) => {
-            const client = await sameStemClient();
+            ['a name', 'finos:standards:api@sha1', {}, 'api', undefined],
+            ['a name that ends in digits', 'finos:standards:iso-27001@sha1', {}, 'iso-27001', undefined],
+            ['a name with digits in it', 'finos:standards:oauth2-client@sha1', {}, 'oauth2-client', undefined],
+            ['a name and a query', 'finos:standards:api@sha1?path=standards/team', {}, 'api', { path: 'standards/team' }],
+            ['empty selectors', 'finos:standards:api@sha1?path=&variant=', {}, 'api', { path: '', variant: '' }],
+            ['a query, over a `hub-identity` that disagrees', 'finos:standards:api@sha1?path=standards/team',
+                { hubId: 'standards/api', path: 'standards' }, 'api', { path: 'standards/team' }],
+            ['a `/calm/` URL, whatever `hub-identity` says', `${hubUrl}/calm/namespaces/finos/standards/api/versions/sha1?path=standards/team`,
+                { hubId: 'standards/api', path: 'standards' }, 'api', { path: 'standards/team' }],
+            ['a `/calm/` URL of digits', `${hubUrl}/calm/namespaces/finos/standards/7/versions/sha1`, {}, '7', undefined],
+        ])('asks the Hub by name for %s', async (_case, curie, identity, name, tags) => {
+            const client = await resolve(curie, identity);
 
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1',
-                curie: 'finos:standards:api@sha1?path=standards/team',
-                ...identity,
-            });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
-                'finos', 'standards', 'standards/team/api', 'sha1', { path: 'standards/team' }
-            );
+            expect(client.getStandardByName).toHaveBeenLastCalledWith('finos', name, 'sha1', tags);
+            expect(client.getResourceAtVersion).not.toHaveBeenCalledWith('finos', 'standards', expect.anything(), 'sha1', tags);
         });
 
-        it('fetches a Standard that the palette does not have by its name and the query', async () => {
-            const client = await sameStemClient();
+        it.each([
+            ['an `/api/calm/` URL', `${hubUrl}/api/calm/namespaces/finos/standards/7/versions/sha9`, {}, '7', undefined],
+            ['an `/api/calm/` URL with a query', `${hubUrl}/api/calm/namespaces/finos/standards/api/versions/sha9?path=standards/team`,
+                {}, 'api', { path: 'standards/team' }],
+            ['a reference of digits, as a person can write for a Standard with no name', 'finos:standards:7@sha9', {}, '7', undefined],
+            ['the `hub-identity` of an older file', 'finos:standards:api@sha9',
+                { hubId: 'standards/team/api', path: 'standards/team' }, 'standards/team/api', { path: 'standards/team' }],
+        ])('asks the Hub by storage ID for %s', async (_case, curie, identity, id, tags) => {
+            const client = await resolve(curie, identity);
 
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1',
-                curie: 'finos:standards:api@sha1?path=gone&variant=dev',
-            });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
-                'finos', 'standards', 'api', 'sha1', { path: 'gone', variant: 'dev' }
-            );
+            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith('finos', 'standards', id, 'sha9', tags);
+            expect(client.getStandardByName).not.toHaveBeenCalled();
         });
 
-        it('sends empty selectors to the Hub, and takes no file in a folder for them', async () => {
+        it('says why when CALM Hub does not give the Standard', async () => {
             const client = await sameStemClient();
+            vi.mocked(client.getStandardByName).mockRejectedValue(new Error('ambiguous'));
 
-            messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha1?path=&variant=' });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith(
-                'finos', 'standards', 'api', 'sha1', { path: '', variant: '' }
-            );
+            await resolve('finos:standards:api@sha2', {}, client);
+
+            expect(postedMessages).toContainEqual(expect.objectContaining({
+                type: 'definitionResolutionFailed',
+                error: expect.stringContaining('ambiguous'),
+            }));
         });
 
-        it('reads the same-stem standard identified by the drag payload', async () => {
+        it('fetches nothing for a URL that is not on the connected Hub', async () => {
             const client = await sameStemClient();
+            vi.mocked(client.getResourceAtVersion).mockClear();
 
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1',
-                curie: 'finos:standards:api@sha2',
-                hubId: 'standards/team/api', path: 'standards/team',
-            });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
-                'finos', 'standards', 'standards/team/api', 'sha2', { path: 'standards/team' }
-            );
+            // Would read as a CALM Reference, if the refusal let it through
+            await resolve('https://evil.test:1/x@v', {}, client);
+
+            expect(postedMessages).toContainEqual(expect.objectContaining({
+                type: 'definitionResolutionFailed',
+                error: expect.stringContaining('connected CALM Hub'),
+            }));
+            expect(client.getResourceAtVersion).not.toHaveBeenCalled();
+            expect(client.getStandardByName).not.toHaveBeenCalled();
         });
 
-        it('asks the Hub by name only when the version is all that tells two files apart', async () => {
+        it.each([
+            ['folders that differ in a `/` and a `_`', 'finos:standards:api@sha1?path=team/a', 'finos:standards:api@sha1?path=team_a'],
+            ['names', 'finos:standards:api@sha1?path=team', 'finos:standards:gateway@sha1?path=team'],
+            ['variants', 'finos:standards:api@sha1?path=team&variant=dev', 'finos:standards:api@sha1?path=team&variant=test'],
+            ['an empty folder and none', 'finos:standards:api@sha1', 'finos:standards:api@sha1?path='],
+            ['a name and a storage ID that look alike', `${hubUrl}/calm/namespaces/finos/standards/7/versions/sha1`, 'finos:standards:7@sha1'],
+        ])('keeps apart the cached controls of %s, and reads them back', async (_difference, first, second) => {
             const client = await sameStemClient();
-
-            messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2' });
-            await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
-
-            expect(client.getResourceAtVersion).toHaveBeenLastCalledWith('finos', 'standards', 'api', 'sha2', undefined);
-        });
-
-        it('keeps apart the cached controls of folders that differ in a `/` and a `_`', async () => {
-            const client = await sameStemClient();
-            vi.mocked(client.getResourceAtVersion).mockImplementation(async (...args: unknown[]) => {
-                const folder = (args[4] as { path: string }).path;
-                return { default: { 'node-type': 'service', controls: { [folder]: { description: folder, requirements: [] } } } };
-            });
-            (panel as unknown as { shaCache: ShaCacheService }).shaCache = new ShaCacheService(path.join(tmpDir, 'cache'));
+            let reads = 0;
+            const answer = async () => {
+                const control = `read ${++reads}`;
+                return { default: { 'node-type': 'service', controls: { [control]: { description: control, requirements: [] } } } };
+            };
+            vi.mocked(client.getResourceAtVersion).mockClear().mockImplementation(answer);
+            vi.mocked(client.getStandardByName).mockImplementation(answer);
             // The real cache, in a folder of this test
+            (panel as unknown as { shaCache: ShaCacheService }).shaCache = new ShaCacheService(path.join(tmpDir, 'cache'));
             vi.mocked(ShaCacheService.prototype.get).mockRestore();
             vi.mocked(ShaCacheService.prototype.put).mockRestore();
-            const read = async (folder: string) => {
-                postedMessages.length = 0;
-                messageHandler!({ type: 'resolveDefinitionId', nodeId: 'n1', curie: `finos:standards:api@sha1?path=${folder}` });
-                await vi.waitFor(() => expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true));
+            const put = vi.spyOn(ShaCacheService.prototype, 'put');
+            const read = async (curie: string) => {
+                await resolve(curie, {}, client);
                 const found = postedMessages.find((m) => m.type === 'definitionResolved') as unknown as { controls: object };
-                // The write to the cache is not awaited by the panel
-                await new Promise((resolve) => setTimeout(resolve, 20));
+                // The panel does not await its write to the cache, so the next read must
+                await Promise.all(put.mock.results.map((result) => result.value));
                 return Object.keys(found.controls);
             };
 
-            expect(await read('team/a')).toEqual(['team/a']);
-            expect(await read('team_a')).toEqual(['team_a']);
-        });
-
-        it('resolves a pinned version that is no longer the palette latest', async () => {
-            const client = hubClientFixture();
-            (client.getResources as ReturnType<typeof vi.fn>).mockImplementation((_ns: string, type: string) =>
-                Promise.resolve(type === 'standards'
-                    ? [
-                        { uniqueId: 'api', name: 'Api', id: 'api', tags: { path: 'standards' } },
-                        { uniqueId: 'api', name: 'Api', id: 'api', tags: { path: 'standards/team' } },
-                    ]
-                    : [])
-            );
-            (client.getVersions as ReturnType<typeof vi.fn>).mockImplementation(
-                (_ns: string, _type: string, _id: string, tags?: { path?: string }) =>
-                    Promise.resolve(tags?.path === 'standards/team' ? ['sha2', 'sha3'] : ['sha3'])
-            );
-            await panel.setHubConnection(client);
-
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@sha2?path=standards/team',
-            });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
-                'finos', 'standards', 'api', 'sha2', { path: 'standards/team' }
-            );
-        });
-
-        it('uses carried identity when same-stem resources share a version', async () => {
-            const client = hubClientFixture();
-            (client.getResources as ReturnType<typeof vi.fn>).mockImplementation((_ns: string, type: string) =>
-                Promise.resolve(type === 'standards'
-                    ? [
-                        { uniqueId: 'api', name: 'Api', id: 'api', tags: { path: 'standards' } },
-                        { uniqueId: 'api', name: 'Api', id: 'api', tags: { path: 'standards/team' } },
-                    ]
-                    : [])
-            );
-            (client.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['shared-sha']);
-            await panel.setHubConnection(client);
-
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1',
-                curie: 'finos:standards:api@shared-sha', hubId: 'api', path: 'standards/team',
-            });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
-                'finos', 'standards', 'api', 'shared-sha', { path: 'standards/team' }
-            );
-        });
-
-        it('reopens an untagged standard even when the tagged one lists first', async () => {
-            const client = hubClientFixture();
-            (client.getResources as ReturnType<typeof vi.fn>).mockImplementation((_ns: string, type: string) =>
-                Promise.resolve(type === 'standards'
-                    ? [
-                        { uniqueId: 'api', name: 'Api Dev', id: 'api', tags: { variant: 'dev' } },
-                        { uniqueId: 'api', name: 'Api', id: 'api' },
-                    ]
-                    : [])
-            );
-            (client.getVersions as ReturnType<typeof vi.fn>).mockResolvedValue(['shared-sha']);
-            await panel.setHubConnection(client);
-
-            messageHandler!({
-                type: 'resolveDefinitionId', nodeId: 'n1', curie: 'finos:standards:api@shared-sha',
-            });
-            await vi.waitFor(() => {
-                expect(postedMessages.some((m) => m.type === 'definitionResolved')).toBe(true);
-            });
-            expect(client.getResourceAtVersion).toHaveBeenCalledWith(
-                'finos', 'standards', 'api', 'shared-sha', undefined
-            );
+            expect(await read(first)).toEqual(['read 1']);
+            expect(await read(second)).toEqual(['read 2']);
+            expect(await read(first)).toEqual(['read 1']);
+            expect(reads).toBe(2);
         });
     });
 });

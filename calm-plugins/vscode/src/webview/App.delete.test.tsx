@@ -487,6 +487,23 @@ describe('App: edits on a canvas with copies', () => {
         expect(resolve.variant).toBeUndefined();
     });
 
+    it('asks the extension for the Standard of a URL definition-id', () => {
+        const url = 'https://hub.example.com/calm/namespaces/acme/standards/api/versions/1';
+        open({ nodes: [node('svc')], relationships: [] });
+        act(() => root.unmount());
+        posted.length = 0;
+        (window as unknown as { __INITIAL_CALM_JSON__?: string }).__INITIAL_CALM_JSON__ =
+            JSON.stringify({ nodes: [{ ...node('svc'), 'definition-id': url }], relationships: [] });
+        const el = document.createElement('div');
+        document.body.appendChild(el);
+        act(() => {
+            root = createRoot(el);
+            root.render(<App />);
+        });
+
+        expect(posted).toContainEqual(expect.objectContaining({ type: 'resolveDefinitionId', curie: url }));
+    });
+
     it('opens the file of a local definition-id on a double-click, and does not ask the Hub for it', () => {
         open({ nodes: [{ ...node('svc'), 'definition-id': 'std' }], relationships: [] });
 
