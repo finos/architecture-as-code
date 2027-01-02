@@ -116,6 +116,16 @@ public class CoreSchemaResource {
         }
 
         String version = request.getVersion().trim();
+
+        // Built before the save, so that a version that can't be part of a URI is refused and not stored.
+        URI location;
+        try {
+            location = new URI("/calm/schemas/" + version + "/meta");
+        } catch (URISyntaxException e) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\":\"Version must be usable in a URL path\"}")
+                    .build();
+        }
         
         // Check if version already exists
         if (coreSchemaStore.getSchemasForVersion(version) != null) {
@@ -131,7 +141,7 @@ public class CoreSchemaResource {
                     .entity("{\"error\":\"" + e.getMessage() + "\"}")
                     .build();
         }
-        return Response.created(new URI("/calm/schemas/" + version + "/meta")).build();
+        return Response.created(location).build();
     }
 
     // Inner class for request body

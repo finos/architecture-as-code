@@ -197,6 +197,21 @@ public class TestCoreSchemaResourceShould {
     }
 
     @Test
+    void return_400_and_store_nothing_when_version_is_not_valid_in_a_url() {
+        when(mockCoreSchemaStore.getSchemasForVersion("2026 10")).thenReturn(null);
+        given()
+                .contentType("application/json")
+                .body("{\"version\":\"2026 10\",\"schemas\":{\"calm.json\":{}}}")
+                .when()
+                .post("/calm/schemas")
+                .then()
+                .statusCode(400)
+                .body(containsString("Version must be usable in a URL path"));
+
+        verify(mockCoreSchemaStore, never()).createSchemaVersion(any(), any());
+    }
+
+    @Test
     void return_400_when_schemas_are_null() {
         given()
                 .contentType("application/json")
