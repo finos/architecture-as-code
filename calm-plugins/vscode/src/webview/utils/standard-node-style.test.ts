@@ -47,6 +47,11 @@ describe('withNodeStyle', () => {
             .toEqual([{ a: 1 }, { _style: { text: '#000000' } }]);
     });
 
+    it('drops the older key when it sets colours, so that a cleared colour does not come back', () => {
+        expect(withNodeStyle({ _style: old, 'standard-node-style': old }, { background: '#222222' }))
+            .toEqual({ _style: { background: '#222222' } });
+    });
+
     it('removes both keys, and empty metadata with them', () => {
         expect(withNodeStyle({ a: 1, _style: old, 'standard-node-style': old }, undefined)).toEqual({ a: 1 });
         expect(withNodeStyle({ 'standard-node-style': old }, undefined)).toBeUndefined();
