@@ -476,6 +476,15 @@ describe('WorkspaceAssetService.scanStandardNodes, both folders', () => {
         expect(nodes[0].hides).toBeUndefined();
     });
 
+    it('records a file that lost the name once, when the shared folder is the workspace', async () => {
+        const nodes = await scan({
+            '/ws/standards/a.json': standard('A'),
+            '/ws/standards/x/a.json': standard('B'),
+        }, '/ws');
+
+        expect(nodes[0].hides).toEqual(['standards/x/a.json']);
+    });
+
     it('records each other file of the name, of each root', async () => {
         const nodes = await scan({
             '/ws/standards/a.json': standard('A'),
