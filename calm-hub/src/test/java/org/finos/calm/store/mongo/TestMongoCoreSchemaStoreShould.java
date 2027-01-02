@@ -10,6 +10,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import org.bson.BsonDocument;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -21,6 +22,7 @@ import java.util.Map;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -137,7 +139,7 @@ public class TestMongoCoreSchemaStoreShould {
     }
 
     @Test
-    void create_schema_version_when_version_does_not_exist() {
+    void create_schema_version_when_version_does_not_exist() throws SchemaVersionExistsException {
         Map<String, Object> schemas = new HashMap<>();
         schemas.put("calm.json", new HashMap<>());
         schemas.put("core.json", new HashMap<>());
@@ -148,7 +150,7 @@ public class TestMongoCoreSchemaStoreShould {
     }
 
     @Test
-    void do_not_create_schema_version_when_version_already_exists() {
+    void throw_when_the_schema_version_already_exists() {
         WriteError writeError = new WriteError(11000, "duplicate key error", new BsonDocument());
         MongoWriteException duplicateKeyException = new MongoWriteException(writeError, new ServerAddress());
         Mockito.doThrow(duplicateKeyException).when(schemaCollection).insertOne(any(Document.class));
@@ -156,8 +158,8 @@ public class TestMongoCoreSchemaStoreShould {
         Map<String, Object> schemas = new HashMap<>();
         schemas.put("calm.json", new HashMap<>());
 
-        // Should not throw — DuplicateKey is silently handled (idempotent)
-        mongoCoreSchemaStore.createSchemaVersion("2024-10", schemas);
+        assertThrows(SchemaVersionExistsException.class,
+                () -> mongoCoreSchemaStore.createSchemaVersion("2024-10", schemas));
 
         verify(schemaCollection).insertOne(any(Document.class));
     }

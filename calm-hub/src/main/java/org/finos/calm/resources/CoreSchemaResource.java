@@ -10,6 +10,7 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponses;
 import org.finos.calm.domain.ValueWrapper;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.finos.calm.security.CalmHubScopes;
 import org.finos.calm.store.CoreSchemaStore;
@@ -119,19 +120,26 @@ public class CoreSchemaResource {
         
         // Check if version already exists
         if (coreSchemaStore.getSchemasForVersion(version) != null) {
-            return Response.status(Response.Status.CONFLICT)
-                    .entity("{\"error\":\"Schema version already exists\"}")
-                    .build();
+            return schemaVersionExists();
         }
 
         try {
             coreSchemaStore.createSchemaVersion(version, request.getSchemas());
+        } catch (SchemaVersionExistsException e) {
+            // Another request created the version after the check above.
+            return schemaVersionExists();
         } catch (SchemaVersionRefusedException e) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("{\"error\":\"" + e.getMessage() + "\"}")
                     .build();
         }
         return Response.created(new URI("/calm/schemas/" + version + "/meta")).build();
+    }
+
+    private static Response schemaVersionExists() {
+        return Response.status(Response.Status.CONFLICT)
+                .entity("{\"error\":\"Schema version already exists\"}")
+                .build();
     }
 
     // Inner class for request body

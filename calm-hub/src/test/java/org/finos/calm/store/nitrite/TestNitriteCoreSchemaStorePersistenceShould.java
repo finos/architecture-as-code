@@ -9,11 +9,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.IntFunction;
 import java.util.stream.Stream;
 
 import org.dizitart.no2.Nitrite;
 import org.dizitart.no2.mvstore.MVStoreModule;
+import org.finos.calm.domain.exception.SchemaVersionExistsException;
 import org.finos.calm.domain.exception.SchemaVersionRefusedException;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -31,18 +37,18 @@ class TestNitriteCoreSchemaStorePersistenceShould {
 
     @ParameterizedTest
     @MethodSource("schemasOfDepth")
-    void keep_a_schema_version_that_is_100_levels_deep_after_the_database_file_is_reopened(IntFunction<Map<String, Object>> schemasOfDepth) {
+    void keep_a_schema_version_that_is_100_levels_deep_after_the_database_file_is_reopened(IntFunction<Map<String, Object>> schemasOfDepth) throws SchemaVersionExistsException {
         assertKeptAfterReopen(schemasOfDepth.apply(100));
     }
 
     @Test
-    void keep_a_shallow_schema_version_whose_key_has_many_dots() {
+    void keep_a_shallow_schema_version_whose_key_has_many_dots() throws SchemaVersionExistsException {
         assertKeptAfterReopen(map("calm.json", map("a" + ".a".repeat(5000), 1)));
     }
 
     @ParameterizedTest
     @MethodSource("schemasOfDepth")
-    void refuse_a_schema_version_that_is_101_levels_deep_and_keep_the_others(IntFunction<Map<String, Object>> schemasOfDepth) {
+    void refuse_a_schema_version_that_is_101_levels_deep_and_keep_the_others(IntFunction<Map<String, Object>> schemasOfDepth) throws SchemaVersionExistsException {
         Path dbFile = dataDirectory.resolve("schemas.db");
         Map<String, Object> shallow = map("calm.json", map("type", "object"));
 
@@ -60,7 +66,44 @@ class TestNitriteCoreSchemaStorePersistenceShould {
         }
     }
 
-    private void assertKeptAfterReopen(Map<String, Object> schemas) {
+    @Test
+    void create_a_schema_version_once_when_requests_arrive_at_the_same_time() throws Exception {
+        int requests = 8;
+        CyclicBarrier start = new CyclicBarrier(requests);
+        ExecutorService executor = Executors.newFixedThreadPool(requests);
+        try (Nitrite db = open(dataDirectory.resolve("schemas.db"))) {
+            NitriteCoreSchemaStore store = new NitriteCoreSchemaStore(db);
+            List<Callable<Boolean>> creates = new ArrayList<>();
+            for (int i = 0; i < requests; i++) {
+                Map<String, Object> schemas = map("calm.json", map("request", i));
+                creates.add(() -> {
+                    start.await();
+                    try {
+                        store.createSchemaVersion(VERSION, schemas);
+                        return true;
+                    } catch (SchemaVersionExistsException e) {
+                        return false;
+                    }
+                });
+            }
+
+            List<Integer> created = new ArrayList<>();
+            List<Future<Boolean>> results = executor.invokeAll(creates);
+            for (int i = 0; i < requests; i++) {
+                if (results.get(i).get()) {
+                    created.add(i);
+                }
+            }
+
+            assertThat(created.size(), is(1));
+            assertThat(store.getVersions(), is(List.of(VERSION)));
+            assertThat(store.getSchemasForVersion(VERSION), is(map("calm.json", map("request", created.get(0)))));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void assertKeptAfterReopen(Map<String, Object> schemas) throws SchemaVersionExistsException {
         Path dbFile = dataDirectory.resolve("schemas.db");
         try (Nitrite db = open(dbFile)) {
             new NitriteCoreSchemaStore(db).createSchemaVersion(VERSION, schemas);
